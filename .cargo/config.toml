@@ -3,12 +3,8 @@ build-std = ["core", "alloc"]
 build-std-features = ["compiler-builtins-mem"]
 
 [build]
-target = "thumbv4t-none-eabi"
+target = "thumbv4t-nintendo-agb.json"
 
-[target.thumbv4t-none-eabi]
-rustflags = ["-Clinker=arm-none-eabi-ld", "-Clink-arg=-Tlinker_scripts/mono_boot.ld", "-Ctarget-cpu=arm7tdmi"]
-runner = ["mgba-qt", "-C", "logToStdout=1", "-C", "logLevel.gba.debug=127"]
-
-[target.armv4t-none-eabi]
+[target.thumbv4t-nintendo-agb]
 rustflags = ["-Clinker=arm-none-eabi-ld", "-Clink-arg=-Tlinker_scripts/mono_boot.ld", "-Ctarget-cpu=arm7tdmi"]
 runner = ["mgba-qt", "-C", "logToStdout=1", "-C", "logLevel.gba.debug=127"]
