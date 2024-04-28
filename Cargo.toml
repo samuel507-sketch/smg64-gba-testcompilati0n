@@ -4,8 +4,14 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
+bytemuck = { version = "1.15.0", features = ["derive"] }
 gba = "0.11.5"
+micromath = "2.1.0"
 
 [profile.dev]
 opt-level = 3
 overflow-checks = false
+debug = "line-tables-only"
+
+[build-dependencies]
+wavefront = "0.2.3"
