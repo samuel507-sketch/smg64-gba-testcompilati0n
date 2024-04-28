@@ -1,6 +1,8 @@
 extern crate std;
 
-use std::{fs, io::Write};
+use common::{ModelPos, ModelTri};
+
+use std::fs;
 
 fn main() {
     println!("cargo::rerun-if-changed=rom-data/castle.obj");
@@ -20,14 +22,22 @@ fn main() {
 
     println!("cargo:warning = min = {min:?}, max = {max:?}");
 
-    let mut data = Vec::new();
-    for tri in model.triangles() {
-        for vert in tri {
-            for e in vert.position() {
-                data.extend(((e * 1000.0) as i16).to_le_bytes());
+    let tris = model
+        .triangles()
+        .map(|tri| {
+            let elem = |pos: [_; 3], i| (pos[i] * 1000.0) as i16;
+            let pos = |i: usize| ModelPos {
+                x: elem(tri[i].position(), 0),
+                y: elem(tri[i].position(), 1),
+                z: elem(tri[i].position(), 2),
+            };
+            ModelTri {
+                a: pos(0),
+                b: pos(1),
+                c: pos(2),
             }
-        }
-    }
+        })
+        .collect::<Vec<_>>();
 
-    fs::write("processed/castle.data", data).unwrap();
+    fs::write("processed/castle.data", bytemuck::cast_slice(&tris)).unwrap();
 }

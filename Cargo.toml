@@ -4,7 +4,8 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
-bytemuck = { version = "1.15.0", features = ["derive"] }
+common = { package = "sm64-gba-common", path = "common" }
+bytemuck = "1.15.0"
 gba = "0.11.5"
 micromath = "2.1.0"
 
@@ -14,4 +15,9 @@ overflow-checks = false
 debug = "line-tables-only"
 
 [build-dependencies]
+common = { package = "sm64-gba-common", path = "common" }
+bytemuck = "1.15.0"
 wavefront = "0.2.3"
+
+[workspace]
+members = ["common"]

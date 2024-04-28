@@ -1,13 +1,15 @@
 #![feature(generic_const_exprs)]
+#![allow(incomplete_features)]
 
 #![no_std]
 #![no_main]
+
+use common::{ModelPos, ModelTri};
 
 use gba::prelude::*;
 use core::{
     hint::black_box,
     fmt::Write,
-    marker::PhantomData,
 };
 
 #[panic_handler]
@@ -41,7 +43,7 @@ impl<const W: usize, const H: usize> Fb<W, H> {
             #[repr(align(32))]
             struct DmaData(Color);
             static mut DMA_SRC: DmaData= DmaData(Color::WHITE);
-            unsafe { DMA_SRC.0 = px; }
+            DMA_SRC.0 = px;
 
             DMA3_SRC.write(core::ptr::addr_of!(DMA_SRC) as *const _);
             DMA3_DEST.write(self.0 as *mut _);
@@ -55,6 +57,7 @@ impl<const W: usize, const H: usize> Fb<W, H> {
         }
     }
 
+    /*
     #[link_section = ".iwram"]
     #[inline(never)]
     pub unsafe fn put(&self, x: usize, y: usize, px: Color) {
@@ -62,6 +65,7 @@ impl<const W: usize, const H: usize> Fb<W, H> {
             self.0.add(W * y + x).write_volatile(px);
         }
     }
+    */
 
     #[link_section = ".iwram"]
     #[inline(never)]
@@ -94,8 +98,6 @@ impl<const W: usize, const H: usize> Fb<W, H> {
             return;
         }
 
-        let mut ptr = self.0;
-
         let (mut inside_ab, dx_ab, dy_ab) = inside(a, b, min);
         let dn_ab = dy_ab - dx_ab * (max.0 - min.0);
         let (mut inside_bc, dx_bc, dy_bc) = inside(b, c, min);
@@ -103,18 +105,18 @@ impl<const W: usize, const H: usize> Fb<W, H> {
         let (mut inside_ca, dx_ca, dy_ca) = inside(c, a, min);
         let dn_ca = dy_ca - dx_ca * (max.0 - min.0);
 
-        let mut inside_ab_bc = ((inside_ab + 0x8000) << 16) | (inside_bc + 0x8000);
-        let mut dx_ab_bc = dx_ab * (1 << 16) + dx_bc;
-        let mut dn_ab_bc = dn_ab * (1 << 16) + dn_bc;
-        let mut inside_ca2 = ((inside_ca + 0x8000) << 16) | (/*inside_bc +*/ 0x8000);
-        let mut dx_ca2 = dx_ca * (1 << 16) + dx_ca;
-        let mut dn_ca2 = dn_ca * (1 << 16) + dn_ca;
+        // let mut inside_ab_bc = ((inside_ab + 0x8000) << 16) | (inside_bc + 0x8000);
+        // let mut dx_ab_bc = dx_ab * (1 << 16) + dx_bc;
+        // let mut dn_ab_bc = dn_ab * (1 << 16) + dn_bc;
+        // let mut inside_ca2 = ((inside_ca + 0x8000) << 16) | (/*inside_bc +*/ 0x8000);
+        // let mut dx_ca2 = dx_ca * (1 << 16) + dx_ca;
+        // let mut dn_ca2 = dn_ca * (1 << 16) + dn_ca;
 
-        let mut ptr = unsafe { ptr.offset((min.1 * W as i32 + min.0) as isize) };
+        let mut ptr = unsafe { self.0.offset((min.1 * W as i32 + min.0) as isize) };
         let line_skip = W as isize - (max.0 - min.0) as isize;
 
-        for y in min.1..max.1 {
-            for x in min.0..max.0 {
+        for _ in min.1..max.1 {
+            for _ in min.0..max.0 {
                 if /*inside_ab_bc as usize & inside_ca2 as usize & 0x80008000 == 0x80008000*/ (inside_ab | inside_bc | inside_ca) >= 0 {
                     // Always within bounds
                     unsafe { ptr.write_volatile(px); }
@@ -123,38 +125,22 @@ impl<const W: usize, const H: usize> Fb<W, H> {
                 inside_ab += dx_ab;
                 inside_bc += dx_bc;
                 inside_ca += dx_ca;
-                inside_ab_bc += dx_ab_bc;
-                inside_ca2 += dx_ca2;
+                // inside_ab_bc += dx_ab_bc;
+                // inside_ca2 += dx_ca2;
                 ptr = unsafe { ptr.add(1) };
             }
 
             inside_ab += dn_ab;
             inside_bc += dn_bc;
             inside_ca += dn_ca;
-            inside_ab_bc += dn_ab_bc;
-            inside_ca2 += dn_ca2;
+            // inside_ab_bc += dn_ab_bc;
+            // inside_ca2 += dn_ca2;
             ptr = unsafe { ptr.offset(line_skip) };
         }
     }
 }
 
 static mut CASTLE: [u8; 15750] = *include_bytes!("../processed/castle.data");
-
-#[derive(Copy, Clone, Debug, bytemuck::Zeroable, bytemuck::Pod)]
-#[repr(C)]
-struct ModelPos {
-    x: i16,
-    y: i16,
-    z: i16,
-}
-
-#[derive(Copy, Clone, Debug, bytemuck::Zeroable, bytemuck::Pod)]
-#[repr(C)]
-struct ModelTri {
-    a: ModelPos,
-    b: ModelPos,
-    c: ModelPos,
-}
 
 #[no_mangle]
 #[link_section = ".iwram"]
@@ -163,14 +149,8 @@ extern "C" fn main() -> ! {
 
     writeln!(logger, "Starting...").unwrap();
 
-    let castle = bytemuck::cast_slice_mut::<_, ModelTri>(unsafe { &mut CASTLE });
+    let castle = bytemuck::cast_slice_mut::<_, ModelTri>(unsafe { &mut (*core::ptr::addr_of_mut!(CASTLE))[..] });
     castle.sort_unstable_by_key(|t| t.a.y);
-
-    for tri in &castle[..30] {
-        writeln!(logger, "Tri: {tri:?}");
-    }
-
-    writeln!(logger, "Polygon at {:?}", Fb::<160, 128>::put_polygon as fn(_, _, _, _, _));
 
     // Enable vblank
     DISPSTAT.write(DisplayStatus::new()
@@ -200,37 +180,21 @@ extern "C" fn main() -> ! {
 
         fb.clear(Color::BLUE);
 
-        let render_start = black_box(TIMER2_COUNT.read());
-
-        let swing = ((tick as isize % 32) - 16).abs() / 2;
-        // for x in 0..16 {
-        //     for y in 0..12 {
-        //         fb.put_polygon(
-        //             black_box((0 + x * 8, 0 + y * 8 + swing)),
-        //             black_box((8 + x * 8, 8 + y * 8 + swing)),
-        //             black_box((0 + x * 8, 8 + y * 8 + swing)),
-        //             black_box(Color::WHITE),
-        //         );
-        //         fb.put_polygon(
-        //             black_box((0 + x * 8, 0 + y * 8 + swing)),
-        //             black_box((8 + x * 8, 0 + y * 8 + swing)),
-        //             black_box((8 + x * 8, 8 + y * 8 + swing)),
-        //             black_box(Color::RED),
-        //         );
-        //     }
-        // }
-
         type Fp = Fixed<i32, 8>;
 
         use micromath::F32Ext;
         use core::f32::consts::TAU;
 
+        let angle = 1.3;//tick as f32 * 0.1;
+
         let to_fp = |x| Fp::from_raw((x * 256.0) as i32);
-        let dir_x = ((tick as f32 * 0.1).sin(), (tick as f32 * 0.1).cos());
-        let dir_z = ((tick as f32 * 0.1 + TAU / 4.0).sin(), (tick as f32 * 0.1 + TAU / 4.0).cos());
+        let dir_x = (angle.sin(), angle.cos());
+        let dir_z = ((angle + TAU / 4.0).sin(), (angle + TAU / 4.0).cos());
+
+        let render_start = black_box(TIMER2_COUNT.read());
 
         let (ox, oy, oz) = black_box((
-            Fp::wrapping_from(64 + swing as i32),
+            Fp::wrapping_from(64),
             Fp::wrapping_from(0),
             Fp::wrapping_from(48),
         ));
@@ -245,7 +209,7 @@ extern "C" fn main() -> ! {
                 let p = (Fp::from_raw(p.x as i32 * 2), Fp::from_raw(p.y as i32 * 2), Fp::from_raw(p.z as i32 * 2));
                 (
                     vx.0 * p.0 + vx.1 * p.1 + vx.2 * p.2 + ox,
-                    //vy.0 * p.0 + vy.1 * p.1 + vy.2 * p.2 + oy,
+                    vy.0 * p.0 + vy.1 * p.1 + vy.2 * p.2 + oy,
                     vz.0 * p.0 + vz.1 * p.1 + vz.2 * p.2 + oz,
                 )
             };
@@ -255,9 +219,9 @@ extern "C" fn main() -> ! {
             let c = transform(tri.c);
 
             fb.put_polygon(
-                (a.0.into_raw() >> 8, a.1.into_raw() >> 8),
-                (c.0.into_raw() >> 8, c.1.into_raw() >> 8),
-                (b.0.into_raw() >> 8, b.1.into_raw() >> 8),
+                (a.0.into_raw() >> 8, a.2.into_raw() >> 8),
+                (c.0.into_raw() >> 8, c.2.into_raw() >> 8),
+                (b.0.into_raw() >> 8, b.2.into_raw() >> 8),
                 Color::BLACK
                     .with_red((tri.a.y + 000) as u16 / 10)
                     .with_green((tri.a.x + 000) as u16 / 10)
@@ -265,7 +229,7 @@ extern "C" fn main() -> ! {
             );
         }
 
-        let swing = ((tick as isize % 32) - 16).abs() * 2;
+        // let swing = ((tick as isize % 32) - 16).abs() * 2;
         // fb.put_polygon(
         //     (10 + swing, 10),
         //     (130, 32 + swing),
@@ -280,9 +244,9 @@ extern "C" fn main() -> ! {
 
         let frame_end = black_box(TIMER2_COUNT.read());
         if tick % 8 == 0 {
-            let ms = (render_end.saturating_sub(render_start).max(1) as u32 * 1024) * 1000 / 16_780_000;
+            let ms = ((render_end.saturating_sub(render_start).max(1) as u32 * 1024 * 1000) / (16_780_000 / 1000)) as f32 * 0.001;
             let fps = (16_780_000 / 1024) / frame_end.saturating_sub(last_frame).max(1) as u32;
-            writeln!(logger, "fps = {fps}, ms = {ms}");
+            writeln!(logger, "fps = {fps}, ms = {ms}").unwrap();
         }
         last_frame = frame_end;
     }

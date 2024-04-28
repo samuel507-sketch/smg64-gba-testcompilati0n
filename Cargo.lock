@@ -91,7 +91,15 @@ dependencies = [
  "bytemuck",
  "gba",
  "micromath",
+ "sm64-gba-common",
  "wavefront",
+]
+
+[[package]]
+name = "sm64-gba-common"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
 ]
 
 [[package]]
