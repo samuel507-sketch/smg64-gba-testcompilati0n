@@ -227,7 +227,7 @@ extern "C" fn main() -> ! {
 
         let to_fp = |x| Fp::from_raw((x * 256.0) as i32);
         let dir_x = ((tick as f32 * 0.1).sin(), (tick as f32 * 0.1).cos());
-        let dir_y = ((tick as f32 * 0.1 + TAU / 4.0).sin(), (tick as f32 * 0.1 + TAU / 4.0).cos());
+        let dir_z = ((tick as f32 * 0.1 + TAU / 4.0).sin(), (tick as f32 * 0.1 + TAU / 4.0).cos());
 
         let (ox, oy, oz) = black_box((
             Fp::wrapping_from(64 + swing as i32),
@@ -235,9 +235,9 @@ extern "C" fn main() -> ! {
             Fp::wrapping_from(48),
         ));
         let (vx, vy, vz) = black_box((
-            (to_fp(dir_x.0), to_fp(dir_x.1), Fp::wrapping_from(0)),
-            (to_fp(dir_y.0), to_fp(dir_y.1), 0),
-            (Fp::wrapping_from(0), Fp::wrapping_from(0), Fp::wrapping_from(1)),
+            (to_fp(dir_x.0), Fp::wrapping_from(0), to_fp(dir_x.1)),
+            (Fp::wrapping_from(0), Fp::wrapping_from(1), Fp::wrapping_from(0)),
+            (to_fp(dir_z.0), Fp::wrapping_from(0), to_fp(dir_z.1)),
         ));
 
         for tri in &*castle {
@@ -256,8 +256,8 @@ extern "C" fn main() -> ! {
 
             fb.put_polygon(
                 (a.0.into_raw() >> 8, a.1.into_raw() >> 8),
-                (b.0.into_raw() >> 8, b.1.into_raw() >> 8),
                 (c.0.into_raw() >> 8, c.1.into_raw() >> 8),
+                (b.0.into_raw() >> 8, b.1.into_raw() >> 8),
                 Color::BLACK
                     .with_red((tri.a.y + 000) as u16 / 10)
                     .with_green((tri.a.x + 000) as u16 / 10)
