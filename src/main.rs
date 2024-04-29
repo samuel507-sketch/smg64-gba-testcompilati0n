@@ -1,11 +1,15 @@
-#![feature(generic_const_exprs)]
+#![feature(generic_const_exprs, core_intrinsics)]
 #![allow(incomplete_features)]
 #![no_std]
 #![no_main]
 
 use common::{ModelPos, ModelTri};
 
-use core::{fmt::Write, hint::black_box};
+use core::{
+    fmt::Write,
+    hint::black_box,
+    intrinsics::{likely, unlikely},
+};
 use gba::prelude::*;
 
 type Fp = Fixed<i32, 8>;
@@ -72,7 +76,14 @@ impl<const W: usize, const H: usize, const STRIDE: usize> Fb<W, H, STRIDE> {
     #[link_section = ".iwram"]
     #[inline(never)]
     #[instruction_set(arm::a32)]
-    pub fn put_polygon(self, a: (i32, i32), b: (i32, i32), c: (i32, i32), px: Color) {
+    pub fn put_polygon(
+        self,
+        a: (i32, i32),
+        b: (i32, i32),
+        c: (i32, i32),
+        px: Color,
+        draws: &mut usize,
+    ) {
         let inside = |a: (i32, i32), b: (i32, i32), p: (i32, i32)| {
             let d1 = (b.0 - a.0) * (p.1 - a.1);
             let d2 = (b.1 - a.1) * (p.0 - a.0);
@@ -88,8 +99,8 @@ impl<const W: usize, const H: usize, const STRIDE: usize> Fb<W, H, STRIDE> {
 
         let min = (a.0.min(b.0).min(c.0).max(0), a.1.min(b.1).min(c.1).max(0));
         let max = (
-            (a.0.max(b.0).max(c.0) + 1).min(W as i32),
-            (a.1.max(b.1).max(c.1) + 1).min(H as i32),
+            a.0.max(b.0).max(c.0).min(W as i32),
+            a.1.max(b.1).max(c.1).min(H as i32),
         );
 
         let w = max.0 - min.0;
@@ -110,24 +121,12 @@ impl<const W: usize, const H: usize, const STRIDE: usize> Fb<W, H, STRIDE> {
         let dn_ca = dy_ca - dx_ca * w;
 
         // Boundary condition: make sure we don't underdraw on the positive edges, leading to gaps
-        if dx_ab > 0 {
-            inside_ab += dx_ab;
-        }
-        if dx_bc > 0 {
-            inside_bc += dx_bc;
-        }
-        if dx_ca > 0 {
-            inside_ca += dx_ca;
-        }
-        if dy_ab > 0 {
-            inside_ab += dy_ab;
-        }
-        if dy_bc > 0 {
-            inside_bc += dy_bc;
-        }
-        if dy_ca > 0 {
-            inside_ca += dy_ca;
-        }
+        inside_ab += dx_ab.max(0);
+        inside_bc += dx_bc.max(0);
+        inside_ca += dx_ca.max(0);
+        inside_ab += dy_ab.max(0);
+        inside_bc += dy_bc.max(0);
+        inside_ca += dy_ca.max(0);
 
         let mut ptr = unsafe { self.0.offset((min.1 * STRIDE as i32 + min.0) as isize) };
         let line_skip = STRIDE as isize - w as isize;
@@ -139,16 +138,20 @@ impl<const W: usize, const H: usize, const STRIDE: usize> Fb<W, H, STRIDE> {
 
             while ptr != row_end {
                 if (inside_ab | inside_bc | inside_ca) >= 0 {
-                    // Always within bounds
                     unsafe {
+                        // Always within bounds
                         ptr.write_volatile(px);
                     }
+                    // *draws += 1;
+                }
+
+                unsafe {
+                    ptr = ptr.add(1);
                 }
 
                 inside_ab += dx_ab;
                 inside_bc += dx_bc;
                 inside_ca += dx_ca;
-                ptr = unsafe { ptr.add(1) };
             }
 
             inside_ab += dn_ab;
@@ -188,10 +191,12 @@ extern "C" fn main() -> ! {
 
     let mut pos_x = 0.0;
     let mut pos_y = 0.0;
-    let mut angle = 0.0;
-    let mut scale = 0.8;
+    let mut angle = 1.0;
+    let mut scale = 1.8;
 
     loop {
+        let mut draws = 0;
+
         let keys = KEYINPUT.read();
 
         DISPCNT.write(
@@ -283,6 +288,7 @@ extern "C" fn main() -> ! {
                 //     .with_red((tri.a.y + 000) as u16 / 10)
                 //     .with_green((tri.a.x + 000) as u16 / 10)
                 //     .with_blue((tri.a.z + 000) as u16 / 10),
+                &mut draws,
             );
         }
 
@@ -306,6 +312,7 @@ extern "C" fn main() -> ! {
                 * 0.001;
             let fps = (16_780_000 / 1024) / frame_end.saturating_sub(last_frame).max(1) as u32;
             writeln!(logger, "fps = {fps}, ms = {ms}").unwrap();
+            writeln!(logger, "draws = {draws}, ideal = {}", 128 * 96).unwrap();
         }
         last_frame = frame_end;
     }

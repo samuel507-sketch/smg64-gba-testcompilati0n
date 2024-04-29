@@ -14,6 +14,9 @@ opt-level = 3
 overflow-checks = false
 debug = "line-tables-only"
 
+[profile.release]
+#codegen-units = 1
+
 [build-dependencies]
 common.workspace = true
 bytemuck.workspace = true
