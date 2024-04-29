@@ -1,5 +1,7 @@
 # Super Mario 64, GBA Edition
 
+![A screenshot showing Peach's Castle, the starting stage](doc/sm64-gba.png)
+
 ## Status
 
 - [-] Rendering
