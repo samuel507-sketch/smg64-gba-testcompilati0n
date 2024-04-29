@@ -63,10 +63,11 @@ fn main() {
 
         for tri in obj.triangles() {
             let elem = |pos: [_; 3], i| (pos[i] * 1000.0) as i16;
+            // Swap y and z because y = up is stupid
             let pos = |i: usize| ModelPos {
                 x: elem(tri[i].position(), 0),
-                y: elem(tri[i].position(), 1),
-                z: elem(tri[i].position(), 2),
+                y: elem(tri[i].position(), 2),
+                z: elem(tri[i].position(), 1),
             };
 
             let intensity = 0.5 - Vec3::<f32>::from(tri[0].normal().unwrap()).normalized().y * 0.5;
@@ -81,7 +82,7 @@ fn main() {
         }
     }
 
-    tris.sort_by_key(|t| t.a.y.max(t.b.y).max(t.c.y));
+    tris.sort_by_key(|t| t.a.z.max(t.b.z).max(t.c.z));
 
     fs::write("processed/castle.data", bytemuck::cast_slice(&tris)).unwrap();
 }

@@ -3,11 +3,15 @@ name = "sm64-gba"
 version = "0.1.0"
 edition = "2021"
 
+[features]
+metrics = []
+
 [dependencies]
 common.workspace = true
 bytemuck.workspace = true
 gba.workspace = true
 micromath.workspace = true
+derive_more = "0.99.17"
 
 [profile.dev]
 opt-level = 3
