@@ -19,7 +19,7 @@ use crate::{
     math::{Fp, Transform, Vec3},
     util::{Counter, Metrics},
 };
-use common::{ModelPos, ModelTri};
+use common::{Castle, ModelPos, ModelTri};
 
 use core::{
     fmt::Write,
@@ -36,7 +36,7 @@ fn panic_handler(info: &core::panic::PanicInfo) -> ! {
     loop {}
 }
 
-static CASTLE: [u8; 17500] = *include_bytes!("../processed/castle.data");
+static CASTLE: [u8; 28000] = *include_bytes!("../processed/castle.data");
 
 #[no_mangle]
 #[link_section = ".iwram"]
@@ -47,7 +47,7 @@ extern "C" fn main() -> ! {
 
     writeln!(logger, "Starting...").unwrap();
 
-    let castle = bytemuck::cast_slice::<_, ModelTri>(&CASTLE[..]);
+    let castle: &Castle = bytemuck::from_bytes(&CASTLE[..]);
 
     // Enable vblank
     DISPSTAT.write(DisplayStatus::new().with_irq_vblank(true));
@@ -120,19 +120,32 @@ extern "C" fn main() -> ! {
 
         let render_start = black_box(TIMER2_COUNT.read());
 
-        let trans = camera.to_transform();
+        let cam_output = camera.to_output();
 
-        for tri in &*castle {
-            if (tri.a.x - tri.b.x).abs() > 10000 {
-                continue;
-            }
+        let axes = [
+            (&castle.axis_neg_x, -Vec3::unit_x()),
+            (&castle.axis_pos_x, Vec3::unit_x()),
+            (&castle.axis_neg_y, -Vec3::unit_y()),
+            (&castle.axis_pos_y, Vec3::unit_y()),
+            (&castle.axis_neg_z, -Vec3::unit_z()),
+            (&castle.axis_pos_z, Vec3::unit_z()),
+        ];
+        let axis = axes
+            .iter()
+            .max_by_key(|(_, dir)| cam_output.dir.dot(*dir))
+            .unwrap()
+            .0;
+
+        for e in axis {
+            let tri = castle.tris[e.tri_idx as usize];
+
             let transform = |p: ModelPos| {
                 let p = Vec3::new(
                     Fp::from_raw(p.x as i32),
                     Fp::from_raw(p.y as i32),
                     Fp::from_raw(p.z as i32),
                 );
-                p.apply(&trans)
+                p.apply(&cam_output.to_screen)
             };
 
             let a = transform(tri.a);
@@ -159,8 +172,8 @@ extern "C" fn main() -> ! {
 
             fb.put_polygon(
                 to_px(a),
-                to_px(c),
                 to_px(b),
+                to_px(c),
                 Color(tri.color),
                 &mut metrics.draws,
             );

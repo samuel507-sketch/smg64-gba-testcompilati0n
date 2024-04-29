@@ -14,7 +14,7 @@ impl Camera {
         }
     }
 
-    pub fn to_transform(&self) -> Transform {
+    pub fn to_output(&self) -> CameraOutput {
         let scale = Fp::from_f32(1.0);
         let z_scale = Fp::from_f32(1.0);
 
@@ -22,25 +22,36 @@ impl Camera {
         use core::f32::consts::TAU;
         use micromath::F32Ext;
 
-        let x = self.ori.x.to_f32() + TAU * 0.25;
-        let y = self.ori.x.to_f32();
+        let right_angle = self.ori.x.to_f32() + TAU * 0.25;
+        let fwd_angle = self.ori.x.to_f32();
 
-        Transform {
+        let to_screen = Transform {
             offs: -self.pos,
             dx: Vec3::new(
-                Fp::from_f32(x.sin()) * scale,
+                Fp::from_f32(right_angle.sin()) * scale,
                 Fp::zero(),
-                Fp::from_f32(x.cos()) * z_scale,
+                Fp::from_f32(right_angle.cos()) * z_scale,
             ),
             dy: Vec3::new(
-                Fp::from_f32(y.sin()) * scale,
+                Fp::from_f32(fwd_angle.sin()) * scale,
                 Fp::zero(),
-                Fp::from_f32(y.cos()) * z_scale,
+                Fp::from_f32(fwd_angle.cos()) * z_scale,
             ),
             dz: Vec3::new(Fp::zero(), scale, Fp::zero()),
-            // dx: Vec3::new(scale, Fp::zero(), Fp::zero()),
-            // dy: Vec3::new(Fp::zero(), Fp::zero(), scale),
-            // dz: Vec3::new(Fp::zero(), scale, Fp::zero()),
+        };
+
+        CameraOutput {
+            to_screen,
+            dir: Vec3::new(
+                Fp::from_f32(fwd_angle.sin()),
+                Fp::from_f32(fwd_angle.cos()),
+                Fp::zero(),
+            ),
         }
     }
+}
+
+pub struct CameraOutput {
+    pub to_screen: Transform,
+    pub dir: Vec3,
 }

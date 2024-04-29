@@ -1,6 +1,8 @@
+#![feature(generic_arg_infer)]
+
 extern crate std;
 
-use common::{ModelPos, ModelTri};
+use common::{AxisElem, Castle, ModelPos, ModelTri};
 
 use std::{
     collections::HashMap,
@@ -14,23 +16,15 @@ fn main() {
     let model = wavefront::Obj::from_file("rom-data/castle.obj").unwrap();
     let mtl = fs::read_to_string("rom-data/castle.mtl").unwrap();
 
-    let (min, max) = model
-        .triangles()
-        .flatten()
-        .map(|vert| vert.position())
-        .fold(([f32::MAX; 3], [f32::MIN; 3]), |(mut min, mut max), p| {
-            for i in 0..3 {
-                min[i] = min[i].min(p[i]);
-                max[i] = max[i].max(p[i]);
-            }
-            (min, max)
-        });
-
-    println!("cargo:warning = min = {min:?}, max = {max:?}");
+    let mut textures = HashMap::<&str, _>::default();
 
     let mut tris = Vec::new();
-
-    let mut textures = HashMap::<&str, _>::default();
+    let mut axis_pos_x = Vec::new();
+    let mut axis_neg_x = Vec::new();
+    let mut axis_pos_y = Vec::new();
+    let mut axis_neg_y = Vec::new();
+    let mut axis_pos_z = Vec::new();
+    let mut axis_neg_z = Vec::new();
 
     for (_, obj) in model.objects() {
         let mat = obj.material().unwrap_or("");
@@ -63,12 +57,31 @@ fn main() {
 
         for tri in obj.triangles() {
             let elem = |pos: [_; 3], i| (pos[i] * 1000.0) as i16;
-            // Swap y and z because y = up is stupid
+            // Swap y and z because y = up is stupid. Mirror x accordingly.
             let pos = |i: usize| ModelPos {
-                x: elem(tri[i].position(), 0),
+                x: -elem(tri[i].position(), 0),
                 y: elem(tri[i].position(), 2),
                 z: elem(tri[i].position(), 1),
             };
+
+            axis_pos_x.push(AxisElem {
+                tri_idx: tris.len() as u16,
+            });
+            axis_neg_x.push(AxisElem {
+                tri_idx: tris.len() as u16,
+            });
+            axis_pos_y.push(AxisElem {
+                tri_idx: tris.len() as u16,
+            });
+            axis_neg_y.push(AxisElem {
+                tri_idx: tris.len() as u16,
+            });
+            axis_pos_z.push(AxisElem {
+                tri_idx: tris.len() as u16,
+            });
+            axis_neg_z.push(AxisElem {
+                tri_idx: tris.len() as u16,
+            });
 
             let intensity = 0.5 - Vec3::<f32>::from(tri[0].normal().unwrap()).normalized().y * 0.5;
             tris.push(ModelTri {
@@ -82,7 +95,47 @@ fn main() {
         }
     }
 
-    tris.sort_by_key(|t| t.a.z.max(t.b.z).max(t.c.z));
+    axis_pos_x.sort_by_key(|e| {
+        let t = &tris[e.tri_idx as usize];
+        t.a.x + t.b.x + t.c.x
+    });
+    axis_neg_x.sort_by_key(|e| {
+        let t = &tris[e.tri_idx as usize];
+        -(t.a.x + t.b.x + t.c.x)
+    });
+    axis_pos_y.sort_by_key(|e| {
+        let t = &tris[e.tri_idx as usize];
+        -(t.a.y + t.b.y + t.c.y)
+    });
+    axis_neg_y.sort_by_key(|e| {
+        let t = &tris[e.tri_idx as usize];
+        t.a.y + t.b.y + t.c.y
+    });
+    axis_pos_z.sort_by_key(|e| {
+        let t = &tris[e.tri_idx as usize];
+        -(t.a.z + t.b.z + t.c.z)
+    });
+    axis_neg_z.sort_by_key(|e| {
+        let t = &tris[e.tri_idx as usize];
+        t.a.z + t.b.z + t.c.z
+    });
 
-    fs::write("processed/castle.data", bytemuck::cast_slice(&tris)).unwrap();
+    let model = Castle {
+        tris: *<&[_; _]>::try_from(&tris[..])
+            .unwrap_or_else(|_| panic!("{} is the wrong length", tris.len())),
+        axis_pos_x: *<&[_; _]>::try_from(&axis_pos_x[..])
+            .unwrap_or_else(|_| panic!("{} is the wrong length", axis_pos_x.len())),
+        axis_neg_x: *<&[_; _]>::try_from(&axis_neg_x[..])
+            .unwrap_or_else(|_| panic!("{} is the wrong length", axis_neg_x.len())),
+        axis_pos_y: *<&[_; _]>::try_from(&axis_pos_y[..])
+            .unwrap_or_else(|_| panic!("{} is the wrong length", axis_pos_y.len())),
+        axis_neg_y: *<&[_; _]>::try_from(&axis_neg_y[..])
+            .unwrap_or_else(|_| panic!("{} is the wrong length", axis_neg_y.len())),
+        axis_pos_z: *<&[_; _]>::try_from(&axis_pos_z[..])
+            .unwrap_or_else(|_| panic!("{} is the wrong length", axis_pos_z.len())),
+        axis_neg_z: *<&[_; _]>::try_from(&axis_neg_z[..])
+            .unwrap_or_else(|_| panic!("{} is the wrong length", axis_neg_z.len())),
+    };
+
+    fs::write("processed/castle.data", bytemuck::bytes_of(&model)).unwrap();
 }

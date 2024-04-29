@@ -8,6 +8,10 @@ type FixedInner = Fixed<i32, 8>;
     Copy,
     Clone,
     Default,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
     dm::Add,
     dm::AddAssign,
     dm::Sub,
@@ -85,6 +89,19 @@ impl Vec3 {
     pub const fn zero() -> Self {
         Self::new(Fp::zero(), Fp::zero(), Fp::zero())
     }
+    #[inline(always)]
+    pub const fn unit_x() -> Self {
+        Self::new(Fp::one(), Fp::zero(), Fp::zero())
+    }
+    #[inline(always)]
+    pub const fn unit_y() -> Self {
+        Self::new(Fp::zero(), Fp::one(), Fp::zero())
+    }
+    #[inline(always)]
+    pub const fn unit_z() -> Self {
+        Self::new(Fp::zero(), Fp::zero(), Fp::one())
+    }
+
     #[inline]
     pub fn dot(self, other: Self) -> Fp {
         (self * other).sum()
