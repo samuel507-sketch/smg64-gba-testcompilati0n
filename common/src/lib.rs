@@ -14,4 +14,5 @@ pub struct ModelTri {
     pub a: ModelPos,
     pub b: ModelPos,
     pub c: ModelPos,
+    pub color: u16,
 }
