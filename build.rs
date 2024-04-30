@@ -16,6 +16,8 @@ fn main() {
     let model = wavefront::Obj::from_file("rom-data/castle.obj").unwrap();
     let mtl = fs::read_to_string("rom-data/castle.mtl").unwrap();
 
+    let sun_dir = Vec3::new(0.4, 0.4, -1.0).normalized();
+
     let mut textures = HashMap::<&str, _>::default();
 
     let mut tris = Vec::new();
@@ -83,7 +85,11 @@ fn main() {
                 tri_idx: tris.len() as u16,
             });
 
-            let intensity = 0.5 - Vec3::<f32>::from(tri[0].normal().unwrap()).normalized().y * 0.5;
+            let intensity = 0.6
+                + Vec3::<f32>::from(tri[0].normal().unwrap())
+                    .normalized()
+                    .dot(-sun_dir)
+                    * 0.4;
             tris.push(ModelTri {
                 a: pos(0),
                 b: pos(1),

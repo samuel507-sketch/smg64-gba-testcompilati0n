@@ -60,7 +60,7 @@ impl<const W: usize, const H: usize, const STRIDE: usize> Fb<W, H, STRIDE> {
         b: (i32, i32),
         c: (i32, i32),
         px: Color,
-        draws: &mut Counter,
+        metrics: &mut Metrics,
     ) {
         let inside = |a: (i32, i32), b: (i32, i32), p: (i32, i32)| {
             let d1 = (b.0 - a.0) * (p.1 - a.1);
@@ -120,8 +120,10 @@ impl<const W: usize, const H: usize, const STRIDE: usize> Fb<W, H, STRIDE> {
                         // Always within bounds
                         ptr.write_volatile(px);
                     }
-                    draws.count(1);
+                    metrics.pixels_drawn.count(1);
                 }
+
+                metrics.pixels_tested.count(1);
 
                 unsafe {
                     ptr = ptr.add(1);

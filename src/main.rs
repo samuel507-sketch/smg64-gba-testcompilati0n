@@ -97,10 +97,10 @@ extern "C" fn main() -> ! {
             camera.ori.x -= Fp::from_f32(3.0) * dt;
         }
         if keys.l() {
-            scale *= 1.03;
+            camera.pos.z -= Fp::from_f32(10.0) * dt;
         }
         if keys.r() {
-            scale /= 1.03;
+            camera.pos.z += Fp::from_f32(10.0) * dt;
         }
 
         use core::f32::consts::TAU;
@@ -170,13 +170,8 @@ extern "C" fn main() -> ! {
                 )
             };
 
-            fb.put_polygon(
-                to_px(a),
-                to_px(b),
-                to_px(c),
-                Color(tri.color),
-                &mut metrics.draws,
-            );
+            fb.put_polygon(to_px(a), to_px(b), to_px(c), Color(tri.color), &mut metrics);
+            metrics.polygons_drawn.count(1);
         }
 
         let render_end = black_box(TIMER2_COUNT.read());

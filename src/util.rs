@@ -32,12 +32,16 @@ impl Counter {
 
 #[derive(Default)]
 pub struct Metrics {
-    pub draws: Counter,
+    pub pixels_tested: Counter,
+    pub pixels_drawn: Counter,
+    pub polygons_drawn: Counter,
 }
 
 impl Metrics {
     pub fn new_frame(&mut self) {
-        self.draws.reset();
+        self.pixels_tested.reset();
+        self.pixels_drawn.reset();
+        self.polygons_drawn.reset();
     }
 
     #[cfg(not(feature = "metrics"))]
@@ -45,6 +49,8 @@ impl Metrics {
 
     #[cfg(feature = "metrics")]
     pub fn display(&self, w: &mut impl Write) {
-        writeln!(w, "Draws: {}", self.draws.0).unwrap();
+        writeln!(w, "Pixels tested: {}", self.pixels_tested.0).unwrap();
+        writeln!(w, "Pixels drawn: {}", self.pixels_drawn.0).unwrap();
+        writeln!(w, "Polygons drawn: {}", self.polygons_drawn.0).unwrap();
     }
 }
