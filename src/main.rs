@@ -83,10 +83,10 @@ extern "C" fn main() -> ! {
         );
         flip = !flip;
 
-        BG2PA.write(Fixed::<i16, 8>::from_raw(/*171*/ 137));
-        BG2PD.write(Fixed::<i16, 8>::from_raw(/*207*/ 154));
+        BG2PA.write(const { Fixed::<i16, 8>::from_raw((256.0 * Fb::W as f32 / 240.0) as i16) });
+        BG2PD.write(const { Fixed::<i16, 8>::from_raw((256.0 * Fb::H as f32 / 160.0) as i16) });
 
-        let fb = Fb::<128, 96, 160>::new(VIDEO5_VRAM.get_frame(flip as usize).unwrap());
+        let fb = Fb::new(VIDEO5_VRAM.get_frame(flip as usize).unwrap());
 
         fb.clear(Color::CYAN);
 
@@ -165,8 +165,8 @@ extern "C" fn main() -> ! {
                 let stretch = unsafe { math::recip_0_256(p.z.int()) };
 
                 (
-                    (p.x * stretch * Fp::from_i32(64)).int() + 64,
-                    (p.y * stretch * Fp::from_i32(-48)).int() + 48,
+                    (p.x * stretch * Fp::from_i32(Fb::HALF_W)).int() + Fb::HALF_W,
+                    (p.y * stretch * Fp::from_i32(-Fb::HALF_H)).int() + Fb::HALF_H,
                 )
             };
 
