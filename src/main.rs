@@ -75,7 +75,7 @@ extern "C" fn main() -> ! {
 
     let mut dt = Fp::from_f32(1.0 / 30.0); // Optimistic!
 
-    let mut mario = Mario::default();
+    let mut mario = Mario::new();
 
     loop {
         metrics.new_frame();
@@ -141,6 +141,7 @@ extern "C" fn main() -> ! {
         }
 
         mario.tick(dt, &stage);
+        mario.handle_input(dt, keys);
 
         let render_start = black_box(TIMER2_COUNT.read());
 
@@ -184,7 +185,6 @@ extern "C" fn main() -> ! {
             let fps = (16_780_000 / 1024) / frame_end.saturating_sub(last_frame).max(1) as u32;
             writeln!(logger, "fps = {fps}, dt = {}, ms = {ms}", dt.to_f32()).unwrap();
             metrics.display(&mut logger);
-            writeln!(logger, "player z = {}", mario.pos.z.to_f32()).unwrap();
         }
         tick += 1;
         // Handling edge case where the cycle counter overflows

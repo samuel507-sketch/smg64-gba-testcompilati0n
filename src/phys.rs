@@ -1,31 +1,54 @@
 use super::*;
 
-#[derive(Default)]
 pub struct Mario {
+    // State
     pub pos: Vec3,
     pub vel: Vec3,
+
+    // Secondary state
     pub floor_z: Option<Fp>,
+    pub on_ground: bool,
 }
 
 impl Mario {
+    pub fn new() -> Self {
+        Self {
+            pos: Vec3::new(Fp::zero(), Fp::zero(), Fp::from_i32(1)),
+            vel: Vec3::zero(),
+            floor_z: None,
+            on_ground: false,
+        }
+    }
+
     pub fn tick(&mut self, dt: Fp, stage: &Stage) {
         self.pos += self.vel * Vec3::splat(dt);
-        self.vel.z -= Fp::from_f32(0.3);
 
         // Search for floors
-        self.floor_z = stage
+        let floor = stage
             .tris
             .iter()
             .filter_map(|tri| tri_z_at(self.pos, tri))
+            .filter(|z| self.pos.z >= *z - Fp::from_i32(1))
             .max();
 
         // Collide with floor
-        if let Some(z) = self.floor_z {
+        self.on_ground = false;
+        if let Some(z) = floor {
             self.floor_z = Some(z);
-            if self.pos.z < z {
+            if self.pos.z <= z {
                 self.pos.z = z;
                 self.vel.z = Fp::zero();
+                self.on_ground = true;
             }
+        }
+
+        // Apply gravity
+        self.vel.z -= Fp::from_f32(1.0);
+    }
+
+    pub fn handle_input(&mut self, dt: Fp, keys: KeyInput) {
+        if keys.a() && self.on_ground {
+            self.vel.z = Fp::from_f32(7.5);
         }
     }
 }
