@@ -24,7 +24,7 @@ type FixedInner = Fixed<i32, 8>;
 #[mul(forward)]
 #[mul_assign(forward)]
 #[repr(transparent)]
-pub struct Fp(Fixed<i32, 8>);
+pub struct Fp(FixedInner);
 
 impl Fp {
     #[inline(always)]
@@ -86,6 +86,10 @@ impl Vec3 {
         Self { x, y, z }
     }
     #[inline(always)]
+    pub const fn splat(e: Fp) -> Self {
+        Self::new(e, e, e)
+    }
+    #[inline(always)]
     pub const fn zero() -> Self {
         Self::new(Fp::zero(), Fp::zero(), Fp::zero())
     }
@@ -128,18 +132,25 @@ pub struct Transform {
     pub dz: Vec3,
 }
 
-// SAFETY: `x` must be in the range `0..256`
-pub unsafe fn recip_0_256(x: i32) -> Fp {
-    debug_assert!((0..256).contains(&x));
-    static LUT: [Fp; 256] = const {
-        let mut arr = [Fp::zero(); 256];
+pub unsafe fn recip<const NUMERATOR: i32>(x: i32) -> Fp {
+    const RANGE: core::ops::Range<i32> = -2048..2048;
+    const SIZE: usize = (RANGE.end - RANGE.start) as usize;
+
+    // TODO: Remove when we're sure everything is fine
+    assert!(RANGE.contains(&x), "{RANGE:?} does not contain {x}");
+
+    const fn generate_lut<const NUMERATOR: i32>() -> [Fp; SIZE] {
+        let mut arr = [Fp::zero(); SIZE];
         let mut i = 0;
-        while i < 256 {
-            arr[i] = Fp::from_f32(1.0 / i as f32);
+        while i < SIZE {
+            let res = NUMERATOR as f32 / ((RANGE.start + i as i32) as f32);
+            arr[i] = Fp::from_f32(res);
             i += 1;
         }
         arr
-    };
+    }
 
-    *LUT.get_unchecked(x as usize)
+    let lut = const { generate_lut::<NUMERATOR>() };
+
+    *lut.get_unchecked((x - RANGE.start) as usize)
 }

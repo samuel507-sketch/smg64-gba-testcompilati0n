@@ -15,8 +15,8 @@ impl Camera {
     }
 
     pub fn to_output(&self) -> CameraOutput {
-        let scale = Fp::from_f32(1.0);
-        let z_scale = Fp::from_f32(1.0);
+        let scale = Fp::from_f32(4.0);
+        let z_scale = Fp::from_f32(4.0);
 
         // TODO: Remove f32 ops
         use core::f32::consts::TAU;

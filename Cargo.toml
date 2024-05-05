@@ -19,6 +19,7 @@ overflow-checks = false
 debug = "line-tables-only"
 
 [profile.release]
+# overflow-checks = true
 #codegen-units = 1
 
 [build-dependencies]

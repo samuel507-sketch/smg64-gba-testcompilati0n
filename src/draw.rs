@@ -54,14 +54,22 @@ impl Fb {
     }
     */
 
+    #[inline(always)]
+    pub unsafe fn ptr_at(self, x: usize, y: usize) -> *mut Color {
+        self.0.add(Self::STRIDE * y + x)
+    }
+
     #[link_section = ".iwram"]
-    #[inline(never)]
+    #[inline]
     #[instruction_set(arm::a32)]
-    pub fn put_polygon(
+    pub fn put_tri(
         self,
         a: (i32, i32),
         b: (i32, i32),
         c: (i32, i32),
+        a_z: Fp,
+        b_z: Fp,
+        c_z: Fp,
         px: Color,
         metrics: &mut Metrics,
     ) {
@@ -73,7 +81,7 @@ impl Fb {
         let area = edge(a, b, c);
 
         // Backface culling
-        if area < 0 {
+        if area <= 0 {
             return;
         }
 
@@ -100,34 +108,40 @@ impl Fb {
             (d1 + d2, dx, dy)
         }
 
-        let (mut inside_c, dx_c, dy_c) = inside(a, b, min);
+        let (mut edge_c, dx_c, dy_c) = inside(a, b, min);
         let dn_c = dy_c - dx_c * w;
-        let (mut inside_a, dx_a, dy_a) = inside(b, c, min);
+        let (mut edge_a, dx_a, dy_a) = inside(b, c, min);
         let dn_a = dy_a - dx_a * w;
-        let (mut inside_b, dx_b, dy_b) = inside(c, a, min);
+        let (mut edge_b, dx_b, dy_b) = inside(c, a, min);
         let dn_b = dy_b - dx_b * w;
 
         // Boundary condition: make sure we don't underdraw on the positive edges, leading to gaps
-        inside_c += dx_c.max(0);
-        inside_a += dx_a.max(0);
-        inside_b += dx_b.max(0);
-        inside_c += dy_c.max(0);
-        inside_a += dy_a.max(0);
-        inside_b += dy_b.max(0);
+        edge_c += dx_c.max(0);
+        edge_a += dx_a.max(0);
+        edge_b += dx_b.max(0);
+        edge_c += dy_c.max(0);
+        edge_a += dy_a.max(0);
+        edge_b += dy_b.max(0);
 
-        let mut ptr = unsafe {
-            self.0
-                .offset((min.1 * Self::STRIDE as i32 + min.0) as isize)
-        };
+        let mut ptr = unsafe { self.ptr_at(min.0 as usize, min.1 as usize) };
+        let box_end = unsafe { self.ptr_at(min.0 as usize, (min.1 + h) as usize) };
+
         let line_skip = Self::STRIDE as isize - w as isize;
 
-        let box_end = unsafe { ptr.add(Self::STRIDE * h as usize) };
+        let div = (256 * 256) / area.min(256 * 256);
 
         while ptr != box_end {
             let row_end = unsafe { ptr.add(w as usize) };
 
             while ptr != row_end {
-                if (inside_c | inside_a | inside_b) >= 0 {
+                if (edge_c | edge_a | edge_b) >= 0 {
+                    let wa = edge_a * div;
+                    let wb = edge_b * div;
+                    let wc = edge_c * div;
+
+                    let z =
+                        a_z * Fp::from_raw(wa) + b_z * Fp::from_raw(wb) + c_z * Fp::from_raw(wc);
+
                     unsafe {
                         // Always within bounds
                         ptr.write_volatile(px);
@@ -141,15 +155,35 @@ impl Fb {
                     ptr = ptr.add(1);
                 }
 
-                inside_c += dx_c;
-                inside_a += dx_a;
-                inside_b += dx_b;
+                edge_c += dx_c;
+                edge_a += dx_a;
+                edge_b += dx_b;
             }
 
-            inside_c += dn_c;
-            inside_a += dn_a;
-            inside_b += dn_b;
+            edge_c += dn_c;
+            edge_a += dn_a;
+            edge_b += dn_b;
             ptr = unsafe { ptr.offset(line_skip) };
         }
+    }
+
+    #[link_section = ".iwram"]
+    #[inline]
+    #[instruction_set(arm::a32)]
+    pub fn render_tri(self, a: Vec3, b: Vec3, c: Vec3, color: Color, metrics: &mut Metrics) {
+        let to_px = |p: Vec3| {
+            // SAFETY: We already clipped anything off-screen
+            let stretch_x = unsafe { math::recip::<{ Self::HALF_W }>(p.z.int()) };
+            let stretch_y = unsafe { math::recip::<{ -Self::HALF_H }>(p.z.int()) };
+
+            (
+                (p.x * stretch_x).int() + Fb::HALF_W,
+                (p.y * stretch_y).int() + Fb::HALF_H,
+            )
+        };
+
+        self.put_tri(to_px(a), to_px(b), to_px(c), a.z, b.z, c.z, color, metrics);
+
+        metrics.polygons_drawn.count(1);
     }
 }

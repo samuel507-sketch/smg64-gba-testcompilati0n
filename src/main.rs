@@ -152,33 +152,70 @@ extern "C" fn main() -> ! {
             let b = transform(tri.b);
             let c = transform(tri.c);
 
-            // Clipping
-            if !((1..255).contains(&a.z.int())
-                && (1..255).contains(&b.z.int())
-                && (1..255).contains(&c.z.int()))
-            {
+            const NEAR: Fp = Fp::from_f32(2.0);
+            const FAR: Fp = Fp::from_f32(256.0);
+
+            if a.z > FAR || b.z > FAR || c.z > FAR {
                 continue;
             }
 
-            let to_px = |p: Vec3| {
-                // SAFETY: We already clipped anything off-screen
-                let stretch = unsafe { math::recip_0_256(p.z.int()) };
-
-                (
-                    (p.x * stretch * Fp::from_i32(Fb::HALF_W)).int() + Fb::HALF_W,
-                    (p.y * stretch * Fp::from_i32(-Fb::HALF_H)).int() + Fb::HALF_H,
-                )
+            let intersect_near = |mut a: Vec3, mut b: Vec3| {
+                let frac = (b.z - a.z).int().clamp(-1024, 1024);
+                let t = (NEAR - a.z) * unsafe { math::recip::<1>(frac) };
+                Vec3::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, NEAR)
             };
 
-            fb.put_polygon(to_px(a), to_px(b), to_px(c), Color(tri.color), &mut metrics);
-            metrics.polygons_drawn.count(1);
+            match (a.z >= NEAR, b.z >= NEAR, c.z >= NEAR) {
+                // All behind near plane
+                (false, false, false) => {}
+                // All in front of near plane
+                (true, true, true) => fb.render_tri(a, b, c, Color(tri.color), &mut metrics),
+                // One in front of near plane
+                (true, false, false) => fb.render_tri(
+                    a,
+                    intersect_near(a, b),
+                    intersect_near(a, c),
+                    Color(tri.color),
+                    &mut metrics,
+                ),
+                (false, true, false) => fb.render_tri(
+                    intersect_near(a, b),
+                    b,
+                    intersect_near(b, c),
+                    Color(tri.color),
+                    &mut metrics,
+                ),
+                (false, false, true) => fb.render_tri(
+                    intersect_near(a, c),
+                    intersect_near(b, c),
+                    c,
+                    Color(tri.color),
+                    &mut metrics,
+                ),
+                // Two in front of near plane
+                (false, true, true) => {
+                    let ab = intersect_near(a, b);
+                    fb.render_tri(ab, b, c, Color(tri.color), &mut metrics);
+                    fb.render_tri(ab, c, intersect_near(a, c), Color(tri.color), &mut metrics);
+                }
+                (true, false, true) => {
+                    let bc = intersect_near(b, c);
+                    fb.render_tri(bc, c, a, Color(tri.color), &mut metrics);
+                    fb.render_tri(bc, a, intersect_near(a, b), Color(tri.color), &mut metrics);
+                }
+                (true, true, false) => {
+                    let ca = intersect_near(c, a);
+                    fb.render_tri(ca, a, b, Color(tri.color), &mut metrics);
+                    fb.render_tri(ca, b, intersect_near(b, c), Color(tri.color), &mut metrics);
+                }
+            }
         }
 
         let render_end = black_box(TIMER2_COUNT.read());
 
         let frame_end = black_box(TIMER2_COUNT.read());
         if tick % 8 == 0 {
-            let ms = ((render_end.saturating_sub(render_start).max(1) as u32 * 1024 * 1000)
+            let ms = ((render_end.saturating_sub(render_start).max(1) as u64 * 1024 * 1000)
                 / (16_780_000 / 1000)) as f32
                 * 0.001;
             let fps = (16_780_000 / 1024) / frame_end.saturating_sub(last_frame).max(1) as u32;
