@@ -17,7 +17,7 @@ use crate::{
     camera::Camera,
     draw::Fb,
     math::{Fp, Transform, Vec3},
-    util::{Counter, Metrics},
+    util::Metrics,
 };
 use common::{Castle, ModelPos, ModelTri};
 
@@ -36,7 +36,7 @@ fn panic_handler(info: &core::panic::PanicInfo) -> ! {
     loop {}
 }
 
-static CASTLE: [u8; 28000] = *include_bytes!("../processed/castle.data");
+static CASTLE: [u8; 27872] = *include_bytes!("../processed/castle.data");
 
 #[no_mangle]
 #[link_section = ".iwram"]
@@ -65,10 +65,15 @@ extern "C" fn main() -> ! {
     let mut tick = 0;
     let mut last_frame = TIMER2_COUNT.read();
 
-    let mut camera = Camera::new(Vec3::new(Fp::zero(), Fp::zero(), Fp::from_f32(4.0)));
+    let mut camera = Camera::new(Vec3::new(
+        Fp::zero(),
+        Fp::from_f32(-10.0),
+        Fp::from_f32(4.0),
+    ));
 
-    let mut scale = 1.8;
     let mut dt = Fp::from_f32(1.0 / 30.0); // Optimistic!
+
+    let mut player = Vec3::zero();
 
     loop {
         metrics.new_frame();
@@ -90,32 +95,47 @@ extern "C" fn main() -> ! {
 
         fb.clear(Color::CYAN);
 
-        if keys.left() {
-            camera.ori.x += Fp::from_f32(3.0) * dt;
-        }
-        if keys.right() {
-            camera.ori.x -= Fp::from_f32(3.0) * dt;
-        }
         if keys.l() {
-            camera.pos.z -= Fp::from_f32(10.0) * dt;
+            player.z -= Fp::from_f32(10.0) * dt;
         }
         if keys.r() {
-            camera.pos.z += Fp::from_f32(10.0) * dt;
+            player.z += Fp::from_f32(10.0) * dt;
         }
 
         use core::f32::consts::TAU;
         use micromath::F32Ext;
 
-        if keys.up() || keys.down() {
-            let dir_y = (camera.ori.x.to_f32().sin(), -camera.ori.x.to_f32().cos());
-            let amount = Fp::from_f32(keys.up() as i32 as f32 - keys.down() as i32 as f32)
+        let dir_x = (
+            (camera.ori.x.to_f32() - TAU * 0.25).sin(),
+            -(camera.ori.x.to_f32() - TAU * 0.25).cos(),
+        );
+        let dir_y = (camera.ori.x.to_f32().sin(), -camera.ori.x.to_f32().cos());
+        if keys.up() || keys.down() || keys.left() || keys.right() {
+            let amount_x = Fp::from_f32(keys.right() as i32 as f32 - keys.left() as i32 as f32)
                 * Fp::from_f32(10.0)
                 * dt;
-            camera.pos -= Vec3::new(
-                Fp::from_f32(dir_y.0) * amount,
-                Fp::from_f32(dir_y.1) * amount,
+            let amount_y = Fp::from_f32(keys.up() as i32 as f32 - keys.down() as i32 as f32)
+                * Fp::from_f32(10.0)
+                * dt;
+            player -= Vec3::new(
+                Fp::from_f32(dir_y.0) * amount_y + Fp::from_f32(dir_x.0) * amount_x,
+                Fp::from_f32(dir_y.1) * amount_y + Fp::from_f32(dir_x.1) * amount_x,
                 Fp::zero(),
             );
+
+            camera.ori.x = Fp::from_f32(
+                (camera.pos.x - player.x)
+                    .to_f32()
+                    .atan2((player.y - camera.pos.y).to_f32()),
+            );
+        }
+
+        let focus = player + Vec3::new(Fp::zero(), Fp::zero(), Fp::from_i32(3));
+        if (camera.pos - focus).magnitude_sq() > Fp::from_i32(10 * 10) {
+            camera.pos = focus + (camera.pos - focus).normalized() * Vec3::splat(Fp::from_i32(10));
+        }
+        if (camera.pos - focus).magnitude_sq() < Fp::from_i32(8 * 8) {
+            camera.pos = focus + (camera.pos - focus).normalized() * Vec3::splat(Fp::from_i32(8));
         }
 
         let render_start = black_box(TIMER2_COUNT.read());
@@ -152,63 +172,19 @@ extern "C" fn main() -> ! {
             let b = transform(tri.b);
             let c = transform(tri.c);
 
-            const NEAR: Fp = Fp::from_f32(2.0);
-            const FAR: Fp = Fp::from_f32(256.0);
+            fb.render_tri(a, b, c, Color(tri.color), &mut metrics);
+        }
 
-            if a.z > FAR || b.z > FAR || c.z > FAR {
-                continue;
-            }
-
-            let intersect_near = |mut a: Vec3, mut b: Vec3| {
-                let frac = (b.z - a.z).int().clamp(-1024, 1024);
-                let t = (NEAR - a.z) * unsafe { math::recip::<1>(frac) };
-                Vec3::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, NEAR)
-            };
-
-            match (a.z >= NEAR, b.z >= NEAR, c.z >= NEAR) {
-                // All behind near plane
-                (false, false, false) => {}
-                // All in front of near plane
-                (true, true, true) => fb.render_tri(a, b, c, Color(tri.color), &mut metrics),
-                // One in front of near plane
-                (true, false, false) => fb.render_tri(
-                    a,
-                    intersect_near(a, b),
-                    intersect_near(a, c),
-                    Color(tri.color),
-                    &mut metrics,
-                ),
-                (false, true, false) => fb.render_tri(
-                    intersect_near(a, b),
-                    b,
-                    intersect_near(b, c),
-                    Color(tri.color),
-                    &mut metrics,
-                ),
-                (false, false, true) => fb.render_tri(
-                    intersect_near(a, c),
-                    intersect_near(b, c),
-                    c,
-                    Color(tri.color),
-                    &mut metrics,
-                ),
-                // Two in front of near plane
-                (false, true, true) => {
-                    let ab = intersect_near(a, b);
-                    fb.render_tri(ab, b, c, Color(tri.color), &mut metrics);
-                    fb.render_tri(ab, c, intersect_near(a, c), Color(tri.color), &mut metrics);
-                }
-                (true, false, true) => {
-                    let bc = intersect_near(b, c);
-                    fb.render_tri(bc, c, a, Color(tri.color), &mut metrics);
-                    fb.render_tri(bc, a, intersect_near(a, b), Color(tri.color), &mut metrics);
-                }
-                (true, true, false) => {
-                    let ca = intersect_near(c, a);
-                    fb.render_tri(ca, a, b, Color(tri.color), &mut metrics);
-                    fb.render_tri(ca, b, intersect_near(b, c), Color(tri.color), &mut metrics);
-                }
-            }
+        // player
+        {
+            let player_tri = player.apply(&cam_output.to_screen);
+            fb.render_tri(
+                player_tri - Vec3::unit_x() * Vec3::splat(Fp::from_i32(10)),
+                player_tri + Vec3::unit_x() * Vec3::splat(Fp::from_i32(10)),
+                player_tri - Vec3::unit_y() * Vec3::splat(Fp::from_i32(10)),
+                Color::RED,
+                &mut metrics,
+            );
         }
 
         let render_end = black_box(TIMER2_COUNT.read());

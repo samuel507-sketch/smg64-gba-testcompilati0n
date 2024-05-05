@@ -123,6 +123,16 @@ impl Vec3 {
             t.dx.z * this.x + t.dy.z * this.y + t.dz.z * this.z,
         )
     }
+    #[inline]
+    pub fn magnitude_sq(self) -> Fp {
+        self.dot(self)
+    }
+    #[inline]
+    pub fn normalized(self) -> Self {
+        use micromath::F32Ext;
+        let scale = Fp::from_f32(self.magnitude_sq().to_f32().invsqrt());
+        self * Vec3::splat(scale)
+    }
 }
 
 pub struct Transform {

@@ -6,6 +6,8 @@ pub struct Fb(*mut Color);
 impl Fb {
     pub const W: usize = 120;
     pub const H: usize = 80;
+    // pub const W: usize = 160;
+    // pub const H: usize = 128;
     pub const STRIDE: usize = 160;
     pub const ROWS: usize = 128;
 
@@ -170,7 +172,7 @@ impl Fb {
     #[link_section = ".iwram"]
     #[inline]
     #[instruction_set(arm::a32)]
-    pub fn render_tri(self, a: Vec3, b: Vec3, c: Vec3, color: Color, metrics: &mut Metrics) {
+    pub fn render_tri_part(self, a: Vec3, b: Vec3, c: Vec3, color: Color, metrics: &mut Metrics) {
         let to_px = |p: Vec3| {
             // SAFETY: We already clipped anything off-screen
             let stretch_x = unsafe { math::recip::<{ Self::HALF_W }>(p.z.int()) };
@@ -185,5 +187,68 @@ impl Fb {
         self.put_tri(to_px(a), to_px(b), to_px(c), a.z, b.z, c.z, color, metrics);
 
         metrics.polygons_drawn.count(1);
+    }
+
+    #[link_section = ".iwram"]
+    #[inline]
+    #[instruction_set(arm::a32)]
+    pub fn render_tri(self, a: Vec3, b: Vec3, c: Vec3, color: Color, metrics: &mut Metrics) {
+        const NEAR: Fp = Fp::from_f32(2.0);
+        const FAR: Fp = Fp::from_f32(256.0);
+
+        if a.z > FAR || b.z > FAR || c.z > FAR {
+            return;
+        }
+
+        fn intersect_near(a: Vec3, b: Vec3) -> Vec3 {
+            let frac = (b.z - a.z).int().clamp(-1024, 1024);
+            let t = (NEAR - a.z) * unsafe { math::recip::<1>(frac) };
+            Vec3::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, NEAR)
+        }
+
+        match (a.z >= NEAR, b.z >= NEAR, c.z >= NEAR) {
+            // All behind near plane
+            (false, false, false) => {}
+            // All in front of near plane
+            (true, true, true) => self.render_tri_part(a, b, c, color, metrics),
+            // One in front of near plane
+            (true, false, false) => self.render_tri_part(
+                a,
+                intersect_near(a, b),
+                intersect_near(a, c),
+                color,
+                metrics,
+            ),
+            (false, true, false) => self.render_tri_part(
+                intersect_near(a, b),
+                b,
+                intersect_near(b, c),
+                color,
+                metrics,
+            ),
+            (false, false, true) => self.render_tri_part(
+                intersect_near(a, c),
+                intersect_near(b, c),
+                c,
+                color,
+                metrics,
+            ),
+            // Two in front of near plane
+            (false, true, true) => {
+                let ab = intersect_near(a, b);
+                self.render_tri_part(ab, b, c, color, metrics);
+                self.render_tri_part(ab, c, intersect_near(a, c), color, metrics);
+            }
+            (true, false, true) => {
+                let bc = intersect_near(b, c);
+                self.render_tri_part(bc, c, a, color, metrics);
+                self.render_tri_part(bc, a, intersect_near(a, b), color, metrics);
+            }
+            (true, true, false) => {
+                let ca = intersect_near(c, a);
+                self.render_tri_part(ca, a, b, color, metrics);
+                self.render_tri_part(ca, b, intersect_near(b, c), color, metrics);
+            }
+        }
     }
 }

@@ -11,6 +11,10 @@ use std::{
 };
 use vek::*;
 
+fn model_pos_to_vek(p: ModelPos) -> Vec3<f32> {
+    Vec3::new(p.x as f32, p.y as f32, p.z as f32)
+}
+
 fn main() {
     println!("cargo::rerun-if-changed=rom-data/castle.obj");
     let model = wavefront::Obj::from_file("rom-data/castle.obj").unwrap();
@@ -66,24 +70,15 @@ fn main() {
                 z: elem(tri[i].position(), 1),
             };
 
-            axis_pos_x.push(AxisElem {
-                tri_idx: tris.len() as u16,
-            });
-            axis_neg_x.push(AxisElem {
-                tri_idx: tris.len() as u16,
-            });
-            axis_pos_y.push(AxisElem {
-                tri_idx: tris.len() as u16,
-            });
-            axis_neg_y.push(AxisElem {
-                tri_idx: tris.len() as u16,
-            });
-            axis_pos_z.push(AxisElem {
-                tri_idx: tris.len() as u16,
-            });
-            axis_neg_z.push(AxisElem {
-                tri_idx: tris.len() as u16,
-            });
+            if (0..3).any(|i| {
+                Vec3::<f32>::from(tri[i].position())
+                    .distance(Vec3::<f32>::from(tri[(i + 1) % 3].position()))
+                    > 10.0
+            }) {
+                continue;
+            }
+
+            let tri_idx = tris.len() as u16;
 
             let intensity = 0.6
                 + Vec3::<f32>::from(tri[0].normal().unwrap())
@@ -98,33 +93,28 @@ fn main() {
                     .map2(Vec3::iota(), |e, i: u16| ((e * 31.0) as u16) << (i * 5))
                     .reduce_bitor(),
             });
+
+            axis_pos_x.push(AxisElem { tri_idx });
+            axis_neg_x.push(AxisElem { tri_idx });
+            axis_pos_y.push(AxisElem { tri_idx });
+            axis_neg_y.push(AxisElem { tri_idx });
+            axis_pos_z.push(AxisElem { tri_idx });
+            axis_neg_z.push(AxisElem { tri_idx });
         }
     }
 
-    axis_pos_x.sort_by_key(|e| {
+    let order = |e: &AxisElem, axis: Vec3<f32>| {
         let t = &tris[e.tri_idx as usize];
-        t.a.x + t.b.x + t.c.x
-    });
-    axis_neg_x.sort_by_key(|e| {
-        let t = &tris[e.tri_idx as usize];
-        -(t.a.x + t.b.x + t.c.x)
-    });
-    axis_pos_y.sort_by_key(|e| {
-        let t = &tris[e.tri_idx as usize];
-        -(t.a.y + t.b.y + t.c.y)
-    });
-    axis_neg_y.sort_by_key(|e| {
-        let t = &tris[e.tri_idx as usize];
-        t.a.y + t.b.y + t.c.y
-    });
-    axis_pos_z.sort_by_key(|e| {
-        let t = &tris[e.tri_idx as usize];
-        -(t.a.z + t.b.z + t.c.z)
-    });
-    axis_neg_z.sort_by_key(|e| {
-        let t = &tris[e.tri_idx as usize];
-        t.a.z + t.b.z + t.c.z
-    });
+        ((model_pos_to_vek(t.a) + model_pos_to_vek(t.b) + model_pos_to_vek(t.c)) * -axis).sum()
+            as i32
+    };
+
+    axis_pos_x.sort_by_key(|e| order(e, -Vec3::unit_x()));
+    axis_neg_x.sort_by_key(|e| order(e, Vec3::unit_x()));
+    axis_pos_y.sort_by_key(|e| order(e, Vec3::unit_y()));
+    axis_neg_y.sort_by_key(|e| order(e, -Vec3::unit_y()));
+    axis_pos_z.sort_by_key(|e| order(e, Vec3::unit_z()));
+    axis_neg_z.sort_by_key(|e| order(e, -Vec3::unit_z()));
 
     let model = Castle {
         tris: *<&[_; _]>::try_from(&tris[..])

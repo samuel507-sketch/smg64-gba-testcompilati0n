@@ -14,8 +14,8 @@
     - [-] Render sky texture (DMA?)
 - [-] Camera
     - [x] Vertex matrix transform
-    - [-] Perspective transform
-    - [-] Basic movement
+    - [x] Perspective transform
+    - [x] Basic movement
 - [-] Mario
     - [-] Basic rendering (blob)
     - [-] Basic camera-relative movement
