@@ -11,15 +11,19 @@
 mod camera;
 mod draw;
 mod math;
+mod phys;
+mod stage;
 mod util;
 
 use crate::{
-    camera::Camera,
+    camera::{Camera, CameraOutput},
     draw::Fb,
     math::{Fp, Transform, Vec3},
+    phys::Mario,
+    stage::StageId,
     util::Metrics,
 };
-use common::{Castle, ModelPos, ModelTri};
+use common::{ModelPos, ModelTri, Stage};
 
 use core::{
     fmt::Write,
@@ -36,8 +40,6 @@ fn panic_handler(info: &core::panic::PanicInfo) -> ! {
     loop {}
 }
 
-static CASTLE: [u8; 27872] = *include_bytes!("../processed/castle.data");
-
 #[no_mangle]
 #[link_section = ".iwram"]
 extern "C" fn main() -> ! {
@@ -47,7 +49,7 @@ extern "C" fn main() -> ! {
 
     writeln!(logger, "Starting...").unwrap();
 
-    let castle: &Castle = bytemuck::from_bytes(&CASTLE[..]);
+    let stage = stage::load(StageId::Castle);
 
     // Enable vblank
     DISPSTAT.write(DisplayStatus::new().with_irq_vblank(true));
@@ -73,7 +75,7 @@ extern "C" fn main() -> ! {
 
     let mut dt = Fp::from_f32(1.0 / 30.0); // Optimistic!
 
-    let mut player = Vec3::zero();
+    let mut mario = Mario::default();
 
     loop {
         metrics.new_frame();
@@ -96,10 +98,10 @@ extern "C" fn main() -> ! {
         fb.clear(Color::CYAN);
 
         if keys.l() {
-            player.z -= Fp::from_f32(10.0) * dt;
+            mario.pos.z -= Fp::from_f32(10.0) * dt;
         }
         if keys.r() {
-            player.z += Fp::from_f32(10.0) * dt;
+            mario.pos.z += Fp::from_f32(10.0) * dt;
         }
 
         use core::f32::consts::TAU;
@@ -112,76 +114,61 @@ extern "C" fn main() -> ! {
         let dir_y = (camera.ori.x.to_f32().sin(), -camera.ori.x.to_f32().cos());
         if keys.up() || keys.down() || keys.left() || keys.right() {
             let amount_x = Fp::from_f32(keys.right() as i32 as f32 - keys.left() as i32 as f32)
-                * Fp::from_f32(10.0)
+                * Fp::from_f32(5.0)
                 * dt;
             let amount_y = Fp::from_f32(keys.up() as i32 as f32 - keys.down() as i32 as f32)
-                * Fp::from_f32(10.0)
+                * Fp::from_f32(5.0)
                 * dt;
-            player -= Vec3::new(
+            mario.pos -= Vec3::new(
                 Fp::from_f32(dir_y.0) * amount_y + Fp::from_f32(dir_x.0) * amount_x,
                 Fp::from_f32(dir_y.1) * amount_y + Fp::from_f32(dir_x.1) * amount_x,
                 Fp::zero(),
             );
 
             camera.ori.x = Fp::from_f32(
-                (camera.pos.x - player.x)
+                (camera.pos.x - mario.pos.x)
                     .to_f32()
-                    .atan2((player.y - camera.pos.y).to_f32()),
+                    .atan2((mario.pos.y - camera.pos.y).to_f32()),
             );
         }
 
-        let focus = player + Vec3::new(Fp::zero(), Fp::zero(), Fp::from_i32(3));
-        if (camera.pos - focus).magnitude_sq() > Fp::from_i32(10 * 10) {
-            camera.pos = focus + (camera.pos - focus).normalized() * Vec3::splat(Fp::from_i32(10));
+        let focus = mario.pos + Vec3::new(Fp::zero(), Fp::zero(), Fp::from_i32(2));
+        if (camera.pos - focus).magnitude_sq() > Fp::from_i32(5 * 5) {
+            camera.pos = focus + (camera.pos - focus).normalized() * Vec3::splat(Fp::from_i32(5));
         }
-        if (camera.pos - focus).magnitude_sq() < Fp::from_i32(8 * 8) {
-            camera.pos = focus + (camera.pos - focus).normalized() * Vec3::splat(Fp::from_i32(8));
+        if (camera.pos - focus).magnitude_sq() < Fp::from_i32(4 * 4) {
+            camera.pos = focus + (camera.pos - focus).normalized() * Vec3::splat(Fp::from_i32(4));
         }
+
+        mario.tick(dt, &stage);
 
         let render_start = black_box(TIMER2_COUNT.read());
 
         let cam_output = camera.to_output();
 
-        let axes = [
-            (&castle.axis_neg_x, -Vec3::unit_x()),
-            (&castle.axis_pos_x, Vec3::unit_x()),
-            (&castle.axis_neg_y, -Vec3::unit_y()),
-            (&castle.axis_pos_y, Vec3::unit_y()),
-            (&castle.axis_neg_z, -Vec3::unit_z()),
-            (&castle.axis_pos_z, Vec3::unit_z()),
-        ];
-        let axis = axes
-            .iter()
-            .max_by_key(|(_, dir)| cam_output.dir.dot(*dir))
-            .unwrap()
-            .0;
-
-        for e in axis {
-            let tri = castle.tris[e.tri_idx as usize];
-
-            let transform = |p: ModelPos| {
-                let p = Vec3::new(
-                    Fp::from_raw(p.x as i32),
-                    Fp::from_raw(p.y as i32),
-                    Fp::from_raw(p.z as i32),
-                );
-                p.apply(&cam_output.to_screen)
-            };
-
-            let a = transform(tri.a);
-            let b = transform(tri.b);
-            let c = transform(tri.c);
-
-            fb.render_tri(a, b, c, Color(tri.color), &mut metrics);
-        }
+        stage::render(&stage, &cam_output, fb, &mut metrics);
 
         // player
         {
-            let player_tri = player.apply(&cam_output.to_screen);
+            if let Some(floor_z) = mario.floor_z {
+                let shadow_tri = Vec3 {
+                    z: floor_z,
+                    ..mario.pos
+                }
+                .apply(&cam_output.to_screen);
+                fb.render_tri(
+                    shadow_tri - Vec3::unit_x() * Vec3::splat(Fp::from_i32(2)),
+                    shadow_tri + Vec3::unit_x() * Vec3::splat(Fp::from_i32(2)),
+                    shadow_tri - Vec3::unit_y() * Vec3::splat(Fp::from_i32(2)),
+                    Color::BLACK,
+                    &mut metrics,
+                );
+            }
+            let mario_tri = mario.pos.apply(&cam_output.to_screen);
             fb.render_tri(
-                player_tri - Vec3::unit_x() * Vec3::splat(Fp::from_i32(10)),
-                player_tri + Vec3::unit_x() * Vec3::splat(Fp::from_i32(10)),
-                player_tri - Vec3::unit_y() * Vec3::splat(Fp::from_i32(10)),
+                mario_tri + Vec3::unit_x() * Vec3::splat(Fp::from_i32(2)),
+                mario_tri - Vec3::unit_x() * Vec3::splat(Fp::from_i32(2)),
+                mario_tri + Vec3::unit_y() * Vec3::splat(Fp::from_i32(4)),
                 Color::RED,
                 &mut metrics,
             );
@@ -197,6 +184,7 @@ extern "C" fn main() -> ! {
             let fps = (16_780_000 / 1024) / frame_end.saturating_sub(last_frame).max(1) as u32;
             writeln!(logger, "fps = {fps}, dt = {}, ms = {ms}", dt.to_f32()).unwrap();
             metrics.display(&mut logger);
+            writeln!(logger, "player z = {}", mario.pos.z.to_f32()).unwrap();
         }
         tick += 1;
         // Handling edge case where the cycle counter overflows

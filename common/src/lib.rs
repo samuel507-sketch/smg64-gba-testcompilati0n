@@ -21,11 +21,22 @@ pub struct ModelTri {
     pub color: u16,
 }
 
+pub type Idx = u16;
+
 #[derive(Copy, Clone, Debug, bytemuck::Zeroable, bytemuck::Pod)]
 #[repr(C)]
 // TODO: Make this an enum to allow for non-polygons like billboards?
 pub struct AxisElem {
-    pub tri_idx: u16,
+    pub tri_idx: Idx,
+}
+
+#[derive(Copy, Clone, Debug)]
+#[repr(C)]
+pub enum BspNode<N> {
+    Group(Idx, Idx),
+    SplitX(i16, N, N),
+    SplitY(i16, N, N),
+    SplitZ(i16, N, N),
 }
 
 #[derive(Copy, Clone, Debug)]
@@ -42,3 +53,27 @@ pub struct Castle {
 
 unsafe impl bytemuck::Zeroable for Castle {}
 unsafe impl bytemuck::Pod for Castle {}
+
+impl Castle {
+    pub fn as_stage(&self) -> Stage<'_> {
+        Stage {
+            tris: &self.tris[..],
+            axis_pos_x: &self.axis_pos_x[..],
+            axis_neg_x: &self.axis_neg_x[..],
+            axis_pos_y: &self.axis_pos_y[..],
+            axis_neg_y: &self.axis_neg_y[..],
+            axis_pos_z: &self.axis_pos_z[..],
+            axis_neg_z: &self.axis_neg_z[..],
+        }
+    }
+}
+
+pub struct Stage<'a> {
+    pub tris: &'a [ModelTri],
+    pub axis_pos_x: &'a [AxisElem],
+    pub axis_neg_x: &'a [AxisElem],
+    pub axis_pos_y: &'a [AxisElem],
+    pub axis_neg_y: &'a [AxisElem],
+    pub axis_pos_z: &'a [AxisElem],
+    pub axis_neg_z: &'a [AxisElem],
+}

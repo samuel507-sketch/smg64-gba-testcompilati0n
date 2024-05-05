@@ -201,8 +201,9 @@ impl Fb {
         }
 
         fn intersect_near(a: Vec3, b: Vec3) -> Vec3 {
-            let frac = (b.z - a.z).int().clamp(-1024, 1024);
-            let t = (NEAR - a.z) * unsafe { math::recip::<1>(frac) };
+            //let frac = (b.z - a.z).to_raw() / 64;//.clamp(-1024, 1024);
+            // TODO: Remove this division
+            let t = (NEAR - a.z) / (b.z - a.z); // * unsafe { math::recip::<4>(frac) };
             Vec3::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, NEAR)
         }
 

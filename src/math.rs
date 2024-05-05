@@ -20,8 +20,10 @@ type FixedInner = Fixed<i32, 8>;
     dm::MulAssign,
     dm::Neg,
     dm::Constructor,
+    dm::Div,
 )]
 #[mul(forward)]
+#[div(forward)]
 #[mul_assign(forward)]
 #[repr(transparent)]
 pub struct Fp(FixedInner);
