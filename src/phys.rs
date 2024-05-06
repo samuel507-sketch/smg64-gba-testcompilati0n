@@ -3,6 +3,7 @@ use super::*;
 pub struct Mario {
     // State
     pub pos: Vec3<Fp>,
+    pub old_pos: Vec3<Fp>,
     pub vel: Vec3<Fp>,
 
     // Secondary state
@@ -12,8 +13,10 @@ pub struct Mario {
 
 impl Mario {
     pub fn new() -> Self {
+        let pos = Vec3::new(Fp::zero(), Fp::zero(), Fp::from_i32(1));
         Self {
-            pos: Vec3::new(Fp::zero(), Fp::zero(), Fp::from_i32(1)),
+            pos,
+            old_pos: pos,
             vel: Vec3::zero(),
             floor_z: None,
             on_ground: false,
@@ -21,24 +24,29 @@ impl Mario {
     }
 
     pub fn tick(&mut self, dt: Fp, stage: &Stage) {
-        let old_pos = self.pos;
         self.pos += self.vel * dt;
-        let new_pos = self.pos;
 
         // Collide with surfaces
-        let radius = Fp::from_f32(0.5);
+        let radius = Fp::from_f32(0.35);
         let sphere_offs = Vec3::new(Fp::zero(), Fp::zero(), radius);
         self.on_ground = false;
         for tri in stage.tris {
-            if let Some(snap_dist) =
-                tri_snap_at(old_pos + sphere_offs, self.pos + sphere_offs, radius, tri)
-            {
-                let is_floor = tri.norm.z > Fp::from_f32(0.65);
+            if let Some(snap_dist) = tri_snap_at(
+                self.old_pos + sphere_offs,
+                self.pos + sphere_offs,
+                radius,
+                tri,
+            ) {
+                let is_floor = tri.norm.z > Fp::from_f32(0.75);
 
                 let snap_range = if is_floor {
-                    -Fp::one()..Fp::from_i32(3)
+                    if self.on_ground {
+                        Fp::from_i32(-2)..Fp::from_f32(2.5)
+                    } else {
+                        Fp::zero()..Fp::from_f32(2.5)
+                    }
                 } else {
-                    Fp::zero()..Fp::from_i32(2)
+                    Fp::zero()..Fp::from_f32(0.5)
                 };
 
                 if snap_range.contains(&snap_dist) {
@@ -50,6 +58,7 @@ impl Mario {
                 }
             }
         }
+        self.old_pos = self.pos;
 
         // Find the closest floor, for our shadow
         self.floor_z = stage
@@ -61,13 +70,13 @@ impl Mario {
 
         // Apply gravity
         if !self.on_ground {
-            self.vel.z = (self.vel.z - Fp::from_f32(1.0)).max(Fp::from_f32(-10.0));
+            self.vel.z = (self.vel.z - Fp::from_f32(1.5)).max(Fp::from_f32(-10.0));
         }
     }
 
     pub fn handle_input(&mut self, dt: Fp, keys: KeyInput) {
         if keys.a() && self.on_ground {
-            self.vel.z = Fp::from_f32(7.5);
+            self.vel.z = Fp::from_f32(6.0);
         }
     }
 }

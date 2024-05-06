@@ -105,6 +105,13 @@ pub fn normalize(v: Vec3<Fp>) -> Vec3<Fp> {
     v * scale
 }
 
+#[inline]
+pub fn normalize2(v: Vec2<Fp>) -> Vec2<Fp> {
+    use micromath::F32Ext;
+    let scale = Fp::from_f32(v.magnitude_squared().to_f32().invsqrt());
+    v * scale
+}
+
 pub struct Transform {
     pub offs: Vec3<Fp>,
     pub dx: Vec3<Fp>,

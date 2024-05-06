@@ -118,8 +118,10 @@ fn main() {
 
     let order = |e: &AxisElem, axis: Vec3<f32>| {
         let t = &tris[e.tri_idx as usize];
-        ((model_pos_to_vek(t.a) + model_pos_to_vek(t.b) + model_pos_to_vek(t.c)) * -axis).sum()
-            as i32
+        let a = model_pos_to_vek(t.a);
+        let b = model_pos_to_vek(t.b);
+        let c = model_pos_to_vek(t.c);
+        ((a + b + c) * -axis).sum() as i32
     };
 
     axis_pos_x.sort_by_key(|e| order(e, -Vec3::unit_x()));

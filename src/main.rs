@@ -22,7 +22,7 @@ use crate::{
     util::Metrics,
 };
 use common::{
-    math::{normalize, recip, Fp, Transform},
+    math::{normalize, normalize2, recip, Fp, Transform},
     ModelPos, ModelTri, Stage,
 };
 
@@ -114,6 +114,7 @@ extern "C" fn main() -> ! {
         use core::f32::consts::TAU;
         use micromath::F32Ext;
 
+        // Handle input
         let dir_x = (
             (camera.ori.x.to_f32() - TAU * 0.25).sin(),
             -(camera.ori.x.to_f32() - TAU * 0.25).cos(),
@@ -121,34 +122,38 @@ extern "C" fn main() -> ! {
         let dir_y = (camera.ori.x.to_f32().sin(), -camera.ori.x.to_f32().cos());
         if keys.up() || keys.down() || keys.left() || keys.right() {
             let amount_x = Fp::from_f32(keys.right() as i32 as f32 - keys.left() as i32 as f32)
-                * Fp::from_f32(5.0)
+                * Fp::from_f32(3.0)
                 * dt;
             let amount_y = Fp::from_f32(keys.up() as i32 as f32 - keys.down() as i32 as f32)
-                * Fp::from_f32(5.0)
+                * Fp::from_f32(3.0)
                 * dt;
             mario.pos -= Vec3::new(
                 Fp::from_f32(dir_y.0) * amount_y + Fp::from_f32(dir_x.0) * amount_x,
                 Fp::from_f32(dir_y.1) * amount_y + Fp::from_f32(dir_x.1) * amount_x,
                 Fp::zero(),
             );
-
-            camera.ori.x = Fp::from_f32(
-                (camera.pos.x - mario.pos.x)
-                    .to_f32()
-                    .atan2((mario.pos.y - camera.pos.y).to_f32()),
-            );
         }
-
-        let focus = mario.pos + Vec3::new(Fp::zero(), Fp::zero(), Fp::from_i32(2));
-        if (camera.pos - focus).magnitude_squared() > Fp::from_i32(5 * 5) {
-            camera.pos = focus + normalize(camera.pos - focus) * Fp::from_i32(5);
-        }
-        if (camera.pos - focus).magnitude_squared() < Fp::from_i32(4 * 4) {
-            camera.pos = focus + normalize(camera.pos - focus) * Fp::from_i32(4);
-        }
-
-        mario.tick(dt, &stage);
         mario.handle_input(dt, keys);
+
+        // Handle physics
+        mario.tick(dt, &stage);
+
+        // Orient camera toward Mario
+        camera.ori.x = Fp::from_f32(
+            (camera.pos.x - mario.pos.x)
+                .to_f32()
+                .atan2((mario.pos.y - camera.pos.y).to_f32()),
+        );
+        let focus = mario.pos.xy();
+        if (camera.pos.xy() - focus).magnitude_squared() > Fp::from_i32(3 * 3) {
+            camera.pos = (focus + normalize2(camera.pos.xy() - focus) * Fp::from_i32(3))
+                .with_z(camera.pos.z);
+        }
+        if (camera.pos.xy() - focus).magnitude_squared() < Fp::from_i32(2 * 2) {
+            camera.pos = (focus + normalize2(camera.pos.xy() - focus) * Fp::from_i32(2))
+                .with_z(camera.pos.z);
+        }
+        camera.pos.z = mario.pos.z + Fp::from_f32(1.5);
 
         let render_start = black_box(TIMER2_COUNT.read());
 
@@ -164,18 +169,18 @@ extern "C" fn main() -> ! {
                     ..mario.pos
                 });
                 fb.render_tri(
-                    shadow_tri - Vec3::unit_x() * Fp::from_i32(2),
-                    shadow_tri + Vec3::unit_x() * Fp::from_i32(2),
-                    shadow_tri - Vec3::unit_y() * Fp::from_i32(2),
+                    shadow_tri - Vec3::unit_x() * Fp::from_f32(1.5),
+                    shadow_tri + Vec3::unit_x() * Fp::from_f32(1.5),
+                    shadow_tri - Vec3::unit_y() * Fp::from_f32(1.0),
                     Color::BLACK,
                     &mut metrics,
                 );
             }
             let mario_tri = cam_output.to_screen.transform(mario.pos);
             fb.render_tri(
-                mario_tri + Vec3::unit_x() * Fp::from_i32(2),
-                mario_tri - Vec3::unit_x() * Fp::from_i32(2),
-                mario_tri + Vec3::unit_y() * Fp::from_i32(4),
+                mario_tri + Vec3::unit_x() * Fp::from_f32(1.0),
+                mario_tri - Vec3::unit_x() * Fp::from_f32(1.0),
+                mario_tri + Vec3::unit_y() * Fp::from_f32(4.5),
                 Color::RED,
                 &mut metrics,
             );
