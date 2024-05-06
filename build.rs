@@ -2,7 +2,7 @@
 
 extern crate std;
 
-use common::{AxisElem, BspNode, Castle, ModelPos, ModelTri};
+use common::{AxisElem, Castle, ModelPos, ModelTri};
 
 use std::{
     collections::HashMap,

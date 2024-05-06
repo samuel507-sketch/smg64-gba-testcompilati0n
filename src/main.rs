@@ -18,7 +18,7 @@ mod util;
 use crate::{
     camera::{Camera, CameraOutput},
     draw::Fb,
-    math::{Fp, Transform, Vec3},
+    math::{normalize, Fp, Transform},
     phys::Mario,
     stage::StageId,
     util::Metrics,
@@ -31,6 +31,7 @@ use core::{
     // intrinsics::{likely, unlikely},
 };
 use gba::prelude::*;
+use vek::*;
 
 #[panic_handler]
 fn panic_handler(info: &core::panic::PanicInfo) -> ! {
@@ -133,11 +134,11 @@ extern "C" fn main() -> ! {
         }
 
         let focus = mario.pos + Vec3::new(Fp::zero(), Fp::zero(), Fp::from_i32(2));
-        if (camera.pos - focus).magnitude_sq() > Fp::from_i32(5 * 5) {
-            camera.pos = focus + (camera.pos - focus).normalized() * Vec3::splat(Fp::from_i32(5));
+        if (camera.pos - focus).magnitude_squared() > Fp::from_i32(5 * 5) {
+            camera.pos = focus + normalize(camera.pos - focus) * Fp::from_i32(5);
         }
-        if (camera.pos - focus).magnitude_sq() < Fp::from_i32(4 * 4) {
-            camera.pos = focus + (camera.pos - focus).normalized() * Vec3::splat(Fp::from_i32(4));
+        if (camera.pos - focus).magnitude_squared() < Fp::from_i32(4 * 4) {
+            camera.pos = focus + normalize(camera.pos - focus) * Fp::from_i32(4);
         }
 
         mario.tick(dt, &stage);
@@ -152,24 +153,23 @@ extern "C" fn main() -> ! {
         // player
         {
             if let Some(floor_z) = mario.floor_z {
-                let shadow_tri = Vec3 {
+                let shadow_tri = cam_output.to_screen.transform(Vec3 {
                     z: floor_z,
                     ..mario.pos
-                }
-                .apply(&cam_output.to_screen);
+                });
                 fb.render_tri(
-                    shadow_tri - Vec3::unit_x() * Vec3::splat(Fp::from_i32(2)),
-                    shadow_tri + Vec3::unit_x() * Vec3::splat(Fp::from_i32(2)),
-                    shadow_tri - Vec3::unit_y() * Vec3::splat(Fp::from_i32(2)),
+                    shadow_tri - Vec3::unit_x() * Fp::from_i32(2),
+                    shadow_tri + Vec3::unit_x() * Fp::from_i32(2),
+                    shadow_tri - Vec3::unit_y() * Fp::from_i32(2),
                     Color::BLACK,
                     &mut metrics,
                 );
             }
-            let mario_tri = mario.pos.apply(&cam_output.to_screen);
+            let mario_tri = cam_output.to_screen.transform(mario.pos);
             fb.render_tri(
-                mario_tri + Vec3::unit_x() * Vec3::splat(Fp::from_i32(2)),
-                mario_tri - Vec3::unit_x() * Vec3::splat(Fp::from_i32(2)),
-                mario_tri + Vec3::unit_y() * Vec3::splat(Fp::from_i32(4)),
+                mario_tri + Vec3::unit_x() * Fp::from_i32(2),
+                mario_tri - Vec3::unit_x() * Fp::from_i32(2),
+                mario_tri + Vec3::unit_y() * Fp::from_i32(4),
                 Color::RED,
                 &mut metrics,
             );

@@ -32,15 +32,6 @@ pub struct AxisElem {
 
 #[derive(Copy, Clone, Debug)]
 #[repr(C)]
-pub enum BspNode<N> {
-    Group(Idx, Idx),
-    SplitX(i16, N, N),
-    SplitY(i16, N, N),
-    SplitZ(i16, N, N),
-}
-
-#[derive(Copy, Clone, Debug)]
-#[repr(C)]
 pub struct Castle {
     pub tris: [ModelTri; 871],
     pub axis_pos_x: [AxisElem; 871],

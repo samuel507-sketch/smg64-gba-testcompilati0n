@@ -31,12 +31,13 @@ pub struct Fp(FixedInner);
 impl Fp {
     #[inline(always)]
     pub const fn zero() -> Self {
-        Self(FixedInner::from_raw(0))
+        Self::from_i32(0)
     }
     #[inline(always)]
     pub const fn one() -> Self {
-        Self(FixedInner::from_raw(256))
+        Self::from_i32(1)
     }
+
     #[inline(always)]
     pub const fn from_f32(x: f32) -> Self {
         Self(FixedInner::from_raw((x * 256.0) as i32))
@@ -63,85 +64,52 @@ impl Fp {
     }
 }
 
-#[derive(
-    Copy,
-    Clone,
-    Default,
-    dm::Add,
-    dm::AddAssign,
-    dm::Sub,
-    dm::SubAssign,
-    dm::Mul,
-    dm::Neg,
-    dm::MulAssign,
-)]
-#[mul(forward)]
-pub struct Vec3 {
-    pub x: Fp,
-    pub y: Fp,
-    pub z: Fp,
+impl vek::num_traits::Zero for Fp {
+    #[inline(always)]
+    fn zero() -> Self {
+        Self::zero()
+    }
+    #[inline(always)]
+    fn is_zero(&self) -> bool {
+        *self == Self::zero()
+    }
 }
 
-impl Vec3 {
+impl vek::num_traits::One for Fp {
     #[inline(always)]
-    pub const fn new(x: Fp, y: Fp, z: Fp) -> Self {
-        Self { x, y, z }
+    fn one() -> Self {
+        Self::one()
     }
     #[inline(always)]
-    pub const fn splat(e: Fp) -> Self {
-        Self::new(e, e, e)
+    fn is_one(&self) -> bool {
+        *self == Self::one()
     }
-    #[inline(always)]
-    pub const fn zero() -> Self {
-        Self::new(Fp::zero(), Fp::zero(), Fp::zero())
-    }
-    #[inline(always)]
-    pub const fn unit_x() -> Self {
-        Self::new(Fp::one(), Fp::zero(), Fp::zero())
-    }
-    #[inline(always)]
-    pub const fn unit_y() -> Self {
-        Self::new(Fp::zero(), Fp::one(), Fp::zero())
-    }
-    #[inline(always)]
-    pub const fn unit_z() -> Self {
-        Self::new(Fp::zero(), Fp::zero(), Fp::one())
-    }
+}
 
-    #[inline]
-    pub fn dot(self, other: Self) -> Fp {
-        (self * other).sum()
-    }
-    #[inline(always)]
-    pub const fn sum(self) -> Fp {
-        Fp::from_raw(self.x.0.into_raw() + self.y.0.into_raw() + self.z.0.into_raw())
-    }
-    #[inline]
-    pub fn apply(self, t: &Transform) -> Vec3 {
-        let this = self + t.offs;
-        Vec3::new(
-            t.dx.x * this.x + t.dy.x * this.y + t.dz.x * this.z,
-            t.dx.y * this.x + t.dy.y * this.y + t.dz.y * this.z,
-            t.dx.z * this.x + t.dy.z * this.y + t.dz.z * this.z,
-        )
-    }
-    #[inline]
-    pub fn magnitude_sq(self) -> Fp {
-        self.dot(self)
-    }
-    #[inline]
-    pub fn normalized(self) -> Self {
-        use micromath::F32Ext;
-        let scale = Fp::from_f32(self.magnitude_sq().to_f32().invsqrt());
-        self * Vec3::splat(scale)
-    }
+#[inline]
+pub fn normalize(v: Vec3<Fp>) -> Vec3<Fp> {
+    use micromath::F32Ext;
+    let scale = Fp::from_f32(v.magnitude_squared().to_f32().invsqrt());
+    v * scale
 }
 
 pub struct Transform {
-    pub offs: Vec3,
-    pub dx: Vec3,
-    pub dy: Vec3,
-    pub dz: Vec3,
+    pub offs: Vec3<Fp>,
+    pub dx: Vec3<Fp>,
+    pub dy: Vec3<Fp>,
+    pub dz: Vec3<Fp>,
+}
+
+impl Transform {
+    #[inline]
+    pub fn transform(&self, v: Vec3<Fp>) -> Vec3<Fp> {
+        let v = v + self.offs;
+        Vec3::new(
+            self.dx.x * v.x + self.dy.x * v.y + self.dz.x * v.z,
+            self.dx.y * v.x + self.dy.y * v.y + self.dz.y * v.z,
+            self.dx.z * v.x + self.dy.z * v.y + self.dz.z * v.z,
+        )
+    }
 }
 
 pub unsafe fn recip<const NUMERATOR: i32>(x: i32) -> Fp {

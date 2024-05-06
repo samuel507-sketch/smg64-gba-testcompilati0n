@@ -2,8 +2,8 @@ use super::*;
 
 pub struct Mario {
     // State
-    pub pos: Vec3,
-    pub vel: Vec3,
+    pub pos: Vec3<Fp>,
+    pub vel: Vec3<Fp>,
 
     // Secondary state
     pub floor_z: Option<Fp>,
@@ -21,7 +21,7 @@ impl Mario {
     }
 
     pub fn tick(&mut self, dt: Fp, stage: &Stage) {
-        self.pos += self.vel * Vec3::splat(dt);
+        self.pos += self.vel * dt;
 
         // Search for floors
         let floor = stage
@@ -53,8 +53,8 @@ impl Mario {
     }
 }
 
-fn tri_z_at(pos: Vec3, tri: &ModelTri) -> Option<Fp> {
-    fn edge(a: Vec3, b: Vec3, c: Vec3) -> Fp {
+fn tri_z_at(pos: Vec3<Fp>, tri: &ModelTri) -> Option<Fp> {
+    fn edge(a: Vec3<Fp>, b: Vec3<Fp>, c: Vec3<Fp>) -> Fp {
         (c.y - b.y) * (a.x - b.x) - (c.x - b.x) * (a.y - b.y)
     }
 

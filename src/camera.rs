@@ -2,15 +2,15 @@ use super::*;
 
 #[derive(Default)]
 pub struct Camera {
-    pub pos: Vec3,
-    pub ori: Vec3, // Yaw, pitch, roll
+    pub pos: Vec3<Fp>,
+    pub ori: Vec3<Fp>, // Yaw, pitch, roll
 }
 
 impl Camera {
-    pub fn new(pos: Vec3) -> Self {
+    pub fn new(pos: Vec3<Fp>) -> Self {
         Self {
             pos,
-            ori: Vec3::default(),
+            ori: Vec3::zero(),
         }
     }
 
@@ -53,5 +53,5 @@ impl Camera {
 
 pub struct CameraOutput {
     pub to_screen: Transform,
-    pub dir: Vec3,
+    pub dir: Vec3<Fp>,
 }

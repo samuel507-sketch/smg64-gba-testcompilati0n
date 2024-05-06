@@ -172,8 +172,15 @@ impl Fb {
     #[link_section = ".iwram"]
     #[inline]
     #[instruction_set(arm::a32)]
-    pub fn render_tri_part(self, a: Vec3, b: Vec3, c: Vec3, color: Color, metrics: &mut Metrics) {
-        let to_px = |p: Vec3| {
+    pub fn render_tri_part(
+        self,
+        a: Vec3<Fp>,
+        b: Vec3<Fp>,
+        c: Vec3<Fp>,
+        color: Color,
+        metrics: &mut Metrics,
+    ) {
+        let to_px = |p: Vec3<Fp>| {
             // SAFETY: We already clipped anything off-screen
             let stretch_x = unsafe { math::recip::<{ Self::HALF_W }>(p.z.int()) };
             let stretch_y = unsafe { math::recip::<{ -Self::HALF_H }>(p.z.int()) };
@@ -192,7 +199,14 @@ impl Fb {
     #[link_section = ".iwram"]
     #[inline]
     #[instruction_set(arm::a32)]
-    pub fn render_tri(self, a: Vec3, b: Vec3, c: Vec3, color: Color, metrics: &mut Metrics) {
+    pub fn render_tri(
+        self,
+        a: Vec3<Fp>,
+        b: Vec3<Fp>,
+        c: Vec3<Fp>,
+        color: Color,
+        metrics: &mut Metrics,
+    ) {
         const NEAR: Fp = Fp::from_f32(2.0);
         const FAR: Fp = Fp::from_f32(256.0);
 
@@ -200,7 +214,7 @@ impl Fb {
             return;
         }
 
-        fn intersect_near(a: Vec3, b: Vec3) -> Vec3 {
+        fn intersect_near(a: Vec3<Fp>, b: Vec3<Fp>) -> Vec3<Fp> {
             //let frac = (b.z - a.z).to_raw() / 64;//.clamp(-1024, 1024);
             // TODO: Remove this division
             let t = (NEAR - a.z) / (b.z - a.z); // * unsafe { math::recip::<4>(frac) };

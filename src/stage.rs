@@ -1,5 +1,4 @@
 use super::*;
-use common::Stage;
 
 pub enum StageId {
     Castle,
@@ -33,12 +32,11 @@ pub fn render(stage: &Stage, cam_output: &CameraOutput, fb: Fb, metrics: &mut Me
         let tri = stage.tris[e.tri_idx as usize];
 
         let transform = |p: ModelPos| {
-            let p = Vec3::new(
+            cam_output.to_screen.transform(Vec3::new(
                 Fp::from_raw(p.x as i32),
                 Fp::from_raw(p.y as i32),
                 Fp::from_raw(p.z as i32),
-            );
-            p.apply(&cam_output.to_screen)
+            ))
         };
 
         let a = transform(tri.a);
