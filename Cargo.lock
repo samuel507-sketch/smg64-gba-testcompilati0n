@@ -312,8 +312,7 @@ dependencies = [
 [[package]]
 name = "gba"
 version = "0.11.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ff92c04c1be99b35a54ecbd1d4a273c6841d0a9c7945c8d8593099f9bb47b020"
+source = "git+https://github.com/rust-console/gba.git#8f667e0e777d28fccb10f736872007cdfcc6aa32"
 dependencies = [
  "bitfrob",
  "bracer",
@@ -891,7 +890,6 @@ name = "sm64-gba"
 version = "0.1.0"
 dependencies = [
  "bytemuck",
- "derive_more",
  "gba",
  "image",
  "micromath",
@@ -905,6 +903,10 @@ name = "sm64-gba-common"
 version = "0.1.0"
 dependencies = [
  "bytemuck",
+ "derive_more",
+ "gba",
+ "micromath",
+ "vek",
 ]
 
 [[package]]
@@ -1052,6 +1054,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c85158043f3bc1fac596d59a77e07948da340b9951b451ed4cb4a8c480aa2157"
 dependencies = [
  "approx",
+ "bytemuck",
  "num-integer",
  "num-traits",
  "rustc_version",

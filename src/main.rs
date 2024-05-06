@@ -10,7 +10,6 @@
 
 mod camera;
 mod draw;
-mod math;
 mod phys;
 mod stage;
 mod util;
@@ -18,12 +17,14 @@ mod util;
 use crate::{
     camera::{Camera, CameraOutput},
     draw::Fb,
-    math::{normalize, Fp, Transform},
     phys::Mario,
     stage::StageId,
     util::Metrics,
 };
-use common::{ModelPos, ModelTri, Stage};
+use common::{
+    math::{normalize, recip, Fp, Transform},
+    ModelPos, ModelTri, Stage,
+};
 
 use core::{
     fmt::Write,
@@ -41,6 +42,11 @@ fn panic_handler(info: &core::panic::PanicInfo) -> ! {
     loop {}
 }
 
+#[macro_export]
+macro_rules! logln {
+    ($($x:tt)*) => { writeln!(MgbaBufferedLogger::try_new(MgbaMessageLevel::Info).unwrap(), $($x)*).unwrap() };
+}
+
 #[no_mangle]
 #[link_section = ".iwram"]
 extern "C" fn main() -> ! {
@@ -48,7 +54,7 @@ extern "C" fn main() -> ! {
 
     let mut logger = MgbaBufferedLogger::try_new(MgbaMessageLevel::Info).unwrap();
 
-    writeln!(logger, "Starting...").unwrap();
+    logln!("Starting...");
 
     let stage = stage::load(StageId::Castle);
 

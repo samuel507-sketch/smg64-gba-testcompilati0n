@@ -1,6 +1,6 @@
 use super::*;
-
 use derive_more as dm;
+use gba::prelude::Fixed;
 
 type FixedInner = Fixed<i32, 8>;
 
@@ -8,6 +8,7 @@ type FixedInner = Fixed<i32, 8>;
     Copy,
     Clone,
     Default,
+    Debug,
     PartialEq,
     Eq,
     PartialOrd,
@@ -27,6 +28,9 @@ type FixedInner = Fixed<i32, 8>;
 #[mul_assign(forward)]
 #[repr(transparent)]
 pub struct Fp(FixedInner);
+
+unsafe impl bytemuck::Pod for Fp {}
+unsafe impl bytemuck::Zeroable for Fp {}
 
 impl Fp {
     #[inline(always)]
@@ -61,6 +65,14 @@ impl Fp {
     #[inline(always)]
     pub const fn int(self) -> i32 {
         self.0.into_raw() / 256
+    }
+    #[inline(always)]
+    pub fn abs(self) -> Self {
+        if self < Fp::zero() {
+            -self
+        } else {
+            self
+        }
     }
 }
 

@@ -9,9 +9,8 @@ metrics = []
 [dependencies]
 common.workspace = true
 bytemuck.workspace = true
-gba.workspace = true
+gba = { workspace = true, features = ["on_gba"] }
 micromath.workspace = true
-derive_more = "0.99.17"
 vek.workspace = true
 
 [profile.dev]
@@ -36,6 +35,8 @@ members = ["common"]
 [workspace.dependencies]
 common = { package = "sm64-gba-common", path = "common" }
 bytemuck = "1.15.0"
-gba = "0.11.5"
+derive_more = "0.99.17"
+gba = { git = "https://github.com/rust-console/gba.git" }
+# gba = "0.11.5"
 micromath = "2.1.0"
-vek = { version = "0.16.1", default-features = false, features = ["libm"] }
+vek = { version = "0.16.1", default-features = false, features = ["libm", "bytemuck"] }

@@ -2,7 +2,7 @@
 
 extern crate std;
 
-use common::{AxisElem, Castle, ModelPos, ModelTri};
+use common::{math::Fp, AxisElem, Castle, ModelPos, ModelTri};
 
 use std::{
     collections::HashMap,
@@ -80,11 +80,13 @@ fn main() {
 
             let tri_idx = tris.len() as u16;
 
-            let intensity = 0.6
-                + Vec3::<f32>::from(tri[0].normal().unwrap())
-                    .normalized()
-                    .dot(-sun_dir)
-                    * 0.4;
+            let norm = Vec3::new(
+                tri[0].normal().unwrap()[0],
+                -tri[0].normal().unwrap()[2],
+                -tri[0].normal().unwrap()[1],
+            )
+            .normalized();
+            let intensity = 0.6 + norm.dot(-sun_dir) * 0.4;
             tris.push(ModelTri {
                 a: pos(0),
                 b: pos(1),
@@ -92,6 +94,17 @@ fn main() {
                 color: (obj_color * intensity)
                     .map2(Vec3::iota(), |e, i: u16| ((e * 31.0) as u16) << (i * 5))
                     .reduce_bitor(),
+                norm: norm.map(Fp::from_f32),
+                min: Vec3::new(
+                    pos(0).x.min(pos(1).x).min(pos(2).x),
+                    pos(0).y.min(pos(1).y).min(pos(2).y),
+                    pos(0).z.min(pos(1).z).min(pos(2).z),
+                ),
+                max: Vec3::new(
+                    pos(0).x.max(pos(1).x).max(pos(2).x),
+                    pos(0).y.max(pos(1).y).max(pos(2).y),
+                    pos(0).z.max(pos(1).z).max(pos(2).z),
+                ),
             });
 
             axis_pos_x.push(AxisElem { tri_idx });

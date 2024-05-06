@@ -1,6 +1,11 @@
-#![feature(generic_const_exprs)]
+#![feature(generic_const_exprs, inline_const, const_fn_floating_point_arithmetic)]
 #![allow(incomplete_features)]
 #![no_std]
+
+pub mod math;
+
+use crate::math::Fp;
+use vek::*;
 
 // IMPORTANT: Do not use `usize` here for data, it's not portable between the host architecture and the GBA
 
@@ -19,6 +24,9 @@ pub struct ModelTri {
     pub b: ModelPos,
     pub c: ModelPos,
     pub color: u16,
+    pub norm: Vec3<Fp>,
+    pub min: Vec3<i16>,
+    pub max: Vec3<i16>,
 }
 
 pub type Idx = u16;

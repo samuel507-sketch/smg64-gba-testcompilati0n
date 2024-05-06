@@ -182,8 +182,8 @@ impl Fb {
     ) {
         let to_px = |p: Vec3<Fp>| {
             // SAFETY: We already clipped anything off-screen
-            let stretch_x = unsafe { math::recip::<{ Self::HALF_W }>(p.z.int()) };
-            let stretch_y = unsafe { math::recip::<{ -Self::HALF_H }>(p.z.int()) };
+            let stretch_x = unsafe { recip::<{ Self::HALF_W }>(p.z.int()) };
+            let stretch_y = unsafe { recip::<{ -Self::HALF_H }>(p.z.int()) };
 
             (
                 (p.x * stretch_x).int() + Fb::HALF_W,
@@ -217,7 +217,7 @@ impl Fb {
         fn intersect_near(a: Vec3<Fp>, b: Vec3<Fp>) -> Vec3<Fp> {
             //let frac = (b.z - a.z).to_raw() / 64;//.clamp(-1024, 1024);
             // TODO: Remove this division
-            let t = (NEAR - a.z) / (b.z - a.z); // * unsafe { math::recip::<4>(frac) };
+            let t = (NEAR - a.z) / (b.z - a.z); // * unsafe { recip::<4>(frac) };
             Vec3::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, NEAR)
         }
 

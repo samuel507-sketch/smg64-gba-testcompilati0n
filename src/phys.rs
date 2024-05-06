@@ -21,29 +21,48 @@ impl Mario {
     }
 
     pub fn tick(&mut self, dt: Fp, stage: &Stage) {
+        let old_pos = self.pos;
         self.pos += self.vel * dt;
+        let new_pos = self.pos;
 
-        // Search for floors
-        let floor = stage
-            .tris
-            .iter()
-            .filter_map(|tri| tri_z_at(self.pos, tri))
-            .filter(|z| self.pos.z >= *z - Fp::from_i32(1))
-            .max();
-
-        // Collide with floor
+        // Collide with surfaces
+        let radius = Fp::from_f32(0.5);
+        let sphere_offs = Vec3::new(Fp::zero(), Fp::zero(), radius);
         self.on_ground = false;
-        if let Some(z) = floor {
-            self.floor_z = Some(z);
-            if self.pos.z <= z {
-                self.pos.z = z;
-                self.vel.z = Fp::zero();
-                self.on_ground = true;
+        for tri in stage.tris {
+            if let Some(snap_dist) =
+                tri_snap_at(old_pos + sphere_offs, self.pos + sphere_offs, radius, tri)
+            {
+                let is_floor = tri.norm.z > Fp::from_f32(0.65);
+
+                let snap_range = if is_floor {
+                    -Fp::one()..Fp::from_i32(3)
+                } else {
+                    Fp::zero()..Fp::from_i32(2)
+                };
+
+                if snap_range.contains(&snap_dist) {
+                    self.pos += tri.norm * snap_dist;
+                    if is_floor {
+                        self.vel.z = self.vel.z.max(Fp::zero());
+                        self.on_ground = true;
+                    }
+                }
             }
         }
 
+        // Find the closest floor, for our shadow
+        self.floor_z = stage
+            .tris
+            .iter()
+            .filter_map(|tri| tri_z_at(self.pos.xy(), tri))
+            .filter(|z| *z <= self.pos.z + sphere_offs.z)
+            .max();
+
         // Apply gravity
-        self.vel.z -= Fp::from_f32(1.0);
+        if !self.on_ground {
+            self.vel.z = (self.vel.z - Fp::from_f32(1.0)).max(Fp::from_f32(-10.0));
+        }
     }
 
     pub fn handle_input(&mut self, dt: Fp, keys: KeyInput) {
@@ -53,8 +72,15 @@ impl Mario {
     }
 }
 
-fn tri_z_at(pos: Vec3<Fp>, tri: &ModelTri) -> Option<Fp> {
-    fn edge(a: Vec3<Fp>, b: Vec3<Fp>, c: Vec3<Fp>) -> Fp {
+fn tri_z_at(p: Vec2<Fp>, tri: &ModelTri) -> Option<Fp> {
+    let tri_min = tri.min.map(|e| Fp::from_raw(e as i32));
+    let tri_max = tri.max.map(|e| Fp::from_raw(e as i32));
+
+    if p.x < tri_min.x || p.x > tri_max.x || p.y < tri_min.y || p.y > tri_max.y {
+        return None;
+    }
+
+    fn edge(a: Vec2<Fp>, b: Vec2<Fp>, c: Vec2<Fp>) -> Fp {
         (c.y - b.y) * (a.x - b.x) - (c.x - b.x) * (a.y - b.y)
     }
 
@@ -68,23 +94,80 @@ fn tri_z_at(pos: Vec3<Fp>, tri: &ModelTri) -> Option<Fp> {
 
     let (a, b, c) = (to_vec(tri.a), to_vec(tri.b), to_vec(tri.c));
 
-    let area = edge(a, b, c);
+    let area = edge(a.xy(), b.xy(), c.xy());
 
     if area <= Fp::zero() {
         return None;
     }
 
-    let edge_a = edge(b, c, pos);
-    let edge_b = edge(c, a, pos);
-    let edge_c = edge(a, b, pos);
+    let edge_a = edge(b.xy(), c.xy(), p);
+    let edge_b = edge(c.xy(), a.xy(), p);
+    let edge_c = edge(a.xy(), b.xy(), p);
 
     if edge_a <= Fp::zero() || edge_b <= Fp::zero() || edge_c <= Fp::zero() {
         return None;
     }
-
     let wa = edge_a / area;
     let wb = edge_b / area;
     let wc = edge_c / area;
 
     Some(a.z * wa + b.z * wb + c.z * wc)
+}
+
+fn tri_snap_at(p0: Vec3<Fp>, p1: Vec3<Fp>, r: Fp, tri: &ModelTri) -> Option<Fp> {
+    let tri_min = tri.min.map(|e| Fp::from_raw(e as i32));
+    let tri_max = tri.max.map(|e| Fp::from_raw(e as i32));
+
+    if p0.x.max(p1.x) < tri_min.x - r
+        || p0.x.min(p1.x) > tri_max.x + r
+        || p0.y.max(p1.y) < tri_min.y - r
+        || p0.y.min(p1.y) > tri_max.y + r
+        || p0.z.max(p1.z) < tri_min.z - r
+        || p0.z.min(p1.z) > tri_max.z + r
+    {
+        return None;
+    }
+
+    fn edge(a: Vec2<Fp>, b: Vec2<Fp>, c: Vec2<Fp>) -> Fp {
+        (c.y - b.y) * (a.x - b.x) - (c.x - b.x) * (a.y - b.y)
+    }
+
+    let to_vec = |p: ModelPos| {
+        Vec3::new(
+            Fp::from_raw(p.x as i32),
+            Fp::from_raw(p.y as i32),
+            Fp::from_raw(p.z as i32),
+        )
+    };
+
+    let (a, b, c) = (to_vec(tri.a), to_vec(tri.b), to_vec(tri.c));
+
+    if inside_tri(p1, a, b, c) {
+        let clip = (a - p1).dot(tri.norm);
+        let old_clip = (a - p0).dot(tri.norm);
+        if clip >= old_clip {
+            Some(clip + r)
+        } else {
+            None
+        }
+    } else {
+        None
+    }
+}
+
+pub fn inside_tri(p: Vec3<Fp>, a: Vec3<Fp>, b: Vec3<Fp>, c: Vec3<Fp>) -> bool {
+    // Division here to prevent overflow for large polygons
+    // TODO: Find a better solution
+    ((b - a).cross(c - a) / Fp::from_i32(16))
+        .cross(c - a)
+        .dot(p - a)
+        <= Fp::zero()
+        && ((c - b).cross(a - b) / Fp::from_i32(16))
+            .cross(a - b)
+            .dot(p - b)
+            <= Fp::zero()
+        && ((a - c).cross(b - c) / Fp::from_i32(16))
+            .cross(b - c)
+            .dot(p - c)
+            <= Fp::zero()
 }

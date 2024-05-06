@@ -5,10 +5,13 @@ pub enum StageId {
 }
 
 pub fn load(id: StageId) -> Stage<'static> {
-    static CASTLE: [u8; 27872] = *include_bytes!("../processed/castle.data");
+    #[repr(align(4))]
+    struct Align<T>(T);
+
+    static CASTLE: Align<[u8; 48776]> = Align(*include_bytes!("../processed/castle.data"));
 
     match id {
-        StageId::Castle => bytemuck::from_bytes::<common::Castle>(&CASTLE[..]).as_stage(),
+        StageId::Castle => bytemuck::from_bytes::<common::Castle>(&CASTLE.0[..]).as_stage(),
     }
 }
 
