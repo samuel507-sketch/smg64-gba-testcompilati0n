@@ -38,33 +38,44 @@ pub struct AxisElem {
     pub tri_idx: Idx,
 }
 
-#[derive(Copy, Clone, Debug)]
-#[repr(C)]
-pub struct Castle {
-    pub tris: [ModelTri; 871],
-    pub axis_pos_x: [AxisElem; 871],
-    pub axis_neg_x: [AxisElem; 871],
-    pub axis_pos_y: [AxisElem; 871],
-    pub axis_neg_y: [AxisElem; 871],
-    pub axis_pos_z: [AxisElem; 871],
-    pub axis_neg_z: [AxisElem; 871],
-}
+pub mod stages {
+    use super::*;
 
-unsafe impl bytemuck::Zeroable for Castle {}
-unsafe impl bytemuck::Pod for Castle {}
+    macro_rules! stage {
+        ($name:ident, $tris:expr) => {
+            #[derive(Copy, Clone, Debug)]
+            #[repr(C)]
+            pub struct $name {
+                pub tris: [ModelTri; $tris],
+                pub axis_pos_x: [AxisElem; $tris],
+                pub axis_neg_x: [AxisElem; $tris],
+                pub axis_pos_y: [AxisElem; $tris],
+                pub axis_neg_y: [AxisElem; $tris],
+                pub axis_pos_z: [AxisElem; $tris],
+                pub axis_neg_z: [AxisElem; $tris],
+            }
 
-impl Castle {
-    pub fn as_stage(&self) -> Stage<'_> {
-        Stage {
-            tris: &self.tris[..],
-            axis_pos_x: &self.axis_pos_x[..],
-            axis_neg_x: &self.axis_neg_x[..],
-            axis_pos_y: &self.axis_pos_y[..],
-            axis_neg_y: &self.axis_neg_y[..],
-            axis_pos_z: &self.axis_pos_z[..],
-            axis_neg_z: &self.axis_neg_z[..],
-        }
+            unsafe impl bytemuck::Zeroable for $name {}
+            unsafe impl bytemuck::Pod for $name {}
+
+            impl $name {
+                pub fn as_stage(&self) -> Stage<'_> {
+                    Stage {
+                        tris: &self.tris[..],
+                        axis_pos_x: &self.axis_pos_x[..],
+                        axis_neg_x: &self.axis_neg_x[..],
+                        axis_pos_y: &self.axis_pos_y[..],
+                        axis_neg_y: &self.axis_neg_y[..],
+                        axis_pos_z: &self.axis_pos_z[..],
+                        axis_neg_z: &self.axis_neg_z[..],
+                    }
+                }
+            }
+        };
     }
+
+    stage!(Castle, 871);
+    stage!(BobombBattlefield, 960);
 }
 
 pub struct Stage<'a> {

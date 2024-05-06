@@ -27,7 +27,7 @@ impl Mario {
         self.pos += self.vel * dt;
 
         // Collide with surfaces
-        let radius = Fp::from_f32(0.35);
+        let radius = Fp::from_f32(0.5);
         let sphere_offs = Vec3::new(Fp::zero(), Fp::zero(), radius);
         self.on_ground = false;
         for tri in stage.tris {
@@ -46,7 +46,7 @@ impl Mario {
                         Fp::zero()..Fp::from_f32(2.5)
                     }
                 } else {
-                    Fp::zero()..Fp::from_f32(0.5)
+                    Fp::zero()..Fp::from_f32(1.0)
                 };
 
                 if snap_range.contains(&snap_dist) {

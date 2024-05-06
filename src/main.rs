@@ -56,7 +56,8 @@ extern "C" fn main() -> ! {
 
     logln!("Starting...");
 
-    let stage = stage::load(StageId::Castle);
+    let mut current_stage = StageId::BobombBattlefield;
+    let mut stage = stage::load(current_stage);
 
     // Enable vblank
     DISPSTAT.write(DisplayStatus::new().with_irq_vblank(true));
@@ -88,6 +89,15 @@ extern "C" fn main() -> ! {
         metrics.new_frame();
 
         let keys = KEYINPUT.read();
+
+        if keys.select() {
+            current_stage = match current_stage {
+                StageId::BobombBattlefield => StageId::Castle,
+                StageId::Castle => StageId::BobombBattlefield,
+            };
+            stage = stage::load(current_stage);
+            mario = Mario::new();
+        }
 
         DISPCNT.write(
             DisplayControl::new()

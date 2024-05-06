@@ -1,17 +1,25 @@
 use super::*;
 
+#[derive(Copy, Clone)]
 pub enum StageId {
     Castle,
+    BobombBattlefield,
 }
 
 pub fn load(id: StageId) -> Stage<'static> {
     #[repr(align(4))]
     struct Align<T>(T);
 
-    static CASTLE: Align<[u8; 48776]> = Align(*include_bytes!("../processed/castle.data"));
-
     match id {
-        StageId::Castle => bytemuck::from_bytes::<common::Castle>(&CASTLE.0[..]).as_stage(),
+        StageId::Castle => {
+            static DATA: Align<[u8; 48776]> = Align(*include_bytes!("../processed/castle.data"));
+            bytemuck::from_bytes::<common::stages::Castle>(&DATA.0[..]).as_stage()
+        }
+        StageId::BobombBattlefield => {
+            static DATA: Align<[u8; 53760]> =
+                Align(*include_bytes!("../processed/bobomb_battlefield.data"));
+            bytemuck::from_bytes::<common::stages::BobombBattlefield>(&DATA.0[..]).as_stage()
+        }
     }
 }
 
