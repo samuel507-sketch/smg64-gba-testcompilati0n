@@ -23,6 +23,7 @@ impl Mario {
         }
     }
 
+    #[link_section = ".iwram"]
     pub fn tick(&mut self, dt: Fp, stage: &Stage) {
         self.pos += self.vel * dt;
 
@@ -70,17 +71,18 @@ impl Mario {
 
         // Apply gravity
         if !self.on_ground {
-            self.vel.z = (self.vel.z - Fp::from_f32(1.5)).max(Fp::from_f32(-10.0));
+            self.vel.z = (self.vel.z - Fp::from_f32(0.75)).max(Fp::from_f32(-10.0));
         }
     }
 
     pub fn handle_input(&mut self, dt: Fp, keys: KeyInput) {
         if keys.a() && self.on_ground {
-            self.vel.z = Fp::from_f32(6.0);
+            self.vel.z = Fp::from_f32(4.0);
         }
     }
 }
 
+#[link_section = ".iwram"]
 fn tri_z_at(p: Vec2<Fp>, tri: &ModelTri) -> Option<Fp> {
     let tri_min = tri.min.map(|e| Fp::from_raw(e as i32));
     let tri_max = tri.max.map(|e| Fp::from_raw(e as i32));
@@ -105,7 +107,7 @@ fn tri_z_at(p: Vec2<Fp>, tri: &ModelTri) -> Option<Fp> {
 
     let area = edge(a.xy(), b.xy(), c.xy());
 
-    if area <= Fp::zero() {
+    if area == Fp::zero() {
         return None;
     }
 
@@ -116,13 +118,15 @@ fn tri_z_at(p: Vec2<Fp>, tri: &ModelTri) -> Option<Fp> {
     if edge_a <= Fp::zero() || edge_b <= Fp::zero() || edge_c <= Fp::zero() {
         return None;
     }
-    let wa = edge_a / area;
-    let wb = edge_b / area;
-    let wc = edge_c / area;
+    let div = Fp::from_i32(256) / area; //unsafe { recip::<4>(area.to_raw() / 64) };
+    let wa = edge_a * div / Fp::from_i32(256);
+    let wb = edge_b * div / Fp::from_i32(256);
+    let wc = edge_c * div / Fp::from_i32(256);
 
     Some(a.z * wa + b.z * wb + c.z * wc)
 }
 
+#[link_section = ".iwram"]
 fn tri_snap_at(p0: Vec3<Fp>, p1: Vec3<Fp>, r: Fp, tri: &ModelTri) -> Option<Fp> {
     let tri_min = tri.min.map(|e| Fp::from_raw(e as i32));
     let tri_max = tri.max.map(|e| Fp::from_raw(e as i32));
@@ -164,6 +168,7 @@ fn tri_snap_at(p0: Vec3<Fp>, p1: Vec3<Fp>, r: Fp, tri: &ModelTri) -> Option<Fp> 
     }
 }
 
+#[link_section = ".iwram"]
 pub fn inside_tri(p: Vec3<Fp>, a: Vec3<Fp>, b: Vec3<Fp>, c: Vec3<Fp>) -> bool {
     // Division here to prevent overflow for large polygons
     // TODO: Find a better solution

@@ -113,12 +113,30 @@ fn main() {
                         ),
                     });
 
-                    axis_pos_x.push(AxisElem { tri_idx });
-                    axis_neg_x.push(AxisElem { tri_idx });
-                    axis_pos_y.push(AxisElem { tri_idx });
-                    axis_neg_y.push(AxisElem { tri_idx });
-                    axis_pos_z.push(AxisElem { tri_idx });
-                    axis_neg_z.push(AxisElem { tri_idx });
+                    axis_pos_x.push(AxisElem {
+                        tri_idx,
+                        axis_test: pos(0).x.max(pos(1).x).max(pos(2).x),
+                    });
+                    axis_neg_x.push(AxisElem {
+                        tri_idx,
+                        axis_test: -pos(0).x.min(pos(1).x).min(pos(2).x),
+                    });
+                    axis_pos_y.push(AxisElem {
+                        tri_idx,
+                        axis_test: pos(0).y.max(pos(1).y).max(pos(2).y),
+                    });
+                    axis_neg_y.push(AxisElem {
+                        tri_idx,
+                        axis_test: -pos(0).y.min(pos(1).y).min(pos(2).y),
+                    });
+                    axis_pos_z.push(AxisElem {
+                        tri_idx,
+                        axis_test: pos(0).z.max(pos(1).z).max(pos(2).z),
+                    });
+                    axis_neg_z.push(AxisElem {
+                        tri_idx,
+                        axis_test: -pos(0).z.min(pos(1).z).min(pos(2).z),
+                    });
                 }
             }
 
@@ -130,8 +148,8 @@ fn main() {
                 ((a + b + c) * -axis).sum() as i32
             };
 
-            axis_pos_x.sort_by_key(|e| order(e, -Vec3::unit_x()));
-            axis_neg_x.sort_by_key(|e| order(e, Vec3::unit_x()));
+            axis_pos_x.sort_by_key(|e| order(e, Vec3::unit_x()));
+            axis_neg_x.sort_by_key(|e| order(e, -Vec3::unit_x()));
             axis_pos_y.sort_by_key(|e| order(e, Vec3::unit_y()));
             axis_neg_y.sort_by_key(|e| order(e, -Vec3::unit_y()));
             axis_pos_z.sort_by_key(|e| order(e, Vec3::unit_z()));

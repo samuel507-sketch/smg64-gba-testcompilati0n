@@ -132,6 +132,8 @@ impl Fb {
 
         let div = (256 * 256) / area.min(256 * 256);
 
+        // black_box((ptr, box_end, edge_c, edge_a, edge_b, line_skip));
+
         while ptr != box_end {
             let row_end = unsafe { ptr.add(w as usize) };
 

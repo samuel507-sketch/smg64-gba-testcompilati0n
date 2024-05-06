@@ -14,7 +14,7 @@ impl Camera {
         }
     }
 
-    pub fn to_output(&self) -> CameraOutput {
+    pub fn to_output(&self) -> CameraOutput<'_> {
         let scale = Fp::from_f32(4.0);
         let z_scale = Fp::from_f32(4.0);
 
@@ -37,13 +37,14 @@ impl Camera {
                 Fp::zero(),
                 Fp::from_f32(fwd_angle.cos()) * z_scale,
             ),
-            dz: Vec3::new(Fp::zero(), scale, Fp::zero()),
+            dz: Vec3::new(Fp::zero(), Fp::from_f32(6.0), Fp::zero()),
         };
 
         CameraOutput {
+            camera: self,
             to_screen,
             dir: Vec3::new(
-                Fp::from_f32(fwd_angle.sin()),
+                Fp::from_f32(-fwd_angle.sin()),
                 Fp::from_f32(fwd_angle.cos()),
                 Fp::zero(),
             ),
@@ -51,7 +52,8 @@ impl Camera {
     }
 }
 
-pub struct CameraOutput {
+pub struct CameraOutput<'a> {
+    pub camera: &'a Camera,
     pub to_screen: Transform,
     pub dir: Vec3<Fp>,
 }

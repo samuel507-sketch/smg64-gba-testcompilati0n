@@ -56,7 +56,7 @@ extern "C" fn main() -> ! {
 
     logln!("Starting...");
 
-    let mut current_stage = StageId::BobombBattlefield;
+    let mut current_stage = StageId::Castle;
     let mut stage = stage::load(current_stage);
 
     // Enable vblank
@@ -125,12 +125,13 @@ extern "C" fn main() -> ! {
         use micromath::F32Ext;
 
         // Handle input
-        let dir_x = (
-            (camera.ori.x.to_f32() - TAU * 0.25).sin(),
-            -(camera.ori.x.to_f32() - TAU * 0.25).cos(),
-        );
-        let dir_y = (camera.ori.x.to_f32().sin(), -camera.ori.x.to_f32().cos());
         if keys.up() || keys.down() || keys.left() || keys.right() {
+            let dir_x = (
+                (camera.ori.x.to_f32() - TAU * 0.25).sin(),
+                -(camera.ori.x.to_f32() - TAU * 0.25).cos(),
+            );
+            let dir_y = (camera.ori.x.to_f32().sin(), -camera.ori.x.to_f32().cos());
+
             let amount_x = Fp::from_f32(keys.right() as i32 as f32 - keys.left() as i32 as f32)
                 * Fp::from_f32(3.0)
                 * dt;
@@ -163,7 +164,7 @@ extern "C" fn main() -> ! {
             camera.pos = (focus + normalize2(camera.pos.xy() - focus) * Fp::from_i32(2))
                 .with_z(camera.pos.z);
         }
-        camera.pos.z = mario.pos.z + Fp::from_f32(1.5);
+        camera.pos.z = mario.pos.z + Fp::from_f32(1.0);
 
         let render_start = black_box(TIMER2_COUNT.read());
 

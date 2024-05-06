@@ -36,6 +36,7 @@ pub type Idx = u16;
 // TODO: Make this an enum to allow for non-polygons like billboards?
 pub struct AxisElem {
     pub tri_idx: Idx,
+    pub axis_test: i16,
 }
 
 pub mod stages {
