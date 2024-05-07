@@ -76,14 +76,6 @@ fn main() {
                         z: elem(tri[i].position(), 1),
                     };
 
-                    if (0..3).any(|i| {
-                        Vec3::<f32>::from(tri[i].position())
-                            .distance(Vec3::<f32>::from(tri[(i + 1) % 3].position()))
-                            > 10.0
-                    }) {
-                        continue;
-                    }
-
                     let tri_idx = tris.len() as u16;
 
                     let norm = Vec3::new(
@@ -145,7 +137,7 @@ fn main() {
                 let a = model_pos_to_vek(t.a);
                 let b = model_pos_to_vek(t.b);
                 let c = model_pos_to_vek(t.c);
-                ((a + b + c) * -axis).sum() as i32
+                (((a + b + c) * -axis).sum() + (a.z + b.z + c.z) * 1.0) as i32
             };
 
             axis_pos_x.sort_by_key(|e| order(e, Vec3::unit_x()));

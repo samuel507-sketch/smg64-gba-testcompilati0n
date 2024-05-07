@@ -76,7 +76,7 @@ pub mod stages {
     }
 
     stage!(Castle, 871);
-    stage!(BobombBattlefield, 960);
+    stage!(BobombBattlefield, 962);
 }
 
 pub struct Stage<'a> {

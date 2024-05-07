@@ -2,7 +2,7 @@ use super::*;
 use derive_more as dm;
 use gba::prelude::Fixed;
 
-type FixedInner = Fixed<i32, 8>;
+type FixedInner<const B: u32> = Fixed<i32, B>;
 
 #[derive(
     Copy,
@@ -27,12 +27,12 @@ type FixedInner = Fixed<i32, 8>;
 #[div(forward)]
 #[mul_assign(forward)]
 #[repr(transparent)]
-pub struct Fp(FixedInner);
+pub struct Fp<const B: u32 = 8>(FixedInner<B>);
 
-unsafe impl bytemuck::Pod for Fp {}
-unsafe impl bytemuck::Zeroable for Fp {}
+unsafe impl<const B: u32> bytemuck::Pod for Fp<B> {}
+unsafe impl<const B: u32> bytemuck::Zeroable for Fp<B> {}
 
-impl Fp {
+impl<const B: u32> Fp<B> {
     #[inline(always)]
     pub const fn zero() -> Self {
         Self::from_i32(0)
@@ -44,11 +44,11 @@ impl Fp {
 
     #[inline(always)]
     pub const fn from_f32(x: f32) -> Self {
-        Self(FixedInner::from_raw((x * 256.0) as i32))
+        Self(FixedInner::from_raw((x * (1 << B) as f32) as i32))
     }
     #[inline(always)]
     pub const fn to_f32(&self) -> f32 {
-        self.0.into_raw() as f32 * const { 1.0 / 256.0 }
+        self.0.into_raw() as f32 * const { 1.0 / (1 << B) as f32 }
     }
     #[inline(always)]
     pub const fn from_i32(x: i32) -> Self {
@@ -64,7 +64,7 @@ impl Fp {
     }
     #[inline(always)]
     pub const fn int(self) -> i32 {
-        self.0.into_raw() / 256
+        self.0.into_raw() >> B
     }
     #[inline(always)]
     pub fn abs(self) -> Self {
@@ -76,7 +76,7 @@ impl Fp {
     }
 }
 
-impl vek::num_traits::Zero for Fp {
+impl<const B: u32> vek::num_traits::Zero for Fp<B> {
     #[inline(always)]
     fn zero() -> Self {
         Self::zero()
@@ -87,7 +87,7 @@ impl vek::num_traits::Zero for Fp {
     }
 }
 
-impl vek::num_traits::One for Fp {
+impl<const B: u32> vek::num_traits::One for Fp<B> {
     #[inline(always)]
     fn one() -> Self {
         Self::one()
@@ -98,36 +98,292 @@ impl vek::num_traits::One for Fp {
     }
 }
 
-#[inline]
-pub fn normalize(v: Vec3<Fp>) -> Vec3<Fp> {
-    use micromath::F32Ext;
-    let scale = Fp::from_f32(v.magnitude_squared().to_f32().invsqrt());
-    v * scale
+impl<const B: u32> core::ops::Rem for Fp<B> {
+    type Output = Self;
+    fn rem(self, other: Self) -> Self::Output {
+        Self(self.0.rem(other.0))
+    }
 }
 
-#[inline]
-pub fn normalize2(v: Vec2<Fp>) -> Vec2<Fp> {
-    use micromath::F32Ext;
-    let scale = Fp::from_f32(v.magnitude_squared().to_f32().invsqrt());
-    v * scale
+impl<const B: u32> vek::num_traits::Num for Fp<B> {
+    type FromStrRadixErr = ();
+    fn from_str_radix(s: &str, radix: u32) -> Result<Self, Self::FromStrRadixErr> {
+        todo!()
+    }
 }
 
-pub struct Transform {
-    pub offs: Vec3<Fp>,
-    pub dx: Vec3<Fp>,
-    pub dy: Vec3<Fp>,
-    pub dz: Vec3<Fp>,
+impl<const B: u32> vek::num_traits::NumCast for Fp<B> {
+    fn from<N: vek::num_traits::ToPrimitive>(n: N) -> Option<Self> {
+        n.to_f32().map(Self::from_f32)
+    }
 }
 
-impl Transform {
+impl<const B: u32> vek::num_traits::ToPrimitive for Fp<B> {
+    fn to_i64(&self) -> Option<i64> {
+        Some(self.int() as i64)
+    }
+    fn to_u64(&self) -> Option<u64> {
+        Some(self.int() as u64)
+    }
+}
+
+impl<const B: u32> vek::num_traits::Float for Fp<B> {
     #[inline]
-    pub fn transform(&self, v: Vec3<Fp>) -> Vec3<Fp> {
-        let v = v + self.offs;
-        Vec3::new(
-            self.dx.x * v.x + self.dy.x * v.y + self.dz.x * v.z,
-            self.dx.y * v.x + self.dy.y * v.y + self.dz.y * v.z,
-            self.dx.z * v.x + self.dy.z * v.y + self.dz.z * v.z,
-        )
+    fn nan() -> Self {
+        panic!("Fixed-point numbers cannot represent NaN")
+    }
+    #[inline]
+    fn infinity() -> Self {
+        panic!("Fixed-point numbers cannot represent infinity")
+    }
+    #[inline]
+    fn neg_infinity() -> Self {
+        panic!("Fixed-point numbers cannot represent negative infinity")
+    }
+    #[inline]
+    fn neg_zero() -> Self {
+        Self::zero()
+    }
+    #[inline]
+    fn min_value() -> Self {
+        Self::from_raw(i32::MIN)
+    }
+    #[inline]
+    fn max_value() -> Self {
+        Self::from_raw(i32::MAX)
+    }
+    #[inline]
+    fn min_positive_value() -> Self {
+        Self::from_raw(1)
+    }
+    #[inline]
+    fn is_nan(self) -> bool {
+        false
+    }
+    #[inline]
+    fn is_infinite(self) -> bool {
+        false
+    }
+    #[inline]
+    fn is_finite(self) -> bool {
+        true
+    }
+    #[inline]
+    fn is_normal(self) -> bool {
+        true
+    }
+    #[inline]
+    fn floor(self) -> Self {
+        Self::from_i32(self.to_raw().div_euclid(const { 1 << B }))
+    }
+    #[inline]
+    fn ceil(self) -> Self {
+        Self::from_i32((self.to_raw() + const { (1 << B) - 1 }).div_euclid(const { 1 << B }))
+    }
+    #[inline]
+    fn classify(self) -> core::num::FpCategory {
+        if self == Self::zero() {
+            core::num::FpCategory::Zero
+        } else {
+            core::num::FpCategory::Normal
+        }
+    }
+    #[inline]
+    fn mul_add(self, x: Self, y: Self) -> Self {
+        MulAdd::mul_add(self, x, y)
+    }
+    #[inline]
+    fn max(self, other: Self) -> Self {
+        core::cmp::Ord::max(self, other)
+    }
+    #[inline]
+    fn min(self, other: Self) -> Self {
+        core::cmp::Ord::min(self, other)
+    }
+
+    #[inline]
+    fn sin(self) -> Self {
+        Self::from_f32(micromath::F32Ext::sin(self.to_f32()))
+    }
+    #[inline]
+    fn cos(self) -> Self {
+        Self::from_f32(micromath::F32Ext::cos(self.to_f32()))
+    }
+    #[inline]
+    fn tan(self) -> Self {
+        Self::from_f32(micromath::F32Ext::tan(self.to_f32()))
+    }
+
+    #[inline]
+    fn round(self) -> Self {
+        todo!()
+    }
+    #[inline]
+    fn trunc(self) -> Self {
+        todo!()
+    }
+    #[inline]
+    fn fract(self) -> Self {
+        todo!()
+    }
+    #[inline]
+    fn abs(self) -> Self {
+        todo!()
+    }
+    #[inline]
+    fn signum(self) -> Self {
+        todo!()
+    }
+    #[inline]
+    fn is_sign_positive(self) -> bool {
+        todo!()
+    }
+    #[inline]
+    fn is_sign_negative(self) -> bool {
+        todo!()
+    }
+    #[inline]
+    fn recip(self) -> Self {
+        todo!()
+    }
+    #[inline]
+    fn powi(self, _: i32) -> Self {
+        todo!()
+    }
+    #[inline]
+    fn powf(self, _: Self) -> Self {
+        todo!()
+    }
+    #[inline]
+    fn sqrt(self) -> Self {
+        todo!()
+    }
+    #[inline]
+    fn exp(self) -> Self {
+        todo!()
+    }
+    #[inline]
+    fn exp2(self) -> Self {
+        todo!()
+    }
+    #[inline]
+    fn ln(self) -> Self {
+        todo!()
+    }
+    #[inline]
+    fn log(self, _: Self) -> Self {
+        todo!()
+    }
+    #[inline]
+    fn log2(self) -> Self {
+        todo!()
+    }
+    #[inline]
+    fn log10(self) -> Self {
+        todo!()
+    }
+    #[inline]
+    fn abs_sub(self, _: Self) -> Self {
+        todo!()
+    }
+    #[inline]
+    fn cbrt(self) -> Self {
+        todo!()
+    }
+    #[inline]
+    fn hypot(self, _: Self) -> Self {
+        todo!()
+    }
+    #[inline]
+    fn asin(self) -> Self {
+        todo!()
+    }
+    #[inline]
+    fn acos(self) -> Self {
+        todo!()
+    }
+    #[inline]
+    fn atan(self) -> Self {
+        todo!()
+    }
+    #[inline]
+    fn atan2(self, _: Self) -> Self {
+        todo!()
+    }
+    #[inline]
+    fn sin_cos(self) -> (Self, Self) {
+        todo!()
+    }
+    #[inline]
+    fn exp_m1(self) -> Self {
+        todo!()
+    }
+    #[inline]
+    fn ln_1p(self) -> Self {
+        todo!()
+    }
+    #[inline]
+    fn sinh(self) -> Self {
+        todo!()
+    }
+    #[inline]
+    fn cosh(self) -> Self {
+        todo!()
+    }
+    #[inline]
+    fn tanh(self) -> Self {
+        todo!()
+    }
+    #[inline]
+    fn asinh(self) -> Self {
+        todo!()
+    }
+    #[inline]
+    fn acosh(self) -> Self {
+        todo!()
+    }
+    #[inline]
+    fn atanh(self) -> Self {
+        todo!()
+    }
+    #[inline]
+    fn integer_decode(self) -> (u64, i16, i8) {
+        todo!()
+    }
+}
+
+impl<const B: u32> vek::ops::MulAdd for Fp<B> {
+    type Output = Self;
+
+    #[inline(always)]
+    fn mul_add(self, x: Self, y: Self) -> Self {
+        Self::from_raw(self.to_raw().mul_add(x.to_raw(), y.to_raw() << B) >> B)
+    }
+}
+
+#[inline]
+pub fn normalize<const B: u32>(v: Vec3<Fp<B>>) -> Vec3<Fp<B>> {
+    use micromath::F32Ext;
+    let scale = Fp::from_f32(v.magnitude_squared().to_f32().invsqrt());
+    v * scale
+}
+
+#[inline]
+pub fn normalize2<const B: u32>(v: Vec2<Fp<B>>) -> Vec2<Fp<B>> {
+    use micromath::F32Ext;
+    let scale = Fp::from_f32(v.magnitude_squared().to_f32().invsqrt());
+    v * scale
+}
+
+pub struct Transform<const B: u32 = 8> {
+    pub offs: Vec3<Fp<B>>,
+    pub mat: Mat3<Fp<B>>,
+}
+
+impl<const B: u32> Transform<B> {
+    #[inline]
+    pub fn transform(&self, v: Vec3<Fp<B>>) -> Vec3<Fp<B>> {
+        self.mat * (v + self.offs)
     }
 }
 

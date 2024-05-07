@@ -13,7 +13,7 @@ pub struct Mario {
 
 impl Mario {
     pub fn new() -> Self {
-        let pos = Vec3::new(Fp::zero(), Fp::zero(), Fp::from_i32(1));
+        let pos = Vec3::new(Fp::zero(), Fp::zero(), Fp::from_i32(3));
         Self {
             pos,
             old_pos: pos,
@@ -27,35 +27,19 @@ impl Mario {
     pub fn tick(&mut self, dt: Fp, stage: &Stage) {
         self.pos += self.vel * dt;
 
+        let foot = Fp::from_f32(0.2);
+        let mid = Fp::from_f32(0.25);
+
         // Collide with surfaces
-        let radius = Fp::from_f32(0.5);
-        let sphere_offs = Vec3::new(Fp::zero(), Fp::zero(), radius);
         self.on_ground = false;
         for tri in stage.tris {
-            if let Some(snap_dist) = tri_snap_at(
-                self.old_pos + sphere_offs,
-                self.pos + sphere_offs,
-                radius,
-                tri,
-            ) {
+            if let Some(snap_dist) = tri_snap_at(self.old_pos, self.pos, foot, mid, tri) {
                 let is_floor = tri.norm.z > Fp::from_f32(0.75);
 
-                let snap_range = if is_floor {
-                    if self.on_ground {
-                        Fp::from_i32(-2)..Fp::from_f32(2.5)
-                    } else {
-                        Fp::zero()..Fp::from_f32(2.5)
-                    }
-                } else {
-                    Fp::zero()..Fp::from_f32(1.0)
-                };
-
-                if snap_range.contains(&snap_dist) {
-                    self.pos += tri.norm * snap_dist;
-                    if is_floor {
-                        self.vel.z = self.vel.z.max(Fp::zero());
-                        self.on_ground = true;
-                    }
+                self.pos += tri.norm * snap_dist;
+                if is_floor {
+                    self.vel.z = self.vel.z.max(Fp::zero());
+                    self.on_ground = true;
                 }
             }
         }
@@ -66,7 +50,7 @@ impl Mario {
             .tris
             .iter()
             .filter_map(|tri| tri_z_at(self.pos.xy(), tri))
-            .filter(|z| *z <= self.pos.z + sphere_offs.z)
+            .filter(|z| *z <= self.pos.z + foot)
             .max();
 
         // Apply gravity
@@ -127,16 +111,16 @@ fn tri_z_at(p: Vec2<Fp>, tri: &ModelTri) -> Option<Fp> {
 }
 
 #[link_section = ".iwram"]
-fn tri_snap_at(p0: Vec3<Fp>, p1: Vec3<Fp>, r: Fp, tri: &ModelTri) -> Option<Fp> {
+fn tri_snap_at(p0: Vec3<Fp>, p1: Vec3<Fp>, foot: Fp, mid: Fp, tri: &ModelTri) -> Option<Fp> {
     let tri_min = tri.min.map(|e| Fp::from_raw(e as i32));
     let tri_max = tri.max.map(|e| Fp::from_raw(e as i32));
 
-    if p0.x.max(p1.x) < tri_min.x - r
-        || p0.x.min(p1.x) > tri_max.x + r
-        || p0.y.max(p1.y) < tri_min.y - r
-        || p0.y.min(p1.y) > tri_max.y + r
-        || p0.z.max(p1.z) < tri_min.z - r
-        || p0.z.min(p1.z) > tri_max.z + r
+    if p0.x.max(p1.x) < tri_min.x - mid
+        || p0.x.min(p1.x) > tri_max.x + mid
+        || p0.y.max(p1.y) < tri_min.y - mid
+        || p0.y.min(p1.y) > tri_max.y + mid
+        || p0.z.max(p1.z) + mid < tri_min.z - mid
+        || p0.z.min(p1.z) + mid > tri_max.z + mid
     {
         return None;
     }
@@ -155,14 +139,17 @@ fn tri_snap_at(p0: Vec3<Fp>, p1: Vec3<Fp>, r: Fp, tri: &ModelTri) -> Option<Fp> 
 
     let (a, b, c) = (to_vec(tri.a), to_vec(tri.b), to_vec(tri.c));
 
-    if inside_tri(p1, a, b, c) {
-        let clip = (a - p1).dot(tri.norm);
-        let old_clip = (a - p0).dot(tri.norm);
-        if clip >= old_clip {
-            Some(clip + r)
-        } else {
-            None
-        }
+    let clip = (a - (p1 + Vec3::unit_z() * mid)).dot(tri.norm) + mid;
+    let old_clip = (a - (p0 + Vec3::unit_z() * mid)).dot(tri.norm);
+
+    // Only push out of the triangle if we are moving into it
+    if (p1 - p0).dot(tri.norm) <= Fp::zero()
+        // A collision can be triggered if either our current or previous position lies in the triangle frustum
+        && (inside_tri(p0 + Vec3::unit_z() * foot, a, b, c) || inside_tri(p1 + Vec3::unit_z() * foot, a, b, c))
+        // Only push out of the triangle if we were in front of it previously and are now behind it
+        && clip >= Fp::zero() && old_clip <= Fp::zero()
+    {
+        Some(clip)
     } else {
         None
     }

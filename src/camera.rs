@@ -10,44 +10,37 @@ impl Camera {
     pub fn new(pos: Vec3<Fp>) -> Self {
         Self {
             pos,
-            ori: Vec3::zero(),
+            ori: Vec3::new(Fp::zero(), Fp::from_f32(-0.2), Fp::zero()),
         }
     }
 
     pub fn to_output(&self) -> CameraOutput<'_> {
+        // Scaling factor that places everything nicely within clip space
         let scale = Fp::from_f32(4.0);
-        let z_scale = Fp::from_f32(4.0);
 
         // TODO: Remove f32 ops
         use core::f32::consts::TAU;
-        use micromath::F32Ext;
+        use vek::num_traits::Float;
 
-        let right_angle = self.ori.x.to_f32() + TAU * 0.25;
-        let fwd_angle = self.ori.x.to_f32();
-
-        let to_screen = Transform {
-            offs: -self.pos,
-            dx: Vec3::new(
-                Fp::from_f32(right_angle.sin()) * scale,
-                Fp::zero(),
-                Fp::from_f32(right_angle.cos()) * z_scale,
-            ),
-            dy: Vec3::new(
-                Fp::from_f32(fwd_angle.sin()) * scale,
-                Fp::zero(),
-                Fp::from_f32(fwd_angle.cos()) * z_scale,
-            ),
-            dz: Vec3::new(Fp::zero(), Fp::from_f32(6.0), Fp::zero()),
-        };
+        let mat: Mat3<Fp> = Mat3::<Fp>::identity()
+            // Handle camera orientation
+            .rotated_z(Fp::from_f32(TAU * 0.5) - self.ori.x)
+            .rotated_x(self.ori.y)
+            .rotated_y(self.ori.z)
+            // Account for z = up
+            .rotated_x(Fp::from_f32(TAU * -0.25))
+            // Translate to clip space
+            .scaled_3d(scale)
+            // Account for framebuffer direction
+            .scaled_3d(Vec3::new(-Fp::one(), -Fp::one(), Fp::one()));
 
         CameraOutput {
             camera: self,
-            to_screen,
-            dir: Vec3::new(
-                Fp::from_f32(-fwd_angle.sin()),
-                Fp::from_f32(fwd_angle.cos()),
-                Fp::zero(),
-            ),
+            to_screen: Transform {
+                offs: -self.pos,
+                mat,
+            },
+            dir: Vec3::new(-self.ori.x.sin(), self.ori.x.cos(), Fp::zero()),
         }
     }
 }

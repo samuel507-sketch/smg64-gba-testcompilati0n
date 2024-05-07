@@ -10,6 +10,7 @@
 - [-] Level geometry
     - [x] Build-time mesh processing
     - [x] Build-time flat colour derivation
+    - [x] Support for stage switching
     - [-] Acceleration structure
     - [-] Render sky texture (DMA?)
 - [-] Camera
@@ -17,10 +18,10 @@
     - [x] Perspective transform
     - [x] Basic movement
 - [-] Mario
-    - [-] Basic rendering (blob)
-    - [-] Basic camera-relative movement
-    - [-] Gravity
-    - [-] Basic collisions (push out of nearest surface)
+    - [x] Basic rendering (blob)
+    - [x] Basic camera-relative movement
+    - [x] Gravity
+    - [x] Basic collisions (push out of nearest surface)
     - [-] More complex movement
     - [-] Pre-render sprites for each limb
     - [-] Animations
@@ -33,10 +34,41 @@
     - [-] Metric: vertex transforms
     - [-] Metric: polygon draws
 
+## Asset preparation
+
+*TODO*
+
 ## Build
+
+Build the game:
 
 ```
 cargo build --release
+```
+
+## Run (emulator)
+
+Run the executable with mGBA:
+
+```
+cargo run --release
+```
+
+## Run (hardware)
+
+Prepare the `.gba` file like so:
+
+```
 arm-none-eabi-objcopy -O binary target/thumbv4t-nintendo-agb/release/sm64-gba target/sm64-gba.gba
 gbafix target/sm64-gba.gba
+```
+
+Side-load the `.gba` using your desired method, such as a flash cart.
+
+## Debugging
+
+Disassemble function:
+
+``
+cargo asm -p sm64-gba --bin sm64-gba --rust <function name>
 ```

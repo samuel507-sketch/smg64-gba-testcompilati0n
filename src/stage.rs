@@ -16,7 +16,7 @@ pub fn load(id: StageId) -> Stage<'static> {
             bytemuck::from_bytes::<common::stages::Castle>(&DATA.0[..]).as_stage()
         }
         StageId::BobombBattlefield => {
-            static DATA: Align<[u8; 65280]> =
+            static DATA: Align<[u8; 65416]> =
                 Align(*include_bytes!("../processed/bobomb_battlefield.data"));
             bytemuck::from_bytes::<common::stages::BobombBattlefield>(&DATA.0[..]).as_stage()
         }
@@ -41,7 +41,7 @@ pub fn render(stage: &Stage, cam_output: &CameraOutput, fb: Fb, metrics: &mut Me
 
     black_box(axis);
 
-    for e in *axis {
+    for e in axis.iter().rev() {
         // TODO: Get this working properly to quickly cull triangles behind camera
         if Fp::from_raw(e.axis_test as i32) < *axis_test {
             continue;

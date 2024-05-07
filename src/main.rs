@@ -146,66 +146,78 @@ extern "C" fn main() -> ! {
         }
         mario.handle_input(dt, keys);
 
-        // Handle physics
-        mario.tick(dt, &stage);
-
-        // Orient camera toward Mario
-        camera.ori.x = Fp::from_f32(
-            (camera.pos.x - mario.pos.x)
-                .to_f32()
-                .atan2((mario.pos.y - camera.pos.y).to_f32()),
-        );
-        let focus = mario.pos.xy();
-        if (camera.pos.xy() - focus).magnitude_squared() > Fp::from_i32(3 * 3) {
-            camera.pos = (focus + normalize2(camera.pos.xy() - focus) * Fp::from_i32(3))
-                .with_z(camera.pos.z);
-        }
-        if (camera.pos.xy() - focus).magnitude_squared() < Fp::from_i32(2 * 2) {
-            camera.pos = (focus + normalize2(camera.pos.xy() - focus) * Fp::from_i32(2))
-                .with_z(camera.pos.z);
-        }
-        camera.pos.z = mario.pos.z + Fp::from_f32(1.0);
-
-        let render_start = black_box(TIMER2_COUNT.read());
-
-        let cam_output = camera.to_output();
-
-        stage::render(&stage, &cam_output, fb, &mut metrics);
-
-        // player
+        // Physics
+        let phys_start = black_box(TIMER2_COUNT.read());
         {
-            if let Some(floor_z) = mario.floor_z {
-                let shadow_tri = cam_output.to_screen.transform(Vec3 {
-                    z: floor_z,
-                    ..mario.pos
-                });
+            mario.tick(dt, &stage);
+
+            // Orient camera toward Mario
+            camera.ori.x = Fp::from_f32(
+                (camera.pos.x - mario.pos.x)
+                    .to_f32()
+                    .atan2((mario.pos.y - camera.pos.y).to_f32()),
+            );
+            let focus = mario.pos.xy();
+            if (camera.pos.xy() - focus).magnitude_squared() > Fp::from_i32(3 * 3) {
+                camera.pos = (focus + normalize2(camera.pos.xy() - focus) * Fp::from_i32(3))
+                    .with_z(camera.pos.z);
+            }
+            if (camera.pos.xy() - focus).magnitude_squared() < Fp::from_i32(2 * 2) {
+                camera.pos = (focus + normalize2(camera.pos.xy() - focus) * Fp::from_i32(2))
+                    .with_z(camera.pos.z);
+            }
+            camera.pos.z = mario.pos.z + Fp::from_f32(1.5);
+        }
+        let phys_end = black_box(TIMER2_COUNT.read());
+
+        // Rendering
+        let render_start = black_box(TIMER2_COUNT.read());
+        {
+            let cam_output = camera.to_output();
+
+            // player
+            {
+                if let Some(floor_z) = mario.floor_z {
+                    let shadow_tri = cam_output.to_screen.transform(Vec3 {
+                        z: floor_z,
+                        ..mario.pos
+                    });
+                    fb.render_tri(
+                        shadow_tri + Vec3::unit_y() * Fp::from_f32(1.0),
+                        shadow_tri - Vec3::unit_x() * Fp::from_f32(1.5),
+                        shadow_tri + Vec3::unit_x() * Fp::from_f32(1.5),
+                        Color::BLACK,
+                        &mut metrics,
+                    );
+                }
+                let mario_tri = cam_output.to_screen.transform(mario.pos);
                 fb.render_tri(
-                    shadow_tri - Vec3::unit_x() * Fp::from_f32(1.5),
-                    shadow_tri + Vec3::unit_x() * Fp::from_f32(1.5),
-                    shadow_tri - Vec3::unit_y() * Fp::from_f32(1.0),
-                    Color::BLACK,
+                    mario_tri - Vec3::unit_y() * Fp::from_f32(3.0),
+                    mario_tri + Vec3::unit_x() * Fp::from_f32(1.0),
+                    mario_tri - Vec3::unit_x() * Fp::from_f32(1.0),
+                    Color::RED,
                     &mut metrics,
                 );
             }
-            let mario_tri = cam_output.to_screen.transform(mario.pos);
-            fb.render_tri(
-                mario_tri + Vec3::unit_x() * Fp::from_f32(1.0),
-                mario_tri - Vec3::unit_x() * Fp::from_f32(1.0),
-                mario_tri + Vec3::unit_y() * Fp::from_f32(4.5),
-                Color::RED,
-                &mut metrics,
-            );
-        }
 
+            stage::render(&stage, &cam_output, fb, &mut metrics);
+        }
         let render_end = black_box(TIMER2_COUNT.read());
 
         let frame_end = black_box(TIMER2_COUNT.read());
         if tick % 8 == 0 {
-            let ms = ((render_end.saturating_sub(render_start).max(1) as u64 * 1024 * 1000)
-                / (16_780_000 / 1000)) as f32
-                * 0.001;
+            let ms_between = |a: u16, b: u16| {
+                ((b.saturating_sub(a).max(1) as u64 * 1024 * 1000) / (16_780_000 / 1000)) as f32
+                    * 0.001
+            };
+            let render_ms = ms_between(render_start, render_end);
+            let phys_ms = ms_between(phys_start, phys_end);
             let fps = (16_780_000 / 1024) / frame_end.saturating_sub(last_frame).max(1) as u32;
-            writeln!(logger, "fps = {fps}, dt = {}, ms = {ms}", dt.to_f32()).unwrap();
+            writeln!(
+                logger,
+                "fps = {fps}, render = {render_ms}, physics = {phys_ms}"
+            )
+            .unwrap();
             metrics.display(&mut logger);
         }
         tick += 1;

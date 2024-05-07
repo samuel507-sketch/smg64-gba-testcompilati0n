@@ -62,7 +62,7 @@ impl Fb {
     }
 
     #[link_section = ".iwram"]
-    #[inline]
+    #[inline(never)]
     #[instruction_set(arm::a32)]
     pub fn put_tri(
         self,
@@ -97,7 +97,7 @@ impl Fb {
         let h = max.1 - min.1;
 
         // Offscreen culling
-        if (w | h) < 0 {
+        if w < 1 || h < 1 {
             return;
         }
 
@@ -125,12 +125,17 @@ impl Fb {
         edge_a += dy_a.max(0);
         edge_b += dy_b.max(0);
 
-        let mut ptr = unsafe { self.ptr_at(min.0 as usize, min.1 as usize) };
-        let box_end = unsafe { self.ptr_at(min.0 as usize, (min.1 + h) as usize) };
+        let mut ptr = unsafe { self.ptr_at(min.0 as usize, min.1 as usize) as *mut u16 };
+        let box_end = unsafe { self.ptr_at(min.0 as usize, (min.1 + h) as usize) as *mut u16 };
 
         let line_skip = Self::STRIDE as isize - w as isize;
 
-        let div = (256 * 256) / area.min(256 * 256);
+        // The color word gets negated to indicate that this pixel has been written to
+        // We do this to prevent overdraw, and because on the GBA the top two color bits go unused so they can be
+        // treated as a sign bit
+        let px_data = px.0 | 0x8000;
+
+        // let div = (256 * 256) / area.min(256 * 256);
 
         // black_box((ptr, box_end, edge_c, edge_a, edge_b, line_skip));
 
@@ -138,30 +143,30 @@ impl Fb {
             let row_end = unsafe { ptr.add(w as usize) };
 
             while ptr != row_end {
-                if (edge_c | edge_a | edge_b) >= 0 {
-                    let wa = edge_a * div;
-                    let wb = edge_b * div;
-                    let wc = edge_c * div;
+                let old_px = unsafe { (ptr as *mut i16).read() };
+                if old_px >= 0 {
+                    if (edge_c | edge_a | edge_b) >= 0 {
+                        // let wa = edge_a * div;
+                        // let wb = edge_b * div;
+                        // let wc = edge_c * div;
 
-                    let z =
-                        a_z * Fp::from_raw(wa) + b_z * Fp::from_raw(wb) + c_z * Fp::from_raw(wc);
+                        // let z =
+                        //     a_z * Fp::from_raw(wa) + b_z * Fp::from_raw(wb) + c_z * Fp::from_raw(wc);
 
-                    unsafe {
                         // Always within bounds
-                        ptr.write_volatile(px);
+                        unsafe {
+                            ptr.write_volatile(px_data);
+                        }
+                        metrics.pixels_drawn.count(1);
                     }
-                    metrics.pixels_drawn.count(1);
                 }
 
                 metrics.pixels_tested.count(1);
 
-                unsafe {
-                    ptr = ptr.add(1);
-                }
-
                 edge_c += dx_c;
                 edge_a += dx_a;
                 edge_b += dx_b;
+                ptr = unsafe { ptr.add(1) };
             }
 
             edge_c += dn_c;
@@ -169,6 +174,54 @@ impl Fb {
             edge_b += dn_b;
             ptr = unsafe { ptr.offset(line_skip) };
         }
+
+        // while ptr != box_end {
+        //     let mut start_ptr = ptr;
+        //     let mut end_ptr = unsafe { start_ptr.add(w as usize) };
+
+        //     let mut edge_a_start = edge_a;
+        //     let mut edge_b_start = edge_b;
+        //     let mut edge_c_start = edge_c;
+        //     loop {
+        //         if (edge_a_start | edge_b_start | edge_c_start) >= 0 || start_ptr == end_ptr {
+        //             break;
+        //         }
+        //         edge_a_start += dx_a;
+        //         edge_b_start += dx_b;
+        //         edge_c_start += dx_c;
+        //         start_ptr = unsafe { start_ptr.add(1) };
+        //     }
+
+        //     let mut edge_a_end = edge_a + dx_a * w;
+        //     let mut edge_b_end = edge_b + dx_b * w;
+        //     let mut edge_c_end = edge_c + dx_c * w;
+        //     if start_ptr != end_ptr {
+        //         loop {
+        //             edge_a_end -= dx_a;
+        //             edge_b_end -= dx_b;
+        //             edge_c_end -= dx_c;
+        //             end_ptr = unsafe { end_ptr.sub(1) };
+
+        //             if (edge_a_end | edge_b_end | edge_c_end) >= 0 {
+        //                 break;
+        //             }
+        //         }
+        //     }
+
+        //     while start_ptr != end_ptr {
+        //         unsafe { start_ptr.write_volatile(px); }
+        //         start_ptr = unsafe { start_ptr.add(1) };
+        //     }
+
+        //     // unsafe { gba::mem_fns::__aeabi_memset(start_ptr as _, end_ptr.offset_from(start_ptr) as usize * 2, px.0 as i32); }
+
+        //     unsafe { start_ptr.write_volatile(px); }
+
+        //     edge_c += dy_c;
+        //     edge_a += dy_a;
+        //     edge_b += dy_b;
+        //     ptr = unsafe { ptr.add(Self::STRIDE) };
+        // }
     }
 
     #[link_section = ".iwram"]
@@ -184,12 +237,11 @@ impl Fb {
     ) {
         let to_px = |p: Vec3<Fp>| {
             // SAFETY: We already clipped anything off-screen
-            let stretch_x = unsafe { recip::<{ Self::HALF_W }>(p.z.int()) };
-            let stretch_y = unsafe { recip::<{ -Self::HALF_H }>(p.z.int()) };
+            let stretch = unsafe { recip::<{ Self::HALF_W }>(p.z.int()) };
 
             (
-                (p.x * stretch_x).int() + Fb::HALF_W,
-                (p.y * stretch_y).int() + Fb::HALF_H,
+                (p.x * stretch).int() + Fb::HALF_W,
+                (p.y * stretch).int() + Fb::HALF_H,
             )
         };
 
