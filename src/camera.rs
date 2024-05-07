@@ -15,13 +15,12 @@ impl Camera {
     }
 
     pub fn to_output(&self) -> CameraOutput<'_> {
+        use vek::num_traits::Float;
+
         // Scaling factor that places everything nicely within clip space
         let scale = Fp::from_f32(4.0);
 
         // TODO: Remove f32 ops
-        use core::f32::consts::TAU;
-        use vek::num_traits::Float;
-
         let mat: Mat3<Fp> = Mat3::<Fp>::identity()
             // Handle camera orientation
             .rotated_z(Fp::from_f32(TAU * 0.5) - self.ori.x)

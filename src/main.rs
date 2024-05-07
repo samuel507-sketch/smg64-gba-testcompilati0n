@@ -22,16 +22,13 @@ use crate::{
     util::Metrics,
 };
 use common::{
-    math::{normalize, normalize2, recip, Fp, Transform},
-    ModelPos, ModelTri, Stage,
+    math::{recip, Fp, Transform},
+    ModelTri, Stage,
 };
 
-use core::{
-    fmt::Write,
-    hint::black_box,
-    // intrinsics::{likely, unlikely},
-};
+use core::{f32::consts::TAU, fmt::Write, hint::black_box};
 use gba::prelude::*;
+use micromath::F32Ext;
 use vek::*;
 
 #[panic_handler]
@@ -88,63 +85,49 @@ extern "C" fn main() -> ! {
     loop {
         metrics.new_frame();
 
-        let keys = KEYINPUT.read();
+        let input_start = black_box(TIMER2_COUNT.read());
+        {
+            let keys = KEYINPUT.read();
 
-        if keys.select() {
-            current_stage = match current_stage {
-                StageId::BobombBattlefield => StageId::Castle,
-                StageId::Castle => StageId::BobombBattlefield,
-            };
-            stage = stage::load(current_stage);
-            mario = Mario::new();
+            if keys.select() {
+                current_stage = match current_stage {
+                    StageId::BobombBattlefield => StageId::Castle,
+                    StageId::Castle => StageId::BobombBattlefield,
+                };
+                stage = stage::load(current_stage);
+                mario = Mario::new();
+            }
+
+            if keys.l() {
+                mario.pos.z -= Fp::from_f32(10.0) * dt;
+            }
+            if keys.r() {
+                mario.pos.z += Fp::from_f32(10.0) * dt;
+            }
+
+            // Handle input
+            if keys.up() || keys.down() || keys.left() || keys.right() {
+                let dir_x = (
+                    (camera.ori.x.to_f32() - TAU * 0.25).sin(),
+                    -(camera.ori.x.to_f32() - TAU * 0.25).cos(),
+                );
+                let dir_y = (camera.ori.x.to_f32().sin(), -camera.ori.x.to_f32().cos());
+
+                let amount_x = Fp::from_f32(keys.right() as i32 as f32 - keys.left() as i32 as f32)
+                    * Fp::from_f32(3.0)
+                    * dt;
+                let amount_y = Fp::from_f32(keys.up() as i32 as f32 - keys.down() as i32 as f32)
+                    * Fp::from_f32(3.0)
+                    * dt;
+                mario.pos -= Vec3::new(
+                    Fp::from_f32(dir_y.0) * amount_y + Fp::from_f32(dir_x.0) * amount_x,
+                    Fp::from_f32(dir_y.1) * amount_y + Fp::from_f32(dir_x.1) * amount_x,
+                    Fp::zero(),
+                );
+            }
+            mario.handle_input(dt, keys);
         }
-
-        DISPCNT.write(
-            DisplayControl::new()
-                .with_video_mode(VideoMode::_5)
-                .with_show_frame1(flip)
-                .with_show_bg2(true),
-        );
-        flip = !flip;
-
-        BG2PA.write(const { Fixed::<i16, 8>::from_raw((256.0 * Fb::W as f32 / 240.0) as i16) });
-        BG2PD.write(const { Fixed::<i16, 8>::from_raw((256.0 * Fb::H as f32 / 160.0) as i16) });
-
-        let fb = Fb::new(VIDEO5_VRAM.get_frame(flip as usize).unwrap());
-
-        fb.clear(Color::CYAN);
-
-        if keys.l() {
-            mario.pos.z -= Fp::from_f32(10.0) * dt;
-        }
-        if keys.r() {
-            mario.pos.z += Fp::from_f32(10.0) * dt;
-        }
-
-        use core::f32::consts::TAU;
-        use micromath::F32Ext;
-
-        // Handle input
-        if keys.up() || keys.down() || keys.left() || keys.right() {
-            let dir_x = (
-                (camera.ori.x.to_f32() - TAU * 0.25).sin(),
-                -(camera.ori.x.to_f32() - TAU * 0.25).cos(),
-            );
-            let dir_y = (camera.ori.x.to_f32().sin(), -camera.ori.x.to_f32().cos());
-
-            let amount_x = Fp::from_f32(keys.right() as i32 as f32 - keys.left() as i32 as f32)
-                * Fp::from_f32(3.0)
-                * dt;
-            let amount_y = Fp::from_f32(keys.up() as i32 as f32 - keys.down() as i32 as f32)
-                * Fp::from_f32(3.0)
-                * dt;
-            mario.pos -= Vec3::new(
-                Fp::from_f32(dir_y.0) * amount_y + Fp::from_f32(dir_x.0) * amount_x,
-                Fp::from_f32(dir_y.1) * amount_y + Fp::from_f32(dir_x.1) * amount_x,
-                Fp::zero(),
-            );
-        }
-        mario.handle_input(dt, keys);
+        let input_end = black_box(TIMER2_COUNT.read());
 
         // Physics
         let phys_start = black_box(TIMER2_COUNT.read());
@@ -158,21 +141,37 @@ extern "C" fn main() -> ! {
                     .atan2((mario.pos.y - camera.pos.y).to_f32()),
             );
             let focus = mario.pos.xy();
-            if (camera.pos.xy() - focus).magnitude_squared() > Fp::from_i32(3 * 3) {
-                camera.pos = (focus + normalize2(camera.pos.xy() - focus) * Fp::from_i32(3))
+            if (camera.pos.xy() - focus).magnitude_squared() > Fp::from_f32(2.0.powi(2)) {
+                camera.pos = (focus + (camera.pos.xy() - focus).normalized() * Fp::from_f32(2.0))
                     .with_z(camera.pos.z);
             }
-            if (camera.pos.xy() - focus).magnitude_squared() < Fp::from_i32(2 * 2) {
-                camera.pos = (focus + normalize2(camera.pos.xy() - focus) * Fp::from_i32(2))
+            if (camera.pos.xy() - focus).magnitude_squared() < Fp::from_f32(1.5.powi(2)) {
+                camera.pos = (focus + (camera.pos.xy() - focus).normalized() * Fp::from_f32(1.5))
                     .with_z(camera.pos.z);
             }
-            camera.pos.z = mario.pos.z + Fp::from_f32(1.5);
+            camera.pos.z = mario.pos.z + Fp::from_f32(1.0);
         }
         let phys_end = black_box(TIMER2_COUNT.read());
 
         // Rendering
         let render_start = black_box(TIMER2_COUNT.read());
         {
+            // Select mode 5, then flip the display buffer
+            DISPCNT.write(
+                DisplayControl::new()
+                    .with_video_mode(VideoMode::_5)
+                    .with_show_frame1(flip)
+                    .with_show_bg2(true),
+            );
+            flip = !flip;
+
+            BG2PA.write(const { Fixed::<i16, 8>::from_raw((256.0 * Fb::W as f32 / 240.0) as i16) });
+            BG2PD.write(const { Fixed::<i16, 8>::from_raw((256.0 * Fb::H as f32 / 160.0) as i16) });
+
+            let fb = Fb::new(VIDEO5_VRAM.get_frame(flip as usize).unwrap());
+
+            fb.clear(Color::CYAN);
+
             let cam_output = camera.to_output();
 
             // player
@@ -183,18 +182,24 @@ extern "C" fn main() -> ! {
                         ..mario.pos
                     });
                     fb.render_tri(
-                        shadow_tri + Vec3::unit_y() * Fp::from_f32(1.0),
-                        shadow_tri - Vec3::unit_x() * Fp::from_f32(1.5),
-                        shadow_tri + Vec3::unit_x() * Fp::from_f32(1.5),
+                        shadow_tri + Vec3::unit_y() * Fp::from_f32(0.5),
+                        shadow_tri - Vec3::unit_x() * Fp::from_f32(0.65),
+                        shadow_tri + Vec3::unit_x() * Fp::from_f32(0.65),
+                        Vec2::zero(), // TODO
+                        Vec2::zero(), // TODO
+                        Vec2::zero(), // TODO
                         Color::BLACK,
                         &mut metrics,
                     );
                 }
                 let mario_tri = cam_output.to_screen.transform(mario.pos);
                 fb.render_tri(
-                    mario_tri - Vec3::unit_y() * Fp::from_f32(3.0),
-                    mario_tri + Vec3::unit_x() * Fp::from_f32(1.0),
-                    mario_tri - Vec3::unit_x() * Fp::from_f32(1.0),
+                    mario_tri - Vec3::unit_y() * Fp::from_f32(2.0),
+                    mario_tri + Vec3::unit_x() * Fp::from_f32(0.65),
+                    mario_tri - Vec3::unit_x() * Fp::from_f32(0.65),
+                    Vec2::zero(), // TODO
+                    Vec2::zero(), // TODO
+                    Vec2::zero(), // TODO
                     Color::RED,
                     &mut metrics,
                 );
@@ -210,12 +215,13 @@ extern "C" fn main() -> ! {
                 ((b.saturating_sub(a).max(1) as u64 * 1024 * 1000) / (16_780_000 / 1000)) as f32
                     * 0.001
             };
-            let render_ms = ms_between(render_start, render_end);
             let phys_ms = ms_between(phys_start, phys_end);
+            let input_ms = ms_between(input_start, input_end);
+            let render_ms = ms_between(render_start, render_end);
             let fps = (16_780_000 / 1024) / frame_end.saturating_sub(last_frame).max(1) as u32;
             writeln!(
                 logger,
-                "fps = {fps}, render = {render_ms}, physics = {phys_ms}"
+                "fps = {fps}, input_ms = {input_ms}, physics = {phys_ms}, render = {render_ms}"
             )
             .unwrap();
             metrics.display(&mut logger);
@@ -227,7 +233,7 @@ extern "C" fn main() -> ! {
             // Cycle counter is in units of 1024 = (1 << 10)
             // Fixed-point requires left shift of 8
             // So, right shift of 24 - 8 - 10 = 16
-            dt = Fp::from_raw((frame_end - last_frame) as i32 >> 6);
+            dt = Fp::from_i32((frame_end - last_frame) as i32 >> 6) / Fp::from_i32(256);
         }
 
         last_frame = frame_end;

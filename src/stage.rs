@@ -12,11 +12,11 @@ pub fn load(id: StageId) -> Stage<'static> {
 
     match id {
         StageId::Castle => {
-            static DATA: Align<[u8; 59228]> = Align(*include_bytes!("../processed/castle.data"));
+            static DATA: Align<[u8; 69680]> = Align(*include_bytes!("../processed/castle.data"));
             bytemuck::from_bytes::<common::stages::Castle>(&DATA.0[..]).as_stage()
         }
         StageId::BobombBattlefield => {
-            static DATA: Align<[u8; 65416]> =
+            static DATA: Align<[u8; 76960]> =
                 Align(*include_bytes!("../processed/bobomb_battlefield.data"));
             bytemuck::from_bytes::<common::stages::BobombBattlefield>(&DATA.0[..]).as_stage()
         }
@@ -43,30 +43,22 @@ pub fn render(stage: &Stage, cam_output: &CameraOutput, fb: Fb, metrics: &mut Me
 
     for e in axis.iter().rev() {
         // TODO: Get this working properly to quickly cull triangles behind camera
-        if Fp::from_raw(e.axis_test as i32) < *axis_test {
+        if Fp::from_i32(e.axis_test as i32) / Fp::from_i32(256) < *axis_test {
             continue;
         }
 
         let tri = unsafe { &stage.tris.get_unchecked(e.tri_idx as usize) };
 
-        let to_vek = |p: &ModelPos| {
-            Vec3::new(
-                Fp::from_raw(p.x as i32),
-                Fp::from_raw(p.y as i32),
-                Fp::from_raw(p.z as i32),
-            )
-        };
-
-        let a = to_vek(&tri.a);
-        let b = to_vek(&tri.b);
-        let c = to_vek(&tri.c);
+        let (a, b, c) = (tri.a.pos_fixed(), tri.b.pos_fixed(), tri.c.pos_fixed());
 
         let a = cam_output.to_screen.transform(a);
         let b = cam_output.to_screen.transform(b);
         let c = cam_output.to_screen.transform(c);
 
+        let (uv_a, uv_b, uv_c) = (tri.a.uv_fixed(), tri.b.uv_fixed(), tri.c.uv_fixed());
+
         // black_box((&tri.a, &tri.b, &tri.c));
 
-        fb.render_tri(a, b, c, Color(tri.color), metrics);
+        fb.render_tri(a, b, c, uv_a, uv_b, uv_c, Color(tri.color), metrics);
     }
 }

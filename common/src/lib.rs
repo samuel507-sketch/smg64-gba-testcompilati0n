@@ -11,18 +11,29 @@ use vek::*;
 
 #[derive(Copy, Clone, Debug, bytemuck::Zeroable, bytemuck::Pod)]
 #[repr(C)]
-pub struct ModelPos {
-    pub x: i16,
-    pub y: i16,
-    pub z: i16,
+pub struct ModelVert {
+    pub pos: Vec3<i16>,
+    pub uv: Vec2<i16>,
+}
+
+impl ModelVert {
+    #[inline]
+    pub fn pos_fixed(&self) -> Vec3<Fp> {
+        self.pos.map(|e| Fp::from_i32(e as i32) / Fp::from_i32(256))
+    }
+
+    #[inline]
+    pub fn uv_fixed(&self) -> Vec2<Fp> {
+        self.uv.map(|e| Fp::from_i32(e as i32) / Fp::from_i32(256))
+    }
 }
 
 #[derive(Copy, Clone, Debug, bytemuck::Zeroable, bytemuck::Pod)]
 #[repr(C)]
 pub struct ModelTri {
-    pub a: ModelPos,
-    pub b: ModelPos,
-    pub c: ModelPos,
+    pub a: ModelVert,
+    pub b: ModelVert,
+    pub c: ModelVert,
     pub color: u16,
     pub norm: Vec3<Fp>,
     pub min: Vec3<i16>,

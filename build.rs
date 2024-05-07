@@ -5,7 +5,7 @@ extern crate std;
 use common::{
     math::Fp,
     stages::{BobombBattlefield, Castle},
-    AxisElem, ModelPos, ModelTri,
+    AxisElem, ModelTri, ModelVert,
 };
 
 use std::{
@@ -14,10 +14,6 @@ use std::{
     hash::{DefaultHasher, Hash, Hasher},
 };
 use vek::*;
-
-fn model_pos_to_vek(p: ModelPos) -> Vec3<f32> {
-    Vec3::new(p.x as f32, p.y as f32, p.z as f32)
-}
 
 fn main() {
     macro_rules! process {
@@ -70,10 +66,12 @@ fn main() {
                 for tri in obj.triangles() {
                     let elem = |pos: [_; 3], i| (pos[i] * 1000.0) as i16;
                     // Swap y and z because y = up is stupid. Mirror x accordingly.
-                    let pos = |i: usize| ModelPos {
-                        x: -elem(tri[i].position(), 0),
-                        y: elem(tri[i].position(), 2),
-                        z: elem(tri[i].position(), 1),
+                    let pos = |i: usize| {
+                        Vec3::new(
+                            -elem(tri[i].position(), 0),
+                            elem(tri[i].position(), 2),
+                            elem(tri[i].position(), 1),
+                        )
                     };
 
                     let tri_idx = tris.len() as u16;
@@ -85,10 +83,19 @@ fn main() {
                     )
                     .normalized();
                     let intensity = 0.6 + norm.dot(-sun_dir) * 0.4;
+
+                    let vert = |i: usize| ModelVert {
+                        pos: pos(i),
+                        uv: Vec2::new(
+                            (tri[i].uv().unwrap_or_default()[0] * 256.0) as i16,
+                            (tri[i].uv().unwrap_or_default()[1] * 256.0) as i16,
+                        ),
+                    };
+
                     tris.push(ModelTri {
-                        a: pos(0),
-                        b: pos(1),
-                        c: pos(2),
+                        a: vert(0),
+                        b: vert(1),
+                        c: vert(2),
                         color: (obj_color * intensity)
                             .map2(Vec3::iota(), |e, i: u16| ((e * 31.0) as u16) << (i * 5))
                             .reduce_bitor(),
@@ -134,9 +141,9 @@ fn main() {
 
             let order = |e: &AxisElem, axis: Vec3<f32>| {
                 let t = &tris[e.tri_idx as usize];
-                let a = model_pos_to_vek(t.a);
-                let b = model_pos_to_vek(t.b);
-                let c = model_pos_to_vek(t.c);
+                let a = t.a.pos.as_::<f32>();
+                let b = t.b.pos.as_::<f32>();
+                let c = t.c.pos.as_::<f32>();
                 (((a + b + c) * -axis).sum() + (a.z + b.z + c.z) * 1.0) as i32
             };
 

@@ -55,7 +55,7 @@ impl<const B: u32> Fp<B> {
         Self(FixedInner::wrapping_from(x))
     }
     #[inline(always)]
-    pub const fn from_raw(x: i32) -> Self {
+    const fn from_raw(x: i32) -> Self {
         Self(FixedInner::from_raw(x))
     }
     #[inline(always)]
@@ -256,7 +256,7 @@ impl<const B: u32> vek::num_traits::Float for Fp<B> {
     }
     #[inline]
     fn sqrt(self) -> Self {
-        todo!()
+        Self::from_f32(micromath::F32Ext::sqrt(self.to_f32()))
     }
     #[inline]
     fn exp(self) -> Self {
@@ -357,22 +357,9 @@ impl<const B: u32> vek::ops::MulAdd for Fp<B> {
 
     #[inline(always)]
     fn mul_add(self, x: Self, y: Self) -> Self {
-        Self::from_raw(self.to_raw().mul_add(x.to_raw(), y.to_raw() << B) >> B)
+        self * x + y
+        // Self::from_raw(self.to_raw().mul_add(x.to_raw(), y.to_raw() << B) >> B)
     }
-}
-
-#[inline]
-pub fn normalize<const B: u32>(v: Vec3<Fp<B>>) -> Vec3<Fp<B>> {
-    use micromath::F32Ext;
-    let scale = Fp::from_f32(v.magnitude_squared().to_f32().invsqrt());
-    v * scale
-}
-
-#[inline]
-pub fn normalize2<const B: u32>(v: Vec2<Fp<B>>) -> Vec2<Fp<B>> {
-    use micromath::F32Ext;
-    let scale = Fp::from_f32(v.magnitude_squared().to_f32().invsqrt());
-    v * scale
 }
 
 pub struct Transform<const B: u32 = 8> {

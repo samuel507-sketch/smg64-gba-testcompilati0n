@@ -27,8 +27,8 @@ impl Mario {
     pub fn tick(&mut self, dt: Fp, stage: &Stage) {
         self.pos += self.vel * dt;
 
-        let foot = Fp::from_f32(0.2);
-        let mid = Fp::from_f32(0.25);
+        let foot = Fp::from_f32(0.01);
+        let mid = Fp::from_f32(0.2);
 
         // Collide with surfaces
         self.on_ground = false;
@@ -68,8 +68,8 @@ impl Mario {
 
 #[link_section = ".iwram"]
 fn tri_z_at(p: Vec2<Fp>, tri: &ModelTri) -> Option<Fp> {
-    let tri_min = tri.min.map(|e| Fp::from_raw(e as i32));
-    let tri_max = tri.max.map(|e| Fp::from_raw(e as i32));
+    let tri_min = tri.min.map(|e| Fp::from_i32(e as i32) / Fp::from_i32(256));
+    let tri_max = tri.max.map(|e| Fp::from_i32(e as i32) / Fp::from_i32(256));
 
     if p.x < tri_min.x || p.x > tri_max.x || p.y < tri_min.y || p.y > tri_max.y {
         return None;
@@ -79,15 +79,7 @@ fn tri_z_at(p: Vec2<Fp>, tri: &ModelTri) -> Option<Fp> {
         (c.y - b.y) * (a.x - b.x) - (c.x - b.x) * (a.y - b.y)
     }
 
-    let to_vec = |p: ModelPos| {
-        Vec3::new(
-            Fp::from_raw(p.x as i32),
-            Fp::from_raw(p.y as i32),
-            Fp::from_raw(p.z as i32),
-        )
-    };
-
-    let (a, b, c) = (to_vec(tri.a), to_vec(tri.b), to_vec(tri.c));
+    let (a, b, c) = (tri.a.pos_fixed(), tri.b.pos_fixed(), tri.c.pos_fixed());
 
     let area = edge(a.xy(), b.xy(), c.xy());
 
@@ -112,8 +104,8 @@ fn tri_z_at(p: Vec2<Fp>, tri: &ModelTri) -> Option<Fp> {
 
 #[link_section = ".iwram"]
 fn tri_snap_at(p0: Vec3<Fp>, p1: Vec3<Fp>, foot: Fp, mid: Fp, tri: &ModelTri) -> Option<Fp> {
-    let tri_min = tri.min.map(|e| Fp::from_raw(e as i32));
-    let tri_max = tri.max.map(|e| Fp::from_raw(e as i32));
+    let tri_min = tri.min.map(|e| Fp::from_i32(e as i32) / Fp::from_i32(256));
+    let tri_max = tri.max.map(|e| Fp::from_i32(e as i32) / Fp::from_i32(256));
 
     if p0.x.max(p1.x) < tri_min.x - mid
         || p0.x.min(p1.x) > tri_max.x + mid
@@ -129,15 +121,7 @@ fn tri_snap_at(p0: Vec3<Fp>, p1: Vec3<Fp>, foot: Fp, mid: Fp, tri: &ModelTri) ->
         (c.y - b.y) * (a.x - b.x) - (c.x - b.x) * (a.y - b.y)
     }
 
-    let to_vec = |p: ModelPos| {
-        Vec3::new(
-            Fp::from_raw(p.x as i32),
-            Fp::from_raw(p.y as i32),
-            Fp::from_raw(p.z as i32),
-        )
-    };
-
-    let (a, b, c) = (to_vec(tri.a), to_vec(tri.b), to_vec(tri.c));
+    let (a, b, c) = (tri.a.pos_fixed(), tri.b.pos_fixed(), tri.c.pos_fixed());
 
     let clip = (a - (p1 + Vec3::unit_z() * mid)).dot(tri.norm) + mid;
     let old_clip = (a - (p0 + Vec3::unit_z() * mid)).dot(tri.norm);

@@ -69,9 +69,9 @@ impl Fb {
         a: (i32, i32),
         b: (i32, i32),
         c: (i32, i32),
-        a_z: Fp,
-        b_z: Fp,
-        c_z: Fp,
+        uv_a: Vec2<Fp>,
+        uv_b: Vec2<Fp>,
+        uv_c: Vec2<Fp>,
         px: Color,
         metrics: &mut Metrics,
     ) {
@@ -118,12 +118,12 @@ impl Fb {
         let dn_b = dy_b - dx_b * w;
 
         // Boundary condition: make sure we don't underdraw on the positive edges, leading to gaps
-        edge_c += dx_c.max(0);
-        edge_a += dx_a.max(0);
-        edge_b += dx_b.max(0);
-        edge_c += dy_c.max(0);
-        edge_a += dy_a.max(0);
-        edge_b += dy_b.max(0);
+        // edge_c += dx_c.max(0);
+        // edge_a += dx_a.max(0);
+        // edge_b += dx_b.max(0);
+        // edge_c += dy_c.max(0);
+        // edge_a += dy_a.max(0);
+        // edge_b += dy_b.max(0);
 
         let mut ptr = unsafe { self.ptr_at(min.0 as usize, min.1 as usize) as *mut u16 };
         let box_end = unsafe { self.ptr_at(min.0 as usize, (min.1 + h) as usize) as *mut u16 };
@@ -135,9 +135,34 @@ impl Fb {
         // treated as a sign bit
         let px_data = px.0 | 0x8000;
 
-        // let div = (256 * 256) / area.min(256 * 256);
+        const BITS: u32 = 12;
+
+        let div = Fp::<BITS>::one() / Fp::<BITS>::from_i32(area);
+        let uv_a =
+            uv_a.map(|e| Fp::<BITS>::from_i32((e * Fp::from_i32(256)).int()) / Fp::from_i32(256));
+        let uv_b =
+            uv_b.map(|e| Fp::<BITS>::from_i32((e * Fp::from_i32(256)).int()) / Fp::from_i32(256));
+        let uv_c =
+            uv_c.map(|e| Fp::<BITS>::from_i32((e * Fp::from_i32(256)).int()) / Fp::from_i32(256));
 
         // black_box((ptr, box_end, edge_c, edge_a, edge_b, line_skip));
+
+        let wa_dx = Fp::<BITS>::from_i32(dx_a) * div;
+        let wb_dx = Fp::<BITS>::from_i32(dx_b) * div;
+        let wc_dx = Fp::<BITS>::from_i32(dx_c) * div;
+        let wa_dn = Fp::<BITS>::from_i32(dn_a) * div;
+        let wb_dn = Fp::<BITS>::from_i32(dn_b) * div;
+        let wc_dn = Fp::<BITS>::from_i32(dn_c) * div;
+
+        let mut wa = Fp::<BITS>::from_i32(edge_a) * div;
+        let mut wb = Fp::<BITS>::from_i32(edge_b) * div;
+        let mut wc = Fp::<BITS>::from_i32(edge_c) * div;
+        let mut uv = uv_a * wa + uv_b * wb + uv_c * wc;
+        let uv_dx = uv_a * wa_dx + uv_b * wb_dx + uv_c * wc_dx;
+        let uv_dn = uv_a * wa_dn + uv_b * wb_dn + uv_c * wc_dn;
+
+        let mut printed = false;
+        // logln!("{:?} / {:?} = {:?}", Fp::<8>::from_i32(edge_a), Fp::<8>::from_i32(area), Fp::<8>::from_i32(edge_a) / Fp::<8>::from_i32(area));
 
         while ptr != box_end {
             let row_end = unsafe { ptr.add(w as usize) };
@@ -145,10 +170,34 @@ impl Fb {
             while ptr != row_end {
                 let old_px = unsafe { (ptr as *mut i16).read() };
                 if old_px >= 0 {
-                    if (edge_c | edge_a | edge_b) >= 0 {
+                    if (edge_a | edge_b | edge_c) >= 0 {
+                        // if !printed {
+                        //     logln!("wa = {wa:?}, wb = {wb:?}, wc = {wc:?}, edge_a = {edge_a:?}, edge_b = {edge_b:?}, edge_c = {edge_c:?}, area = {:?}, div = {div:?}, one = {:?}", Fp::<16>::from_i32(area), Fp::<16>::one());
+                        //     printed = true;
+                        // }
+
                         // let wa = edge_a * div;
                         // let wb = edge_b * div;
                         // let wc = edge_c * div;
+
+                        // let wa = Fp::<BITS>::from_i32(edge_a) * div;
+                        // let wb = Fp::<BITS>::from_i32(edge_b) * div;
+                        // let wc = Fp::<BITS>::from_i32(edge_c) * div;
+                        // let uv = uv_a * wa + uv_b * wb + uv_c * wc;
+                        // let uv = Fp::from_i32(a.0) * wa + Fp::from_i32(b.0) * wb + Fp::from_i32(c.0) * wc;
+
+                        let uv = (uv * Fp::from_i32(256)).map(|e| e.int() as u8);
+                        let px_data = if false {
+                            //(uv.x.int() as u16 ^ uv.y.int() as u16) & 1 == 0 {
+                            // px_data
+                            Color::new()
+                                .with_red((uv.x as u16) / 8)
+                                .with_green((uv.y as u16) / 8)
+                                .0
+                                | 0x8000
+                        } else {
+                            px_data
+                        };
 
                         // let z =
                         //     a_z * Fp::from_raw(wa) + b_z * Fp::from_raw(wb) + c_z * Fp::from_raw(wc);
@@ -163,15 +212,23 @@ impl Fb {
 
                 metrics.pixels_tested.count(1);
 
-                edge_c += dx_c;
                 edge_a += dx_a;
                 edge_b += dx_b;
+                edge_c += dx_c;
+                uv += uv_dx;
+                // wa += wa_dx;
+                // wb += wb_dx;
+                // wc += wc_dx;
                 ptr = unsafe { ptr.add(1) };
             }
 
-            edge_c += dn_c;
             edge_a += dn_a;
             edge_b += dn_b;
+            edge_c += dn_c;
+            uv += uv_dn;
+            // wa += wa_dn;
+            // wb += wb_dn;
+            // wc += wc_dn;
             ptr = unsafe { ptr.offset(line_skip) };
         }
 
@@ -232,6 +289,9 @@ impl Fb {
         a: Vec3<Fp>,
         b: Vec3<Fp>,
         c: Vec3<Fp>,
+        uv_a: Vec2<Fp>,
+        uv_b: Vec2<Fp>,
+        uv_c: Vec2<Fp>,
         color: Color,
         metrics: &mut Metrics,
     ) {
@@ -245,7 +305,16 @@ impl Fb {
             )
         };
 
-        self.put_tri(to_px(a), to_px(b), to_px(c), a.z, b.z, c.z, color, metrics);
+        self.put_tri(
+            to_px(a),
+            to_px(b),
+            to_px(c),
+            uv_a,
+            uv_b,
+            uv_c,
+            color,
+            metrics,
+        );
 
         metrics.polygons_drawn.count(1);
     }
@@ -258,6 +327,9 @@ impl Fb {
         a: Vec3<Fp>,
         b: Vec3<Fp>,
         c: Vec3<Fp>,
+        uv_a: Vec2<Fp>,
+        uv_b: Vec2<Fp>,
+        uv_c: Vec2<Fp>,
         color: Color,
         metrics: &mut Metrics,
     ) {
@@ -271,7 +343,7 @@ impl Fb {
         fn intersect_near(a: Vec3<Fp>, b: Vec3<Fp>) -> Vec3<Fp> {
             //let frac = (b.z - a.z).to_raw() / 64;//.clamp(-1024, 1024);
             // TODO: Remove this division
-            let t = (NEAR - a.z) / (b.z - a.z); // * unsafe { recip::<4>(frac) };
+            let t = (NEAR - a.z) / (b.z - a.z); // * unsafe { recip::<1>(b.z - a.z) };
             Vec3::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, NEAR)
         }
 
@@ -279,12 +351,15 @@ impl Fb {
             // All behind near plane
             (false, false, false) => {}
             // All in front of near plane
-            (true, true, true) => self.render_tri_part(a, b, c, color, metrics),
+            (true, true, true) => self.render_tri_part(a, b, c, uv_a, uv_b, uv_c, color, metrics),
             // One in front of near plane
             (true, false, false) => self.render_tri_part(
                 a,
                 intersect_near(a, b),
                 intersect_near(a, c),
+                Vec2::zero(), // TODO
+                Vec2::zero(), // TODO
+                Vec2::zero(), // TODO
                 color,
                 metrics,
             ),
@@ -292,6 +367,9 @@ impl Fb {
                 intersect_near(a, b),
                 b,
                 intersect_near(b, c),
+                Vec2::zero(), // TODO
+                Vec2::zero(), // TODO
+                Vec2::zero(), // TODO
                 color,
                 metrics,
             ),
@@ -299,24 +377,81 @@ impl Fb {
                 intersect_near(a, c),
                 intersect_near(b, c),
                 c,
+                Vec2::zero(), // TODO
+                Vec2::zero(), // TODO
+                Vec2::zero(), // TODO
                 color,
                 metrics,
             ),
             // Two in front of near plane
             (false, true, true) => {
                 let ab = intersect_near(a, b);
-                self.render_tri_part(ab, b, c, color, metrics);
-                self.render_tri_part(ab, c, intersect_near(a, c), color, metrics);
+                self.render_tri_part(
+                    ab,
+                    b,
+                    c,
+                    Vec2::zero(), // TODO
+                    Vec2::zero(), // TODO
+                    Vec2::zero(), // TODO
+                    color,
+                    metrics,
+                );
+                self.render_tri_part(
+                    ab,
+                    c,
+                    intersect_near(a, c),
+                    Vec2::zero(), // TODO
+                    Vec2::zero(), // TODO
+                    Vec2::zero(), // TODO
+                    color,
+                    metrics,
+                );
             }
             (true, false, true) => {
                 let bc = intersect_near(b, c);
-                self.render_tri_part(bc, c, a, color, metrics);
-                self.render_tri_part(bc, a, intersect_near(a, b), color, metrics);
+                self.render_tri_part(
+                    bc,
+                    c,
+                    a,
+                    Vec2::zero(), // TODO
+                    Vec2::zero(), // TODO
+                    Vec2::zero(), // TODO
+                    color,
+                    metrics,
+                );
+                self.render_tri_part(
+                    bc,
+                    a,
+                    intersect_near(a, b),
+                    Vec2::zero(), // TODO
+                    Vec2::zero(), // TODO
+                    Vec2::zero(), // TODO
+                    color,
+                    metrics,
+                );
             }
             (true, true, false) => {
                 let ca = intersect_near(c, a);
-                self.render_tri_part(ca, a, b, color, metrics);
-                self.render_tri_part(ca, b, intersect_near(b, c), color, metrics);
+                self.render_tri_part(
+                    ca,
+                    a,
+                    b,
+                    Vec2::zero(), // TODO
+                    Vec2::zero(), // TODO
+                    Vec2::zero(), // TODO
+                    color,
+                    metrics,
+                );
+                self.render_tri_part(
+                    ca,
+                    b,
+                    intersect_near(b, c),
+                    Vec2::zero(), // TODO
+                    Vec2::zero(), // TODO
+                    Vec2::zero(), // TODO
+                    color,
+                    metrics,
+                );
             }
         }
     }
