@@ -5,14 +5,11 @@ extern crate std;
 use common::{
     math::Fp,
     stages::{BobombBattlefield, Castle},
-    AxisElem, ModelTri, ModelVert,
+    AxisElem, ModelTri, ModelVert, Texture,
 };
 
-use std::{
-    collections::HashMap,
-    fs,
-    hash::{DefaultHasher, Hash, Hasher},
-};
+use gba::video::Color;
+use std::{collections::HashMap, fs};
 use vek::*;
 
 fn main() {
@@ -24,7 +21,8 @@ fn main() {
 
             let sun_dir = Vec3::new(0.4, 0.4, -1.0).normalized();
 
-            let mut textures = HashMap::<&str, _>::default();
+            let mut textures = Vec::new();
+            let mut texture_map = HashMap::<&str, _>::default();
 
             let mut tris = Vec::new();
             let mut axis_pos_x = Vec::new();
@@ -37,11 +35,7 @@ fn main() {
             for (_, obj) in model.objects() {
                 let mat = obj.material().unwrap_or("");
 
-                let mut hasher = DefaultHasher::default();
-                mat.hash(&mut hasher);
-                let obj_hash = hasher.finish();
-
-                let tex = textures.entry(mat).or_insert_with(|| {
+                let tex = texture_map.entry(mat).or_insert_with(|| {
                     println!("{mat}");
                     let texture = mtl
                         .lines()
@@ -50,17 +44,40 @@ fn main() {
                         .next()?;
                     let fname = format!("rom-data/{}/{texture}", $path);
                     println!("fname = {fname}");
-                    Some(image::open(&fname).unwrap().into_rgb8())
-                });
+                    let img = image::open(&fname).unwrap().into_rgb8();
 
-                let obj_color = if let Some(tex) = tex {
-                    let (n, total) = tex.pixels().fold((0, Vec3::zero()), |(n, total), px| {
+                    let mut texels = [Color::WHITE.0; 32 * 32];
+
+                    for j in 0..32 {
+                        for i in 0..32 {
+                            let col = img.get_pixel(
+                                (i as f32 / 32.0 * img.width() as f32) as u32,
+                                (j as f32 / 32.0 * img.height() as f32) as u32,
+                            );
+                            // Texture needs flipping vertically
+                            texels[(31 - j) * 32 + i] = Color::new()
+                                .with_red(col[0] as u16 / 8)
+                                .with_green(col[1] as u16 / 8)
+                                .with_blue(col[2] as u16 / 8)
+                                .0;
+                        }
+                    }
+
+                    let texture_id = textures.len();
+                    textures.push(Texture { texels });
+
+                    let (n, total) = img.pixels().fold((0, Vec3::zero()), |(n, total), px| {
                         (n + 1, total + Vec3::<u8>::from(px.0).as_() / 255.0)
                     });
-                    total / n as f32
+                    let avg_color = total / n as f32;
+
+                    Some((texture_id, avg_color))
+                });
+
+                let obj_color = if let Some((_, avg_color)) = tex {
+                    *avg_color
                 } else {
-                    panic!("");
-                    Vec3::iota().map(|i: u64| ((obj_hash >> (i * 5)) % 32) as f32 / 32.0)
+                    Vec3::zero()
                 };
 
                 for tri in obj.triangles() {
@@ -110,6 +127,7 @@ fn main() {
                             pos(0).y.max(pos(1).y).max(pos(2).y),
                             pos(0).z.max(pos(1).z).max(pos(2).z),
                         ),
+                        tex: tex.unwrap().0 as u32,
                     });
 
                     axis_pos_x.push(AxisElem {
@@ -169,6 +187,8 @@ fn main() {
                     .unwrap_or_else(|_| panic!("{} is the wrong length", axis_pos_z.len())),
                 axis_neg_z: *<&[_; _]>::try_from(&axis_neg_z[..])
                     .unwrap_or_else(|_| panic!("{} is the wrong length", axis_neg_z.len())),
+                textures: *<&[_; _]>::try_from(&textures[..])
+                    .unwrap_or_else(|_| panic!("{} is the wrong length", textures.len())),
             };
 
             fs::write(

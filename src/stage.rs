@@ -12,11 +12,11 @@ pub fn load(id: StageId) -> Stage<'static> {
 
     match id {
         StageId::Castle => {
-            static DATA: Align<[u8; 69680]> = Align(*include_bytes!("../processed/castle.data"));
+            static DATA: Align<[u8; 226764]> = Align(*include_bytes!("../processed/castle.data"));
             bytemuck::from_bytes::<common::stages::Castle>(&DATA.0[..]).as_stage()
         }
         StageId::BobombBattlefield => {
-            static DATA: Align<[u8; 76960]> =
+            static DATA: Align<[u8; 123816]> =
                 Align(*include_bytes!("../processed/bobomb_battlefield.data"));
             bytemuck::from_bytes::<common::stages::BobombBattlefield>(&DATA.0[..]).as_stage()
         }
@@ -59,6 +59,16 @@ pub fn render(stage: &Stage, cam_output: &CameraOutput, fb: Fb, metrics: &mut Me
 
         // black_box((&tri.a, &tri.b, &tri.c));
 
-        fb.render_tri(a, b, c, uv_a, uv_b, uv_c, Color(tri.color), metrics);
+        fb.render_tri(
+            a,
+            b,
+            c,
+            uv_a,
+            uv_b,
+            uv_c,
+            &stage.textures[tri.tex as usize],
+            Color(tri.color),
+            metrics,
+        );
     }
 }

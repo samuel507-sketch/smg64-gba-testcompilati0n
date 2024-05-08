@@ -23,8 +23,8 @@ impl ModelVert {
     }
 
     #[inline]
-    pub fn uv_fixed(&self) -> Vec2<Fp> {
-        self.uv.map(|e| Fp::from_i32(e as i32) / Fp::from_i32(256))
+    pub fn uv_fixed(&self) -> Vec2<Fp<12>> {
+        self.uv.map(|e| Fp::from_i32(e as i32).shr(8))
     }
 }
 
@@ -38,6 +38,7 @@ pub struct ModelTri {
     pub norm: Vec3<Fp>,
     pub min: Vec3<i16>,
     pub max: Vec3<i16>,
+    pub tex: u32,
 }
 
 pub type Idx = u16;
@@ -50,11 +51,17 @@ pub struct AxisElem {
     pub axis_test: i16,
 }
 
+#[derive(Copy, Clone, Debug, bytemuck::Zeroable, bytemuck::Pod)]
+#[repr(C)]
+pub struct Texture {
+    pub texels: [u16; 32 * 32],
+}
+
 pub mod stages {
     use super::*;
 
     macro_rules! stage {
-        ($name:ident, $tris:expr) => {
+        ($name:ident, $tris:expr, $texs:expr) => {
             #[derive(Copy, Clone, Debug)]
             #[repr(C)]
             pub struct $name {
@@ -65,6 +72,7 @@ pub mod stages {
                 pub axis_neg_y: [AxisElem; $tris],
                 pub axis_pos_z: [AxisElem; $tris],
                 pub axis_neg_z: [AxisElem; $tris],
+                pub textures: [Texture; $texs],
             }
 
             unsafe impl bytemuck::Zeroable for $name {}
@@ -80,14 +88,15 @@ pub mod stages {
                         axis_neg_y: &self.axis_neg_y[..],
                         axis_pos_z: &self.axis_pos_z[..],
                         axis_neg_z: &self.axis_neg_z[..],
+                        textures: &self.textures[..],
                     }
                 }
             }
         };
     }
 
-    stage!(Castle, 871);
-    stage!(BobombBattlefield, 962);
+    stage!(Castle, 871, 75);
+    stage!(BobombBattlefield, 962, 21);
 }
 
 pub struct Stage<'a> {
@@ -98,4 +107,5 @@ pub struct Stage<'a> {
     pub axis_neg_y: &'a [AxisElem],
     pub axis_pos_z: &'a [AxisElem],
     pub axis_neg_z: &'a [AxisElem],
+    pub textures: &'a [Texture],
 }

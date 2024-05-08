@@ -28,6 +28,7 @@ bytemuck.workspace = true
 wavefront = { git = "https://github.com/zesterer/wavefront.git", branch = "mtl-support" }
 vek.workspace = true
 image = "0.25.1"
+gba.workspace = true
 
 [workspace]
 members = ["common"]

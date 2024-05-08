@@ -23,7 +23,7 @@ use crate::{
 };
 use common::{
     math::{recip, Fp, Transform},
-    ModelTri, Stage,
+    ModelTri, Stage, Texture,
 };
 
 use core::{f32::consts::TAU, fmt::Write, hint::black_box};
@@ -176,6 +176,13 @@ extern "C" fn main() -> ! {
 
             // player
             {
+                static RED: Texture = Texture {
+                    texels: [Color::RED.0; 32 * 32],
+                };
+                static BLACK: Texture = Texture {
+                    texels: [Color::BLACK.0; 32 * 32],
+                };
+
                 if let Some(floor_z) = mario.floor_z {
                     let shadow_tri = cam_output.to_screen.transform(Vec3 {
                         z: floor_z,
@@ -188,6 +195,7 @@ extern "C" fn main() -> ! {
                         Vec2::zero(), // TODO
                         Vec2::zero(), // TODO
                         Vec2::zero(), // TODO
+                        &BLACK,
                         Color::BLACK,
                         &mut metrics,
                     );
@@ -200,6 +208,7 @@ extern "C" fn main() -> ! {
                     Vec2::zero(), // TODO
                     Vec2::zero(), // TODO
                     Vec2::zero(), // TODO
+                    &RED,
                     Color::RED,
                     &mut metrics,
                 );

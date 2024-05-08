@@ -74,6 +74,22 @@ impl<const B: u32> Fp<B> {
             self
         }
     }
+    #[inline(always)]
+    pub const fn shl(self, rhs: u32) -> Self {
+        Self(self.0.shl(rhs))
+    }
+    #[inline(always)]
+    pub const fn shr(self, rhs: u32) -> Self {
+        Self(self.0.shr(rhs))
+    }
+    #[inline(always)]
+    pub const fn conv<const B2: u32>(self) -> Fp<B2> {
+        if B2 > B {
+            Fp::from_raw(self.to_raw() >> (B2 - B))
+        } else {
+            Fp::from_raw(self.to_raw() >> (B - B2))
+        }
+    }
 }
 
 impl<const B: u32> vek::num_traits::Zero for Fp<B> {
