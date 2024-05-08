@@ -23,7 +23,7 @@ impl ModelVert {
     }
 
     #[inline]
-    pub fn uv_fixed(&self) -> Vec2<Fp<12>> {
+    pub fn uv_fixed(&self) -> Vec2<Fp<10>> {
         self.uv.map(|e| Fp::from_i32(e as i32).shr(8))
     }
 }
@@ -95,8 +95,8 @@ pub mod stages {
         };
     }
 
-    stage!(Castle, 871, 75);
-    stage!(BobombBattlefield, 962, 21);
+    stage!(Castle, 871, 184);
+    stage!(BobombBattlefield, 962, 106);
 }
 
 pub struct Stage<'a> {

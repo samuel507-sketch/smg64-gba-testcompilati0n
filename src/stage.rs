@@ -12,11 +12,11 @@ pub fn load(id: StageId) -> Stage<'static> {
 
     match id {
         StageId::Castle => {
-            static DATA: Align<[u8; 226764]> = Align(*include_bytes!("../processed/castle.data"));
+            static DATA: Align<[u8; 449996]> = Align(*include_bytes!("../processed/castle.data"));
             bytemuck::from_bytes::<common::stages::Castle>(&DATA.0[..]).as_stage()
         }
         StageId::BobombBattlefield => {
-            static DATA: Align<[u8; 123816]> =
+            static DATA: Align<[u8; 297896]> =
                 Align(*include_bytes!("../processed/bobomb_battlefield.data"));
             bytemuck::from_bytes::<common::stages::BobombBattlefield>(&DATA.0[..]).as_stage()
         }
@@ -25,7 +25,13 @@ pub fn load(id: StageId) -> Stage<'static> {
 
 #[link_section = ".iwram"]
 #[inline(never)]
-pub fn render(stage: &Stage, cam_output: &CameraOutput, fb: Fb, metrics: &mut Metrics) {
+pub fn render(
+    stage: &Stage,
+    cam_output: &CameraOutput,
+    fb: Fb,
+    draw_time: &mut u16,
+    metrics: &mut Metrics,
+) {
     let axes = [
         (stage.axis_neg_x, -Vec3::unit_x(), -cam_output.camera.pos.x),
         (stage.axis_pos_x, Vec3::unit_x(), cam_output.camera.pos.x),
@@ -59,6 +65,8 @@ pub fn render(stage: &Stage, cam_output: &CameraOutput, fb: Fb, metrics: &mut Me
 
         // black_box((&tri.a, &tri.b, &tri.c));
 
+        let draw_start = black_box(TIMER2_COUNT.read());
+
         fb.render_tri(
             a,
             b,
@@ -70,5 +78,8 @@ pub fn render(stage: &Stage, cam_output: &CameraOutput, fb: Fb, metrics: &mut Me
             Color(tri.color),
             metrics,
         );
+
+        let draw_end = black_box(TIMER2_COUNT.read());
+        *draw_time += draw_end.saturating_sub(draw_start);
     }
 }

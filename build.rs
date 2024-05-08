@@ -22,7 +22,7 @@ fn main() {
             let sun_dir = Vec3::new(0.4, 0.4, -1.0).normalized();
 
             let mut textures = Vec::new();
-            let mut texture_map = HashMap::<&str, _>::default();
+            let mut texture_map = HashMap::new();
 
             let mut tris = Vec::new();
             let mut axis_pos_x = Vec::new();
@@ -34,51 +34,6 @@ fn main() {
 
             for (_, obj) in model.objects() {
                 let mat = obj.material().unwrap_or("");
-
-                let tex = texture_map.entry(mat).or_insert_with(|| {
-                    println!("{mat}");
-                    let texture = mtl
-                        .lines()
-                        .skip_while(|l| !l.contains(mat))
-                        .filter_map(|l| l.strip_prefix("map_Kd "))
-                        .next()?;
-                    let fname = format!("rom-data/{}/{texture}", $path);
-                    println!("fname = {fname}");
-                    let img = image::open(&fname).unwrap().into_rgb8();
-
-                    let mut texels = [Color::WHITE.0; 32 * 32];
-
-                    for j in 0..32 {
-                        for i in 0..32 {
-                            let col = img.get_pixel(
-                                (i as f32 / 32.0 * img.width() as f32) as u32,
-                                (j as f32 / 32.0 * img.height() as f32) as u32,
-                            );
-                            // Texture needs flipping vertically
-                            texels[(31 - j) * 32 + i] = Color::new()
-                                .with_red(col[0] as u16 / 8)
-                                .with_green(col[1] as u16 / 8)
-                                .with_blue(col[2] as u16 / 8)
-                                .0;
-                        }
-                    }
-
-                    let texture_id = textures.len();
-                    textures.push(Texture { texels });
-
-                    let (n, total) = img.pixels().fold((0, Vec3::zero()), |(n, total), px| {
-                        (n + 1, total + Vec3::<u8>::from(px.0).as_() / 255.0)
-                    });
-                    let avg_color = total / n as f32;
-
-                    Some((texture_id, avg_color))
-                });
-
-                let obj_color = if let Some((_, avg_color)) = tex {
-                    *avg_color
-                } else {
-                    Vec3::zero()
-                };
 
                 for tri in obj.triangles() {
                     let elem = |pos: [_; 3], i| (pos[i] * 1000.0) as i16;
@@ -100,6 +55,65 @@ fn main() {
                     )
                     .normalized();
                     let intensity = 0.6 + norm.dot(-sun_dir) * 0.4;
+                    const INTENSITY_LEVELS: u32 = 16;
+                    let intensity_disc = (intensity * INTENSITY_LEVELS as f32) as u32;
+
+                    // Fetch texture
+                    let tex = texture_map.entry((mat, intensity_disc)).or_insert_with(|| {
+                        let texture = mtl
+                            .lines()
+                            .skip_while(|l| !l.contains(mat))
+                            .filter_map(|l| l.strip_prefix("map_Kd "))
+                            .next()?;
+                        let fname = format!("rom-data/{}/{texture}", $path);
+                        let img = image::open(&fname).unwrap().into_rgb8();
+
+                        let mut texels = [0; 32 * 32];
+                        for j in 0..32 {
+                            for i in 0..32 {
+                                let col = img.get_pixel(
+                                    (i as f32 / 32.0 * img.width() as f32) as u32,
+                                    (j as f32 / 32.0 * img.height() as f32) as u32,
+                                );
+                                // Texture needs flipping vertically
+                                let color = Color::new()
+                                    .with_red(
+                                        (col[0] as u32 * intensity_disc / 8 / INTENSITY_LEVELS)
+                                            as u16,
+                                    )
+                                    .with_green(
+                                        (col[1] as u32 * intensity_disc / 8 / INTENSITY_LEVELS)
+                                            as u16,
+                                    )
+                                    .with_blue(
+                                        (col[2] as u32 * intensity_disc / 8 / INTENSITY_LEVELS)
+                                            as u16,
+                                    );
+                                let transparent = *col == image::Rgb([255; 3]);
+                                texels[(31 - j) * 32 + i] = if transparent {
+                                    0 // Any bit pattern without the top bit set is transparent
+                                } else {
+                                    color.0 | 0x8000
+                                };
+                            }
+                        }
+
+                        let texture_id = textures.len();
+                        textures.push(Texture { texels });
+
+                        let (n, total) = img.pixels().fold((0, Vec3::zero()), |(n, total), px| {
+                            (n + 1, total + Vec3::<u8>::from(px.0).as_() / 255.0)
+                        });
+                        let avg_color = total / n as f32;
+
+                        Some((texture_id, avg_color))
+                    });
+
+                    let obj_color = if let Some((_, avg_color)) = tex {
+                        *avg_color
+                    } else {
+                        Vec3::zero()
+                    };
 
                     let vert = |i: usize| ModelVert {
                         pos: pos(i),

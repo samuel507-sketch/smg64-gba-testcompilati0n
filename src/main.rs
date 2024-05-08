@@ -26,7 +26,7 @@ use common::{
     ModelTri, Stage, Texture,
 };
 
-use core::{f32::consts::TAU, fmt::Write, hint::black_box};
+use core::{f32::consts::TAU, fmt::Write, hint::black_box, intrinsics::likely};
 use gba::prelude::*;
 use micromath::F32Ext;
 use vek::*;
@@ -155,6 +155,7 @@ extern "C" fn main() -> ! {
 
         // Rendering
         let render_start = black_box(TIMER2_COUNT.read());
+        let mut draw_time = 0;
         {
             // Select mode 5, then flip the display buffer
             DISPCNT.write(
@@ -177,10 +178,10 @@ extern "C" fn main() -> ! {
             // player
             {
                 static RED: Texture = Texture {
-                    texels: [Color::RED.0; 32 * 32],
+                    texels: [Color::RED.0 | 0x8000; 32 * 32],
                 };
                 static BLACK: Texture = Texture {
-                    texels: [Color::BLACK.0; 32 * 32],
+                    texels: [Color::BLACK.0 | 0x8000; 32 * 32],
                 };
 
                 if let Some(floor_z) = mario.floor_z {
@@ -214,23 +215,23 @@ extern "C" fn main() -> ! {
                 );
             }
 
-            stage::render(&stage, &cam_output, fb, &mut metrics);
+            stage::render(&stage, &cam_output, fb, &mut draw_time, &mut metrics);
         }
         let render_end = black_box(TIMER2_COUNT.read());
 
         let frame_end = black_box(TIMER2_COUNT.read());
         if tick % 8 == 0 {
-            let ms_between = |a: u16, b: u16| {
-                ((b.saturating_sub(a).max(1) as u64 * 1024 * 1000) / (16_780_000 / 1000)) as f32
-                    * 0.001
+            let ms_between = |time: u16| {
+                ((time.max(1) as u64 * 1024 * 1000) / (16_780_000 / 1000)) as f32 * 0.001
             };
-            let phys_ms = ms_between(phys_start, phys_end);
-            let input_ms = ms_between(input_start, input_end);
-            let render_ms = ms_between(render_start, render_end);
+            let phys_ms = ms_between(phys_end.saturating_sub(phys_start));
+            let input_ms = ms_between(input_end.saturating_sub(input_start));
+            let render_ms = ms_between(render_end.saturating_sub(render_start));
+            let draw_ms = ms_between(draw_time);
             let fps = (16_780_000 / 1024) / frame_end.saturating_sub(last_frame).max(1) as u32;
             writeln!(
                 logger,
-                "fps = {fps}, input_ms = {input_ms}, physics = {phys_ms}, render = {render_ms}"
+                "fps = {fps}, input_ms = {input_ms}, physics = {phys_ms}, render = {render_ms}, draw = {draw_ms}"
             )
             .unwrap();
             metrics.display(&mut logger);

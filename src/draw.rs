@@ -3,7 +3,7 @@ use super::*;
 #[derive(Copy, Clone)]
 pub struct Fb(*mut Color);
 
-const UV_BITS: u32 = 12;
+const UV_BITS: u32 = 10;
 
 impl Fb {
     pub const W: usize = 120;
@@ -136,48 +136,41 @@ impl Fb {
 
         let line_skip = Self::STRIDE as isize - w as isize;
 
-        // The color word gets negated to indicate that this pixel has been written to
-        // We do this to prevent overdraw, and because on the GBA the top two color bits go unused so they can be
-        // treated as a sign bit
-        let px_data = px.0 | 0x8000;
+        const UV_SCALE: u32 = 18;
+        let div_inv = (1 << UV_SCALE) / area;
+        let wa_dx = dx_a * div_inv; //Fp::<UV_BITS>::from_i32(dx_a) * div;
+        let wb_dx = dx_b * div_inv; //Fp::<UV_BITS>::from_i32(dx_b) * div;
+        let wc_dx = dx_c * div_inv; //Fp::<UV_BITS>::from_i32(dx_c) * div;
+        let wa_dn = dn_a * div_inv; //Fp::<UV_BITS>::from_i32(dn_a) * div;
+        let wb_dn = dn_b * div_inv; //Fp::<UV_BITS>::from_i32(dn_b) * div;
+        let wc_dn = dn_c * div_inv; //Fp::<UV_BITS>::from_i32(dn_c) * div;
 
-        let div = Fp::<UV_BITS>::one() / Fp::<UV_BITS>::from_i32(area);
-        // let uv_a =
-        //     uv_a.map(|e| Fp::<UV_BITS>::from_i32((e * Fp::from_i32(256)).int()) / Fp::from_i32(256));
-        // let uv_b =
-        //     uv_b.map(|e| Fp::<UV_BITS>::from_i32((e * Fp::from_i32(256)).int()) / Fp::from_i32(256));
-        // let uv_c =
-        //     uv_c.map(|e| Fp::<UV_BITS>::from_i32((e * Fp::from_i32(256)).int()) / Fp::from_i32(256));
+        let mut wa = edge_a * div_inv; //Fp::<UV_BITS>::from_i32(edge_a);// * div;
+        let mut wb = edge_b * div_inv; //Fp::<UV_BITS>::from_i32(edge_b);// * div;
+        let mut wc = edge_c * div_inv; //Fp::<UV_BITS>::from_i32(edge_c);// * div;
 
-        // black_box((ptr, box_end, edge_c, edge_a, edge_b, line_skip));
+        // Convert to texture coordinates
+        let uv_a = (uv_a * Fp::from_i32(32)).map(Fp::int);
+        let uv_b = (uv_b * Fp::from_i32(32)).map(Fp::int);
+        let uv_c = (uv_c * Fp::from_i32(32)).map(Fp::int);
 
-        // let div = unsafe { recip::<32>(area.clamp(0, 2047)).conv() };
-        let div = Fp::from_i32(32) / Fp::from_i32(area);
-
-        let wa_dx = Fp::<UV_BITS>::from_i32(dx_a) * div;
-        let wb_dx = Fp::<UV_BITS>::from_i32(dx_b) * div;
-        let wc_dx = Fp::<UV_BITS>::from_i32(dx_c) * div;
-        let wa_dn = Fp::<UV_BITS>::from_i32(dn_a) * div;
-        let wb_dn = Fp::<UV_BITS>::from_i32(dn_b) * div;
-        let wc_dn = Fp::<UV_BITS>::from_i32(dn_c) * div;
-
-        let mut wa = Fp::<UV_BITS>::from_i32(edge_a) * div;
-        let mut wb = Fp::<UV_BITS>::from_i32(edge_b) * div;
-        let mut wc = Fp::<UV_BITS>::from_i32(edge_c) * div;
-        // logln!("Hi, wa = {wa:?}, wb = {wb:?}, wc = {wc:?}");
         let mut uv = uv_a * wa + uv_b * wb + uv_c * wc;
         let uv_dx = uv_a * wa_dx + uv_b * wb_dx + uv_c * wc_dx;
         let uv_dn = uv_a * wa_dn + uv_b * wb_dn + uv_c * wc_dn;
-        let mut z = a.1.conv() * wa + b.1.conv() * wb + c.1.conv() * wc;
-        let z_dx = a.1.conv() * wa_dx + b.1.conv() * wb_dx + c.1.conv() * wc_dx;
-        let z_dn = a.1.conv() * wa_dn + b.1.conv() * wb_dn + c.1.conv() * wc_dn;
 
-        // let uv_a = uv_a * unsafe { recip::<32>(a.1.int().clamp(0, 2047)).conv() };
-        // let uv_b = uv_b * unsafe { recip::<32>(b.1.int().clamp(0, 2047)).conv() };
-        // let uv_c = uv_c * unsafe { recip::<32>(c.1.int().clamp(0, 2047)).conv() };
-
-        let mut printed = false;
-        // logln!("{:?} / {:?} = {:?}", Fp::<8>::from_i32(edge_a), Fp::<8>::from_i32(area), Fp::<8>::from_i32(edge_a) / Fp::<8>::from_i32(area));
+        // black_box((
+        //     uv,
+        //     uv_dx,
+        //     uv_dn,
+        //     edge_a,
+        //     edge_b,
+        //     edge_c,
+        //     ptr,
+        //     box_end,
+        //     line_skip,
+        //     tex,
+        // ));
+        // return;
 
         while ptr != box_end {
             let row_end = unsafe { ptr.add(w as usize) };
@@ -186,63 +179,16 @@ impl Fb {
                 let old_px = unsafe { (ptr as *mut i16).read() };
                 if old_px >= 0 {
                     if (edge_a | edge_b | edge_c) >= 0 {
-                        // if !printed {
-                        //     logln!("wa = {wa:?}, wb = {wb:?}, wc = {wc:?}, edge_a = {edge_a:?}, edge_b = {edge_b:?}, edge_c = {edge_c:?}, area = {:?}, div = {div:?}, one = {:?}", Fp::<16>::from_i32(area), Fp::<16>::one());
-                        //     printed = true;
-                        // }
-
-                        // let wa = edge_a * div;
-                        // let wb = edge_b * div;
-                        // let wc = edge_c * div;
-
-                        // let wa = Fp::<UV_BITS>::from_i32(edge_a) * div;
-                        // let wb = Fp::<UV_BITS>::from_i32(edge_b) * div;
-                        // let wc = Fp::<UV_BITS>::from_i32(edge_c) * div;
-                        // let wc = Fp::one() - wa - wb;
-                        // let uv = uv_a * wa + uv_b * wb + uv_c * wc;
-                        // let uv = Fp::from_i32(a.0) * wa + Fp::from_i32(b.0) * wb + Fp::from_i32(c.0) * wc;
-
-                        // let z_recip = unsafe { recip::<32>(z.int().clamp(0, 2047)).conv() };
-                        // let uv = uv_a * wa// * z_recip
-                        //     + uv_b * wb// * z_recip
-                        //     + uv_c * wc// * z_recip
-                        // ;
-                        // let uv = uv * z_recip;
-
-                        // let z = a.1.conv() * wa + b.1.conv() * wb + c.1.conv() * wc;
-
-                        let uv = Vec2::new(
-                            uv.x.shr(0).int() as u32 & 0b11111,
-                            uv.y.shr(0).int() as u32 & 0b11111,
-                        );
-                        let px_data = if false {
-                            Some(
-                                Color::new()
-                                    // .with_red(uv.x as u16)
-                                    // .with_green(uv.y as u16)
-                                    .with_blue(z.int() as u16 * 2)
-                                    .0
-                                    | 0x8000,
-                            )
-                        } else if true {
-                            let uv_idx = uv.y * 32 + uv.x;
-                            let texel = tex.texels[uv_idx as usize];
-                            if texel == Color::WHITE.0 {
-                                None
-                            } else {
-                                Some(texel)
-                            }
-                        } else {
-                            Some(px_data)
-                        };
-
-                        // Always within bounds
-                        if let Some(px_data) = px_data {
+                        let uv_idx = ((uv.y as u32 >> UV_SCALE) % 32) * 32
+                            + ((uv.x as u32 >> UV_SCALE) % 32);
+                        let texel = unsafe { *tex.texels.get_unchecked(uv_idx as usize) };
+                        if texel & 0x8000 != 0 {
                             unsafe {
-                                ptr.write_volatile(px_data | 0x8000);
+                                ptr.write_volatile(texel);
                             }
+
+                            metrics.pixels_drawn.count(1);
                         }
-                        metrics.pixels_drawn.count(1);
                     }
                 }
 
@@ -252,10 +198,6 @@ impl Fb {
                 edge_b += dx_b;
                 edge_c += dx_c;
                 uv += uv_dx;
-                z += z_dx;
-                wa += wa_dx;
-                wb += wb_dx;
-                wc += wc_dx;
                 ptr = unsafe { ptr.add(1) };
             }
 
@@ -263,10 +205,6 @@ impl Fb {
             edge_b += dn_b;
             edge_c += dn_c;
             uv += uv_dn;
-            z += z_dn;
-            wa += wa_dn;
-            wb += wb_dn;
-            wc += wc_dn;
             ptr = unsafe { ptr.offset(line_skip) };
         }
     }
@@ -338,14 +276,31 @@ impl Fb {
         }
 
         fn lerp_pos(a: Vec3<Fp>, b: Vec3<Fp>, t: Fp) -> Vec3<Fp> {
-            Vec3::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, NEAR)
+            (a + (b - a) * t).with_z(NEAR)
         }
 
-        fn lerp_uv(a: Vec2<Fp<UV_BITS>>, b: Vec2<Fp<UV_BITS>>, t: Fp) -> Vec2<Fp<UV_BITS>> {
+        fn lerp_uv(
+            a: Vec2<Fp<UV_BITS>>,
+            b: Vec2<Fp<UV_BITS>>,
+            a_z: Fp,
+            b_z: Fp,
+            t: Fp,
+        ) -> Vec2<Fp<UV_BITS>> {
             let t = t.conv();
             // let t = Fp::from_f32(t.to_f32());
-            Vec2::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t)
+            // let a = a.map(Fp::conv) * unsafe { recip::<1>(a_z.int()) };
+            // let b = b.map(Fp::conv) * unsafe { recip::<1>(b_z.int()) };
+
+            // ((a + (b - a) * t) * NEAR).map(Fp::conv)
+
+            a + (b - a) * t
         }
+
+        static ERROR: Texture = Texture {
+            texels: [Color::MAGENTA.0 | 0x8000; 32 * 32],
+        };
+
+        let clipped_tex = tex; //&ERROR;
 
         match (a.z >= NEAR, b.z >= NEAR, c.z >= NEAR) {
             // All behind near plane
@@ -363,9 +318,9 @@ impl Fb {
                     lerp_pos(a, b, t0),
                     lerp_pos(a, c, t1),
                     uv_a,
-                    lerp_uv(uv_a, uv_b, t0),
-                    lerp_uv(uv_a, uv_c, t1),
-                    tex,
+                    lerp_uv(uv_a, uv_b, a.z, b.z, t0),
+                    lerp_uv(uv_a, uv_c, a.z, c.z, t1),
+                    &clipped_tex, //tex,
                     color,
                     metrics,
                 )
@@ -377,10 +332,10 @@ impl Fb {
                     lerp_pos(a, b, t0),
                     b,
                     lerp_pos(b, c, t1),
-                    lerp_uv(uv_a, uv_b, t0),
+                    lerp_uv(uv_a, uv_b, a.z, b.z, t0),
                     uv_b,
-                    lerp_uv(uv_b, uv_c, t1),
-                    tex,
+                    lerp_uv(uv_b, uv_c, b.z, c.z, t1),
+                    &clipped_tex, //tex,
                     color,
                     metrics,
                 )
@@ -392,10 +347,10 @@ impl Fb {
                     lerp_pos(a, c, t0),
                     lerp_pos(b, c, t1),
                     c,
-                    lerp_uv(uv_a, uv_c, t0),
-                    lerp_uv(uv_b, uv_c, t1),
+                    lerp_uv(uv_a, uv_c, a.z, c.z, t0),
+                    lerp_uv(uv_b, uv_c, b.z, c.z, t1),
                     uv_c,
-                    tex,
+                    &clipped_tex, //tex,
                     color,
                     metrics,
                 )
@@ -409,10 +364,10 @@ impl Fb {
                     ab,
                     b,
                     c,
-                    lerp_uv(uv_a, uv_b, t0),
+                    lerp_uv(uv_a, uv_b, a.z, b.z, t0),
                     uv_b,
                     uv_c,
-                    tex,
+                    &clipped_tex, //tex,
                     color,
                     metrics,
                 );
@@ -420,10 +375,10 @@ impl Fb {
                     ab,
                     c,
                     lerp_pos(a, c, t1),
-                    lerp_uv(uv_a, uv_b, t0),
+                    lerp_uv(uv_a, uv_b, a.z, b.z, t0),
                     uv_c,
-                    lerp_uv(uv_a, uv_c, t1),
-                    tex,
+                    lerp_uv(uv_a, uv_c, a.z, c.z, t1),
+                    &clipped_tex, //tex,
                     color,
                     metrics,
                 );
@@ -436,10 +391,10 @@ impl Fb {
                     bc,
                     c,
                     a,
-                    lerp_uv(uv_b, uv_c, t0),
+                    lerp_uv(uv_b, uv_c, b.z, c.z, t0),
                     uv_c,
                     uv_a,
-                    tex,
+                    &clipped_tex, //tex,
                     color,
                     metrics,
                 );
@@ -447,10 +402,10 @@ impl Fb {
                     bc,
                     a,
                     lerp_pos(a, b, t1),
-                    lerp_uv(uv_b, uv_c, t0),
+                    lerp_uv(uv_b, uv_c, b.z, c.z, t0),
                     uv_a,
-                    lerp_uv(uv_a, uv_b, t1),
-                    tex,
+                    lerp_uv(uv_a, uv_b, a.z, b.z, t1),
+                    &clipped_tex, //tex,
                     color,
                     metrics,
                 );
@@ -463,10 +418,10 @@ impl Fb {
                     ca,
                     a,
                     b,
-                    lerp_uv(uv_c, uv_a, t0),
+                    lerp_uv(uv_c, uv_a, c.z, a.z, t0),
                     uv_a,
                     uv_b,
-                    tex,
+                    &clipped_tex, //tex,
                     color,
                     metrics,
                 );
@@ -474,10 +429,10 @@ impl Fb {
                     ca,
                     b,
                     lerp_pos(b, c, t1),
-                    lerp_uv(uv_c, uv_a, t0),
+                    lerp_uv(uv_c, uv_a, c.z, a.z, t0),
                     uv_b,
-                    lerp_uv(uv_b, uv_c, t1),
-                    tex,
+                    lerp_uv(uv_b, uv_c, b.z, c.z, t1),
+                    &clipped_tex, //tex,
                     color,
                     metrics,
                 );
