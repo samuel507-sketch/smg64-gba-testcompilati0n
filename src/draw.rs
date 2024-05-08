@@ -74,7 +74,7 @@ impl Fb {
         uv_a: Vec2<Fp<UV_BITS>>,
         uv_b: Vec2<Fp<UV_BITS>>,
         uv_c: Vec2<Fp<UV_BITS>>,
-        tex: &Texture,
+        tex: [&Texture; 2],
         px: Color,
         metrics: &mut Metrics,
     ) {
@@ -141,6 +141,9 @@ impl Fb {
         let wa_dx = dx_a * div_inv; //Fp::<UV_BITS>::from_i32(dx_a) * div;
         let wb_dx = dx_b * div_inv; //Fp::<UV_BITS>::from_i32(dx_b) * div;
         let wc_dx = dx_c * div_inv; //Fp::<UV_BITS>::from_i32(dx_c) * div;
+        let wa_dy = dy_a * div_inv; //Fp::<UV_BITS>::from_i32(dx_a) * div;
+        let wb_dy = dy_b * div_inv; //Fp::<UV_BITS>::from_i32(dx_b) * div;
+        let wc_dy = dy_c * div_inv; //Fp::<UV_BITS>::from_i32(dx_c) * div;
         let wa_dn = dn_a * div_inv; //Fp::<UV_BITS>::from_i32(dn_a) * div;
         let wb_dn = dn_b * div_inv; //Fp::<UV_BITS>::from_i32(dn_b) * div;
         let wc_dn = dn_c * div_inv; //Fp::<UV_BITS>::from_i32(dn_c) * div;
@@ -156,7 +159,21 @@ impl Fb {
 
         let mut uv = uv_a * wa + uv_b * wb + uv_c * wc;
         let uv_dx = uv_a * wa_dx + uv_b * wb_dx + uv_c * wc_dx;
+        let uv_dy = uv_a * wa_dy + uv_b * wb_dy + uv_c * wc_dy;
         let uv_dn = uv_a * wa_dn + uv_b * wb_dn + uv_c * wc_dn;
+
+        // Choose mipmap level based on the greatest possible change in UV per pixel
+        let tex = if uv_dx
+            .map(i32::abs)
+            .reduce_max()
+            .max(uv_dy.map(i32::abs).reduce_max())
+            / (1 << UV_SCALE)
+            < 6
+        {
+            &tex[0]
+        } else {
+            &tex[1]
+        };
 
         // black_box((
         //     uv,
@@ -176,9 +193,9 @@ impl Fb {
             let row_end = unsafe { ptr.add(w as usize) };
 
             while ptr != row_end {
-                let old_px = unsafe { (ptr as *mut i16).read() };
-                if old_px >= 0 {
-                    if (edge_a | edge_b | edge_c) >= 0 {
+                if (edge_a | edge_b | edge_c) >= 0 {
+                    let old_px = unsafe { (ptr as *mut i16).read() };
+                    if old_px >= 0 {
                         let uv_idx = ((uv.y as u32 >> UV_SCALE) % 32) * 32
                             + ((uv.x as u32 >> UV_SCALE) % 32);
                         let texel = unsafe { *tex.texels.get_unchecked(uv_idx as usize) };
@@ -220,7 +237,7 @@ impl Fb {
         uv_a: Vec2<Fp<UV_BITS>>,
         uv_b: Vec2<Fp<UV_BITS>>,
         uv_c: Vec2<Fp<UV_BITS>>,
-        tex: &Texture,
+        tex: [&Texture; 2],
         color: Color,
         metrics: &mut Metrics,
     ) {
@@ -257,7 +274,7 @@ impl Fb {
         uv_a: Vec2<Fp<UV_BITS>>,
         uv_b: Vec2<Fp<UV_BITS>>,
         uv_c: Vec2<Fp<UV_BITS>>,
-        tex: &Texture,
+        tex: [&Texture; 2],
         color: Color,
         metrics: &mut Metrics,
     ) {
@@ -296,11 +313,12 @@ impl Fb {
             a + (b - a) * t
         }
 
+        // #[link_section = ".iwram"]
         static ERROR: Texture = Texture {
             texels: [Color::MAGENTA.0 | 0x8000; 32 * 32],
         };
 
-        let clipped_tex = tex; //&ERROR;
+        let clipped_tex = tex; //[&ERROR; 2];
 
         match (a.z >= NEAR, b.z >= NEAR, c.z >= NEAR) {
             // All behind near plane
@@ -320,7 +338,7 @@ impl Fb {
                     uv_a,
                     lerp_uv(uv_a, uv_b, a.z, b.z, t0),
                     lerp_uv(uv_a, uv_c, a.z, c.z, t1),
-                    &clipped_tex, //tex,
+                    clipped_tex, //tex,
                     color,
                     metrics,
                 )
@@ -335,7 +353,7 @@ impl Fb {
                     lerp_uv(uv_a, uv_b, a.z, b.z, t0),
                     uv_b,
                     lerp_uv(uv_b, uv_c, b.z, c.z, t1),
-                    &clipped_tex, //tex,
+                    clipped_tex, //tex,
                     color,
                     metrics,
                 )
@@ -350,7 +368,7 @@ impl Fb {
                     lerp_uv(uv_a, uv_c, a.z, c.z, t0),
                     lerp_uv(uv_b, uv_c, b.z, c.z, t1),
                     uv_c,
-                    &clipped_tex, //tex,
+                    clipped_tex, //tex,
                     color,
                     metrics,
                 )
@@ -367,7 +385,7 @@ impl Fb {
                     lerp_uv(uv_a, uv_b, a.z, b.z, t0),
                     uv_b,
                     uv_c,
-                    &clipped_tex, //tex,
+                    clipped_tex, //tex,
                     color,
                     metrics,
                 );
@@ -378,7 +396,7 @@ impl Fb {
                     lerp_uv(uv_a, uv_b, a.z, b.z, t0),
                     uv_c,
                     lerp_uv(uv_a, uv_c, a.z, c.z, t1),
-                    &clipped_tex, //tex,
+                    clipped_tex, //tex,
                     color,
                     metrics,
                 );
@@ -394,7 +412,7 @@ impl Fb {
                     lerp_uv(uv_b, uv_c, b.z, c.z, t0),
                     uv_c,
                     uv_a,
-                    &clipped_tex, //tex,
+                    clipped_tex, //tex,
                     color,
                     metrics,
                 );
@@ -405,7 +423,7 @@ impl Fb {
                     lerp_uv(uv_b, uv_c, b.z, c.z, t0),
                     uv_a,
                     lerp_uv(uv_a, uv_b, a.z, b.z, t1),
-                    &clipped_tex, //tex,
+                    clipped_tex, //tex,
                     color,
                     metrics,
                 );
@@ -421,7 +439,7 @@ impl Fb {
                     lerp_uv(uv_c, uv_a, c.z, a.z, t0),
                     uv_a,
                     uv_b,
-                    &clipped_tex, //tex,
+                    clipped_tex, //tex,
                     color,
                     metrics,
                 );
@@ -432,7 +450,7 @@ impl Fb {
                     lerp_uv(uv_c, uv_a, c.z, a.z, t0),
                     uv_b,
                     lerp_uv(uv_b, uv_c, b.z, c.z, t1),
-                    &clipped_tex, //tex,
+                    clipped_tex, //tex,
                     color,
                     metrics,
                 );

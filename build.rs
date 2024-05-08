@@ -68,48 +68,66 @@ fn main() {
                         let fname = format!("rom-data/{}/{texture}", $path);
                         let img = image::open(&fname).unwrap().into_rgb8();
 
-                        let mut texels = [0; 32 * 32];
-                        for j in 0..32 {
-                            for i in 0..32 {
-                                let col = img.get_pixel(
-                                    (i as f32 / 32.0 * img.width() as f32) as u32,
-                                    (j as f32 / 32.0 * img.height() as f32) as u32,
-                                );
-                                // Texture needs flipping vertically
-                                let color = Color::new()
-                                    .with_red(
-                                        (col[0] as u32 * intensity_disc / 8 / INTENSITY_LEVELS)
-                                            as u16,
-                                    )
-                                    .with_green(
-                                        (col[1] as u32 * intensity_disc / 8 / INTENSITY_LEVELS)
-                                            as u16,
-                                    )
-                                    .with_blue(
-                                        (col[2] as u32 * intensity_disc / 8 / INTENSITY_LEVELS)
-                                            as u16,
-                                    );
-                                let transparent = *col == image::Rgb([255; 3]);
-                                texels[(31 - j) * 32 + i] = if transparent {
-                                    0 // Any bit pattern without the top bit set is transparent
-                                } else {
-                                    color.0 | 0x8000
-                                };
-                            }
-                        }
+                        let mut make_mipmap = |mip: isize| {
+                            let mut texels = [0; 32 * 32];
+                            for j in 0..32 {
+                                for i in 0..32 {
+                                    let px_at = |x, y| {
+                                        img.get_pixel(
+                                            ((x as f32 / 32.0).rem_euclid(1.0) * img.width() as f32)
+                                                as u32,
+                                            ((y as f32 / 32.0).rem_euclid(1.0)
+                                                * img.height() as f32)
+                                                as u32,
+                                        )
+                                        .0
+                                    };
 
-                        let texture_id = textures.len();
-                        textures.push(Texture { texels });
+                                    let mut col = Vec3::<f32>::zero();
+                                    for l in -mip..mip + 1 {
+                                        for k in -mip..mip + 1 {
+                                            col += Vec3::<u8>::from(px_at(
+                                                i as isize + k,
+                                                j as isize + l,
+                                            ))
+                                            .as_()
+                                                / (mip * 2 + 1).pow(2) as f32;
+                                        }
+                                    }
+                                    let col_conv = col.map(|e| {
+                                        (e as u32 * intensity_disc / 8 / INTENSITY_LEVELS) as u16
+                                    });
+                                    let color = Color::new()
+                                        .with_red(col_conv.x)
+                                        .with_green(col_conv.y)
+                                        .with_blue(col_conv.z);
+                                    let transparent = px_at(i as isize, j as isize) == [255; 3];
+                                    // Texture gets flipped vertically
+                                    texels[(31 - j) * 32 + i] = if transparent {
+                                        0 // Any bit pattern without the top bit set is transparent
+                                    } else {
+                                        color.0 | 0x8000
+                                    };
+                                }
+                            }
+
+                            let texture_id = textures.len();
+                            textures.push(Texture { texels });
+                            texture_id
+                        };
+
+                        let texture_m0_id = make_mipmap(0);
+                        let texture_m1_id = make_mipmap(2);
 
                         let (n, total) = img.pixels().fold((0, Vec3::zero()), |(n, total), px| {
                             (n + 1, total + Vec3::<u8>::from(px.0).as_() / 255.0)
                         });
                         let avg_color = total / n as f32;
 
-                        Some((texture_id, avg_color))
+                        Some((texture_m0_id, texture_m1_id, avg_color))
                     });
 
-                    let obj_color = if let Some((_, avg_color)) = tex {
+                    let obj_color = if let Some((_, _, avg_color)) = tex {
                         *avg_color
                     } else {
                         Vec3::zero()
@@ -141,7 +159,8 @@ fn main() {
                             pos(0).y.max(pos(1).y).max(pos(2).y),
                             pos(0).z.max(pos(1).z).max(pos(2).z),
                         ),
-                        tex: tex.unwrap().0 as u32,
+                        tex_m0: tex.unwrap().0 as u16,
+                        tex_m1: tex.unwrap().1 as u16,
                     });
 
                     axis_pos_x.push(AxisElem {

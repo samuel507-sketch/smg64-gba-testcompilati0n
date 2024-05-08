@@ -38,7 +38,8 @@ pub struct ModelTri {
     pub norm: Vec3<Fp>,
     pub min: Vec3<i16>,
     pub max: Vec3<i16>,
-    pub tex: u32,
+    pub tex_m0: u16,
+    pub tex_m1: u16,
 }
 
 pub type Idx = u16;
@@ -95,8 +96,8 @@ pub mod stages {
         };
     }
 
-    stage!(Castle, 871, 184);
-    stage!(BobombBattlefield, 962, 106);
+    stage!(Castle, 871, 368);
+    stage!(BobombBattlefield, 962, 212);
 }
 
 pub struct Stage<'a> {

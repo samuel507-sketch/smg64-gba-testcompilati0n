@@ -3,12 +3,12 @@ use super::*;
 pub struct Mario {
     // State
     pub pos: Vec3<Fp>,
-    pub old_pos: Vec3<Fp>,
     pub vel: Vec3<Fp>,
 
-    // Secondary state
+    // Output
     pub floor_z: Option<Fp>,
     pub on_ground: bool,
+    pub old_pos: Vec3<Fp>,
 }
 
 impl Mario {

@@ -68,6 +68,10 @@ extern "C" fn main() -> ! {
             .with_enabled(true),
     );
 
+    // Magic go faster button? Might lose compatibility
+    // unsafe { WAITCNT.write((WAITCNT.read() & 0b1111100000000000)
+    //                                        | 0b0000011011011010); }
+
     let mut flip = true;
     let mut tick = 0;
     let mut last_frame = TIMER2_COUNT.read();
@@ -196,7 +200,7 @@ extern "C" fn main() -> ! {
                         Vec2::zero(), // TODO
                         Vec2::zero(), // TODO
                         Vec2::zero(), // TODO
-                        &BLACK,
+                        [&BLACK; 2],
                         Color::BLACK,
                         &mut metrics,
                     );
@@ -209,7 +213,7 @@ extern "C" fn main() -> ! {
                     Vec2::zero(), // TODO
                     Vec2::zero(), // TODO
                     Vec2::zero(), // TODO
-                    &RED,
+                    [&RED; 2],
                     Color::RED,
                     &mut metrics,
                 );
@@ -231,7 +235,7 @@ extern "C" fn main() -> ! {
             let fps = (16_780_000 / 1024) / frame_end.saturating_sub(last_frame).max(1) as u32;
             writeln!(
                 logger,
-                "fps = {fps}, input_ms = {input_ms}, physics = {phys_ms}, render = {render_ms}, draw = {draw_ms}"
+                "fps = {fps}, input_ms = {input_ms:.2}, physics = {phys_ms:.2}, render = {render_ms:.2}, draw = {draw_ms:.2}"
             )
             .unwrap();
             metrics.display(&mut logger);
