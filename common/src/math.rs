@@ -378,6 +378,13 @@ impl<const B: u32> vek::ops::MulAdd for Fp<B> {
     }
 }
 
+impl<const B: u32> vek::Lerp<Fp<B>> for Fp<B> {
+    type Output = Self;
+    fn lerp_unclamped(from: Self, to: Self, factor: Fp<B>) -> Self::Output {
+        Self::mul_add(factor, to - from, from)
+    }
+}
+
 pub struct Transform<const B: u32 = 8> {
     pub offs: Vec3<Fp<B>>,
     pub mat: Mat3<Fp<B>>,

@@ -107,6 +107,16 @@ impl Fb {
             return;
         }
 
+        // Order polygons so that the top is in the middle
+        // Required for future steps
+        let (a, b, c, uv_a, uv_b, uv_c) = if min.y == a.0.y {
+            (c, a, b, uv_c, uv_a, uv_b)
+        } else if min.y == b.0.y {
+            (a, b, c, uv_a, uv_b, uv_c)
+        } else {
+            (b, c, a, uv_b, uv_c, uv_a)
+        };
+
         #[inline(always)]
         fn inside(a: Vec2<i32>, b: Vec2<i32>, p: Vec2<i32>) -> (i32, i32, i32) {
             let dx = a.y - b.y;
@@ -456,5 +466,160 @@ impl Fb {
                 );
             }
         }
+    }
+}
+
+#[derive(Copy, Clone)]
+pub struct Plane {
+    pos: Vec3<Fp>,
+    dir: Vec3<Fp>,
+}
+
+#[derive(Copy, Clone)]
+pub struct Vertex<P, A> {
+    pos: P,
+    attr: A,
+}
+
+impl<A> Vertex<Vec3<Fp>, A> {
+    #[inline]
+    pub fn is_clipped_by(&self, plane: &Plane) -> bool {
+        (self.pos - plane.pos).dot(plane.dir) < Fp::zero()
+    }
+}
+
+#[derive(Copy, Clone)]
+pub struct Edge<P, A> {
+    a: Vertex<P, A>,
+    b: Vertex<P, A>,
+}
+
+impl<P, A> Edge<P, A> {
+    #[inline]
+    pub fn new(a: Vertex<P, A>, b: Vertex<P, A>) -> Self {
+        Self { a, b }
+    }
+}
+
+impl<A> Edge<Vec3<Fp>, A>
+where
+    A: Lerp<Fp, Output = A>,
+{
+    #[inline]
+    pub fn lerp(self, t: Fp) -> Vertex<Vec3<Fp>, A> {
+        debug_assert!(t >= Fp::zero() && t <= Fp::one());
+        Vertex {
+            pos: Lerp::lerp_unclamped(self.a.pos, self.b.pos, t),
+            attr: Lerp::lerp_unclamped(self.a.attr, self.b.attr, t),
+        }
+    }
+
+    // The edge must intersect or touch the plane
+    #[inline]
+    pub fn intersect(self, plane: &Plane) -> Vertex<Vec3<Fp>, A> {
+        let t = (plane.pos - self.a.pos).dot(plane.dir) / (self.b.pos - self.a.pos).dot(plane.dir);
+        self.lerp(t)
+    }
+}
+
+#[derive(Copy, Clone)]
+pub struct Tri<P, VA, TA> {
+    a: Vertex<P, VA>,
+    b: Vertex<P, VA>,
+    c: Vertex<P, VA>,
+    attr: TA,
+}
+
+impl<P, VA, TA> Tri<P, VA, TA> {
+    pub fn new(a: Vertex<P, VA>, b: Vertex<P, VA>, c: Vertex<P, VA>, attr: TA) -> Self {
+        Self { a, b, c, attr }
+    }
+}
+
+impl<VA, TA> Tri<Vec3<Fp>, VA, TA>
+where
+    VA: Lerp<Fp, Output = VA> + Copy,
+    TA: Copy,
+{
+    #[inline]
+    pub fn clip_with<const PLANES: usize>(
+        self,
+        planes: &[Plane; PLANES],
+        buf: &mut TriBuf<Vec3<Fp>, VA, TA>,
+    ) {
+        buf.push(self);
+
+        for plane in planes {
+            let range = 0..buf.len;
+            for i in range {
+                let Some(Tri { a, b, c, attr }) = buf.tris[i] else {
+                    continue;
+                };
+
+                match (
+                    a.is_clipped_by(plane),
+                    b.is_clipped_by(plane),
+                    c.is_clipped_by(plane),
+                ) {
+                    // All vertices clipped, entire triangle gets clipped
+                    (true, true, true) => buf.tris[i] = None,
+                    // Two vertices clipped, triangle dimensions get shrunk
+                    (false, true, true) => {
+                        buf.tris[i] = Some(Tri::new(
+                            a,
+                            Edge::new(a, b).intersect(plane),
+                            Edge::new(a, c).intersect(plane),
+                            attr,
+                        ))
+                    }
+                    (true, false, true) => {
+                        buf.tris[i] = Some(Tri::new(
+                            b,
+                            Edge::new(b, c).intersect(plane),
+                            Edge::new(b, a).intersect(plane),
+                            attr,
+                        ))
+                    }
+                    (true, true, false) => {
+                        buf.tris[i] = Some(Tri::new(
+                            c,
+                            Edge::new(c, a).intersect(plane),
+                            Edge::new(c, b).intersect(plane),
+                            attr,
+                        ))
+                    }
+                    // One vertex clipped, triangle gets turned into two
+                    (true, false, false) => {
+                        buf.tris[i] = Some(Tri::new(Edge::new(a, b).intersect(plane), b, c, attr));
+                        buf.push(Tri::new(
+                            Edge::new(a, b).intersect(plane),
+                            c,
+                            Edge::new(a, c).intersect(plane),
+                            attr,
+                        ));
+                    }
+                    _ => todo!(),
+                }
+            }
+        }
+    }
+}
+
+const TRIBUF_CAP: usize = 1024;
+pub struct TriBuf<P, VA, TA> {
+    tris: [Option<Tri<P, VA, TA>>; TRIBUF_CAP],
+    len: usize,
+}
+
+impl<P, VA, TA> TriBuf<P, VA, TA> {
+    #[inline]
+    pub fn reset(&mut self) {
+        self.len = 0;
+    }
+
+    #[inline]
+    pub fn push(&mut self, tri: Tri<P, VA, TA>) {
+        self.tris[self.len] = Some(tri);
+        self.len += 1;
     }
 }
