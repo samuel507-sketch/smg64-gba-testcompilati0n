@@ -2,7 +2,8 @@
     generic_const_exprs,
     core_intrinsics,
     const_fn_floating_point_arithmetic,
-    inline_const
+    inline_const,
+    cell_update
 )]
 #![allow(incomplete_features, internal_features)]
 #![no_std]
@@ -19,14 +20,20 @@ use crate::{
     draw::Fb,
     phys::Mario,
     stage::StageId,
-    util::Metrics,
+    util::{GlobalState, Metrics},
 };
 use common::{
-    math::{recip, Fp, Transform},
+    math::{recip, Edge, Fp, Plane, Transform, Vertex},
     ModelTri, Stage, Texture,
 };
 
-use core::{f32::consts::TAU, fmt::Write, hint::black_box, intrinsics::likely};
+use core::{
+    cell::{Cell, UnsafeCell},
+    f32::consts::TAU,
+    fmt::{self, Write as _},
+    hint::black_box,
+    intrinsics::likely,
+};
 use gba::prelude::*;
 use micromath::F32Ext;
 use vek::*;
@@ -41,15 +48,17 @@ fn panic_handler(info: &core::panic::PanicInfo) -> ! {
 
 #[macro_export]
 macro_rules! logln {
-    ($($x:tt)*) => { writeln!(MgbaBufferedLogger::try_new(MgbaMessageLevel::Info).unwrap(), $($x)*).unwrap() };
+    ($($x:tt)*) => {
+        if let Ok(mut logger) = MgbaBufferedLogger::try_new(MgbaMessageLevel::Info) {
+            writeln!(logger, $($x)*).unwrap()
+        }
+    };
 }
 
 #[no_mangle]
 #[link_section = ".iwram"]
 extern "C" fn main() -> ! {
     let mut metrics = Metrics::default();
-
-    let mut logger = MgbaBufferedLogger::try_new(MgbaMessageLevel::Info).unwrap();
 
     logln!("Starting...");
 
@@ -89,7 +98,7 @@ extern "C" fn main() -> ! {
     loop {
         metrics.new_frame();
 
-        let input_start = black_box(TIMER2_COUNT.read());
+        let input_start = metrics.input_timer.start();
         {
             let keys = KEYINPUT.read();
 
@@ -131,10 +140,10 @@ extern "C" fn main() -> ! {
             }
             mario.handle_input(dt, keys);
         }
-        let input_end = black_box(TIMER2_COUNT.read());
+        metrics.input_timer.stop(input_start);
 
         // Physics
-        let phys_start = black_box(TIMER2_COUNT.read());
+        let phys_start = metrics.phys_timer.start();
         {
             mario.tick(dt, &stage);
 
@@ -155,11 +164,10 @@ extern "C" fn main() -> ! {
             }
             camera.pos.z = mario.pos.z + Fp::from_f32(1.0);
         }
-        let phys_end = black_box(TIMER2_COUNT.read());
+        metrics.phys_timer.stop(phys_start);
 
         // Rendering
-        let render_start = black_box(TIMER2_COUNT.read());
-        let mut draw_time = 0;
+        let render_start = metrics.render_timer.start();
         {
             // Select mode 5, then flip the display buffer
             DISPCNT.write(
@@ -202,7 +210,7 @@ extern "C" fn main() -> ! {
                         Vec2::zero(), // TODO
                         [&BLACK; 2],
                         Color::BLACK,
-                        &mut metrics,
+                        &metrics,
                     );
                 }
                 let mario_tri = cam_output.to_screen.transform(mario.pos);
@@ -215,30 +223,20 @@ extern "C" fn main() -> ! {
                     Vec2::zero(), // TODO
                     [&RED; 2],
                     Color::RED,
-                    &mut metrics,
+                    &metrics,
                 );
             }
 
-            stage::render(&stage, &cam_output, fb, &mut draw_time, &mut metrics);
+            stage::render(&stage, &cam_output, fb, &metrics);
         }
-        let render_end = black_box(TIMER2_COUNT.read());
+        metrics.render_timer.stop(render_start);
 
         let frame_end = black_box(TIMER2_COUNT.read());
         if tick % 8 == 0 {
-            let ms_between = |time: u16| {
-                ((time.max(1) as u64 * 1024 * 1000) / (16_780_000 / 1000)) as f32 * 0.001
-            };
-            let phys_ms = ms_between(phys_end.saturating_sub(phys_start));
-            let input_ms = ms_between(input_end.saturating_sub(input_start));
-            let render_ms = ms_between(render_end.saturating_sub(render_start));
-            let draw_ms = ms_between(draw_time);
-            let fps = (16_780_000 / 1024) / frame_end.saturating_sub(last_frame).max(1) as u32;
-            writeln!(
-                logger,
-                "fps = {fps}, input_ms = {input_ms:.2}, physics = {phys_ms:.2}, render = {render_ms:.2}, draw = {draw_ms:.2}"
-            )
-            .unwrap();
-            metrics.display(&mut logger);
+            let fps =
+                (16_780_000 / 1024) as f32 / frame_end.saturating_sub(last_frame).max(1) as f32;
+            logln!("fps = {fps:.2}");
+            metrics.display();
         }
         tick += 1;
         // Handling edge case where the cycle counter overflows

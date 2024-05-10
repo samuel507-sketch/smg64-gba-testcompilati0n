@@ -371,17 +371,18 @@ impl<const B: u32> vek::num_traits::Float for Fp<B> {
 impl<const B: u32> vek::ops::MulAdd for Fp<B> {
     type Output = Self;
 
-    #[inline(always)]
+    #[inline]
     fn mul_add(self, x: Self, y: Self) -> Self {
         self * x + y
         // Self::from_raw(self.to_raw().mul_add(x.to_raw(), y.to_raw() << B) >> B)
     }
 }
 
-impl<const B: u32> vek::Lerp<Fp<B>> for Fp<B> {
+impl<const B: u32, const C: u32> vek::Lerp<Fp<C>> for Fp<B> {
     type Output = Self;
-    fn lerp_unclamped(from: Self, to: Self, factor: Fp<B>) -> Self::Output {
-        Self::mul_add(factor, to - from, from)
+    #[inline]
+    fn lerp_unclamped(from: Self, to: Self, factor: Fp<C>) -> Self::Output {
+        Self::mul_add(factor.conv(), to - from, from)
     }
 }
 
@@ -397,6 +398,7 @@ impl<const B: u32> Transform<B> {
     }
 }
 
+#[track_caller]
 pub unsafe fn recip<const NUMERATOR: i32>(x: i32) -> Fp {
     const RANGE: core::ops::Range<i32> = -2048..2048;
     const SIZE: usize = (RANGE.end - RANGE.start) as usize;
@@ -418,4 +420,52 @@ pub unsafe fn recip<const NUMERATOR: i32>(x: i32) -> Fp {
     let lut = const { generate_lut::<NUMERATOR>() };
 
     *lut.get_unchecked((x - RANGE.start) as usize)
+}
+
+#[derive(Copy, Clone, Debug)]
+pub struct Plane {
+    pub pos: Vec3<Fp>,
+    pub dir: Vec3<Fp>,
+}
+
+#[derive(Copy, Clone, Debug)]
+pub struct Vertex<P, A> {
+    pub pos: P,
+    pub attr: A,
+}
+
+impl<A> Vertex<Vec3<Fp>, A> {
+    #[inline]
+    pub fn is_clipped_by(&self, plane: &Plane) -> bool {
+        (self.pos - plane.pos).dot(plane.dir) < Fp::zero()
+    }
+}
+
+impl<P, A, Factor> vek::Lerp<Factor> for Vertex<P, A>
+where
+    P: Lerp<Factor, Output = P>,
+    A: Lerp<Factor, Output = A>,
+    Factor: Clone,
+{
+    type Output = Self;
+    #[inline]
+    fn lerp_unclamped(from: Self, to: Self, factor: Factor) -> Self::Output {
+        Self {
+            pos: Lerp::lerp_unclamped(from.pos, to.pos, factor.clone()),
+            attr: Lerp::lerp_unclamped(from.attr, to.attr, factor),
+        }
+    }
+}
+
+#[derive(Copy, Clone)]
+pub struct Edge<P, A> {
+    pub a: Vertex<P, A>,
+    pub b: Vertex<P, A>,
+}
+
+impl<P, A> Edge<P, A> {
+    #[inline]
+    pub fn new(a: Vertex<P, A>, b: Vertex<P, A>) -> Self {
+        Self { a, b }
+    }
 }

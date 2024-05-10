@@ -25,13 +25,9 @@ pub fn load(id: StageId) -> Stage<'static> {
 
 #[link_section = ".iwram"]
 #[inline(never)]
-pub fn render(
-    stage: &Stage,
-    cam_output: &CameraOutput,
-    fb: Fb,
-    draw_time: &mut u16,
-    metrics: &mut Metrics,
-) {
+pub fn render(stage: &Stage<'static>, cam_output: &CameraOutput, fb: Fb, metrics: &Metrics) {
+    use draw::Tri;
+
     let axes = [
         (stage.axis_neg_x, -Vec3::unit_x(), -cam_output.camera.pos.x),
         (stage.axis_pos_x, Vec3::unit_x(), cam_output.camera.pos.x),
@@ -55,34 +51,26 @@ pub fn render(
 
         let tri = unsafe { &stage.tris.get_unchecked(e.tri_idx as usize) };
 
+        let tex = [
+            &stage.textures[tri.tex_m0 as usize],
+            &stage.textures[tri.tex_m1 as usize],
+        ];
+
         let (a, b, c) = (tri.a.pos_fixed(), tri.b.pos_fixed(), tri.c.pos_fixed());
 
+        let transform_start = metrics.transform_timer.start();
         let a = cam_output.to_screen.transform(a);
         let b = cam_output.to_screen.transform(b);
         let c = cam_output.to_screen.transform(c);
+        metrics.polygons_transformed.count(1);
+        metrics.transform_timer.stop(transform_start);
 
         let (uv_a, uv_b, uv_c) = (tri.a.uv_fixed(), tri.b.uv_fixed(), tri.c.uv_fixed());
 
-        // black_box((&tri.a, &tri.b, &tri.c));
-
         let draw_start = black_box(TIMER2_COUNT.read());
 
-        fb.render_tri(
-            a,
-            b,
-            c,
-            uv_a,
-            uv_b,
-            uv_c,
-            [
-                &stage.textures[tri.tex_m0 as usize],
-                &stage.textures[tri.tex_m1 as usize],
-            ],
-            Color(tri.color),
-            metrics,
-        );
-
-        let draw_end = black_box(TIMER2_COUNT.read());
-        *draw_time += draw_end.saturating_sub(draw_start);
+        let clip_start = metrics.clip_timer.start();
+        fb.render_tri(a, b, c, uv_a, uv_b, uv_c, tex, Color(tri.color), metrics);
+        metrics.clip_timer.stop(clip_start);
     }
 }

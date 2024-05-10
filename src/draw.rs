@@ -66,37 +66,34 @@ impl Fb {
     #[link_section = ".iwram"]
     #[inline(never)]
     #[instruction_set(arm::a32)]
-    pub fn put_tri(
+    pub fn put_tri<const FLAT_SHADED: bool>(
         self,
-        a: (Vec2<i32>, Fp),
-        b: (Vec2<i32>, Fp),
-        c: (Vec2<i32>, Fp),
+        a: Vec2<i32>,
+        b: Vec2<i32>,
+        c: Vec2<i32>,
         uv_a: Vec2<Fp<UV_BITS>>,
         uv_b: Vec2<Fp<UV_BITS>>,
         uv_c: Vec2<Fp<UV_BITS>>,
         tex: [&Texture; 2],
         px: Color,
-        metrics: &mut Metrics,
+        metrics: &Metrics,
     ) {
         #[inline(always)]
         fn edge(a: Vec2<i32>, b: Vec2<i32>, c: Vec2<i32>) -> i32 {
             (c.y - a.y) * (b.x - a.x) - (c.x - a.x) * (b.y - a.y)
         }
 
-        let area = edge(a.0, b.0, c.0);
+        let area = edge(a, b, c);
 
         // Backface culling
         if area <= 0 {
             return;
         }
 
-        let min = Vec2::new(
-            a.0.x.min(b.0.x).min(c.0.x).max(0),
-            a.0.y.min(b.0.y).min(c.0.y).max(0),
-        );
+        let min = Vec2::new(a.x.min(b.x).min(c.x).max(0), a.y.min(b.y).min(c.y).max(0));
         let max = Vec2::new(
-            a.0.x.max(b.0.x).max(c.0.x).min(Self::W as i32),
-            a.0.y.max(b.0.y).max(c.0.y).min(Self::H as i32),
+            a.x.max(b.x).max(c.x).min(Self::W as i32),
+            a.y.max(b.y).max(c.y).min(Self::H as i32),
         );
 
         let w = max.x - min.x;
@@ -109,9 +106,9 @@ impl Fb {
 
         // Order polygons so that the top is in the middle
         // Required for future steps
-        let (a, b, c, uv_a, uv_b, uv_c) = if min.y == a.0.y {
+        let (a, b, c, uv_a, uv_b, uv_c) = if min.y == a.y {
             (c, a, b, uv_c, uv_a, uv_b)
-        } else if min.y == b.0.y {
+        } else if min.y == b.y {
             (a, b, c, uv_a, uv_b, uv_c)
         } else {
             (b, c, a, uv_b, uv_c, uv_a)
@@ -126,20 +123,20 @@ impl Fb {
             (d1 + d2, dx, dy)
         }
 
-        let (mut edge_c, dx_c, dy_c) = inside(a.0, b.0, min);
+        let (mut edge_c, dx_c, dy_c) = inside(a, b, min);
         let dn_c = dy_c - dx_c * w;
-        let (mut edge_a, dx_a, dy_a) = inside(b.0, c.0, min);
+        let (mut edge_a, dx_a, dy_a) = inside(b, c, min);
         let dn_a = dy_a - dx_a * w;
-        let (mut edge_b, dx_b, dy_b) = inside(c.0, a.0, min);
+        let (mut edge_b, dx_b, dy_b) = inside(c, a, min);
         let dn_b = dy_b - dx_b * w;
 
         // Boundary condition: make sure we don't underdraw on the positive edges, leading to gaps
-        edge_c += dx_c.max(0);
-        edge_a += dx_a.max(0);
-        edge_b += dx_b.max(0);
-        edge_c += dy_c.max(0);
-        edge_a += dy_a.max(0);
-        edge_b += dy_b.max(0);
+        // edge_c += dx_c.max(0);
+        // edge_a += dx_a.max(0);
+        // edge_b += dx_b.max(0);
+        // edge_c += dy_c.max(0);
+        // edge_a += dy_a.max(0);
+        // edge_b += dy_b.max(0);
 
         let mut ptr = unsafe { self.ptr_at(min.x as usize, min.y as usize) as *mut u16 };
         let box_end = unsafe { self.ptr_at(min.x as usize, (min.y + h) as usize) as *mut u16 };
@@ -188,58 +185,124 @@ impl Fb {
         // black_box((
         //     uv,
         //     uv_dx,
-        //     uv_dn,
-        //     edge_a,
-        //     edge_b,
-        //     edge_c,
-        //     ptr,
+        //     uv_dy,
         //     box_end,
         //     line_skip,
         //     tex,
         // ));
         // return;
 
-        while ptr != box_end {
-            let row_end = unsafe { ptr.add(w as usize) };
+        let raster_start = metrics.raster_timer.start();
 
-            while ptr != row_end {
-                if (edge_a | edge_b | edge_c) >= 0 {
-                    let old_px = unsafe { (ptr as *mut i16).read() };
-                    if old_px >= 0 {
-                        let uv_idx = ((uv.y as u32 >> UV_SCALE) % 32) * 32
-                            + ((uv.x as u32 >> UV_SCALE) % 32);
-                        let texel = unsafe { *tex.texels.get_unchecked(uv_idx as usize) };
-                        if texel & 0x8000 != 0 {
-                            unsafe {
-                                ptr.write_volatile(texel);
+        if false {
+            while ptr != box_end {
+                let row_end = unsafe { ptr.add(w as usize) };
+
+                {
+                    let mut uv = uv;
+                    while ptr != row_end {
+                        if (edge_a | edge_b | edge_c) >= 0 {
+                            let old_px = unsafe { (ptr as *mut i16).read() };
+                            if old_px >= 0 {
+                                let uv_idx = ((uv.y as u32 >> UV_SCALE) % 32) * 32
+                                    + ((uv.x as u32 >> UV_SCALE) % 32);
+                                let texel = unsafe { *tex.texels.get_unchecked(uv_idx as usize) };
+                                if texel & 0x8000 != 0 {
+                                    unsafe {
+                                        ptr.write_volatile(texel);
+                                    }
+
+                                    metrics.pixels_drawn.count(1);
+                                }
                             }
-
-                            metrics.pixels_drawn.count(1);
                         }
+
+                        metrics.pixels_tested.count(1);
+
+                        edge_a += dx_a;
+                        edge_b += dx_b;
+                        edge_c += dx_c;
+                        uv += uv_dx;
+                        ptr = unsafe { ptr.add(1) };
                     }
                 }
 
-                metrics.pixels_tested.count(1);
+                edge_a += dn_a;
+                edge_b += dn_b;
+                edge_c += dn_c;
+                uv += uv_dy;
+                ptr = unsafe { ptr.offset(line_skip) };
+            }
+            metrics.raster_timer.stop(raster_start);
+            return;
+        }
 
-                edge_a += dx_a;
-                edge_b += dx_b;
-                edge_c += dx_c;
-                uv += uv_dx;
-                ptr = unsafe { ptr.add(1) };
+        let dx_to = |a: Vec2<i32>, b: Vec2<i32>| {
+            if a.y == b.y {
+                Fp::zero()
+            } else {
+                Fp::<8>::from_i32(b.x - a.x) * unsafe { recip::<16>(b.y - a.y).shr(4) }
+            }
+        };
+        let mut x = Fp::from_i32(b.x)..Fp::from_i32(b.x + 1);
+        let mut y = b.y;
+        let mut dx = dx_to(b, a)..dx_to(b, c);
+        let (next_y, last_y) = if a.y < c.y { (a.y, c.y) } else { (c.y, a.y) };
+        let px = px.0 | 0x8000;
+        while y < last_y {
+            if y == next_y {
+                if a.y < c.y {
+                    x.start = Fp::from_i32(a.x);
+                    dx.start = dx_to(a, c);
+                } else {
+                    x.end = Fp::from_i32(c.x + 1);
+                    dx.end = dx_to(c, a);
+                }
             }
 
-            edge_a += dn_a;
-            edge_b += dn_b;
-            edge_c += dn_c;
-            uv += uv_dn;
-            ptr = unsafe { ptr.offset(line_skip) };
+            let mut ptr = unsafe { self.ptr_at(x.start.int() as usize, y as usize) as *mut u16 };
+
+            {
+                let mut uv = uv + uv_dx * (x.start.int() - min.x);
+                for _ in x.start.int()..x.end.int() {
+                    let old_px = unsafe { (ptr as *mut i16).read() };
+                    if old_px >= 0 {
+                        if FLAT_SHADED {
+                            unsafe {
+                                ptr.write(px);
+                            }
+                        } else {
+                            let uv_idx = ((uv.y as u32 >> UV_SCALE) % 32) * 32
+                                + ((uv.x as u32 >> UV_SCALE) % 32);
+                            let texel = unsafe { *tex.texels.get_unchecked(uv_idx as usize) };
+                            if texel & 0x8000 != 0 {
+                                unsafe {
+                                    ptr.write(texel);
+                                }
+                                metrics.pixels_drawn.count(1);
+                            }
+                        }
+                    }
+                    metrics.pixels_tested.count(1);
+
+                    ptr = unsafe { ptr.add(1) };
+                    uv += uv_dx;
+                }
+            }
+
+            x.start += dx.start;
+            x.end += dx.end;
+            uv += uv_dy;
+            y += 1;
         }
+
+        metrics.raster_timer.stop(raster_start);
     }
 
     #[link_section = ".iwram"]
     #[inline]
     #[instruction_set(arm::a32)]
-    pub fn render_tri_part(
+    pub fn render_tri_clipped(
         self,
         a: Vec3<Fp>,
         b: Vec3<Fp>,
@@ -249,18 +312,15 @@ impl Fb {
         uv_c: Vec2<Fp<UV_BITS>>,
         tex: [&Texture; 2],
         color: Color,
-        metrics: &mut Metrics,
+        metrics: &Metrics,
     ) {
         let to_px = |p: Vec3<Fp>| {
             // SAFETY: We already clipped anything off-screen
-            let stretch = unsafe { recip::<{ Self::HALF_W }>(p.z.int()) };
+            let stretch = unsafe { recip::<{ Self::HALF_W }>(p.z.int().max(1)) };
 
-            (
-                Vec2::new(
-                    (p.x * stretch).int() + Fb::HALF_W,
-                    (p.y * stretch).int() + Fb::HALF_H,
-                ),
-                p.z,
+            Vec2::new(
+                (p.x * stretch).int() + Fb::HALF_W,
+                (p.y * stretch).int() + Fb::HALF_H,
             )
         };
 
@@ -268,7 +328,11 @@ impl Fb {
         let b = to_px(b);
         let c = to_px(c);
 
-        self.put_tri(a, b, c, uv_a, uv_b, uv_c, tex, color, metrics);
+        let a = a.map2(Vec2::new(Fb::W, Fb::H), |e, sz| e.clamp(0, sz as i32));
+        let b = b.map2(Vec2::new(Fb::W, Fb::H), |e, sz| e.clamp(0, sz as i32));
+        let c = c.map2(Vec2::new(Fb::W, Fb::H), |e, sz| e.clamp(0, sz as i32));
+
+        self.put_tri::<false>(a, b, c, uv_a, uv_b, uv_c, tex, color, metrics);
 
         metrics.polygons_drawn.count(1);
     }
@@ -284,342 +348,173 @@ impl Fb {
         uv_a: Vec2<Fp<UV_BITS>>,
         uv_b: Vec2<Fp<UV_BITS>>,
         uv_c: Vec2<Fp<UV_BITS>>,
-        tex: [&Texture; 2],
+        tex: [&'static Texture; 2],
         color: Color,
-        metrics: &mut Metrics,
+        metrics: &Metrics,
     ) {
-        const NEAR: Fp = Fp::from_f32(2.0);
-        const FAR: Fp = Fp::from_f32(256.0);
-
-        if a.z > FAR || b.z > FAR || c.z > FAR {
-            return;
-        }
-
-        fn frac(a: Vec3<Fp>, b: Vec3<Fp>) -> Fp {
-            //let frac = (b.z - a.z).to_raw() / 64;//.clamp(-1024, 1024);
-            // TODO: Remove this division
-            (NEAR - a.z) / (b.z - a.z)
-            // Fp::from_f32((NEAR.to_f32() - a.z.to_f32()) / (b.z.to_f32() - a.z.to_f32()))
-        }
-
-        fn lerp_pos(a: Vec3<Fp>, b: Vec3<Fp>, t: Fp) -> Vec3<Fp> {
-            (a + (b - a) * t).with_z(NEAR)
-        }
-
-        fn lerp_uv(
-            a: Vec2<Fp<UV_BITS>>,
-            b: Vec2<Fp<UV_BITS>>,
-            a_z: Fp,
-            b_z: Fp,
-            t: Fp,
-        ) -> Vec2<Fp<UV_BITS>> {
-            let t = t.conv();
-            // let t = Fp::from_f32(t.to_f32());
-            // let a = a.map(Fp::conv) * unsafe { recip::<1>(a_z.int()) };
-            // let b = b.map(Fp::conv) * unsafe { recip::<1>(b_z.int()) };
-
-            // ((a + (b - a) * t) * NEAR).map(Fp::conv)
-
-            a + (b - a) * t
-        }
-
-        // #[link_section = ".iwram"]
-        static ERROR: Texture = Texture {
-            texels: [Color::MAGENTA.0 | 0x8000; 32 * 32],
+        let tri = Tri {
+            a: Vertex { pos: a, attr: uv_a },
+            b: Vertex { pos: b, attr: uv_b },
+            c: Vertex { pos: c, attr: uv_c },
         };
 
-        let clipped_tex = tex; //[&ERROR; 2];
+        let pn = Plane {
+            pos: Vec3::unit_z(),
+            dir: Vec3::unit_z(),
+        };
+        let pl = Plane {
+            pos: Vec3::zero(),
+            dir: -Vec3::unit_x() + Vec3::unit_z(),
+        };
+        let pr = Plane {
+            pos: Vec3::zero(),
+            dir: Vec3::unit_x() + Vec3::unit_z(),
+        };
+        let pt = Plane {
+            pos: Vec3::zero(),
+            dir: -Vec3::unit_y() + Vec3::unit_z(),
+        };
+        let pb = Plane {
+            pos: Vec3::zero(),
+            dir: Vec3::unit_y() + Vec3::unit_z(),
+        };
 
-        match (a.z >= NEAR, b.z >= NEAR, c.z >= NEAR) {
-            // All behind near plane
-            (false, false, false) => {}
-            // All in front of near plane
-            (true, true, true) => {
-                self.render_tri_part(a, b, c, uv_a, uv_b, uv_c, tex, color, metrics)
-            }
-            // One in front of near plane
-            (true, false, false) => {
-                let t0 = frac(a, b);
-                let t1 = frac(a, c);
-                self.render_tri_part(
-                    a,
-                    lerp_pos(a, b, t0),
-                    lerp_pos(a, c, t1),
-                    uv_a,
-                    lerp_uv(uv_a, uv_b, a.z, b.z, t0),
-                    lerp_uv(uv_a, uv_c, a.z, c.z, t1),
-                    clipped_tex, //tex,
-                    color,
+        tri.clip_side(
+            metrics,
+            &pn,
+            |p| p.z < Fp::one(),
+            |tri| {
+                tri.clip_side(
                     metrics,
+                    &pl,
+                    |p| p.x > p.z,
+                    |tri| {
+                        tri.clip_side(
+                            metrics,
+                            &pr,
+                            |p| -p.x > p.z,
+                            |tri| {
+                                tri.clip_side(
+                                    metrics,
+                                    &pt,
+                                    |p| p.y > p.z,
+                                    |tri| {
+                                        tri.clip_side(
+                                            metrics,
+                                            &pb,
+                                            |p| -p.y > p.z,
+                                            |tri| {
+                                                let draw_start = metrics.draw_timer.start();
+                                                self.render_tri_clipped(
+                                                    tri.a.pos, tri.b.pos, tri.c.pos, tri.a.attr,
+                                                    tri.b.attr, tri.c.attr, tex, color, metrics,
+                                                );
+                                                metrics.draw_timer.stop(draw_start);
+                                            },
+                                        )
+                                    },
+                                )
+                            },
+                        )
+                    },
                 )
+            },
+        );
+    }
+}
+
+// The edge must intersect or touch the plane
+#[inline]
+fn intersect<A>(edge: Edge<Vec3<Fp>, A>, plane: &Plane) -> Vertex<Vec3<Fp>, A>
+where
+    A: Lerp<Fp<12>, Output = A>,
+{
+    let ba = (edge.b.pos - edge.a.pos).dot(plane.dir).conv();
+    if ba == Fp::zero() {
+        edge.a
+    } else {
+        let t = (plane.pos - edge.a.pos).dot(plane.dir).conv() / ba;
+        let t = t.clamp(Fp::zero(), Fp::one());
+        Lerp::lerp_unclamped(edge.a, edge.b, t)
+    }
+}
+
+#[derive(Copy, Clone)]
+pub struct Tri<P, VA> {
+    pub a: Vertex<P, VA>,
+    pub b: Vertex<P, VA>,
+    pub c: Vertex<P, VA>,
+}
+
+impl<P, VA> Tri<P, VA> {
+    #[inline]
+    pub fn new(a: Vertex<P, VA>, b: Vertex<P, VA>, c: Vertex<P, VA>) -> Self {
+        Self { a, b, c }
+    }
+}
+
+impl<VA> Tri<Vec3<Fp>, VA>
+where
+    VA: Lerp<Fp<12>, Output = VA> + Copy + fmt::Debug,
+{
+    pub fn clip_side<F, G>(self, metrics: &Metrics, plane: &Plane, mut is_clip: G, mut f: F)
+    where
+        F: FnMut(Tri<Vec3<Fp>, VA>),
+        G: FnMut(Vec3<Fp>) -> bool,
+    {
+        match (
+            is_clip(self.a.pos),
+            is_clip(self.b.pos),
+            is_clip(self.c.pos),
+        ) {
+            // All clipped, skip
+            (true, true, true) => metrics.clipped_polygons.count(1),
+            // Non clipped, render as-is
+            (false, false, false) => f(self),
+            // Two vertices clipped, triangle dimensions get shrunk
+            (false, true, true) => f(Tri::new(
+                self.a,
+                intersect(Edge::new(self.a, self.b), plane),
+                intersect(Edge::new(self.a, self.c), plane),
+            )),
+            (true, false, true) => f(Tri::new(
+                self.b,
+                intersect(Edge::new(self.b, self.c), plane),
+                intersect(Edge::new(self.b, self.a), plane),
+            )),
+            (true, true, false) => f(Tri::new(
+                self.c,
+                intersect(Edge::new(self.c, self.a), plane),
+                intersect(Edge::new(self.c, self.b), plane),
+            )),
+            // One vertex clipped, triangle gets turned into two
+            (true, false, false) => {
+                let ab = intersect(Edge::new(self.a, self.b), plane);
+                f(Tri::new(ab, self.b, self.c));
+                f(Tri::new(
+                    ab,
+                    self.c,
+                    intersect(Edge::new(self.a, self.c), plane),
+                ));
             }
             (false, true, false) => {
-                let t0 = frac(a, b);
-                let t1 = frac(b, c);
-                self.render_tri_part(
-                    lerp_pos(a, b, t0),
-                    b,
-                    lerp_pos(b, c, t1),
-                    lerp_uv(uv_a, uv_b, a.z, b.z, t0),
-                    uv_b,
-                    lerp_uv(uv_b, uv_c, b.z, c.z, t1),
-                    clipped_tex, //tex,
-                    color,
-                    metrics,
-                )
+                let bc = intersect(Edge::new(self.b, self.c), plane);
+                f(Tri::new(bc, self.c, self.a));
+                f(Tri::new(
+                    bc,
+                    self.a,
+                    intersect(Edge::new(self.b, self.a), plane),
+                ));
             }
             (false, false, true) => {
-                let t0 = frac(a, c);
-                let t1 = frac(b, c);
-                self.render_tri_part(
-                    lerp_pos(a, c, t0),
-                    lerp_pos(b, c, t1),
-                    c,
-                    lerp_uv(uv_a, uv_c, a.z, c.z, t0),
-                    lerp_uv(uv_b, uv_c, b.z, c.z, t1),
-                    uv_c,
-                    clipped_tex, //tex,
-                    color,
-                    metrics,
-                )
-            }
-            // Two in front of near plane
-            (false, true, true) => {
-                let t0 = frac(a, b);
-                let t1 = frac(a, c);
-                let ab = lerp_pos(a, b, t0);
-                self.render_tri_part(
-                    ab,
-                    b,
-                    c,
-                    lerp_uv(uv_a, uv_b, a.z, b.z, t0),
-                    uv_b,
-                    uv_c,
-                    clipped_tex, //tex,
-                    color,
-                    metrics,
-                );
-                self.render_tri_part(
-                    ab,
-                    c,
-                    lerp_pos(a, c, t1),
-                    lerp_uv(uv_a, uv_b, a.z, b.z, t0),
-                    uv_c,
-                    lerp_uv(uv_a, uv_c, a.z, c.z, t1),
-                    clipped_tex, //tex,
-                    color,
-                    metrics,
-                );
-            }
-            (true, false, true) => {
-                let t0 = frac(b, c);
-                let t1 = frac(a, b);
-                let bc = lerp_pos(b, c, t0);
-                self.render_tri_part(
-                    bc,
-                    c,
-                    a,
-                    lerp_uv(uv_b, uv_c, b.z, c.z, t0),
-                    uv_c,
-                    uv_a,
-                    clipped_tex, //tex,
-                    color,
-                    metrics,
-                );
-                self.render_tri_part(
-                    bc,
-                    a,
-                    lerp_pos(a, b, t1),
-                    lerp_uv(uv_b, uv_c, b.z, c.z, t0),
-                    uv_a,
-                    lerp_uv(uv_a, uv_b, a.z, b.z, t1),
-                    clipped_tex, //tex,
-                    color,
-                    metrics,
-                );
-            }
-            (true, true, false) => {
-                let t0 = frac(c, a);
-                let t1 = frac(b, c);
-                let ca = lerp_pos(c, a, t0);
-                self.render_tri_part(
+                let ca = intersect(Edge::new(self.c, self.a), plane);
+                f(Tri::new(ca, self.a, self.b));
+                f(Tri::new(
                     ca,
-                    a,
-                    b,
-                    lerp_uv(uv_c, uv_a, c.z, a.z, t0),
-                    uv_a,
-                    uv_b,
-                    clipped_tex, //tex,
-                    color,
-                    metrics,
-                );
-                self.render_tri_part(
-                    ca,
-                    b,
-                    lerp_pos(b, c, t1),
-                    lerp_uv(uv_c, uv_a, c.z, a.z, t0),
-                    uv_b,
-                    lerp_uv(uv_b, uv_c, b.z, c.z, t1),
-                    clipped_tex, //tex,
-                    color,
-                    metrics,
-                );
+                    self.b,
+                    intersect(Edge::new(self.c, self.b), plane),
+                ));
             }
         }
-    }
-}
-
-#[derive(Copy, Clone)]
-pub struct Plane {
-    pos: Vec3<Fp>,
-    dir: Vec3<Fp>,
-}
-
-#[derive(Copy, Clone)]
-pub struct Vertex<P, A> {
-    pos: P,
-    attr: A,
-}
-
-impl<A> Vertex<Vec3<Fp>, A> {
-    #[inline]
-    pub fn is_clipped_by(&self, plane: &Plane) -> bool {
-        (self.pos - plane.pos).dot(plane.dir) < Fp::zero()
-    }
-}
-
-#[derive(Copy, Clone)]
-pub struct Edge<P, A> {
-    a: Vertex<P, A>,
-    b: Vertex<P, A>,
-}
-
-impl<P, A> Edge<P, A> {
-    #[inline]
-    pub fn new(a: Vertex<P, A>, b: Vertex<P, A>) -> Self {
-        Self { a, b }
-    }
-}
-
-impl<A> Edge<Vec3<Fp>, A>
-where
-    A: Lerp<Fp, Output = A>,
-{
-    #[inline]
-    pub fn lerp(self, t: Fp) -> Vertex<Vec3<Fp>, A> {
-        debug_assert!(t >= Fp::zero() && t <= Fp::one());
-        Vertex {
-            pos: Lerp::lerp_unclamped(self.a.pos, self.b.pos, t),
-            attr: Lerp::lerp_unclamped(self.a.attr, self.b.attr, t),
-        }
-    }
-
-    // The edge must intersect or touch the plane
-    #[inline]
-    pub fn intersect(self, plane: &Plane) -> Vertex<Vec3<Fp>, A> {
-        let t = (plane.pos - self.a.pos).dot(plane.dir) / (self.b.pos - self.a.pos).dot(plane.dir);
-        self.lerp(t)
-    }
-}
-
-#[derive(Copy, Clone)]
-pub struct Tri<P, VA, TA> {
-    a: Vertex<P, VA>,
-    b: Vertex<P, VA>,
-    c: Vertex<P, VA>,
-    attr: TA,
-}
-
-impl<P, VA, TA> Tri<P, VA, TA> {
-    pub fn new(a: Vertex<P, VA>, b: Vertex<P, VA>, c: Vertex<P, VA>, attr: TA) -> Self {
-        Self { a, b, c, attr }
-    }
-}
-
-impl<VA, TA> Tri<Vec3<Fp>, VA, TA>
-where
-    VA: Lerp<Fp, Output = VA> + Copy,
-    TA: Copy,
-{
-    #[inline]
-    pub fn clip_with<const PLANES: usize>(
-        self,
-        planes: &[Plane; PLANES],
-        buf: &mut TriBuf<Vec3<Fp>, VA, TA>,
-    ) {
-        buf.push(self);
-
-        for plane in planes {
-            let range = 0..buf.len;
-            for i in range {
-                let Some(Tri { a, b, c, attr }) = buf.tris[i] else {
-                    continue;
-                };
-
-                match (
-                    a.is_clipped_by(plane),
-                    b.is_clipped_by(plane),
-                    c.is_clipped_by(plane),
-                ) {
-                    // All vertices clipped, entire triangle gets clipped
-                    (true, true, true) => buf.tris[i] = None,
-                    // Two vertices clipped, triangle dimensions get shrunk
-                    (false, true, true) => {
-                        buf.tris[i] = Some(Tri::new(
-                            a,
-                            Edge::new(a, b).intersect(plane),
-                            Edge::new(a, c).intersect(plane),
-                            attr,
-                        ))
-                    }
-                    (true, false, true) => {
-                        buf.tris[i] = Some(Tri::new(
-                            b,
-                            Edge::new(b, c).intersect(plane),
-                            Edge::new(b, a).intersect(plane),
-                            attr,
-                        ))
-                    }
-                    (true, true, false) => {
-                        buf.tris[i] = Some(Tri::new(
-                            c,
-                            Edge::new(c, a).intersect(plane),
-                            Edge::new(c, b).intersect(plane),
-                            attr,
-                        ))
-                    }
-                    // One vertex clipped, triangle gets turned into two
-                    (true, false, false) => {
-                        buf.tris[i] = Some(Tri::new(Edge::new(a, b).intersect(plane), b, c, attr));
-                        buf.push(Tri::new(
-                            Edge::new(a, b).intersect(plane),
-                            c,
-                            Edge::new(a, c).intersect(plane),
-                            attr,
-                        ));
-                    }
-                    _ => todo!(),
-                }
-            }
-        }
-    }
-}
-
-const TRIBUF_CAP: usize = 1024;
-pub struct TriBuf<P, VA, TA> {
-    tris: [Option<Tri<P, VA, TA>>; TRIBUF_CAP],
-    len: usize,
-}
-
-impl<P, VA, TA> TriBuf<P, VA, TA> {
-    #[inline]
-    pub fn reset(&mut self) {
-        self.len = 0;
-    }
-
-    #[inline]
-    pub fn push(&mut self, tri: Tri<P, VA, TA>) {
-        self.tris[self.len] = Some(tri);
-        self.len += 1;
     }
 }

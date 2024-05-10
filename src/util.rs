@@ -1,33 +1,89 @@
 use super::*;
 
-#[cfg(feature = "metrics")]
+#[cfg(feature = "counters")]
 #[derive(Default)]
-pub struct Counter(usize);
+pub struct Counter(Cell<usize>);
 
-#[cfg(not(feature = "metrics"))]
+#[cfg(not(feature = "counters"))]
 #[derive(Default)]
 pub struct Counter(());
 
 impl Counter {
-    #[cfg(feature = "metrics")]
+    #[cfg(feature = "counters")]
     #[inline(always)]
-    pub fn reset(&mut self) {
-        self.0 = 0;
+    pub fn reset(&self) {
+        self.0.set(0);
     }
 
-    #[cfg(not(feature = "metrics"))]
+    #[cfg(not(feature = "counters"))]
     #[inline(always)]
-    pub fn reset(&mut self) {}
+    pub fn reset(&self) {}
 
-    #[cfg(feature = "metrics")]
+    #[cfg(feature = "counters")]
     #[inline(always)]
-    pub fn count(&mut self, x: usize) {
-        self.0 += x;
+    pub fn count(&self, x: usize) {
+        self.0.update(|c| c + x);
     }
 
-    #[cfg(not(feature = "metrics"))]
+    #[cfg(not(feature = "counters"))]
     #[inline(always)]
-    pub fn count(&mut self, _: usize) {}
+    pub fn count(&self, _: usize) {}
+}
+
+#[cfg(feature = "timers")]
+#[derive(Default)]
+pub struct Timer(Cell<u32>);
+
+#[cfg(not(feature = "timers"))]
+#[derive(Default)]
+pub struct Timer(());
+
+#[cfg(feature = "timers")]
+pub struct TimerMark(u16);
+
+#[cfg(not(feature = "timers"))]
+pub struct TimerMark;
+
+impl Timer {
+    #[cfg(feature = "timers")]
+    #[inline(always)]
+    pub fn reset(&self) {
+        self.0.set(0);
+    }
+
+    #[cfg(not(feature = "timers"))]
+    #[inline(always)]
+    pub fn reset(&self) {}
+
+    #[cfg(feature = "timers")]
+    #[inline(always)]
+    pub fn start(&self) -> TimerMark {
+        let mark = TimerMark(TIMER2_COUNT.read());
+        unsafe {
+            core::arch::asm!("", options(nostack));
+        }
+        mark
+    }
+
+    #[cfg(feature = "timers")]
+    #[inline(always)]
+    pub fn stop(&self, start: TimerMark) {
+        unsafe {
+            core::arch::asm!("", options(nostack));
+        }
+        let d = TIMER2_COUNT.read().saturating_sub(start.0) as u32;
+        self.0.update(|t| t + d);
+    }
+
+    #[cfg(not(feature = "timers"))]
+    #[inline(always)]
+    pub fn start(&self) -> TimerMark {
+        TimerMark
+    }
+
+    #[cfg(not(feature = "timers"))]
+    #[inline(always)]
+    pub fn stop(&self, start: TimerMark) {}
 }
 
 #[derive(Default)]
@@ -35,6 +91,15 @@ pub struct Metrics {
     pub pixels_tested: Counter,
     pub pixels_drawn: Counter,
     pub polygons_drawn: Counter,
+    pub polygons_transformed: Counter,
+    pub clipped_polygons: Counter,
+    pub input_timer: Timer,
+    pub phys_timer: Timer,
+    pub render_timer: Timer,
+    pub transform_timer: Timer,
+    pub clip_timer: Timer,
+    pub draw_timer: Timer,
+    pub raster_timer: Timer,
 }
 
 impl Metrics {
@@ -42,15 +107,92 @@ impl Metrics {
         self.pixels_tested.reset();
         self.pixels_drawn.reset();
         self.polygons_drawn.reset();
+        self.polygons_transformed.reset();
+        self.clipped_polygons.reset();
+        self.input_timer.reset();
+        self.phys_timer.reset();
+        self.render_timer.reset();
+        self.transform_timer.reset();
+        self.clip_timer.reset();
+        self.draw_timer.reset();
+        self.raster_timer.reset();
     }
 
-    #[cfg(not(feature = "metrics"))]
-    pub fn display(&self, _: &mut impl Write) {}
+    pub fn display(&self) {
+        #[cfg(feature = "counters")]
+        {
+            logln!("pixels_tested: {}", self.pixels_tested.0.get());
+            logln!("pixels_drawn: {}", self.pixels_drawn.0.get());
+            logln!("polygons_drawn: {}", self.polygons_drawn.0.get());
+            logln!(
+                "polygons_transformed: {}",
+                self.polygons_transformed.0.get()
+            );
+            logln!("clipped_polygons: {}", self.clipped_polygons.0.get());
+        }
 
-    #[cfg(feature = "metrics")]
-    pub fn display(&self, w: &mut impl Write) {
-        writeln!(w, "Pixels tested: {}", self.pixels_tested.0).unwrap();
-        writeln!(w, "Pixels drawn: {}", self.pixels_drawn.0).unwrap();
-        writeln!(w, "Polygons drawn: {}", self.polygons_drawn.0).unwrap();
+        #[cfg(feature = "timers")]
+        {
+            let ms_between = |time: u16| {
+                ((time.max(1) as u64 * 1024 * 1000) / (16_780_000 / 1000)) as f32 * 0.001
+            };
+
+            logln!(
+                "input_timer: {}",
+                ms_between(self.input_timer.0.get() as u16)
+            );
+            logln!("phys_timer: {}", ms_between(self.phys_timer.0.get() as u16));
+            logln!(
+                "render_timer: {}",
+                ms_between(self.render_timer.0.get() as u16)
+            );
+            logln!(
+                "transform_timer: {}",
+                ms_between(self.transform_timer.0.get() as u16)
+            );
+            logln!("clip_timer: {}", ms_between(self.clip_timer.0.get() as u16));
+            logln!("draw_timer: {}", ms_between(self.draw_timer.0.get() as u16));
+            logln!(
+                "raster_timer: {}",
+                ms_between(self.draw_timer.0.get() as u16)
+            );
+        }
+    }
+}
+
+/// A generic way to encapsulate a mutable buffer as global state.
+///
+/// # Example
+///
+/// ```
+/// #[link_section = "iwram"]
+/// static MY_STATE: GlobalState<MyState> = GlobalState::new(MyState::new());
+///
+/// {
+///     let state = unsafe { MY_STATE.get_mut() };
+///     state.frobnicate();
+/// }
+///
+/// let state = unsafe { MY_STATE.get() };
+/// state.check_was_frobnicated();
+/// ```
+pub struct GlobalState<T>(UnsafeCell<T>);
+
+unsafe impl<T: Send> Send for GlobalState<T> {}
+unsafe impl<T: Send> Sync for GlobalState<T> {}
+
+impl<T> GlobalState<T> {
+    pub const fn new(inner: T) -> Self {
+        Self(UnsafeCell::new(inner))
+    }
+
+    /// SAFETY: I pinky-promise to not access the inner data via `get_mut` while this reference is live.
+    pub unsafe fn get_unchecked(&self) -> &T {
+        &*self.0.get()
+    }
+
+    /// SAFETY: I pinky-promise to not access the inner data via `get` or `get_mut` while this reference is live.
+    pub unsafe fn get_mut_unchecked(&self) -> &mut T {
+        &mut *self.0.get()
     }
 }
