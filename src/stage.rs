@@ -28,18 +28,7 @@ pub fn load(id: StageId) -> Stage<'static> {
 pub fn render(stage: &Stage<'static>, cam_output: &CameraOutput, fb: Fb, metrics: &Metrics) {
     use draw::Tri;
 
-    let axes = [
-        (stage.axis_neg_x, -Vec3::unit_x(), -cam_output.camera.pos.x),
-        (stage.axis_pos_x, Vec3::unit_x(), cam_output.camera.pos.x),
-        (stage.axis_neg_y, -Vec3::unit_y(), -cam_output.camera.pos.y),
-        (stage.axis_pos_y, Vec3::unit_y(), cam_output.camera.pos.y),
-        (stage.axis_neg_z, -Vec3::unit_z(), -cam_output.camera.pos.z),
-        (stage.axis_pos_z, Vec3::unit_z(), cam_output.camera.pos.z),
-    ];
-    let (axis, _, axis_test) = axes
-        .iter()
-        .max_by_key(|(_, dir, _)| cam_output.dir.dot(*dir))
-        .unwrap();
+    let (axis, _, axis_test) = util::closest_axis(&stage.axes, cam_output);
 
     struct PointBuf {
         is_visible: [bool; MAX_POINTS],
@@ -60,8 +49,8 @@ pub fn render(stage: &Stage<'static>, cam_output: &CameraOutput, fb: Fb, metrics
     points.is_visible.fill(false);
 
     // Mark vertices according to visibility
-    for e in axis.iter().rev() {
-        if Fp::from_i32(e.axis_test as i32) / Fp::from_i32(256) < *axis_test {
+    for e in axis {
+        if Fp::from_i32(e.axis_test as i32) / Fp::from_i32(256) < axis_test {
             continue;
         }
 
@@ -97,8 +86,8 @@ pub fn render(stage: &Stage<'static>, cam_output: &CameraOutput, fb: Fb, metrics
 
     metrics.transform_timer.stop(transform_start);
 
-    for e in axis.iter().rev() {
-        if Fp::from_i32(e.axis_test as i32) / Fp::from_i32(256) < *axis_test {
+    for e in axis {
+        if Fp::from_i32(e.axis_test as i32) / Fp::from_i32(256) < axis_test {
             continue;
         }
 

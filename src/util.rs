@@ -207,3 +207,21 @@ pub fn index<T>(slice: &[T], index: usize) -> &T {
     #[cfg(not(feature = "gotta_go_fast"))]
     &slice[index]
 }
+
+pub fn closest_axis<'a>(
+    axes: &'a OrderedAxes<&'static [AxisElem]>,
+    cam_output: &CameraOutput,
+) -> (&'a [AxisElem], Vec3<Fp>, Fp) {
+    let axes = [
+        (axes.neg_x, -Vec3::unit_x(), -cam_output.camera.pos.x),
+        (axes.pos_x, Vec3::unit_x(), cam_output.camera.pos.x),
+        (axes.neg_y, -Vec3::unit_y(), -cam_output.camera.pos.y),
+        (axes.pos_y, Vec3::unit_y(), cam_output.camera.pos.y),
+        (axes.neg_z, -Vec3::unit_z(), -cam_output.camera.pos.z),
+        (axes.pos_z, Vec3::unit_z(), cam_output.camera.pos.z),
+    ];
+    *axes
+        .iter()
+        .max_by_key(|(_, dir, _)| cam_output.dir.dot(*dir))
+        .unwrap()
+}

@@ -6,7 +6,7 @@ use common::{
     figures::Mario,
     math::Fp,
     stages::{BobombBattlefield, Castle},
-    AxisElem, ModelPoint, ModelTri, ModelVert, Texture,
+    AxisElem, ModelPoint, ModelTri, ModelVert, OrderedAxes, Texture,
 };
 
 use gba::video::Color;
@@ -17,6 +17,7 @@ struct ModelData {
     points: Vec<ModelPoint>,
     tris: Vec<ModelTri>,
     textures: Vec<Texture>,
+    axes: OrderedAxes<Vec<AxisElem>>,
 }
 
 impl ModelData {
@@ -135,7 +136,7 @@ impl ModelData {
                 let obj_color = if let Some((_, _, avg_color)) = tex {
                     *avg_color
                 } else {
-                    Vec3::zero()
+                    Vec3::one()
                 };
 
                 let vert = |i: usize| ModelVert {
@@ -174,10 +175,87 @@ impl ModelData {
             }
         }
 
+        let mut axis_pos_x = Vec::new();
+        let mut axis_neg_x = Vec::new();
+        let mut axis_pos_y = Vec::new();
+        let mut axis_neg_y = Vec::new();
+        let mut axis_pos_z = Vec::new();
+        let mut axis_neg_z = Vec::new();
+
+        for (tri_idx, tri) in tris.iter().enumerate() {
+            let tri_idx = tri_idx as u16;
+            let pos = |v: &ModelVert| points[v.point as usize].pos;
+
+            axis_pos_x.push(AxisElem {
+                tri_idx,
+                axis_test: pos(&tri.a).x.max(pos(&tri.b).x).max(pos(&tri.c).x),
+            });
+            axis_neg_x.push(AxisElem {
+                tri_idx,
+                axis_test: -pos(&tri.a).x.min(pos(&tri.b).x).min(pos(&tri.c).x),
+            });
+            axis_pos_y.push(AxisElem {
+                tri_idx,
+                axis_test: pos(&tri.a).y.max(pos(&tri.b).y).max(pos(&tri.c).y),
+            });
+            axis_neg_y.push(AxisElem {
+                tri_idx,
+                axis_test: -pos(&tri.a).y.min(pos(&tri.b).y).min(pos(&tri.c).y),
+            });
+            axis_pos_z.push(AxisElem {
+                tri_idx,
+                axis_test: pos(&tri.a).z.max(pos(&tri.b).z).max(pos(&tri.c).z),
+            });
+            axis_neg_z.push(AxisElem {
+                tri_idx,
+                axis_test: -pos(&tri.a).z.min(pos(&tri.b).z).min(pos(&tri.c).z),
+            });
+        }
+
+        let order = |e: &AxisElem, axis: Vec3<f32>| {
+            let t = &tris[e.tri_idx as usize];
+            let a = points[t.a.point as usize].pos.as_::<f32>();
+            let b = points[t.b.point as usize].pos.as_::<f32>();
+            let c = points[t.c.point as usize].pos.as_::<f32>();
+            (((a + b + c) * axis).sum() - (a.z + b.z + c.z) * 1.0) as i32
+        };
+
+        axis_pos_x.sort_by_key(|e| order(e, Vec3::unit_x()));
+        axis_neg_x.sort_by_key(|e| order(e, -Vec3::unit_x()));
+        axis_pos_y.sort_by_key(|e| order(e, Vec3::unit_y()));
+        axis_neg_y.sort_by_key(|e| order(e, -Vec3::unit_y()));
+        axis_pos_z.sort_by_key(|e| order(e, Vec3::unit_z()));
+        axis_neg_z.sort_by_key(|e| order(e, -Vec3::unit_z()));
+
         ModelData {
             points,
             tris,
             textures,
+            axes: OrderedAxes {
+                pos_x: axis_pos_x,
+                neg_x: axis_neg_x,
+                pos_y: axis_pos_y,
+                neg_y: axis_neg_y,
+                pos_z: axis_pos_z,
+                neg_z: axis_neg_z,
+            },
+        }
+    }
+
+    fn axes_to_arrays<const N: usize>(&self) -> OrderedAxes<[AxisElem; N]> {
+        OrderedAxes {
+            pos_x: *<&[_; N]>::try_from(&self.axes.pos_x[..])
+                .unwrap_or_else(|_| panic!("{} is the wrong length", self.axes.pos_x.len())),
+            neg_x: *<&[_; N]>::try_from(&self.axes.neg_x[..])
+                .unwrap_or_else(|_| panic!("{} is the wrong length", self.axes.neg_x.len())),
+            pos_y: *<&[_; N]>::try_from(&self.axes.pos_y[..])
+                .unwrap_or_else(|_| panic!("{} is the wrong length", self.axes.pos_y.len())),
+            neg_y: *<&[_; N]>::try_from(&self.axes.neg_y[..])
+                .unwrap_or_else(|_| panic!("{} is the wrong length", self.axes.neg_y.len())),
+            pos_z: *<&[_; N]>::try_from(&self.axes.pos_z[..])
+                .unwrap_or_else(|_| panic!("{} is the wrong length", self.axes.pos_z.len())),
+            neg_z: *<&[_; N]>::try_from(&self.axes.neg_z[..])
+                .unwrap_or_else(|_| panic!("{} is the wrong length", self.axes.neg_z.len())),
         }
     }
 }
@@ -187,75 +265,12 @@ fn main() {
         ($processed:literal, $asset_dir:literal, $obj_fname:literal, $mtl_fname:literal, $ty:ident) => {
             let model = ModelData::generate($asset_dir, $obj_fname, $mtl_fname);
 
-            let mut axis_pos_x = Vec::new();
-            let mut axis_neg_x = Vec::new();
-            let mut axis_pos_y = Vec::new();
-            let mut axis_neg_y = Vec::new();
-            let mut axis_pos_z = Vec::new();
-            let mut axis_neg_z = Vec::new();
-
-            for (tri_idx, tri) in model.tris.iter().enumerate() {
-                let tri_idx = tri_idx as u16;
-                let pos = |v: &ModelVert| model.points[v.point as usize].pos;
-
-                axis_pos_x.push(AxisElem {
-                    tri_idx,
-                    axis_test: pos(&tri.a).x.max(pos(&tri.b).x).max(pos(&tri.c).x),
-                });
-                axis_neg_x.push(AxisElem {
-                    tri_idx,
-                    axis_test: -pos(&tri.a).x.min(pos(&tri.b).x).min(pos(&tri.c).x),
-                });
-                axis_pos_y.push(AxisElem {
-                    tri_idx,
-                    axis_test: pos(&tri.a).y.max(pos(&tri.b).y).max(pos(&tri.c).y),
-                });
-                axis_neg_y.push(AxisElem {
-                    tri_idx,
-                    axis_test: -pos(&tri.a).y.min(pos(&tri.b).y).min(pos(&tri.c).y),
-                });
-                axis_pos_z.push(AxisElem {
-                    tri_idx,
-                    axis_test: pos(&tri.a).z.max(pos(&tri.b).z).max(pos(&tri.c).z),
-                });
-                axis_neg_z.push(AxisElem {
-                    tri_idx,
-                    axis_test: -pos(&tri.a).z.min(pos(&tri.b).z).min(pos(&tri.c).z),
-                });
-            }
-
-            let order = |e: &AxisElem, axis: Vec3<f32>| {
-                let t = &model.tris[e.tri_idx as usize];
-                let a = model.points[t.a.point as usize].pos.as_::<f32>();
-                let b = model.points[t.b.point as usize].pos.as_::<f32>();
-                let c = model.points[t.c.point as usize].pos.as_::<f32>();
-                (((a + b + c) * -axis).sum() + (a.z + b.z + c.z) * 1.0) as i32
-            };
-
-            axis_pos_x.sort_by_key(|e| order(e, Vec3::unit_x()));
-            axis_neg_x.sort_by_key(|e| order(e, -Vec3::unit_x()));
-            axis_pos_y.sort_by_key(|e| order(e, Vec3::unit_y()));
-            axis_neg_y.sort_by_key(|e| order(e, -Vec3::unit_y()));
-            axis_pos_z.sort_by_key(|e| order(e, Vec3::unit_z()));
-            axis_neg_z.sort_by_key(|e| order(e, -Vec3::unit_z()));
-
             let model = $ty {
                 points: *<&[_; _]>::try_from(&model.points[..])
                     .unwrap_or_else(|_| panic!("{} is the wrong length", model.points.len())),
                 tris: *<&[_; _]>::try_from(&model.tris[..])
                     .unwrap_or_else(|_| panic!("{} is the wrong length", model.tris.len())),
-                axis_pos_x: *<&[_; _]>::try_from(&axis_pos_x[..])
-                    .unwrap_or_else(|_| panic!("{} is the wrong length", axis_pos_x.len())),
-                axis_neg_x: *<&[_; _]>::try_from(&axis_neg_x[..])
-                    .unwrap_or_else(|_| panic!("{} is the wrong length", axis_neg_x.len())),
-                axis_pos_y: *<&[_; _]>::try_from(&axis_pos_y[..])
-                    .unwrap_or_else(|_| panic!("{} is the wrong length", axis_pos_y.len())),
-                axis_neg_y: *<&[_; _]>::try_from(&axis_neg_y[..])
-                    .unwrap_or_else(|_| panic!("{} is the wrong length", axis_neg_y.len())),
-                axis_pos_z: *<&[_; _]>::try_from(&axis_pos_z[..])
-                    .unwrap_or_else(|_| panic!("{} is the wrong length", axis_pos_z.len())),
-                axis_neg_z: *<&[_; _]>::try_from(&axis_neg_z[..])
-                    .unwrap_or_else(|_| panic!("{} is the wrong length", axis_neg_z.len())),
+                axes: model.axes_to_arrays(),
                 textures: *<&[_; _]>::try_from(&model.textures[..])
                     .unwrap_or_else(|_| panic!("{} is the wrong length", model.textures.len())),
             };
@@ -276,6 +291,7 @@ fn main() {
                     .unwrap_or_else(|_| panic!("{} is the wrong length", model.points.len())),
                 tris: *<&[_; _]>::try_from(&model.tris[..])
                     .unwrap_or_else(|_| panic!("{} is the wrong length", model.tris.len())),
+                axes: model.axes_to_arrays(),
                 textures: *<&[_; _]>::try_from(&model.textures[..])
                     .unwrap_or_else(|_| panic!("{} is the wrong length", model.textures.len())),
             };

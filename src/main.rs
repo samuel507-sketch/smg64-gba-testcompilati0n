@@ -11,6 +11,7 @@
 
 mod camera;
 mod draw;
+mod figure;
 mod phys;
 mod stage;
 mod util;
@@ -18,13 +19,14 @@ mod util;
 use crate::{
     camera::{Camera, CameraOutput},
     draw::{Fb, Fill},
+    figure::FigureId,
     phys::Mario,
     stage::StageId,
     util::{index, GlobalState, Metrics},
 };
 use common::{
     math::{recip, Edge, Fp, Plane, Transform, Vertex},
-    ModelTri, Stage, Texture,
+    AxisElem, Figure, ModelTri, ModelVert, OrderedAxes, Stage, Texture,
 };
 
 use core::{
@@ -154,15 +156,15 @@ extern "C" fn main() -> ! {
                     .atan2((mario.pos.y - camera.pos.y).to_f32()),
             );
             let focus = mario.pos.xy();
-            if (camera.pos.xy() - focus).magnitude_squared() > Fp::from_f32(2.0.powi(2)) {
-                camera.pos = (focus + (camera.pos.xy() - focus).normalized() * Fp::from_f32(2.0))
-                    .with_z(camera.pos.z);
-            }
-            if (camera.pos.xy() - focus).magnitude_squared() < Fp::from_f32(1.5.powi(2)) {
+            if (camera.pos.xy() - focus).magnitude_squared() > Fp::from_f32(1.5.powi(2)) {
                 camera.pos = (focus + (camera.pos.xy() - focus).normalized() * Fp::from_f32(1.5))
                     .with_z(camera.pos.z);
             }
-            camera.pos.z = mario.pos.z + Fp::from_f32(1.0);
+            if (camera.pos.xy() - focus).magnitude_squared() < Fp::from_f32(1.1.powi(2)) {
+                camera.pos = (focus + (camera.pos.xy() - focus).normalized() * Fp::from_f32(1.1))
+                    .with_z(camera.pos.z);
+            }
+            camera.pos.z = mario.pos.z + Fp::from_f32(0.75);
         }
         metrics.phys_timer.stop(phys_start);
 
@@ -189,6 +191,9 @@ extern "C" fn main() -> ! {
 
             // player
             {
+                let mario_figure = figure::load(FigureId::Mario);
+                figure::render(&mario_figure, mario.pos, &cam_output, fb, &metrics);
+
                 if let Some(floor_z) = mario.floor_z {
                     let shadow_tri = cam_output.to_screen.transform(Vec3 {
                         z: floor_z,
@@ -205,17 +210,6 @@ extern "C" fn main() -> ! {
                         &metrics,
                     );
                 }
-                let mario_tri = cam_output.to_screen.transform(mario.pos);
-                fb.render_tri(
-                    mario_tri - Vec3::unit_y() * Fp::from_f32(2.0),
-                    mario_tri + Vec3::unit_x() * Fp::from_f32(0.65),
-                    mario_tri - Vec3::unit_x() * Fp::from_f32(0.65),
-                    Vec2::zero(), // TODO
-                    Vec2::zero(), // TODO
-                    Vec2::zero(), // TODO
-                    Fill::Flat(Color::RED.0),
-                    &metrics,
-                );
             }
 
             stage::render(&stage, &cam_output, fb, &metrics);

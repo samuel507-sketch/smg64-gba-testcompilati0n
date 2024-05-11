@@ -73,6 +73,33 @@ impl Texture {
     pub const DIM: usize = 1 << Self::DIM_L2;
 }
 
+#[derive(Copy, Clone, Debug)]
+#[repr(C)]
+pub struct OrderedAxes<T> {
+    pub pos_x: T,
+    pub neg_x: T,
+    pub pos_y: T,
+    pub neg_y: T,
+    pub pos_z: T,
+    pub neg_z: T,
+}
+
+unsafe impl<T: bytemuck::Zeroable> bytemuck::Zeroable for OrderedAxes<T> {}
+unsafe impl<T: bytemuck::Pod> bytemuck::Pod for OrderedAxes<T> {}
+
+impl<const N: usize> OrderedAxes<[AxisElem; N]> {
+    pub fn as_slices(&self) -> OrderedAxes<&[AxisElem]> {
+        OrderedAxes {
+            pos_x: &self.pos_x[..],
+            neg_x: &self.neg_x[..],
+            pos_y: &self.pos_y[..],
+            neg_y: &self.neg_y[..],
+            pos_z: &self.pos_z[..],
+            neg_z: &self.neg_z[..],
+        }
+    }
+}
+
 pub mod stages {
     use super::*;
 
@@ -83,12 +110,7 @@ pub mod stages {
             pub struct $name {
                 pub points: [ModelPoint; $points],
                 pub tris: [ModelTri; $tris],
-                pub axis_pos_x: [AxisElem; $tris],
-                pub axis_neg_x: [AxisElem; $tris],
-                pub axis_pos_y: [AxisElem; $tris],
-                pub axis_neg_y: [AxisElem; $tris],
-                pub axis_pos_z: [AxisElem; $tris],
-                pub axis_neg_z: [AxisElem; $tris],
+                pub axes: OrderedAxes<[AxisElem; $tris]>,
                 pub textures: [Texture; $texs],
             }
 
@@ -100,12 +122,7 @@ pub mod stages {
                     Stage {
                         points: &self.points[..],
                         tris: &self.tris[..],
-                        axis_pos_x: &self.axis_pos_x[..],
-                        axis_neg_x: &self.axis_neg_x[..],
-                        axis_pos_y: &self.axis_pos_y[..],
-                        axis_neg_y: &self.axis_neg_y[..],
-                        axis_pos_z: &self.axis_pos_z[..],
-                        axis_neg_z: &self.axis_neg_z[..],
+                        axes: self.axes.as_slices(),
                         textures: &self.textures[..],
                     }
                 }
@@ -120,12 +137,7 @@ pub mod stages {
 pub struct Stage<'a> {
     pub points: &'a [ModelPoint],
     pub tris: &'a [ModelTri],
-    pub axis_pos_x: &'a [AxisElem],
-    pub axis_neg_x: &'a [AxisElem],
-    pub axis_pos_y: &'a [AxisElem],
-    pub axis_neg_y: &'a [AxisElem],
-    pub axis_pos_z: &'a [AxisElem],
-    pub axis_neg_z: &'a [AxisElem],
+    pub axes: OrderedAxes<&'a [AxisElem]>,
     pub textures: &'a [Texture],
 }
 
@@ -139,6 +151,7 @@ pub mod figures {
             pub struct $name {
                 pub points: [ModelPoint; $points],
                 pub tris: [ModelTri; $tris],
+                pub axes: OrderedAxes<[AxisElem; $tris]>,
                 pub textures: [Texture; $texs],
             }
 
@@ -150,6 +163,7 @@ pub mod figures {
                     Figure {
                         points: &self.points[..],
                         tris: &self.tris[..],
+                        axes: self.axes.as_slices(),
                         textures: &self.textures[..],
                     }
                 }
@@ -163,5 +177,6 @@ pub mod figures {
 pub struct Figure<'a> {
     pub points: &'a [ModelPoint],
     pub tris: &'a [ModelTri],
+    pub axes: OrderedAxes<&'a [AxisElem]>,
     pub textures: &'a [Texture],
 }
