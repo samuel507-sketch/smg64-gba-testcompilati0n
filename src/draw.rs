@@ -266,6 +266,19 @@ impl Fb {
         color: Color,
         metrics: &Metrics,
     ) {
+        let is_inside = |p: Vec3<Fp>| p.z > Fp::one() && p.x.abs() < p.z && p.y.abs() < p.z;
+
+        let inside_a = is_inside(a);
+        let inside_b = is_inside(b);
+        let inside_c = is_inside(c);
+
+        if inside_a && inside_b && inside_c {
+            let draw_start = metrics.draw_timer.start();
+            self.render_tri_clipped(a, b, c, uv_a, uv_b, uv_c, tex, color, metrics);
+            metrics.draw_timer.stop(draw_start);
+            return;
+        }
+
         let tri = Tri {
             a: Vertex { pos: a, attr: uv_a },
             b: Vertex { pos: b, attr: uv_b },
@@ -407,30 +420,30 @@ where
             )),
             // One vertex clipped, triangle gets turned into two
             (true, false, false) => {
-                let ab = intersect(Edge::new(self.a, self.b), plane);
-                f(Tri::new(ab, self.b, self.c));
+                let ba = intersect(Edge::new(self.b, self.a), plane);
+                f(Tri::new(ba, self.b, self.c));
                 f(Tri::new(
-                    ab,
+                    ba,
                     self.c,
-                    intersect(Edge::new(self.a, self.c), plane),
+                    intersect(Edge::new(self.c, self.a), plane),
                 ));
             }
             (false, true, false) => {
-                let bc = intersect(Edge::new(self.b, self.c), plane);
-                f(Tri::new(bc, self.c, self.a));
+                let cb = intersect(Edge::new(self.c, self.b), plane);
+                f(Tri::new(cb, self.c, self.a));
                 f(Tri::new(
-                    bc,
+                    cb,
                     self.a,
-                    intersect(Edge::new(self.b, self.a), plane),
+                    intersect(Edge::new(self.a, self.b), plane),
                 ));
             }
             (false, false, true) => {
-                let ca = intersect(Edge::new(self.c, self.a), plane);
-                f(Tri::new(ca, self.a, self.b));
+                let ac = intersect(Edge::new(self.a, self.c), plane);
+                f(Tri::new(ac, self.a, self.b));
                 f(Tri::new(
-                    ca,
+                    ac,
                     self.b,
-                    intersect(Edge::new(self.c, self.b), plane),
+                    intersect(Edge::new(self.b, self.c), plane),
                 ));
             }
         }
