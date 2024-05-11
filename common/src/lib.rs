@@ -16,7 +16,7 @@ pub struct ModelVert {
     pub uv: Vec2<i16>,
 }
 
-pub const UV_BITS: u32 = 8;
+pub const UV_BITS: u32 = 12;
 
 impl ModelVert {
     #[inline]

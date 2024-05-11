@@ -112,10 +112,12 @@ impl Fb {
         let (dx_a, dy_a) = get_deltas(b, c);
         let (dx_b, dy_b) = get_deltas(c, a);
 
-        const UV_SCALE: u32 = 9;
-        let div_inv = Fp::from_i32(1 << UV_SCALE as i32) / Fp::<UV_BITS>::from_i32(area);
+        const UV_SCALE: u32 = 4;
+        let div_inv = Fp::from_i32(1 << UV_SCALE) / Fp::from_i32(area);
+        // logln!("Hi");
         let uv_dx =
             (uv_a.map(|e| e * dx_a) + uv_b.map(|e| e * dx_b) + uv_c.map(|e| e * dx_c)) * div_inv;
+        // logln!("Hi2");
         let uv_dy =
             (uv_a.map(|e| e * dy_a) + uv_b.map(|e| e * dy_b) + uv_c.map(|e| e * dy_c)) * div_inv;
 
@@ -139,12 +141,13 @@ impl Fb {
 
         let dx_to = |a: Vec2<i32>, b: Vec2<i32>| {
             if a.y == b.y {
-                Fp::zero()
+                Fp::<8>::zero()
             } else {
-                Fp::<8>::from_i32(b.x - a.x) * recip::<1>(b.y - a.y)
+                Fp::from_i32(b.x - a.x) * recip::<1>(b.y - a.y)
+                // Fp::from_i32(b.x - a.x) / Fp::from_i32(b.y - a.y)
             }
         };
-        let mut x = Fp::from_i32(b.x)..Fp::from_i32(b.x + 1);
+        let mut x = Fp::from_i32(b.x)..Fp::from_i32(b.x);
         let mut y = b.y;
         let mut dx = dx_to(b, a)..dx_to(b, c);
         let (next_y, last_y) = if a.y < c.y { (a.y, c.y) } else { (c.y, a.y) };
@@ -158,9 +161,10 @@ impl Fb {
                 if a.y < c.y {
                     x.start = Fp::from_i32(a.x);
                     dx.start = dx_to(a, c);
+                    uv = uv_a;
                     uv_dx_row = uv_dx * dx.start.conv() + uv_dy;
                 } else {
-                    x.end = Fp::from_i32(c.x + 1);
+                    x.end = Fp::from_i32(c.x);
                     dx.end = dx_to(c, a);
                 }
             }
@@ -243,7 +247,7 @@ impl Fb {
             self.put_tri::<false>(a, b, c, uv_a, uv_b, uv_c, tex, color, metrics);
         }
 
-        metrics.polygons_drawn.count(1);
+        metrics.polygons_subclips.count(1);
     }
 
     #[link_section = ".iwram"]
@@ -287,6 +291,8 @@ impl Fb {
             pos: Vec3::zero(),
             dir: Vec3::unit_y() + Vec3::unit_z(),
         };
+
+        metrics.polygons_drawn.count(1);
 
         tri.clip_side(
             metrics,
