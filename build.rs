@@ -118,7 +118,7 @@ fn main() {
                         };
 
                         let texture_m0_id = make_mipmap(0);
-                        let texture_m1_id = make_mipmap(2);
+                        let texture_m1_id = make_mipmap(1);
 
                         let (n, total) = img.pixels().fold((0, Vec3::zero()), |(n, total), px| {
                             (n + 1, total + Vec3::<u8>::from(px.0).as_() / 255.0)
