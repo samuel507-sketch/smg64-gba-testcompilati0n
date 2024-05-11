@@ -180,7 +180,7 @@ impl Fb {
                     if old_px >= 0 {
                         if FLAT_SHADED {
                             unsafe {
-                                ptr.write(px);
+                                ptr.sub(1).write(px);
                             }
                         } else {
                             let uv_tiled = uv.map(|e| {
@@ -227,8 +227,9 @@ impl Fb {
     ) {
         let to_px = |p: Vec3<Fp>| {
             // SAFETY: We already clipped anything off-screen
-            let stretch_x = unsafe { recip::<{ Self::HALF_W }>(p.z.int().max(1)) };
-            let stretch_y = unsafe { recip::<{ Self::HALF_H }>(p.z.int().max(1)) };
+            // The shifts give us extra position
+            let stretch_x = unsafe { recip::<{ Self::HALF_W * 8 }>(p.z.shl(3).int().min(2047)) };
+            let stretch_y = unsafe { recip::<{ Self::HALF_H * 8 }>(p.z.shl(3).int().min(2047)) };
 
             Vec2::new(
                 (p.x * stretch_x).int() + Fb::HALF_W,

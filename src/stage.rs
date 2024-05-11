@@ -42,15 +42,15 @@ pub fn render(stage: &Stage<'static>, cam_output: &CameraOutput, fb: Fb, metrics
         .unwrap();
 
     struct PointBuf {
-        is_visible: [bool; 4096],
-        entries: [Vec3<Fp>; 4096],
+        is_visible: [bool; MAX_POINTS],
+        entries: [Vec3<i16>; MAX_POINTS],
     }
 
     const MAX_POINTS: usize = 4096;
     #[link_section = ".ewram"]
     static POINTS: GlobalState<PointBuf> = GlobalState::new(PointBuf {
         is_visible: [false; MAX_POINTS],
-        entries: [Vec3::new(Fp::zero(), Fp::zero(), Fp::zero()); MAX_POINTS],
+        entries: [Vec3::new(0, 0, 0); MAX_POINTS],
     });
     let points = unsafe { POINTS.get_mut_unchecked() };
 
@@ -87,7 +87,10 @@ pub fn render(stage: &Stage<'static>, cam_output: &CameraOutput, fb: Fb, metrics
     for (i, p) in stage.points.iter().enumerate() {
         if points.is_visible[i] {
             let pos = p.pos_fixed();
-            points.entries[i] = cam_output.to_screen.transform(pos);
+            points.entries[i] = cam_output
+                .to_screen
+                .transform(pos)
+                .map(|e| e.shl(6).int() as i16);
             metrics.points_transformed.count(1);
         }
     }
@@ -101,20 +104,16 @@ pub fn render(stage: &Stage<'static>, cam_output: &CameraOutput, fb: Fb, metrics
 
         let tri = unsafe { &stage.tris.get_unchecked(e.tri_idx as usize) };
 
-        let (a, b, c) = (
-            stage.points[tri.a.point as usize].pos_fixed(),
-            stage.points[tri.b.point as usize].pos_fixed(),
-            stage.points[tri.c.point as usize].pos_fixed(),
-        );
-
-        // Cull the triangle if we're behind it
-        if (a - cam_output.camera.pos).dot(tri.norm) > Fp::zero() {
+        if !points.is_visible[tri.a.point as usize]
+            || !points.is_visible[tri.b.point as usize]
+            || !points.is_visible[tri.c.point as usize]
+        {
             continue;
         }
 
-        let a = points.entries[tri.a.point as usize];
-        let b = points.entries[tri.b.point as usize];
-        let c = points.entries[tri.c.point as usize];
+        let a = points.entries[tri.a.point as usize].map(|e| Fp::from_i32(e as i32).shr(6));
+        let b = points.entries[tri.b.point as usize].map(|e| Fp::from_i32(e as i32).shr(6));
+        let c = points.entries[tri.c.point as usize].map(|e| Fp::from_i32(e as i32).shr(6));
 
         let (uv_a, uv_b, uv_c) = (tri.a.uv_fixed(), tri.b.uv_fixed(), tri.c.uv_fixed());
 
