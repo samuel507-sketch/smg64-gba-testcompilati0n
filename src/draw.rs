@@ -25,8 +25,6 @@ impl Fb {
         Self(ptr)
     }
 
-    #[link_section = ".iwram"]
-    #[inline(never)]
     pub fn clear(&self, px: Color) {
         unsafe {
             // (0..W * H).for_each(|i| self.0.add(i).write_volatile(px));

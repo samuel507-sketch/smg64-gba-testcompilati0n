@@ -196,3 +196,14 @@ impl<T> GlobalState<T> {
         &mut *self.0.get()
     }
 }
+
+// Really, this function should be `unsafe` but it's too annoying
+#[inline(always)]
+pub fn index<T>(slice: &[T], index: usize) -> &T {
+    #[cfg(feature = "gotta_go_fast")]
+    unsafe {
+        slice.get_unchecked(index)
+    }
+    #[cfg(not(feature = "gotta_go_fast"))]
+    &slice[index]
+}

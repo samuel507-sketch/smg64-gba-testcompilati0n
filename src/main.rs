@@ -20,7 +20,7 @@ use crate::{
     draw::Fb,
     phys::Mario,
     stage::StageId,
-    util::{GlobalState, Metrics},
+    util::{index, GlobalState, Metrics},
 };
 use common::{
     math::{recip, Edge, Fp, Plane, Transform, Vertex},

@@ -128,3 +128,40 @@ pub struct Stage<'a> {
     pub axis_neg_z: &'a [AxisElem],
     pub textures: &'a [Texture],
 }
+
+pub mod figures {
+    use super::*;
+
+    macro_rules! figure {
+        ($name:ident, $points:expr, $tris:expr, $texs:expr) => {
+            #[derive(Copy, Clone, Debug)]
+            #[repr(C)]
+            pub struct $name {
+                pub points: [ModelPoint; $points],
+                pub tris: [ModelTri; $tris],
+                pub textures: [Texture; $texs],
+            }
+
+            unsafe impl bytemuck::Zeroable for $name {}
+            unsafe impl bytemuck::Pod for $name {}
+
+            impl $name {
+                pub fn as_figure(&self) -> Figure<'_> {
+                    Figure {
+                        points: &self.points[..],
+                        tris: &self.tris[..],
+                        textures: &self.textures[..],
+                    }
+                }
+            }
+        };
+    }
+
+    figure!(Mario, 2613, 871, 368);
+}
+
+pub struct Figure<'a> {
+    pub points: &'a [ModelPoint],
+    pub tris: &'a [ModelTri],
+    pub textures: &'a [Texture],
+}

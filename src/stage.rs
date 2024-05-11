@@ -68,9 +68,9 @@ pub fn render(stage: &Stage<'static>, cam_output: &CameraOutput, fb: Fb, metrics
         let tri = unsafe { &stage.tris.get_unchecked(e.tri_idx as usize) };
 
         let (a, b, c) = (
-            stage.points[tri.a.point as usize].pos_fixed(),
-            stage.points[tri.b.point as usize].pos_fixed(),
-            stage.points[tri.c.point as usize].pos_fixed(),
+            index(&stage.points, tri.a.point as usize).pos_fixed(),
+            index(&stage.points, tri.b.point as usize).pos_fixed(),
+            index(&stage.points, tri.c.point as usize).pos_fixed(),
         );
 
         // Cull the triangle if we're behind it
@@ -85,7 +85,7 @@ pub fn render(stage: &Stage<'static>, cam_output: &CameraOutput, fb: Fb, metrics
 
     // Transform vertices
     for (i, p) in stage.points.iter().enumerate() {
-        if points.is_visible[i] {
+        if *index(&points.is_visible, i) {
             let pos = p.pos_fixed();
             points.entries[i] = cam_output
                 .to_screen
@@ -104,24 +104,24 @@ pub fn render(stage: &Stage<'static>, cam_output: &CameraOutput, fb: Fb, metrics
 
         let tri = unsafe { &stage.tris.get_unchecked(e.tri_idx as usize) };
 
-        if !points.is_visible[tri.a.point as usize]
-            || !points.is_visible[tri.b.point as usize]
-            || !points.is_visible[tri.c.point as usize]
+        if !*index(&points.is_visible, tri.a.point as usize)
+            || !*index(&points.is_visible, tri.b.point as usize)
+            || !*index(&points.is_visible, tri.c.point as usize)
         {
             continue;
         }
 
-        let a = points.entries[tri.a.point as usize].map(|e| Fp::from_i32(e as i32).shr(6));
-        let b = points.entries[tri.b.point as usize].map(|e| Fp::from_i32(e as i32).shr(6));
-        let c = points.entries[tri.c.point as usize].map(|e| Fp::from_i32(e as i32).shr(6));
+        let a = index(&points.entries, tri.a.point as usize).map(|e| Fp::from_i32(e as i32).shr(6));
+        let b = index(&points.entries, tri.b.point as usize).map(|e| Fp::from_i32(e as i32).shr(6));
+        let c = index(&points.entries, tri.c.point as usize).map(|e| Fp::from_i32(e as i32).shr(6));
 
         let (uv_a, uv_b, uv_c) = (tri.a.uv_fixed(), tri.b.uv_fixed(), tri.c.uv_fixed());
 
         let draw_start = black_box(TIMER2_COUNT.read());
 
         let tex = [
-            &stage.textures[tri.tex_m0 as usize],
-            &stage.textures[tri.tex_m1 as usize],
+            index(&stage.textures, tri.tex_m0 as usize),
+            index(&stage.textures, tri.tex_m1 as usize),
         ];
 
         let clip_start = metrics.clip_timer.start();

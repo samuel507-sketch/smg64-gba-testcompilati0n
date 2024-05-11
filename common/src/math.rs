@@ -409,7 +409,7 @@ pub unsafe fn recip<const NUMERATOR: i32>(x: i32) -> Fp {
     const RANGE: core::ops::Range<i32> = -2048..2048;
     const SIZE: usize = (RANGE.end - RANGE.start) as usize;
 
-    // TODO: Remove when we're sure everything is fine
+    #[cfg(not(feature = "gotta_go_fast"))]
     assert!(RANGE.contains(&x), "{RANGE:?} does not contain {x}");
 
     const fn generate_lut<const NUMERATOR: i32>() -> [Fp; SIZE] {

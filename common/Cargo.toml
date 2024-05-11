@@ -3,6 +3,9 @@ name = "sm64-gba-common"
 version = "0.1.0"
 edition = "2021"
 
+[features]
+gotta_go_fast = []
+
 [dependencies]
 bytemuck = { workspace = true, features = ["derive"] }
 gba.workspace = true

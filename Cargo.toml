@@ -6,6 +6,7 @@ edition = "2021"
 [features]
 counters = []
 timers = []
+gotta_go_fast = ["common/gotta_go_fast"]
 
 [dependencies]
 common.workspace = true
