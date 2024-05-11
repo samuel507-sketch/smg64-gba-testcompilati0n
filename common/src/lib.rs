@@ -157,7 +157,7 @@ pub mod figures {
         };
     }
 
-    figure!(Mario, 2613, 871, 368);
+    figure!(Mario, 53, 100, 0);
 }
 
 pub struct Figure<'a> {

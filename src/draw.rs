@@ -2,6 +2,63 @@ use super::*;
 
 use common::UV_BITS;
 
+pub struct FlatFill(u16);
+pub struct TextureFill(&'static Texture, &'static Texture);
+
+trait Filler {
+    type Selected;
+    fn select(&self, uv_dx: Vec2<Fp<UV_BITS>>, uv_dy: Vec2<Fp<UV_BITS>>) -> Self::Selected;
+    fn sample(selection: &Self::Selected, uv: Vec2<Fp<UV_BITS>>) -> u16;
+}
+
+#[derive(Copy, Clone)]
+pub enum Fill {
+    Flat(u16),
+    Texture(&'static Texture, &'static Texture),
+}
+
+const UV_SCALE: u32 = 1;
+
+impl Filler for TextureFill {
+    type Selected = &'static Texture;
+    #[inline(always)]
+    fn select(&self, uv_dx: Vec2<Fp<UV_BITS>>, uv_dy: Vec2<Fp<UV_BITS>>) -> Self::Selected {
+        // Choose mipmap level based on the greatest possible change in UV per pixel
+        if uv_dx
+            .map(Fp::abs)
+            .reduce_max()
+            .max(uv_dy.map(Fp::abs).reduce_max())
+            .shl(Texture::DIM_L2 as u32)
+            .shr(UV_SCALE)
+            < Fp::from_i32(4)
+        {
+            self.0
+        } else {
+            self.1
+        }
+    }
+    #[inline(always)]
+    fn sample(selection: &Self::Selected, uv: Vec2<Fp<UV_BITS>>) -> u16 {
+        let uv_tiled = uv.map(|e| {
+            e.shl(Texture::DIM_L2 as u32).shr(UV_SCALE).int() as u32 % Texture::DIM as u32
+        });
+        let uv_idx = uv_tiled.y * Texture::DIM as u32 + uv_tiled.x;
+        unsafe { *selection.texels.get_unchecked(uv_idx as usize) }
+    }
+}
+
+impl Filler for FlatFill {
+    type Selected = u16;
+    #[inline(always)]
+    fn select(&self, uv_dx: Vec2<Fp<UV_BITS>>, uv_dy: Vec2<Fp<UV_BITS>>) -> Self::Selected {
+        self.0 | 0x8000
+    }
+    #[inline(always)]
+    fn sample(selection: &Self::Selected, uv: Vec2<Fp<UV_BITS>>) -> u16 {
+        *selection
+    }
+}
+
 #[derive(Copy, Clone)]
 pub struct Fb(*mut Color);
 
@@ -64,7 +121,7 @@ impl Fb {
     #[link_section = ".iwram"]
     #[inline(never)]
     #[instruction_set(arm::a32)]
-    pub unsafe fn put_tri<const FLAT_SHADED: bool>(
+    pub unsafe fn put_tri<F: Filler>(
         self,
         a: Vec2<i32>,
         b: Vec2<i32>,
@@ -72,8 +129,7 @@ impl Fb {
         uv_a: Vec2<Fp<UV_BITS>>,
         uv_b: Vec2<Fp<UV_BITS>>,
         uv_c: Vec2<Fp<UV_BITS>>,
-        tex: [&Texture; 2],
-        px: Color,
+        fill: F,
         metrics: &Metrics,
     ) {
         #[inline(always)]
@@ -110,7 +166,6 @@ impl Fb {
         let (dx_a, dy_a) = get_deltas(b, c);
         let (dx_b, dy_b) = get_deltas(c, a);
 
-        const UV_SCALE: u32 = 1;
         let div_inv = Fp::from_i32(1 << UV_SCALE) / Fp::from_i32(area);
         // logln!("Hi");
         let uv_dx =
@@ -119,23 +174,11 @@ impl Fb {
         let uv_dy =
             (uv_a.map(|e| e * dy_a) + uv_b.map(|e| e * dy_b) + uv_c.map(|e| e * dy_c)) * div_inv;
 
-        // Choose mipmap level based on the greatest possible change in UV per pixel
-        let tex = if uv_dx
-            .map(Fp::abs)
-            .reduce_max()
-            .max(uv_dy.map(Fp::abs).reduce_max())
-            .shl(Texture::DIM_L2 as u32)
-            .shr(UV_SCALE)
-            < Fp::from_i32(4)
-        {
-            &tex[0]
-        } else {
-            &tex[1]
-        };
+        let selection = fill.select(uv_dx, uv_dy);
 
         let raster_start = metrics.raster_timer.start();
 
-        let px = px.0 | 0x8000;
+        // let px = px.0 | 0x8000;
 
         let dx_to = |a: Vec2<i32>, b: Vec2<i32>| {
             if a.y == b.y {
@@ -176,20 +219,8 @@ impl Fb {
                     let old_px = ptr.cast::<i16>().read();
                     ptr = ptr.add(1);
                     if old_px >= 0 {
-                        if FLAT_SHADED {
-                            unsafe {
-                                ptr.sub(1).write(px);
-                            }
-                        } else {
-                            let uv_tiled = uv.map(|e| {
-                                e.shl(Texture::DIM_L2 as u32).shr(UV_SCALE).int() as u32
-                                    % Texture::DIM as u32
-                            });
-                            let uv_idx = uv_tiled.y * Texture::DIM as u32 + uv_tiled.x;
-                            let texel = *tex.texels.get_unchecked(uv_idx as usize);
-                            ptr.sub(1).write(texel);
-                            metrics.pixels_drawn.count(1);
-                        }
+                        ptr.sub(1).write(F::sample(&selection, uv));
+                        metrics.pixels_drawn.count(1);
                     }
                     metrics.pixels_tested.count(1);
 
@@ -219,8 +250,7 @@ impl Fb {
         uv_a: Vec2<Fp<UV_BITS>>,
         uv_b: Vec2<Fp<UV_BITS>>,
         uv_c: Vec2<Fp<UV_BITS>>,
-        tex: [&Texture; 2],
-        color: Color,
+        fill: Fill,
         metrics: &Metrics,
     ) {
         let to_px = |p: Vec3<Fp>| {
@@ -244,7 +274,12 @@ impl Fb {
         let c = c.map2(Vec2::new(Fb::W, Fb::H), |e, sz| e.clamp(0, sz as i32));
 
         unsafe {
-            self.put_tri::<false>(a, b, c, uv_a, uv_b, uv_c, tex, color, metrics);
+            match fill {
+                Fill::Flat(col) => self.put_tri(a, b, c, uv_a, uv_b, uv_c, FlatFill(col), metrics),
+                Fill::Texture(t0, t1) => {
+                    self.put_tri(a, b, c, uv_a, uv_b, uv_c, TextureFill(t0, t1), metrics)
+                }
+            }
         }
 
         metrics.polygons_subclips.count(1);
@@ -261,8 +296,7 @@ impl Fb {
         uv_a: Vec2<Fp<UV_BITS>>,
         uv_b: Vec2<Fp<UV_BITS>>,
         uv_c: Vec2<Fp<UV_BITS>>,
-        tex: [&'static Texture; 2],
-        color: Color,
+        fill: Fill,
         metrics: &Metrics,
     ) {
         let is_inside = |p: Vec3<Fp>| p.z > Fp::one() && p.x.abs() < p.z && p.y.abs() < p.z;
@@ -273,7 +307,7 @@ impl Fb {
 
         if inside_a && inside_b && inside_c {
             let draw_start = metrics.draw_timer.start();
-            self.render_tri_clipped(a, b, c, uv_a, uv_b, uv_c, tex, color, metrics);
+            self.render_tri_clipped(a, b, c, uv_a, uv_b, uv_c, fill, metrics);
             metrics.draw_timer.stop(draw_start);
             return;
         }
@@ -335,7 +369,7 @@ impl Fb {
                                                 let draw_start = metrics.draw_timer.start();
                                                 self.render_tri_clipped(
                                                     tri.a.pos, tri.b.pos, tri.c.pos, tri.a.attr,
-                                                    tri.b.attr, tri.c.attr, tex, color, metrics,
+                                                    tri.b.attr, tri.c.attr, fill, metrics,
                                                 );
                                                 metrics.draw_timer.stop(draw_start);
                                             },

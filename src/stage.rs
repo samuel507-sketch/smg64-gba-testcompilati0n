@@ -119,13 +119,17 @@ pub fn render(stage: &Stage<'static>, cam_output: &CameraOutput, fb: Fb, metrics
 
         let draw_start = black_box(TIMER2_COUNT.read());
 
-        let tex = [
-            index(&stage.textures, tri.tex_m0 as usize),
-            index(&stage.textures, tri.tex_m1 as usize),
-        ];
+        let fill = if tri.color & 0x8000 != 0 {
+            Fill::Texture(
+                index(&stage.textures, tri.tex_m0 as usize),
+                index(&stage.textures, tri.tex_m1 as usize),
+            )
+        } else {
+            Fill::Flat(tri.color)
+        };
 
         let clip_start = metrics.clip_timer.start();
-        fb.render_tri(a, b, c, uv_a, uv_b, uv_c, tex, Color(tri.color), metrics);
+        fb.render_tri(a, b, c, uv_a, uv_b, uv_c, fill, metrics);
         metrics.clip_timer.stop(clip_start);
     }
 }

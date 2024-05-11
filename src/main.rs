@@ -17,7 +17,7 @@ mod util;
 
 use crate::{
     camera::{Camera, CameraOutput},
-    draw::Fb,
+    draw::{Fb, Fill},
     phys::Mario,
     stage::StageId,
     util::{index, GlobalState, Metrics},
@@ -189,13 +189,6 @@ extern "C" fn main() -> ! {
 
             // player
             {
-                static RED: Texture = Texture {
-                    texels: [Color::RED.0 | 0x8000; 32 * 32],
-                };
-                static BLACK: Texture = Texture {
-                    texels: [Color::BLACK.0 | 0x8000; 32 * 32],
-                };
-
                 if let Some(floor_z) = mario.floor_z {
                     let shadow_tri = cam_output.to_screen.transform(Vec3 {
                         z: floor_z,
@@ -208,8 +201,7 @@ extern "C" fn main() -> ! {
                         Vec2::zero(), // TODO
                         Vec2::zero(), // TODO
                         Vec2::zero(), // TODO
-                        [&BLACK; 2],
-                        Color::BLACK,
+                        Fill::Flat(Color::BLACK.0),
                         &metrics,
                     );
                 }
@@ -221,8 +213,7 @@ extern "C" fn main() -> ! {
                     Vec2::zero(), // TODO
                     Vec2::zero(), // TODO
                     Vec2::zero(), // TODO
-                    [&RED; 2],
-                    Color::RED,
+                    Fill::Flat(Color::RED.0),
                     &metrics,
                 );
             }

@@ -150,9 +150,13 @@ impl ModelData {
                     a: vert(0),
                     b: vert(1),
                     c: vert(2),
-                    color: (obj_color * intensity)
-                        .map2(Vec3::iota(), |e, i: u16| ((e * 31.0) as u16) << (i * 5))
-                        .reduce_bitor(),
+                    color: if tex.is_some() {
+                        0x8000
+                    } else {
+                        (obj_color * intensity)
+                            .map2(Vec3::iota(), |e, i: u16| ((e * 31.0) as u16) << (i * 5))
+                            .reduce_bitor()
+                    },
                     norm: norm.map(Fp::from_f32),
                     min: Vec3::new(
                         pos(0).x.min(pos(1).x).min(pos(2).x),
@@ -164,8 +168,8 @@ impl ModelData {
                         pos(0).y.max(pos(1).y).max(pos(2).y),
                         pos(0).z.max(pos(1).z).max(pos(2).z),
                     ),
-                    tex_m0: tex.unwrap().0 as u16,
-                    tex_m1: tex.unwrap().1 as u16,
+                    tex_m0: tex.map_or(0, |e| e.0) as u16,
+                    tex_m1: tex.map_or(0, |e| e.1) as u16,
                 });
             }
         }
