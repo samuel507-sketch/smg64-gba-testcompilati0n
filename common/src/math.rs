@@ -368,6 +368,13 @@ impl<const B: u32> vek::num_traits::Float for Fp<B> {
     }
 }
 
+impl<const B: u32> core::ops::Mul<i32> for Fp<B> {
+    type Output = Self;
+    fn mul(self, other: i32) -> Self::Output {
+        Self::from_raw(self.to_raw() * other)
+    }
+}
+
 impl<const B: u32> vek::ops::MulAdd for Fp<B> {
     type Output = Self;
 
@@ -398,7 +405,6 @@ impl<const B: u32> Transform<B> {
     }
 }
 
-#[track_caller]
 pub unsafe fn recip<const NUMERATOR: i32>(x: i32) -> Fp {
     const RANGE: core::ops::Range<i32> = -2048..2048;
     const SIZE: usize = (RANGE.end - RANGE.start) as usize;

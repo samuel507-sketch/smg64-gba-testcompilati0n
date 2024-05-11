@@ -21,7 +21,7 @@ debug = "line-tables-only"
 
 [profile.release]
 # overflow-checks = true
-#codegen-units = 1
+codegen-units = 1
 
 [build-dependencies]
 common.workspace = true

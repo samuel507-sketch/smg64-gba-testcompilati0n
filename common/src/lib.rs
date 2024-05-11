@@ -16,6 +16,8 @@ pub struct ModelVert {
     pub uv: Vec2<i16>,
 }
 
+pub const UV_BITS: u32 = 8;
+
 impl ModelVert {
     #[inline]
     pub fn pos_fixed(&self) -> Vec3<Fp> {
@@ -23,7 +25,7 @@ impl ModelVert {
     }
 
     #[inline]
-    pub fn uv_fixed(&self) -> Vec2<Fp<10>> {
+    pub fn uv_fixed(&self) -> Vec2<Fp<UV_BITS>> {
         self.uv.map(|e| Fp::from_i32(e as i32).shr(8))
     }
 }
@@ -55,7 +57,12 @@ pub struct AxisElem {
 #[derive(Copy, Clone, Debug, bytemuck::Zeroable, bytemuck::Pod)]
 #[repr(C)]
 pub struct Texture {
-    pub texels: [u16; 32 * 32],
+    pub texels: [u16; Texture::DIM * Texture::DIM],
+}
+
+impl Texture {
+    pub const DIM_L2: usize = 5;
+    pub const DIM: usize = 1 << Self::DIM_L2;
 }
 
 pub mod stages {
