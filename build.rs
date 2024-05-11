@@ -5,7 +5,7 @@ extern crate std;
 use common::{
     math::Fp,
     stages::{BobombBattlefield, Castle},
-    AxisElem, ModelTri, ModelVert, Texture,
+    AxisElem, ModelPoint, ModelTri, ModelVert, Texture,
 };
 
 use gba::video::Color;
@@ -24,6 +24,7 @@ fn main() {
             let mut textures = Vec::new();
             let mut texture_map = HashMap::new();
 
+            let mut points = Vec::new();
             let mut tris = Vec::new();
             let mut axis_pos_x = Vec::new();
             let mut axis_neg_x = Vec::new();
@@ -32,19 +33,19 @@ fn main() {
             let mut axis_pos_z = Vec::new();
             let mut axis_neg_z = Vec::new();
 
+            for pos in model.positions() {
+                let p = Vec3::<f32>::from(*pos).map(|e| (e * 1000.0) as i16);
+                // Swap y and z because y = up is stupid. Mirror x accordingly.
+                points.push(ModelPoint {
+                    pos: Vec3::new(-p.x, p.z, p.y),
+                });
+            }
+
             for (_, obj) in model.objects() {
                 let mat = obj.material().unwrap_or("");
 
                 for tri in obj.triangles() {
-                    let elem = |pos: [_; 3], i| (pos[i] * 1000.0) as i16;
-                    // Swap y and z because y = up is stupid. Mirror x accordingly.
-                    let pos = |i: usize| {
-                        Vec3::new(
-                            -elem(tri[i].position(), 0),
-                            elem(tri[i].position(), 2),
-                            elem(tri[i].position(), 1),
-                        )
-                    };
+                    let pos = |i: usize| points[tri[i].position_index()].pos;
 
                     let tri_idx = tris.len() as u16;
 
@@ -134,7 +135,7 @@ fn main() {
                     };
 
                     let vert = |i: usize| ModelVert {
-                        pos: pos(i),
+                        point: tri[i].position_index() as u16,
                         uv: Vec2::new(
                             (tri[i].uv().unwrap_or_default()[0] * 256.0) as i16,
                             (tri[i].uv().unwrap_or_default()[1] * 256.0) as i16,
@@ -192,9 +193,9 @@ fn main() {
 
             let order = |e: &AxisElem, axis: Vec3<f32>| {
                 let t = &tris[e.tri_idx as usize];
-                let a = t.a.pos.as_::<f32>();
-                let b = t.b.pos.as_::<f32>();
-                let c = t.c.pos.as_::<f32>();
+                let a = points[t.a.point as usize].pos.as_::<f32>();
+                let b = points[t.b.point as usize].pos.as_::<f32>();
+                let c = points[t.c.point as usize].pos.as_::<f32>();
                 (((a + b + c) * -axis).sum() + (a.z + b.z + c.z) * 1.0) as i32
             };
 
@@ -206,6 +207,8 @@ fn main() {
             axis_neg_z.sort_by_key(|e| order(e, -Vec3::unit_z()));
 
             let model = $ty {
+                points: *<&[_; _]>::try_from(&points[..])
+                    .unwrap_or_else(|_| panic!("{} is the wrong length", points.len())),
                 tris: *<&[_; _]>::try_from(&tris[..])
                     .unwrap_or_else(|_| panic!("{} is the wrong length", tris.len())),
                 axis_pos_x: *<&[_; _]>::try_from(&axis_pos_x[..])

@@ -112,7 +112,7 @@ impl Fb {
         let (dx_a, dy_a) = get_deltas(b, c);
         let (dx_b, dy_b) = get_deltas(c, a);
 
-        const UV_SCALE: u32 = 4;
+        const UV_SCALE: u32 = 1;
         let div_inv = Fp::from_i32(1 << UV_SCALE) / Fp::from_i32(area);
         // logln!("Hi");
         let uv_dx =

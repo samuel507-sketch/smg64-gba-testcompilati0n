@@ -33,7 +33,7 @@ impl Mario {
         // Collide with surfaces
         self.on_ground = false;
         for tri in stage.tris {
-            if let Some(snap_dist) = tri_snap_at(self.old_pos, self.pos, foot, mid, tri) {
+            if let Some(snap_dist) = tri_snap_at(self.old_pos, self.pos, foot, mid, stage, tri) {
                 let is_floor = tri.norm.z > Fp::from_f32(0.75);
 
                 self.pos += tri.norm * snap_dist;
@@ -49,8 +49,8 @@ impl Mario {
         self.floor_z = stage
             .tris
             .iter()
-            .filter_map(|tri| tri_z_at(self.pos.xy(), tri))
-            .filter(|z| *z <= self.pos.z + foot)
+            .filter_map(|tri| tri_z_at(self.pos.xy(), stage, tri))
+            .filter(|z| *z <= self.pos.z + mid)
             .max();
 
         // Apply gravity
@@ -67,7 +67,7 @@ impl Mario {
 }
 
 #[link_section = ".iwram"]
-fn tri_z_at(p: Vec2<Fp>, tri: &ModelTri) -> Option<Fp> {
+fn tri_z_at(p: Vec2<Fp>, stage: &Stage, tri: &ModelTri) -> Option<Fp> {
     let tri_min = tri.min.map(|e| Fp::from_i32(e as i32) / Fp::from_i32(256));
     let tri_max = tri.max.map(|e| Fp::from_i32(e as i32) / Fp::from_i32(256));
 
@@ -79,7 +79,11 @@ fn tri_z_at(p: Vec2<Fp>, tri: &ModelTri) -> Option<Fp> {
         (c.y - b.y) * (a.x - b.x) - (c.x - b.x) * (a.y - b.y)
     }
 
-    let (a, b, c) = (tri.a.pos_fixed(), tri.b.pos_fixed(), tri.c.pos_fixed());
+    let (a, b, c) = (
+        stage.points[tri.a.point as usize].pos_fixed(),
+        stage.points[tri.b.point as usize].pos_fixed(),
+        stage.points[tri.c.point as usize].pos_fixed(),
+    );
 
     let area = edge(a.xy(), b.xy(), c.xy());
 
@@ -94,7 +98,7 @@ fn tri_z_at(p: Vec2<Fp>, tri: &ModelTri) -> Option<Fp> {
     if edge_a <= Fp::zero() || edge_b <= Fp::zero() || edge_c <= Fp::zero() {
         return None;
     }
-    let div = Fp::from_i32(256) / area; //unsafe { recip::<4>(area.to_raw() / 64) };
+    let div = Fp::from_i32(256) / area; //unsafe { recip::<256>(area.to_raw() / 64) };
     let wa = edge_a * div / Fp::from_i32(256);
     let wb = edge_b * div / Fp::from_i32(256);
     let wc = edge_c * div / Fp::from_i32(256);
@@ -103,7 +107,14 @@ fn tri_z_at(p: Vec2<Fp>, tri: &ModelTri) -> Option<Fp> {
 }
 
 #[link_section = ".iwram"]
-fn tri_snap_at(p0: Vec3<Fp>, p1: Vec3<Fp>, foot: Fp, mid: Fp, tri: &ModelTri) -> Option<Fp> {
+fn tri_snap_at(
+    p0: Vec3<Fp>,
+    p1: Vec3<Fp>,
+    foot: Fp,
+    mid: Fp,
+    stage: &Stage,
+    tri: &ModelTri,
+) -> Option<Fp> {
     let tri_min = tri.min.map(|e| Fp::from_i32(e as i32) / Fp::from_i32(256));
     let tri_max = tri.max.map(|e| Fp::from_i32(e as i32) / Fp::from_i32(256));
 
@@ -121,17 +132,21 @@ fn tri_snap_at(p0: Vec3<Fp>, p1: Vec3<Fp>, foot: Fp, mid: Fp, tri: &ModelTri) ->
         (c.y - b.y) * (a.x - b.x) - (c.x - b.x) * (a.y - b.y)
     }
 
-    let (a, b, c) = (tri.a.pos_fixed(), tri.b.pos_fixed(), tri.c.pos_fixed());
+    let (a, b, c) = (
+        stage.points[tri.a.point as usize].pos_fixed(),
+        stage.points[tri.b.point as usize].pos_fixed(),
+        stage.points[tri.c.point as usize].pos_fixed(),
+    );
 
     let clip = (a - (p1 + Vec3::unit_z() * mid)).dot(tri.norm) + mid;
     let old_clip = (a - (p0 + Vec3::unit_z() * mid)).dot(tri.norm);
 
     // Only push out of the triangle if we are moving into it
     if (p1 - p0).dot(tri.norm) <= Fp::zero()
-        // A collision can be triggered if either our current or previous position lies in the triangle frustum
-        && (inside_tri(p0 + Vec3::unit_z() * foot, a, b, c) || inside_tri(p1 + Vec3::unit_z() * foot, a, b, c))
         // Only push out of the triangle if we were in front of it previously and are now behind it
         && clip >= Fp::zero() && old_clip <= Fp::zero()
+        // A collision can be triggered if either our current or previous position lies in the triangle frustum
+        && (inside_tri(p0 + Vec3::unit_z() * foot, a, b, c, tri.norm) || inside_tri(p1 + Vec3::unit_z() * foot, a, b, c, tri.norm))
     {
         Some(clip)
     } else {
@@ -140,19 +155,8 @@ fn tri_snap_at(p0: Vec3<Fp>, p1: Vec3<Fp>, foot: Fp, mid: Fp, tri: &ModelTri) ->
 }
 
 #[link_section = ".iwram"]
-pub fn inside_tri(p: Vec3<Fp>, a: Vec3<Fp>, b: Vec3<Fp>, c: Vec3<Fp>) -> bool {
-    // Division here to prevent overflow for large polygons
-    // TODO: Find a better solution
-    ((b - a).cross(c - a) / Fp::from_i32(16))
-        .cross(c - a)
-        .dot(p - a)
-        <= Fp::zero()
-        && ((c - b).cross(a - b) / Fp::from_i32(16))
-            .cross(a - b)
-            .dot(p - b)
-            <= Fp::zero()
-        && ((a - c).cross(b - c) / Fp::from_i32(16))
-            .cross(b - c)
-            .dot(p - c)
-            <= Fp::zero()
+pub fn inside_tri(p: Vec3<Fp>, a: Vec3<Fp>, b: Vec3<Fp>, c: Vec3<Fp>, norm: Vec3<Fp>) -> bool {
+    norm.cross(a - c).dot(p - a) <= Fp::zero()
+        && norm.cross(b - a).dot(p - b) <= Fp::zero()
+        && norm.cross(c - b).dot(p - c) <= Fp::zero()
 }

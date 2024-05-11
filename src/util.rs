@@ -92,7 +92,7 @@ pub struct Metrics {
     pub pixels_drawn: Counter,
     pub polygons_drawn: Counter,
     pub polygons_subclips: Counter,
-    pub polygons_transformed: Counter,
+    pub points_transformed: Counter,
     pub clipped_polygons: Counter,
     pub input_timer: Timer,
     pub phys_timer: Timer,
@@ -109,7 +109,7 @@ impl Metrics {
         self.pixels_drawn.reset();
         self.polygons_drawn.reset();
         self.polygons_subclips.reset();
-        self.polygons_transformed.reset();
+        self.points_transformed.reset();
         self.clipped_polygons.reset();
         self.input_timer.reset();
         self.phys_timer.reset();
@@ -127,10 +127,7 @@ impl Metrics {
             logln!("pixels_drawn: {}", self.pixels_drawn.0.get());
             logln!("polygons_drawn: {}", self.polygons_drawn.0.get());
             logln!("polygons_subclips: {}", self.polygons_subclips.0.get());
-            logln!(
-                "polygons_transformed: {}",
-                self.polygons_transformed.0.get()
-            );
+            logln!("points_transformed: {}", self.points_transformed.0.get());
             logln!("clipped_polygons: {}", self.clipped_polygons.0.get());
         }
 

@@ -12,11 +12,11 @@ pub fn load(id: StageId) -> Stage<'static> {
 
     match id {
         StageId::Castle => {
-            static DATA: Align<[u8; 826828]> = Align(*include_bytes!("../processed/castle.data"));
+            static DATA: Align<[u8; 832056]> = Align(*include_bytes!("../processed/castle.data"));
             bytemuck::from_bytes::<common::stages::Castle>(&DATA.0[..]).as_stage()
         }
         StageId::BobombBattlefield => {
-            static DATA: Align<[u8; 514984]> =
+            static DATA: Align<[u8; 520756]> =
                 Align(*include_bytes!("../processed/bobomb_battlefield.data"));
             bytemuck::from_bytes::<common::stages::BobombBattlefield>(&DATA.0[..]).as_stage()
         }
@@ -41,29 +41,80 @@ pub fn render(stage: &Stage<'static>, cam_output: &CameraOutput, fb: Fb, metrics
         .max_by_key(|(_, dir, _)| cam_output.dir.dot(*dir))
         .unwrap();
 
-    black_box(axis);
+    struct PointBuf {
+        is_visible: [bool; 4096],
+        entries: [Vec3<Fp>; 4096],
+    }
 
+    const MAX_POINTS: usize = 4096;
+    #[link_section = ".ewram"]
+    static POINTS: GlobalState<PointBuf> = GlobalState::new(PointBuf {
+        is_visible: [false; MAX_POINTS],
+        entries: [Vec3::new(Fp::zero(), Fp::zero(), Fp::zero()); MAX_POINTS],
+    });
+    let points = unsafe { POINTS.get_mut_unchecked() };
+
+    let transform_start = metrics.transform_timer.start();
+
+    // Reset points buffer
+    points.is_visible.fill(false);
+
+    // Mark vertices according to visibility
     for e in axis.iter().rev() {
-        // TODO: Get this working properly to quickly cull triangles behind camera
         if Fp::from_i32(e.axis_test as i32) / Fp::from_i32(256) < *axis_test {
             continue;
         }
 
         let tri = unsafe { &stage.tris.get_unchecked(e.tri_idx as usize) };
 
-        let (a, b, c) = (tri.a.pos_fixed(), tri.b.pos_fixed(), tri.c.pos_fixed());
+        let (a, b, c) = (
+            stage.points[tri.a.point as usize].pos_fixed(),
+            stage.points[tri.b.point as usize].pos_fixed(),
+            stage.points[tri.c.point as usize].pos_fixed(),
+        );
 
         // Cull the triangle if we're behind it
         if (a - cam_output.camera.pos).dot(tri.norm) > Fp::zero() {
             continue;
         }
 
-        let transform_start = metrics.transform_timer.start();
-        let a = cam_output.to_screen.transform(a);
-        let b = cam_output.to_screen.transform(b);
-        let c = cam_output.to_screen.transform(c);
-        metrics.polygons_transformed.count(1);
-        metrics.transform_timer.stop(transform_start);
+        points.is_visible[tri.a.point as usize] = true;
+        points.is_visible[tri.b.point as usize] = true;
+        points.is_visible[tri.c.point as usize] = true;
+    }
+
+    // Transform vertices
+    for (i, p) in stage.points.iter().enumerate() {
+        if points.is_visible[i] {
+            let pos = p.pos_fixed();
+            points.entries[i] = cam_output.to_screen.transform(pos);
+            metrics.points_transformed.count(1);
+        }
+    }
+
+    metrics.transform_timer.stop(transform_start);
+
+    for e in axis.iter().rev() {
+        if Fp::from_i32(e.axis_test as i32) / Fp::from_i32(256) < *axis_test {
+            continue;
+        }
+
+        let tri = unsafe { &stage.tris.get_unchecked(e.tri_idx as usize) };
+
+        let (a, b, c) = (
+            stage.points[tri.a.point as usize].pos_fixed(),
+            stage.points[tri.b.point as usize].pos_fixed(),
+            stage.points[tri.c.point as usize].pos_fixed(),
+        );
+
+        // Cull the triangle if we're behind it
+        if (a - cam_output.camera.pos).dot(tri.norm) > Fp::zero() {
+            continue;
+        }
+
+        let a = points.entries[tri.a.point as usize];
+        let b = points.entries[tri.b.point as usize];
+        let c = points.entries[tri.c.point as usize];
 
         let (uv_a, uv_b, uv_c) = (tri.a.uv_fixed(), tri.b.uv_fixed(), tri.c.uv_fixed());
 

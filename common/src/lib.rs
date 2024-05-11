@@ -7,23 +7,33 @@ pub mod math;
 use crate::math::Fp;
 use vek::*;
 
+pub type Idx = u16;
+
 // IMPORTANT: Do not use `usize` here for data, it's not portable between the host architecture and the GBA
 
 #[derive(Copy, Clone, Debug, bytemuck::Zeroable, bytemuck::Pod)]
 #[repr(C)]
-pub struct ModelVert {
+pub struct ModelPoint {
     pub pos: Vec3<i16>,
+}
+
+impl ModelPoint {
+    #[inline]
+    pub fn pos_fixed(&self) -> Vec3<Fp> {
+        self.pos.map(|e| Fp::from_i32(e as i32) / Fp::from_i32(256))
+    }
+}
+
+#[derive(Copy, Clone, Debug, bytemuck::Zeroable, bytemuck::Pod)]
+#[repr(C)]
+pub struct ModelVert {
+    pub point: Idx,
     pub uv: Vec2<i16>,
 }
 
 pub const UV_BITS: u32 = 12;
 
 impl ModelVert {
-    #[inline]
-    pub fn pos_fixed(&self) -> Vec3<Fp> {
-        self.pos.map(|e| Fp::from_i32(e as i32) / Fp::from_i32(256))
-    }
-
     #[inline]
     pub fn uv_fixed(&self) -> Vec2<Fp<UV_BITS>> {
         self.uv.map(|e| Fp::from_i32(e as i32).shr(8))
@@ -43,8 +53,6 @@ pub struct ModelTri {
     pub tex_m0: u16,
     pub tex_m1: u16,
 }
-
-pub type Idx = u16;
 
 #[derive(Copy, Clone, Debug, bytemuck::Zeroable, bytemuck::Pod)]
 #[repr(C)]
@@ -69,10 +77,11 @@ pub mod stages {
     use super::*;
 
     macro_rules! stage {
-        ($name:ident, $tris:expr, $texs:expr) => {
+        ($name:ident, $points:expr, $tris:expr, $texs:expr) => {
             #[derive(Copy, Clone, Debug)]
             #[repr(C)]
             pub struct $name {
+                pub points: [ModelPoint; $points],
                 pub tris: [ModelTri; $tris],
                 pub axis_pos_x: [AxisElem; $tris],
                 pub axis_neg_x: [AxisElem; $tris],
@@ -89,6 +98,7 @@ pub mod stages {
             impl $name {
                 pub fn as_stage(&self) -> Stage<'_> {
                     Stage {
+                        points: &self.points[..],
                         tris: &self.tris[..],
                         axis_pos_x: &self.axis_pos_x[..],
                         axis_neg_x: &self.axis_neg_x[..],
@@ -103,11 +113,12 @@ pub mod stages {
         };
     }
 
-    stage!(Castle, 871, 368);
-    stage!(BobombBattlefield, 962, 212);
+    stage!(Castle, 2613, 871, 368);
+    stage!(BobombBattlefield, 2886, 962, 212);
 }
 
 pub struct Stage<'a> {
+    pub points: &'a [ModelPoint],
     pub tris: &'a [ModelTri],
     pub axis_pos_x: &'a [AxisElem],
     pub axis_neg_x: &'a [AxisElem],
