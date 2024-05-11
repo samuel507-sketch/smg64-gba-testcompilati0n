@@ -30,8 +30,12 @@ impl Camera {
             .rotated_x(Fp::from_f32(TAU * -0.25))
             // Translate to clip space
             .scaled_3d(scale)
-            // Account for framebuffer direction
-            .scaled_3d(Vec3::new(-Fp::one(), -Fp::one(), Fp::one()));
+            // Account for aspect ratio and framebuffer orientation
+            .scaled_3d(Vec3::new(
+                -Fp::one(),
+                -Fp::from_f32(Fb::W as f32 / Fb::H as f32),
+                Fp::one(),
+            ));
 
         CameraOutput {
             camera: self,

@@ -227,11 +227,12 @@ impl Fb {
     ) {
         let to_px = |p: Vec3<Fp>| {
             // SAFETY: We already clipped anything off-screen
-            let stretch = unsafe { recip::<{ Self::HALF_W }>(p.z.int().max(1)) };
+            let stretch_x = unsafe { recip::<{ Self::HALF_W }>(p.z.int().max(1)) };
+            let stretch_y = unsafe { recip::<{ Self::HALF_H }>(p.z.int().max(1)) };
 
             Vec2::new(
-                (p.x * stretch).int() + Fb::HALF_W,
-                (p.y * stretch).int() + Fb::HALF_H,
+                (p.x * stretch_x).int() + Fb::HALF_W,
+                (p.y * stretch_y).int() + Fb::HALF_H,
             )
         };
 
