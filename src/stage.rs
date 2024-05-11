@@ -51,12 +51,12 @@ pub fn render(stage: &Stage<'static>, cam_output: &CameraOutput, fb: Fb, metrics
 
         let tri = unsafe { &stage.tris.get_unchecked(e.tri_idx as usize) };
 
-        let tex = [
-            &stage.textures[tri.tex_m0 as usize],
-            &stage.textures[tri.tex_m1 as usize],
-        ];
-
         let (a, b, c) = (tri.a.pos_fixed(), tri.b.pos_fixed(), tri.c.pos_fixed());
+
+        // Cull the triangle if we're behind it
+        if (a - cam_output.camera.pos).dot(tri.norm) > Fp::zero() {
+            continue;
+        }
 
         let transform_start = metrics.transform_timer.start();
         let a = cam_output.to_screen.transform(a);
@@ -68,6 +68,11 @@ pub fn render(stage: &Stage<'static>, cam_output: &CameraOutput, fb: Fb, metrics
         let (uv_a, uv_b, uv_c) = (tri.a.uv_fixed(), tri.b.uv_fixed(), tri.c.uv_fixed());
 
         let draw_start = black_box(TIMER2_COUNT.read());
+
+        let tex = [
+            &stage.textures[tri.tex_m0 as usize],
+            &stage.textures[tri.tex_m1 as usize],
+        ];
 
         let clip_start = metrics.clip_timer.start();
         fb.render_tri(a, b, c, uv_a, uv_b, uv_c, tex, Color(tri.color), metrics);
