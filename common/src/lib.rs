@@ -31,7 +31,7 @@ pub struct ModelVert {
     pub uv: Vec2<i16>,
 }
 
-pub const UV_BITS: u32 = 12;
+pub const UV_BITS: u32 = 8;
 
 impl ModelVert {
     #[inline]
@@ -151,6 +151,7 @@ pub mod figures {
             pub struct $name {
                 pub points: [ModelPoint; $points],
                 pub tris: [ModelTri; $tris],
+                // TODO: Per-axis length so we can cull triangles not facing the axis
                 pub axes: OrderedAxes<[AxisElem; $tris]>,
                 pub textures: [Texture; $texs],
             }

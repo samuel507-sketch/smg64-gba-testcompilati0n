@@ -36,10 +36,12 @@ impl Mario {
             if let Some(snap_dist) = tri_snap_at(self.old_pos, self.pos, foot, mid, stage, tri) {
                 let is_floor = tri.norm.z > Fp::from_f32(0.75);
 
-                self.pos += tri.norm * snap_dist;
-                if is_floor {
-                    self.vel.z = self.vel.z.max(Fp::zero());
-                    self.on_ground = true;
+                if snap_dist >= Fp::zero() {
+                    self.pos += tri.norm * snap_dist;
+                    if is_floor {
+                        self.vel.z = self.vel.z.max(Fp::zero());
+                        self.on_ground = true;
+                    }
                 }
             }
         }

@@ -17,8 +17,6 @@ pub enum Fill {
     Texture(&'static Texture, &'static Texture),
 }
 
-const UV_SCALE: u32 = 1;
-
 impl Filler for TextureFill {
     type Selected = &'static Texture;
     #[inline(always)]
@@ -29,7 +27,6 @@ impl Filler for TextureFill {
             .reduce_max()
             .max(uv_dy.map(Fp::abs).reduce_max())
             .shl(Texture::DIM_L2 as u32)
-            .shr(UV_SCALE)
             < Fp::from_i32(4)
         {
             self.0
@@ -39,9 +36,7 @@ impl Filler for TextureFill {
     }
     #[inline(always)]
     fn sample(selection: &Self::Selected, uv: Vec2<Fp<UV_BITS>>) -> u16 {
-        let uv_tiled = uv.map(|e| {
-            e.shl(Texture::DIM_L2 as u32).shr(UV_SCALE).int() as u32 % Texture::DIM as u32
-        });
+        let uv_tiled = uv.map(|e| e.shl(Texture::DIM_L2 as u32).int() as u32 % Texture::DIM as u32);
         let uv_idx = uv_tiled.y * Texture::DIM as u32 + uv_tiled.x;
         unsafe { *selection.texels.get_unchecked(uv_idx as usize) }
     }
@@ -166,23 +161,22 @@ impl Fb {
         let (dx_a, dy_a) = get_deltas(b, c);
         let (dx_b, dy_b) = get_deltas(c, a);
 
-        let div_inv = Fp::from_i32(1 << UV_SCALE) / Fp::from_i32(area);
-        // logln!("Hi");
-        let uv_dx =
-            (uv_a.map(|e| e * dx_a) + uv_b.map(|e| e * dx_b) + uv_c.map(|e| e * dx_c)) * div_inv;
-        // logln!("Hi2");
-        let uv_dy =
-            (uv_a.map(|e| e * dy_a) + uv_b.map(|e| e * dy_b) + uv_c.map(|e| e * dy_c)) * div_inv;
+        let prec = 8; // Precision of divsion, used to speed things up
+        let div = Fp::from_i32(area).shr(prec);
+        let uv_dx = (uv_a.map(|e| e * dx_a) + uv_b.map(|e| e * dx_b) + uv_c.map(|e| e * dx_c))
+            .map(|e| e.shr(prec))
+            / div;
+        let uv_dy = (uv_a.map(|e| e * dy_a) + uv_b.map(|e| e * dy_b) + uv_c.map(|e| e * dy_c))
+            .map(|e| e.shr(prec))
+            / div;
 
         let selection = fill.select(uv_dx, uv_dy);
 
         let raster_start = metrics.raster_timer.start();
 
-        // let px = px.0 | 0x8000;
-
         let dx_to = |a: Vec2<i32>, b: Vec2<i32>| {
             if a.y == b.y {
-                Fp::<8>::zero()
+                Fp::zero()
             } else {
                 Fp::from_i32(b.x - a.x) * recip::<1>(b.y - a.y)
                 // Fp::from_i32(b.x - a.x) / Fp::from_i32(b.y - a.y)

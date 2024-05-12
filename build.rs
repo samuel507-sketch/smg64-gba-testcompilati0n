@@ -147,16 +147,18 @@ impl ModelData {
                     ),
                 };
 
+                let color_bits = (obj_color * intensity)
+                    .map2(Vec3::iota(), |e, i: u16| ((e * 31.0) as u16) << (i * 5))
+                    .reduce_bitor();
+
                 tris.push(ModelTri {
                     a: vert(0),
                     b: vert(1),
                     c: vert(2),
                     color: if tex.is_some() {
-                        0x8000
+                        color_bits | 0x8000
                     } else {
-                        (obj_color * intensity)
-                            .map2(Vec3::iota(), |e, i: u16| ((e * 31.0) as u16) << (i * 5))
-                            .reduce_bitor()
+                        color_bits
                     },
                     norm: norm.map(Fp::from_f32),
                     min: Vec3::new(
