@@ -331,6 +331,7 @@ impl Fb {
         if inside_a && inside_b && inside_c {
             metrics.clip_timer.stop(clip_start);
             self.render_tri_clipped(a, b, c, uv_a, uv_b, uv_c, fill, metrics);
+            metrics.polygons_drawn.count(1);
             return;
         } else if a.z < Fp::one() && b.z < Fp::one() && c.z < Fp::one() {
             metrics.clip_timer.stop(clip_start);
@@ -338,32 +339,15 @@ impl Fb {
         }
 
         let tri = Tri {
-            a: Vertex {
-                pos: a, /*.xy().with_z(a.z.max(Fp::one()))*/
-                attr: uv_a,
-            },
-            b: Vertex {
-                pos: b, /*.xy().with_z(b.z.max(Fp::one()))*/
-                attr: uv_b,
-            },
-            c: Vertex {
-                pos: c, /*.xy().with_z(c.z.max(Fp::one()))*/
-                attr: uv_c,
-            },
+            a: Vertex { pos: a, attr: uv_a },
+            b: Vertex { pos: b, attr: uv_b },
+            c: Vertex { pos: c, attr: uv_c },
         };
 
         let pn = Plane {
             pos: Vec3::unit_z(),
             dir: Vec3::unit_z(),
         };
-        // let pl = Plane {
-        //     pos: Vec3::zero(),
-        //     dir: -Vec3::unit_x() + Vec3::unit_z(),
-        // };
-        // let pr = Plane {
-        //     pos: Vec3::zero(),
-        //     dir: Vec3::unit_x() + Vec3::unit_z(),
-        // };
         let pt = Plane {
             pos: Vec3::zero(),
             dir: -Vec3::unit_y() + Vec3::unit_z(),
