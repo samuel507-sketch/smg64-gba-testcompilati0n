@@ -5,10 +5,10 @@ use common::UV_BITS;
 pub struct FlatFill(u16);
 pub struct TextureFill(&'static Texture, &'static Texture);
 
-trait Filler {
+pub trait Filler {
     type Selected;
     fn select(&self, uv_dx: Vec2<Fp<UV_BITS>>, uv_dy: Vec2<Fp<UV_BITS>>) -> Self::Selected;
-    fn sample(selection: &Self::Selected, uv: Vec2<Fp<UV_BITS>>) -> u16;
+    fn sample(selection: &Self::Selected, uv: Vec2<Fp<UV_BITS>>) -> Option<u16>;
 }
 
 #[derive(Copy, Clone)]
@@ -35,10 +35,15 @@ impl Filler for TextureFill {
         }
     }
     #[inline(always)]
-    fn sample(selection: &Self::Selected, uv: Vec2<Fp<UV_BITS>>) -> u16 {
+    fn sample(selection: &Self::Selected, uv: Vec2<Fp<UV_BITS>>) -> Option<u16> {
         let uv_tiled = uv.map(|e| e.shl(Texture::DIM_L2 as u32).int() as u32 % Texture::DIM as u32);
         let uv_idx = uv_tiled.y * Texture::DIM as u32 + uv_tiled.x;
-        unsafe { *selection.texels.get_unchecked(uv_idx as usize) }
+        let texel = unsafe { *selection.texels.get_unchecked(uv_idx as usize) };
+        if texel & 0x8000 != 0 {
+            Some(texel)
+        } else {
+            None
+        }
     }
 }
 
@@ -49,8 +54,8 @@ impl Filler for FlatFill {
         self.0 | 0x8000
     }
     #[inline(always)]
-    fn sample(selection: &Self::Selected, uv: Vec2<Fp<UV_BITS>>) -> u16 {
-        *selection
+    fn sample(selection: &Self::Selected, uv: Vec2<Fp<UV_BITS>>) -> Option<u16> {
+        Some(*selection)
     }
 }
 
@@ -98,16 +103,6 @@ impl Fb {
         }
     }
 
-    /*
-    #[link_section = ".iwram"]
-    #[inline(never)]
-    pub unsafe fn put(&self, x: usize, y: usize, px: Color) {
-        unsafe {
-            self.0.add(STRIDE * y + x).write_volatile(px);
-        }
-    }
-    */
-
     #[inline(always)]
     pub unsafe fn ptr_at(self, x: usize, y: usize) -> *mut Color {
         self.0.add(Self::STRIDE * y + x)
@@ -115,7 +110,6 @@ impl Fb {
 
     #[link_section = ".iwram"]
     #[inline(never)]
-    #[instruction_set(arm::a32)]
     pub unsafe fn put_tri<F: Filler>(
         self,
         a: Vec2<i32>,
@@ -125,26 +119,24 @@ impl Fb {
         uv_b: Vec2<Fp<UV_BITS>>,
         uv_c: Vec2<Fp<UV_BITS>>,
         fill: F,
+        x_bounds: (i32, i32),
         metrics: &Metrics,
     ) {
-        #[inline(always)]
-        fn edge(a: Vec2<i32>, b: Vec2<i32>, c: Vec2<i32>) -> i32 {
-            (c.y - a.y) * (b.x - a.x) - (c.x - a.x) * (b.y - a.y)
-        }
-
-        let area = edge(a, b, c);
+        let area = (c.y - a.y) * (b.x - a.x) - (c.x - a.x) * (b.y - a.y);
 
         // Backface culling
         if area <= 0 {
             return;
         }
 
+        let min = Vec2::<i32>::min(Vec2::min(a, b), c);
+        let max = Vec2::<i32>::max(Vec2::max(a, b), c);
+
         // Order polygons so that the top is in the middle
         // Required for future steps
-        let min_y = a.y.min(b.y).min(c.y);
-        let (a, b, c, uv_a, uv_b, uv_c) = if min_y == a.y {
+        let (a, b, c, uv_a, uv_b, uv_c) = if min.y == a.y {
             (c, a, b, uv_c, uv_a, uv_b)
-        } else if min_y == b.y {
+        } else if min.y == b.y {
             (a, b, c, uv_a, uv_b, uv_c)
         } else {
             (b, c, a, uv_b, uv_c, uv_a)
@@ -161,7 +153,7 @@ impl Fb {
         let (dx_a, dy_a) = get_deltas(b, c);
         let (dx_b, dy_b) = get_deltas(c, a);
 
-        let prec = 8; // Precision of divsion, used to speed things up
+        let prec = 8; // Precision of division, used to speed things up
         let div = Fp::from_i32(area).shr(prec);
         let uv_dx = (uv_a.map(|e| e * dx_a) + uv_b.map(|e| e * dx_b) + uv_c.map(|e| e * dx_c))
             .map(|e| e.shr(prec))
@@ -179,7 +171,6 @@ impl Fb {
                 Fp::zero()
             } else {
                 Fp::from_i32(b.x - a.x) * recip::<1>(b.y - a.y)
-                // Fp::from_i32(b.x - a.x) / Fp::from_i32(b.y - a.y)
             }
         };
         let mut x = Fp::from_i32(b.x)..Fp::from_i32(b.x);
@@ -187,44 +178,66 @@ impl Fb {
         let mut dx = dx_to(b, a)..dx_to(b, c);
         let (next_y, last_y) = if a.y < c.y { (a.y, c.y) } else { (c.y, a.y) };
         let mut row_ptr = self.ptr_at(0, y as usize) as *mut u16;
-        let mut uv = uv_b;
         let uv_dx = uv_dx;
         let mut uv_dx_row = uv_dx * dx.start.conv() + uv_dy;
+        let mut uv = uv_b;
 
-        while y != last_y {
-            if y == next_y {
-                if a.y < c.y {
-                    x.start = Fp::from_i32(a.x);
-                    dx.start = dx_to(a, c);
-                    uv = uv_a;
-                    uv_dx_row = uv_dx * dx.start.conv() + uv_dy;
-                } else {
-                    x.end = Fp::from_i32(c.x);
-                    dx.end = dx_to(c, a);
-                }
-            }
+        #[inline]
+        unsafe fn fill_scanline<F: Filler>(
+            row_ptr: *mut u16,
+            x_range: Range<Fp>,
+            selection: &F::Selected,
+            mut uv: Vec2<Fp>,
+            uv_dx: Vec2<Fp>,
+            x_bounds: (i32, i32),
+            metrics: &Metrics,
+        ) {
+            let mut ptr = row_ptr.add(x_range.start.int().max(x_bounds.0) as usize);
+            let ptr_end = row_ptr.add(x_range.end.int().min(x_bounds.1) as usize);
 
-            {
-                let mut uv = uv;
-                let mut ptr = row_ptr.add(x.start.int() as usize);
-                let ptr_end = row_ptr.add(x.end.int() as usize);
-
-                while ptr <= ptr_end {
-                    let old_px = ptr.cast::<i16>().read();
-                    ptr = ptr.add(1);
-                    if old_px >= 0 {
-                        ptr.sub(1).write(F::sample(&selection, uv));
-                        metrics.pixels_drawn.count(1);
+            while ptr <= ptr_end {
+                let old_px = ptr.cast::<i16>().read();
+                if old_px >= 0 {
+                    if let Some(sample) = F::sample(&selection, uv) {
+                        ptr.write(sample);
                     }
-                    metrics.pixels_tested.count(1);
-
-                    uv += uv_dx;
+                    metrics.pixels_drawn.count(1);
                 }
+                metrics.pixels_tested.count(1);
+
+                uv += uv_dx;
+                ptr = ptr.add(1);
             }
+        }
+
+        // Fill top half of triangle
+        while y < next_y {
+            fill_scanline::<F>(row_ptr, x.clone(), &selection, uv, uv_dx, x_bounds, metrics);
 
             x.start += dx.start;
             x.end += dx.end;
-            // uv += uv_dy;
+            uv += uv_dx_row;
+            row_ptr = row_ptr.add(Self::STRIDE);
+            y += 1;
+        }
+
+        // Prepare for bottom half of triangle
+        if a.y < c.y {
+            dx.start = dx_to(a, c);
+            x.start = Fp::from_i32(a.x);
+            uv = uv_a;
+            uv_dx_row = uv_dx * dx.start.conv() + uv_dy;
+        } else {
+            dx.end = dx_to(c, a);
+            x.end = Fp::from_i32(c.x);
+        }
+
+        // Fill bottom half of triangle
+        while y < last_y {
+            fill_scanline::<F>(row_ptr, x.clone(), &selection, uv, uv_dx, x_bounds, metrics);
+
+            x.start += dx.start;
+            x.end += dx.end;
             uv += uv_dx_row;
             row_ptr = row_ptr.add(Self::STRIDE);
             y += 1;
@@ -249,7 +262,7 @@ impl Fb {
     ) {
         let to_px = |p: Vec3<Fp>| {
             // SAFETY: We already clipped anything off-screen
-            // The shifts give us extra position
+            // The shifts give us extra precision
             let stretch_x = unsafe { recip::<{ Self::HALF_W * 8 }>(p.z.shl(3).int().min(2047)) };
             let stretch_y = unsafe { recip::<{ Self::HALF_H * 8 }>(p.z.shl(3).int().min(2047)) };
 
@@ -259,22 +272,36 @@ impl Fb {
             )
         };
 
-        let a = to_px(a);
-        let b = to_px(b);
-        let c = to_px(c);
+        let mut a = to_px(a);
+        let mut b = to_px(b);
+        let mut c = to_px(c);
 
-        let a = a.map2(Vec2::new(Fb::W, Fb::H), |e, sz| e.clamp(0, sz as i32));
-        let b = b.map2(Vec2::new(Fb::W, Fb::H), |e, sz| e.clamp(0, sz as i32));
-        let c = c.map2(Vec2::new(Fb::W, Fb::H), |e, sz| e.clamp(0, sz as i32));
+        a.y = a.y.clamp(0, Fb::H as i32);
+        b.y = b.y.clamp(0, Fb::H as i32);
+        c.y = c.y.clamp(0, Fb::H as i32);
 
+        let x_bounds = (0, Fb::W as i32 - 1);
+
+        let draw_start = metrics.draw_timer.start();
         unsafe {
             match fill {
-                Fill::Flat(col) => self.put_tri(a, b, c, uv_a, uv_b, uv_c, FlatFill(col), metrics),
-                Fill::Texture(t0, t1) => {
-                    self.put_tri(a, b, c, uv_a, uv_b, uv_c, TextureFill(t0, t1), metrics)
+                Fill::Flat(col) => {
+                    self.put_tri(a, b, c, uv_a, uv_b, uv_c, FlatFill(col), x_bounds, metrics)
                 }
+                Fill::Texture(t0, t1) => self.put_tri(
+                    a,
+                    b,
+                    c,
+                    uv_a,
+                    uv_b,
+                    uv_c,
+                    TextureFill(t0, t1),
+                    x_bounds,
+                    metrics,
+                ),
             }
         }
+        metrics.draw_timer.stop(draw_start);
 
         metrics.polygons_subclips.count(1);
     }
@@ -293,37 +320,50 @@ impl Fb {
         fill: Fill,
         metrics: &Metrics,
     ) {
-        let is_inside = |p: Vec3<Fp>| p.z > Fp::one() && p.x.abs() < p.z && p.y.abs() < p.z;
+        let clip_start = metrics.clip_timer.start();
+
+        let is_inside = |p: Vec3<Fp>| p.z > Fp::one() && p.y.abs() < p.z;
 
         let inside_a = is_inside(a);
         let inside_b = is_inside(b);
         let inside_c = is_inside(c);
 
         if inside_a && inside_b && inside_c {
-            let draw_start = metrics.draw_timer.start();
+            metrics.clip_timer.stop(clip_start);
             self.render_tri_clipped(a, b, c, uv_a, uv_b, uv_c, fill, metrics);
-            metrics.draw_timer.stop(draw_start);
+            return;
+        } else if a.z < Fp::one() && b.z < Fp::one() && c.z < Fp::one() {
+            metrics.clip_timer.stop(clip_start);
             return;
         }
 
         let tri = Tri {
-            a: Vertex { pos: a, attr: uv_a },
-            b: Vertex { pos: b, attr: uv_b },
-            c: Vertex { pos: c, attr: uv_c },
+            a: Vertex {
+                pos: a, /*.xy().with_z(a.z.max(Fp::one()))*/
+                attr: uv_a,
+            },
+            b: Vertex {
+                pos: b, /*.xy().with_z(b.z.max(Fp::one()))*/
+                attr: uv_b,
+            },
+            c: Vertex {
+                pos: c, /*.xy().with_z(c.z.max(Fp::one()))*/
+                attr: uv_c,
+            },
         };
 
         let pn = Plane {
             pos: Vec3::unit_z(),
             dir: Vec3::unit_z(),
         };
-        let pl = Plane {
-            pos: Vec3::zero(),
-            dir: -Vec3::unit_x() + Vec3::unit_z(),
-        };
-        let pr = Plane {
-            pos: Vec3::zero(),
-            dir: Vec3::unit_x() + Vec3::unit_z(),
-        };
+        // let pl = Plane {
+        //     pos: Vec3::zero(),
+        //     dir: -Vec3::unit_x() + Vec3::unit_z(),
+        // };
+        // let pr = Plane {
+        //     pos: Vec3::zero(),
+        //     dir: Vec3::unit_x() + Vec3::unit_z(),
+        // };
         let pt = Plane {
             pos: Vec3::zero(),
             dir: -Vec3::unit_y() + Vec3::unit_z(),
@@ -342,34 +382,19 @@ impl Fb {
             |tri| {
                 tri.clip_side(
                     metrics,
-                    &pl,
-                    |p| p.x > p.z,
+                    &pt,
+                    |p| p.y > p.z,
                     |tri| {
                         tri.clip_side(
                             metrics,
-                            &pr,
-                            |p| -p.x > p.z,
+                            &pb,
+                            |p| -p.y > p.z,
                             |tri| {
-                                tri.clip_side(
-                                    metrics,
-                                    &pt,
-                                    |p| p.y > p.z,
-                                    |tri| {
-                                        tri.clip_side(
-                                            metrics,
-                                            &pb,
-                                            |p| -p.y > p.z,
-                                            |tri| {
-                                                let draw_start = metrics.draw_timer.start();
-                                                self.render_tri_clipped(
-                                                    tri.a.pos, tri.b.pos, tri.c.pos, tri.a.attr,
-                                                    tri.b.attr, tri.c.attr, fill, metrics,
-                                                );
-                                                metrics.draw_timer.stop(draw_start);
-                                            },
-                                        )
-                                    },
-                                )
+                                metrics.clip_timer.stop(clip_start);
+                                self.render_tri_clipped(
+                                    tri.a.pos, tri.b.pos, tri.c.pos, tri.a.attr, tri.b.attr,
+                                    tri.c.attr, fill, metrics,
+                                );
                             },
                         )
                     },

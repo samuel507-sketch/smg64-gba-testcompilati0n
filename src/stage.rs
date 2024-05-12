@@ -23,6 +23,9 @@ pub fn load(id: StageId) -> Stage<'static> {
     }
 }
 
+const TEXTURE_MAPPING: bool = true;
+const VIEW_DISTANCE: Option<i32> = None;
+
 #[link_section = ".iwram"]
 #[inline(never)]
 pub fn render(stage: &Stage<'static>, cam_output: &CameraOutput, fb: Fb, metrics: &Metrics) {
@@ -62,8 +65,25 @@ pub fn render(stage: &Stage<'static>, cam_output: &CameraOutput, fb: Fb, metrics
             index(&stage.points, tri.c.point as usize).pos_fixed(),
         );
 
+        let in_range = |p: Vec3<Fp>| {
+            VIEW_DISTANCE.map_or(true, |vd| {
+                p.xy().distance_squared(cam_output.camera.pos.xy()) < Fp::from_i32(vd.pow(2))
+            })
+        };
+
+        let behind_plane = |pos, dir| {
+            Vertex { pos, attr: () }.is_clipped_by(&Plane {
+                pos: cam_output.camera.pos,
+                dir,
+            })
+        };
+        let all_behind = |dir| behind_plane(a, dir) && behind_plane(b, dir) && behind_plane(c, dir);
+
         // Cull the triangle if we're behind it
-        if (a - cam_output.camera.pos).dot(tri.norm) > Fp::zero() {
+        if (a - cam_output.camera.pos).dot(tri.norm) > Fp::zero()
+            || (!in_range(a) && !in_range(b) && !in_range(c))
+            || cam_output.frustum.iter().any(|dir| all_behind(*dir))
+        {
             continue;
         }
 
@@ -108,7 +128,7 @@ pub fn render(stage: &Stage<'static>, cam_output: &CameraOutput, fb: Fb, metrics
 
         let draw_start = black_box(TIMER2_COUNT.read());
 
-        let fill = if tri.color & 0x8000 != 0 {
+        let fill = if tri.color & 0x8000 != 0 && TEXTURE_MAPPING {
             Fill::Texture(
                 index(&stage.textures, tri.tex_m0 as usize),
                 index(&stage.textures, tri.tex_m1 as usize),
@@ -117,8 +137,6 @@ pub fn render(stage: &Stage<'static>, cam_output: &CameraOutput, fb: Fb, metrics
             Fill::Flat(tri.color)
         };
 
-        let clip_start = metrics.clip_timer.start();
         fb.render_tri(a, b, c, uv_a, uv_b, uv_c, fill, metrics);
-        metrics.clip_timer.stop(clip_start);
     }
 }

@@ -35,6 +35,7 @@ use core::{
     fmt::{self, Write as _},
     hint::black_box,
     intrinsics::likely,
+    ops::{Range, RangeInclusive},
 };
 use gba::prelude::*;
 use micromath::F32Ext;

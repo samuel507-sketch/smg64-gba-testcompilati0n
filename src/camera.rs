@@ -36,6 +36,7 @@ impl Camera {
                 -Fp::from_f32(Fb::W as f32 / Fb::H as f32),
                 Fp::one(),
             ));
+        let mat_inv = mat.transposed();
 
         CameraOutput {
             camera: self,
@@ -43,7 +44,13 @@ impl Camera {
                 offs: -self.pos,
                 mat,
             },
-            dir: Vec3::new(-self.ori.x.sin(), self.ori.x.cos(), Fp::zero()),
+            dir: mat_inv * Vec3::unit_z(),
+            frustum: [
+                mat_inv * Vec3::new(-Fp::one(), Fp::zero(), Fp::one()), // Left
+                mat_inv * Vec3::new(Fp::one(), Fp::zero(), Fp::one()),  // Right
+                mat_inv * Vec3::new(Fp::zero(), -Fp::one(), Fp::one()), // Top
+                mat_inv * Vec3::new(Fp::zero(), Fp::one(), Fp::one()),  // Bottom
+            ],
         }
     }
 }
@@ -52,4 +59,5 @@ pub struct CameraOutput<'a> {
     pub camera: &'a Camera,
     pub to_screen: Transform,
     pub dir: Vec3<Fp>,
+    pub frustum: [Vec3<Fp>; 4],
 }

@@ -39,9 +39,11 @@ pub struct Timer(Cell<u32>);
 pub struct Timer(());
 
 #[cfg(feature = "timers")]
+#[derive(Copy, Clone)]
 pub struct TimerMark(u16);
 
 #[cfg(not(feature = "timers"))]
+#[derive(Copy, Clone)]
 pub struct TimerMark;
 
 impl Timer {
@@ -154,7 +156,7 @@ impl Metrics {
             logln!("draw_timer: {}", ms_between(self.draw_timer.0.get() as u16));
             logln!(
                 "raster_timer: {}",
-                ms_between(self.draw_timer.0.get() as u16)
+                ms_between(self.raster_timer.0.get() as u16)
             );
         }
     }
