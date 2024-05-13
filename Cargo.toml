@@ -7,6 +7,7 @@ edition = "2021"
 counters = []
 timers = []
 gotta_go_fast = ["common/gotta_go_fast"]
+capture_frame = []
 
 [dependencies]
 common.workspace = true

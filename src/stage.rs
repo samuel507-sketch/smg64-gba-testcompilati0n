@@ -6,11 +6,11 @@ pub enum StageId {
     BobombBattlefield,
 }
 
-pub fn load(id: StageId) -> Stage<'static> {
+pub fn load(id: StageId) -> StageState {
     #[repr(align(4))]
     struct Align<T>(T);
 
-    match id {
+    let data = match id {
         StageId::Castle => {
             static DATA: Align<[u8; 832056]> = Align(*include_bytes!("../processed/castle.data"));
             bytemuck::from_bytes::<common::stages::Castle>(&DATA.0[..]).as_stage()
@@ -20,7 +20,27 @@ pub fn load(id: StageId) -> Stage<'static> {
                 Align(*include_bytes!("../processed/bobomb_battlefield.data"));
             bytemuck::from_bytes::<common::stages::BobombBattlefield>(&DATA.0[..]).as_stage()
         }
+    };
+
+    StageState {
+        tex_cache: TextureCache::new(
+            data.textures,
+            [0, 1, 2, 3].map(|i| {
+                NonNull::new(unsafe {
+                    (0x0600_0000 as *mut u16)
+                        .add(Fb::STRIDE * Fb::H)
+                        .cast::<[u16; _]>()
+                        .add(i)
+                })
+            }),
+        ),
+        data,
     }
+}
+
+pub struct StageState {
+    pub tex_cache: TextureCache,
+    pub data: Stage<'static>,
 }
 
 const TEXTURE_MAPPING: bool = true;
@@ -28,7 +48,13 @@ const VIEW_DISTANCE: Option<i32> = None;
 
 #[link_section = ".iwram"]
 #[inline(never)]
-pub fn render(stage: &Stage<'static>, cam_output: &CameraOutput, fb: Fb, metrics: &Metrics) {
+pub fn render(
+    stage: &Stage<'static>,
+    tex_cache: &TextureCache,
+    cam_output: &CameraOutput,
+    fb: Fb,
+    metrics: &Metrics,
+) {
     use draw::Tri;
 
     let (axis, _, axis_test) = util::closest_axis(&stage.axes, cam_output);
@@ -129,12 +155,13 @@ pub fn render(stage: &Stage<'static>, cam_output: &CameraOutput, fb: Fb, metrics
         let draw_start = black_box(TIMER2_COUNT.read());
 
         let fill = if tri.color & 0x8000 != 0 && TEXTURE_MAPPING {
-            Fill::Texture(
-                index(&stage.textures, tri.tex_m0 as usize),
-                index(&stage.textures, tri.tex_m1 as usize),
-            )
+            Fill::Texture(TextureFill {
+                cache: tex_cache,
+                m0: tri.tex_m0 as usize,
+                m1: tri.tex_m1 as usize,
+            })
         } else {
-            Fill::Flat(tri.color)
+            Fill::Flat(FlatFill(tri.color))
         };
 
         fb.render_tri(a, b, c, uv_a, uv_b, uv_c, fill, metrics);

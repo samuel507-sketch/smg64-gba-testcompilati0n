@@ -2,43 +2,152 @@ use super::*;
 
 use common::UV_BITS;
 
-pub struct FlatFill(u16);
-pub struct TextureFill(&'static Texture, &'static Texture);
+pub struct TextureUsage {
+    last_frame: GbaCell<u32>,
+}
+
+#[derive(Copy, Clone)]
+pub struct TextureCacheEntry {
+    occupant: Option<usize>,
+    data: NonNull<[u16; Texture::DIM * Texture::DIM]>,
+}
+
+pub struct TextureCache {
+    textures: &'static [Texture],
+    usage: [TextureUsage; 512],
+    entries: [Option<TextureCacheEntry>; 4],
+}
+
+impl TextureCache {
+    pub fn new(
+        textures: &'static [Texture],
+        buffers: [Option<NonNull<[u16; Texture::DIM * Texture::DIM]>>; 4],
+    ) -> Self {
+        Self {
+            textures,
+            usage: [const {
+                TextureUsage {
+                    last_frame: GbaCell::new(0),
+                }
+            }; 512],
+            entries: buffers.map(|data| {
+                data.map(|data| TextureCacheEntry {
+                    occupant: None,
+                    data,
+                })
+            }),
+        }
+    }
+
+    pub fn refresh(&mut self) {
+        if let Some(max_not_cached) = (0..self.textures.len())
+            .filter(|i| self.get_cached(*i).is_none())
+            .max_by_key(|i| self.usage[*i].last_frame.read())
+        {
+            let last_usage = self.usage[max_not_cached].last_frame.read();
+            // Find a slot for it
+            if let Some(entry) = self
+                .entries
+                .iter_mut()
+                .filter_map(|e| e.as_mut())
+                .min_by_key(|e| e.occupant.map_or(0, |o| self.usage[o].last_frame.read()))
+            {
+                if entry
+                    .occupant
+                    .map_or(true, |o| self.usage[o].last_frame.read() < last_usage)
+                {
+                    // logln!("Swap {max_not_cached}, it had a usage of {}!", last_usage);
+                    unsafe {
+                        gba::mem_fns::__aeabi_memcpy2(
+                            entry.data.as_ptr() as *mut _,
+                            self.textures[max_not_cached].texels.as_ptr(),
+                            Texture::DIM * Texture::DIM * core::mem::size_of::<u16>(),
+                        );
+                    }
+                    entry.occupant = Some(max_not_cached);
+                }
+            }
+        }
+        self.usage.iter_mut().for_each(|u| {
+            *u = TextureUsage {
+                last_frame: GbaCell::new(0),
+            }
+        });
+    }
+
+    #[inline]
+    pub fn get_cached(&self, tex: usize) -> Option<*const u16> {
+        self.entries
+            .iter()
+            .filter_map(|e| e.as_ref())
+            .find(|e| e.occupant == Some(tex))
+            .map(|e| e.data.as_ptr() as *const _)
+    }
+
+    #[inline]
+    pub fn get_entry(&self, tex: usize, usage: u32) -> *const u16 {
+        index(&self.usage, tex)
+            .last_frame
+            .write(index(&self.usage, tex).last_frame.read() + usage);
+        self.get_cached(tex)
+            .unwrap_or_else(|| index(&self.textures, tex).texels.as_ptr())
+    }
+}
 
 pub trait Filler {
     type Selected;
-    fn select(&self, uv_dx: Vec2<Fp<UV_BITS>>, uv_dy: Vec2<Fp<UV_BITS>>) -> Self::Selected;
+    fn select(
+        &self,
+        uv_dx: Vec2<Fp<UV_BITS>>,
+        uv_dy: Vec2<Fp<UV_BITS>>,
+        usage: u32,
+    ) -> Self::Selected;
     fn sample(selection: &Self::Selected, uv: Vec2<Fp<UV_BITS>>) -> Option<u16>;
 }
 
 #[derive(Copy, Clone)]
-pub enum Fill {
-    Flat(u16),
-    Texture(&'static Texture, &'static Texture),
+pub enum Fill<'a> {
+    Flat(FlatFill),
+    Texture(TextureFill<'a>),
 }
 
-impl Filler for TextureFill {
-    type Selected = &'static Texture;
+#[derive(Copy, Clone)]
+pub struct TextureFill<'a> {
+    pub cache: &'a TextureCache,
+    pub m0: usize,
+    pub m1: usize,
+}
+
+impl<'a> Filler for TextureFill<'a> {
+    type Selected = *const u16;
     #[inline(always)]
-    fn select(&self, uv_dx: Vec2<Fp<UV_BITS>>, uv_dy: Vec2<Fp<UV_BITS>>) -> Self::Selected {
+    fn select(
+        &self,
+        uv_dx: Vec2<Fp<UV_BITS>>,
+        uv_dy: Vec2<Fp<UV_BITS>>,
+        usage: u32,
+    ) -> Self::Selected {
         // Choose mipmap level based on the greatest possible change in UV per pixel
-        if uv_dx
-            .map(Fp::abs)
-            .reduce_max()
-            .max(uv_dy.map(Fp::abs).reduce_max())
-            .shl(Texture::DIM_L2 as u32)
-            < Fp::from_i32(4)
-        {
-            self.0
-        } else {
-            self.1
-        }
+        self.cache.get_entry(
+            if uv_dx
+                .map(Fp::abs)
+                .reduce_max()
+                .max(uv_dy.map(Fp::abs).reduce_max())
+                .shl(Texture::DIM_L2 as u32)
+                < Fp::from_i32(4)
+            {
+                self.m0
+            } else {
+                self.m1
+            },
+            usage,
+        )
     }
     #[inline(always)]
     fn sample(selection: &Self::Selected, uv: Vec2<Fp<UV_BITS>>) -> Option<u16> {
         let uv_tiled = uv.map(|e| e.shl(Texture::DIM_L2 as u32).int() as u32 % Texture::DIM as u32);
         let uv_idx = uv_tiled.y * Texture::DIM as u32 + uv_tiled.x;
-        let texel = unsafe { *selection.texels.get_unchecked(uv_idx as usize) };
+        let texel = unsafe { selection.add(uv_idx as usize).read() };
         if texel & 0x8000 != 0 {
             Some(texel)
         } else {
@@ -47,10 +156,18 @@ impl Filler for TextureFill {
     }
 }
 
+#[derive(Copy, Clone)]
+pub struct FlatFill(pub u16);
+
 impl Filler for FlatFill {
     type Selected = u16;
     #[inline(always)]
-    fn select(&self, uv_dx: Vec2<Fp<UV_BITS>>, uv_dy: Vec2<Fp<UV_BITS>>) -> Self::Selected {
+    fn select(
+        &self,
+        uv_dx: Vec2<Fp<UV_BITS>>,
+        uv_dy: Vec2<Fp<UV_BITS>>,
+        usage: u32,
+    ) -> Self::Selected {
         self.0 | 0x8000
     }
     #[inline(always)]
@@ -153,6 +270,17 @@ impl Fb {
         let (dx_a, dy_a) = get_deltas(b, c);
         let (dx_b, dy_b) = get_deltas(c, a);
 
+        // let inv = (1 << 13) / (area >> 3).max(1);
+        // let uv_dx = Vec3::new(uv_a, uv_b, uv_c).map2(
+        //     Vec3::new(dx_a, dx_b, dx_c),
+        //     |uv, dx| uv * Fp::from_raw(dx * inv).shr(8)
+        // )
+        //     .sum();
+        // let uv_dy = Vec3::new(uv_a, uv_b, uv_c).map2(
+        //     Vec3::new(dy_a, dy_b, dy_c),
+        //     |uv, dy| uv * Fp::from_raw(dy * inv).shr(8)
+        // )
+        //     .sum();
         let prec = 8; // Precision of division, used to speed things up
         let div = Fp::from_i32(area).shr(prec);
         let uv_dx = (uv_a.map(|e| e * dx_a) + uv_b.map(|e| e * dx_b) + uv_c.map(|e| e * dx_c))
@@ -162,7 +290,7 @@ impl Fb {
             .map(|e| e.shr(prec))
             / div;
 
-        let selection = fill.select(uv_dx, uv_dy);
+        let selection = fill.select(uv_dx, uv_dy, area as u32);
 
         let raster_start = metrics.raster_timer.start();
 
@@ -181,6 +309,7 @@ impl Fb {
         let uv_dx = uv_dx;
         let mut uv_dx_row = uv_dx * dx.start.conv() + uv_dy;
         let mut uv = uv_b;
+        let prng = a.x as u16 | (b.x as u16) << 6 | (c.x as u16) << 12;
 
         #[inline]
         unsafe fn fill_scanline<F: Filler>(
@@ -190,6 +319,7 @@ impl Fb {
             mut uv: Vec2<Fp>,
             uv_dx: Vec2<Fp>,
             x_bounds: (i32, i32),
+            prng: u16,
             metrics: &Metrics,
         ) {
             let mut ptr = row_ptr.add(x_range.start.int().max(x_bounds.0) as usize);
@@ -201,18 +331,33 @@ impl Fb {
                     if let Some(sample) = F::sample(&selection, uv) {
                         ptr.write(sample);
                     }
+                    // ptr.write(prng);
                     metrics.pixels_drawn.count(1);
                 }
                 metrics.pixels_tested.count(1);
 
                 uv += uv_dx;
                 ptr = ptr.add(1);
+
+                #[cfg(feature = "capture_frame")]
+                for _ in 0..25000 {
+                    black_box(());
+                }
             }
         }
 
         // Fill top half of triangle
         while y < next_y {
-            fill_scanline::<F>(row_ptr, x.clone(), &selection, uv, uv_dx, x_bounds, metrics);
+            fill_scanline::<F>(
+                row_ptr,
+                x.clone(),
+                &selection,
+                uv,
+                uv_dx,
+                x_bounds,
+                prng,
+                metrics,
+            );
 
             x.start += dx.start;
             x.end += dx.end;
@@ -234,7 +379,16 @@ impl Fb {
 
         // Fill bottom half of triangle
         while y < last_y {
-            fill_scanline::<F>(row_ptr, x.clone(), &selection, uv, uv_dx, x_bounds, metrics);
+            fill_scanline::<F>(
+                row_ptr,
+                x.clone(),
+                &selection,
+                uv,
+                uv_dx,
+                x_bounds,
+                prng,
+                metrics,
+            );
 
             x.start += dx.start;
             x.end += dx.end;
@@ -285,20 +439,12 @@ impl Fb {
         let draw_start = metrics.draw_timer.start();
         unsafe {
             match fill {
-                Fill::Flat(col) => {
-                    self.put_tri(a, b, c, uv_a, uv_b, uv_c, FlatFill(col), x_bounds, metrics)
+                Fill::Flat(flat) => {
+                    self.put_tri(a, b, c, uv_a, uv_b, uv_c, flat, x_bounds, metrics)
                 }
-                Fill::Texture(t0, t1) => self.put_tri(
-                    a,
-                    b,
-                    c,
-                    uv_a,
-                    uv_b,
-                    uv_c,
-                    TextureFill(t0, t1),
-                    x_bounds,
-                    metrics,
-                ),
+                Fill::Texture(tex) => {
+                    self.put_tri(a, b, c, uv_a, uv_b, uv_c, tex, x_bounds, metrics)
+                }
             }
         }
         metrics.draw_timer.stop(draw_start);

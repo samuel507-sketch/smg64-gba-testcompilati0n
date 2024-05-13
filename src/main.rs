@@ -3,7 +3,8 @@
     core_intrinsics,
     const_fn_floating_point_arithmetic,
     inline_const,
-    cell_update
+    cell_update,
+    generic_arg_infer
 )]
 #![allow(incomplete_features, internal_features)]
 #![no_std]
@@ -18,7 +19,7 @@ mod util;
 
 use crate::{
     camera::{Camera, CameraOutput},
-    draw::{Fb, Fill},
+    draw::{Fb, Fill, FlatFill, TextureCache, TextureFill},
     figure::FigureId,
     phys::Mario,
     stage::StageId,
@@ -36,6 +37,7 @@ use core::{
     hint::black_box,
     intrinsics::likely,
     ops::{Range, RangeInclusive},
+    ptr::NonNull,
 };
 use gba::prelude::*;
 use micromath::F32Ext;
@@ -148,7 +150,7 @@ extern "C" fn main() -> ! {
         // Physics
         let phys_start = metrics.phys_timer.start();
         {
-            mario.tick(dt, &stage);
+            mario.tick(dt, &stage.data);
 
             // Orient camera toward Mario
             camera.ori.x = Fp::from_f32(
@@ -184,7 +186,12 @@ extern "C" fn main() -> ! {
             BG2PA.write(const { Fixed::<i16, 8>::from_raw((256.0 * Fb::W as f32 / 240.0) as i16) });
             BG2PD.write(const { Fixed::<i16, 8>::from_raw((256.0 * Fb::H as f32 / 160.0) as i16) });
 
-            let fb = Fb::new(VIDEO5_VRAM.get_frame(flip as usize).unwrap());
+            let frame_idx = if cfg!(feature = "capture_frame") {
+                (!flip) as usize
+            } else {
+                flip as usize
+            };
+            let fb = Fb::new(VIDEO5_VRAM.get_frame(frame_idx).unwrap());
 
             fb.clear(Color::CYAN);
 
@@ -207,13 +214,14 @@ extern "C" fn main() -> ! {
                         Vec2::zero(), // TODO
                         Vec2::zero(), // TODO
                         Vec2::zero(), // TODO
-                        Fill::Flat(Color::BLACK.0),
+                        Fill::Flat(FlatFill(Color::BLACK.0)),
                         &metrics,
                     );
                 }
             }
 
-            stage::render(&stage, &cam_output, fb, &metrics);
+            stage::render(&stage.data, &stage.tex_cache, &cam_output, fb, &metrics);
+            stage.tex_cache.refresh();
         }
         metrics.render_timer.stop(render_start);
 

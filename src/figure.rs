@@ -28,6 +28,8 @@ pub fn render(
 ) {
     let (axis, _, axis_test) = util::closest_axis(&figure.axes, cam_output);
 
+    let tex_cache = TextureCache::new(&figure.textures, [None; 4]);
+
     for e in axis {
         let tri = unsafe { &figure.tris.get_unchecked(e.tri_idx as usize) };
 
@@ -45,12 +47,13 @@ pub fn render(
         let draw_start = black_box(TIMER2_COUNT.read());
 
         let fill = if tri.color & 0x8000 != 0 {
-            Fill::Texture(
-                index(&figure.textures, tri.tex_m0 as usize),
-                index(&figure.textures, tri.tex_m1 as usize),
-            )
+            Fill::Texture(TextureFill {
+                cache: &tex_cache,
+                m0: tri.tex_m0 as usize,
+                m1: tri.tex_m1 as usize,
+            })
         } else {
-            Fill::Flat(tri.color)
+            Fill::Flat(FlatFill(tri.color))
         };
 
         let clip_start = metrics.clip_timer.start();
