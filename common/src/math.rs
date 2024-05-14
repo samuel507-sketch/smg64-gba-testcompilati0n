@@ -375,6 +375,13 @@ impl<const B: u32> core::ops::Mul<i32> for Fp<B> {
     }
 }
 
+impl<const B: u32> core::ops::Div<i32> for Fp<B> {
+    type Output = Self;
+    fn div(self, other: i32) -> Self::Output {
+        Self::from_raw(self.to_raw() / other)
+    }
+}
+
 impl<const B: u32> vek::ops::MulAdd for Fp<B> {
     type Output = Self;
 

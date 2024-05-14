@@ -1,6 +1,6 @@
 use super::*;
 
-pub struct Mario {
+pub struct Player {
     // State
     pub pos: Vec3<Fp>,
     pub vel: Vec3<Fp>,
@@ -11,7 +11,7 @@ pub struct Mario {
     pub old_pos: Vec3<Fp>,
 }
 
-impl Mario {
+impl Player {
     pub fn new() -> Self {
         let pos = Vec3::new(Fp::zero(), Fp::zero(), Fp::from_i32(3));
         Self {
@@ -27,7 +27,7 @@ impl Mario {
     pub fn tick(&mut self, dt: Fp, stage: &Stage) {
         self.pos += self.vel * dt;
 
-        let foot = Fp::from_f32(0.01);
+        let foot = Fp::from_f32(0.025);
         let mid = Fp::from_f32(0.2);
 
         // Collide with surfaces

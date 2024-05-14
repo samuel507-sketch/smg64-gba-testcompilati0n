@@ -21,7 +21,7 @@ use crate::{
     camera::{Camera, CameraOutput},
     draw::{Fb, Fill, FlatFill, TextureCache, TextureFill},
     figure::FigureId,
-    phys::Mario,
+    phys::Player,
     stage::StageId,
     util::{index, GlobalState, Metrics},
 };
@@ -98,7 +98,7 @@ extern "C" fn main() -> ! {
 
     let mut dt = Fp::from_f32(1.0 / 30.0); // Optimistic!
 
-    let mut mario = Mario::new();
+    let mut player = Player::new();
 
     loop {
         metrics.new_frame();
@@ -113,14 +113,14 @@ extern "C" fn main() -> ! {
                     StageId::Castle => StageId::BobombBattlefield,
                 };
                 stage = stage::load(current_stage);
-                mario = Mario::new();
+                player = Player::new();
             }
 
             if keys.l() {
-                mario.pos.z -= Fp::from_f32(10.0) * dt;
+                player.pos.z -= Fp::from_f32(10.0) * dt;
             }
             if keys.r() {
-                mario.pos.z += Fp::from_f32(10.0) * dt;
+                player.pos.z += Fp::from_f32(10.0) * dt;
             }
 
             // Handle input
@@ -137,28 +137,28 @@ extern "C" fn main() -> ! {
                 let amount_y = Fp::from_f32(keys.up() as i32 as f32 - keys.down() as i32 as f32)
                     * Fp::from_f32(3.0)
                     * dt;
-                mario.pos -= Vec3::new(
+                player.pos -= Vec3::new(
                     Fp::from_f32(dir_y.0) * amount_y + Fp::from_f32(dir_x.0) * amount_x,
                     Fp::from_f32(dir_y.1) * amount_y + Fp::from_f32(dir_x.1) * amount_x,
                     Fp::zero(),
                 );
             }
-            mario.handle_input(dt, keys);
+            player.handle_input(dt, keys);
         }
         metrics.input_timer.stop(input_start);
 
         // Physics
         let phys_start = metrics.phys_timer.start();
         {
-            mario.tick(dt, &stage.data);
+            player.tick(dt, &stage.data);
 
-            // Orient camera toward Mario
+            // Orient camera toward player
             camera.ori.x = Fp::from_f32(
-                (camera.pos.x - mario.pos.x)
+                (camera.pos.x - player.pos.x)
                     .to_f32()
-                    .atan2((mario.pos.y - camera.pos.y).to_f32()),
+                    .atan2((player.pos.y - camera.pos.y).to_f32()),
             );
-            let focus = mario.pos.xy();
+            let focus = player.pos.xy();
             if (camera.pos.xy() - focus).magnitude_squared() > Fp::from_f32(1.5.powi(2)) {
                 camera.pos = (focus + (camera.pos.xy() - focus).normalized() * Fp::from_f32(1.5))
                     .with_z(camera.pos.z);
@@ -167,7 +167,7 @@ extern "C" fn main() -> ! {
                 camera.pos = (focus + (camera.pos.xy() - focus).normalized() * Fp::from_f32(1.1))
                     .with_z(camera.pos.z);
             }
-            camera.pos.z = mario.pos.z + Fp::from_f32(0.75);
+            camera.pos.z = player.pos.z + Fp::from_f32(0.75);
         }
         metrics.phys_timer.stop(phys_start);
 
@@ -195,17 +195,22 @@ extern "C" fn main() -> ! {
 
             fb.clear(Color::CYAN);
 
+            #[cfg(feature = "capture_frame")]
+            for _ in 0..2000000 {
+                black_box(());
+            }
+
             let cam_output = camera.to_output();
 
             // player
             {
-                let mario_figure = figure::load(FigureId::Mario);
-                figure::render(&mario_figure, mario.pos, &cam_output, fb, &metrics);
+                let player_figure = figure::load(FigureId::Mario);
+                figure::render(&player_figure, player.pos, &cam_output, fb, &metrics);
 
-                if let Some(floor_z) = mario.floor_z {
+                if let Some(floor_z) = player.floor_z {
                     let shadow_tri = cam_output.to_screen.transform(Vec3 {
                         z: floor_z,
-                        ..mario.pos
+                        ..player.pos
                     });
                     fb.render_tri(
                         shadow_tri + Vec3::unit_y() * Fp::from_f32(0.5),
@@ -239,7 +244,8 @@ extern "C" fn main() -> ! {
             // Cycle counter is in units of 1024 = (1 << 10)
             // Fixed-point requires left shift of 8
             // So, right shift of 24 - 8 - 10 = 16
-            dt = Fp::from_i32((frame_end - last_frame) as i32 >> 6) / Fp::from_i32(256);
+            dt = (Fp::from_i32((frame_end - last_frame) as i32 >> 6) / Fp::from_i32(256))
+                .min(Fp::from_f32(1.0 / 15.0));
         }
 
         last_frame = frame_end;
