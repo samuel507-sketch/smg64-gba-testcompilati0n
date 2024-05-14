@@ -10,7 +10,7 @@
   "linker": "arm-none-eabi-ld",
   "linker-flavor": "ld",
   "linker-is-gnu": true,
-  "llvm-target": "thumbv4t-nintendo-gba",
+  "llvm-target": "armv4t-none-eabi",
   "os": "none",
   "panic-strategy": "abort",
   "relocation-model": "static",
@@ -21,7 +21,7 @@
   "max-atomic-width": 128,
   "asm-args": [
     "-mthumb-interwork",
-    "-march=armv4t",
+    "-march=armv4tdmi",
     "-mlittle-endian"
   ],
   "has-thumb-interworking": true

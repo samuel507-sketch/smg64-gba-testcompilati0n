@@ -102,7 +102,7 @@ pub trait Filler {
         uv_dy: Vec2<Fp<UV_BITS>>,
         usage: u32,
     ) -> Self::Selected;
-    fn sample(selection: &Self::Selected, uv: Vec2<Fp<UV_BITS>>) -> Option<u16>;
+    fn sample(selection: &mut Self::Selected, uv: Vec2<Fp<UV_BITS>>) -> Option<u16>;
 }
 
 #[derive(Copy, Clone)]
@@ -144,7 +144,7 @@ impl<'a> Filler for TextureFill<'a> {
         )
     }
     #[inline(always)]
-    fn sample(selection: &Self::Selected, uv: Vec2<Fp<UV_BITS>>) -> Option<u16> {
+    fn sample(selection: &mut Self::Selected, uv: Vec2<Fp<UV_BITS>>) -> Option<u16> {
         let uv_tiled = uv.map(|e| e.shl(Texture::DIM_L2 as u32).int() as u32 % Texture::DIM as u32);
         let uv_idx = uv_tiled.y * Texture::DIM as u32 + uv_tiled.x;
         let texel = unsafe { selection.add(uv_idx as usize).read() };
@@ -171,7 +171,7 @@ impl Filler for FlatFill {
         self.0 | 0x8000
     }
     #[inline(always)]
-    fn sample(selection: &Self::Selected, uv: Vec2<Fp<UV_BITS>>) -> Option<u16> {
+    fn sample(selection: &mut Self::Selected, uv: Vec2<Fp<UV_BITS>>) -> Option<u16> {
         Some(*selection)
     }
 }
@@ -286,7 +286,7 @@ impl Fb {
             .map(|e| e.shr(prec))
             / div;
 
-        let selection = fill.select(uv_dx, uv_dy, area as u32);
+        let mut selection = fill.select(uv_dx, uv_dy, area as u32);
 
         let raster_start = metrics.raster_timer.start();
 
@@ -311,7 +311,7 @@ impl Fb {
         unsafe fn fill_scanline<F: Filler>(
             row_ptr: *mut u16,
             x_range: Range<Fp>,
-            selection: &F::Selected,
+            selection: &mut F::Selected,
             mut uv: Vec2<Fp>,
             uv_dx: Vec2<Fp>,
             x_bounds: (i32, i32),
@@ -324,7 +324,7 @@ impl Fb {
             while ptr <= ptr_end {
                 let old_px = ptr.cast::<i16>().read();
                 if old_px >= 0 {
-                    if let Some(sample) = F::sample(&selection, uv) {
+                    if let Some(sample) = F::sample(selection, uv) {
                         ptr.write(sample);
                     }
                     // ptr.write(prng);
@@ -347,7 +347,7 @@ impl Fb {
             fill_scanline::<F>(
                 row_ptr,
                 x.clone(),
-                &selection,
+                &mut selection,
                 uv,
                 uv_dx,
                 x_bounds,
@@ -378,7 +378,7 @@ impl Fb {
             fill_scanline::<F>(
                 row_ptr,
                 x.clone(),
-                &selection,
+                &mut selection,
                 uv,
                 uv_dx,
                 x_bounds,
