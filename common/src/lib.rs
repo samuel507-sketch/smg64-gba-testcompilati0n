@@ -130,7 +130,7 @@ pub mod stages {
         };
     }
 
-    stage!(Castle, 2613, 871, 368);
+    stage!(Castle, 1075, 868, 362);
     stage!(BobombBattlefield, 2886, 962, 212);
 }
 

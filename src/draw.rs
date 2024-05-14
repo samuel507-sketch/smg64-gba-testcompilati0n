@@ -227,6 +227,7 @@ impl Fb {
 
     #[link_section = ".iwram"]
     #[inline(never)]
+    #[instruction_set(arm::a32)]
     pub unsafe fn put_tri<F: Filler>(
         self,
         a: Vec2<i32>,
@@ -239,36 +240,31 @@ impl Fb {
         x_bounds: (i32, i32),
         metrics: &Metrics,
     ) {
-        let area = (c.y - a.y) * (b.x - a.x) - (c.x - a.x) * (b.y - a.y);
+        // Order polygons so that the top is in the middle
+        // Required for future steps
+        let min_y = a.y.min(b.y).min(c.y);
+        let (a, b, c, uv_a, uv_b, uv_c) = if min_y == a.y {
+            (c, a, b, uv_c, uv_a, uv_b)
+        } else if min_y == b.y {
+            (a, b, c, uv_a, uv_b, uv_c)
+        } else {
+            (b, c, a, uv_b, uv_c, uv_a)
+        };
+
+        let dab = a - b;
+        let dbc = b - c;
+        let dac = a - c;
+
+        let area = dac.y * dab.x - dac.x * dab.y;
 
         // Backface culling
         if area <= 0 {
             return;
         }
 
-        let min = Vec2::<i32>::min(Vec2::min(a, b), c);
-        let max = Vec2::<i32>::max(Vec2::max(a, b), c);
-
-        // Order polygons so that the top is in the middle
-        // Required for future steps
-        let (a, b, c, uv_a, uv_b, uv_c) = if min.y == a.y {
-            (c, a, b, uv_c, uv_a, uv_b)
-        } else if min.y == b.y {
-            (a, b, c, uv_a, uv_b, uv_c)
-        } else {
-            (b, c, a, uv_b, uv_c, uv_a)
-        };
-
-        #[inline(always)]
-        fn get_deltas(a: Vec2<i32>, b: Vec2<i32>) -> (i32, i32) {
-            let dx = a.y - b.y;
-            let dy = b.x - a.x;
-            (dx, dy)
-        }
-
-        let (dx_c, dy_c) = get_deltas(a, b);
-        let (dx_a, dy_a) = get_deltas(b, c);
-        let (dx_b, dy_b) = get_deltas(c, a);
+        let (dx_c, dy_c) = (dab.y, -dab.x);
+        let (dx_a, dy_a) = (dbc.y, -dbc.x);
+        let (dx_b, dy_b) = (-dac.y, dac.x);
 
         // let inv = (1 << 13) / (area >> 3).max(1);
         // let uv_dx = Vec3::new(uv_a, uv_b, uv_c).map2(

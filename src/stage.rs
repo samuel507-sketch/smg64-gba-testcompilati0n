@@ -12,7 +12,7 @@ pub fn load(id: StageId) -> StageState {
 
     let data = match id {
         StageId::Castle => {
-            static DATA: Align<[u8; 832056]> = Align(*include_bytes!("../processed/castle.data"));
+            static DATA: Align<[u8; 810324]> = Align(*include_bytes!("../processed/castle.data"));
             bytemuck::from_bytes::<common::stages::Castle>(&DATA.0[..]).as_stage()
         }
         StageId::BobombBattlefield => {
@@ -60,24 +60,23 @@ pub fn render(
     let (axis, _, axis_test) = util::closest_axis(&stage.axes, cam_output);
 
     struct PointBuf {
-        is_visible: [bool; MAX_POINTS],
+        is_computed: [bool; MAX_POINTS],
         entries: [Vec3<i16>; MAX_POINTS],
     }
 
     const MAX_POINTS: usize = 4096;
     #[link_section = ".ewram"]
     static POINTS: GlobalState<PointBuf> = GlobalState::new(PointBuf {
-        is_visible: [false; MAX_POINTS],
+        is_computed: [false; MAX_POINTS],
         entries: [Vec3::new(0, 0, 0); MAX_POINTS],
     });
     let points = unsafe { POINTS.get_mut_unchecked() };
 
-    let transform_start = metrics.transform_timer.start();
-
     // Reset points buffer
-    points.is_visible.fill(false);
+    points.is_computed.fill(false);
 
     // Mark vertices according to visibility
+    let transform_start = metrics.transform_timer.start();
     for e in axis {
         if Fp::from_i32(e.axis_test as i32) / Fp::from_i32(256) < axis_test {
             continue;
@@ -113,23 +112,22 @@ pub fn render(
             continue;
         }
 
-        points.is_visible[tri.a.point as usize] = true;
-        points.is_visible[tri.b.point as usize] = true;
-        points.is_visible[tri.c.point as usize] = true;
-    }
-
-    // Transform vertices
-    for (i, p) in stage.points.iter().enumerate() {
-        if *index(&points.is_visible, i) {
-            let pos = p.pos_fixed();
-            points.entries[i] = cam_output
-                .to_screen
-                .transform(pos)
-                .map(|e| e.shl(6).int() as i16);
-            metrics.points_transformed.count(1);
+        // Transform vertices to screen space
+        for (pos, point) in [
+            (a, tri.a.point as usize),
+            (b, tri.b.point as usize),
+            (c, tri.c.point as usize),
+        ] {
+            if !points.is_computed[point] {
+                points.is_computed[point] = true;
+                points.entries[point] = cam_output
+                    .to_screen
+                    .transform(pos)
+                    .map(|e| e.shl(6).int() as i16);
+                metrics.points_transformed.count(1);
+            }
         }
     }
-
     metrics.transform_timer.stop(transform_start);
 
     for e in axis {
@@ -139,9 +137,9 @@ pub fn render(
 
         let tri = unsafe { &stage.tris.get_unchecked(e.tri_idx as usize) };
 
-        if !*index(&points.is_visible, tri.a.point as usize)
-            || !*index(&points.is_visible, tri.b.point as usize)
-            || !*index(&points.is_visible, tri.c.point as usize)
+        if !*index(&points.is_computed, tri.a.point as usize)
+            || !*index(&points.is_computed, tri.b.point as usize)
+            || !*index(&points.is_computed, tri.c.point as usize)
         {
             continue;
         }
