@@ -234,6 +234,206 @@ impl Fb {
     }
 
     #[link_section = ".iwram"]
+    #[inline(always)]
+    #[instruction_set(arm::a32)]
+    pub unsafe fn put_small_tri<F: Filler>(
+        self,
+        a: Vec2<i32>,
+        b: Vec2<i32>,
+        c: Vec2<i32>,
+        uv_a: Vec2<Fp<UV_BITS>>,
+        uv_b: Vec2<Fp<UV_BITS>>,
+        uv_c: Vec2<Fp<UV_BITS>>,
+        fill: F,
+        metrics: &Metrics,
+    ) {
+        let min = Vec2::<i32>::max(Vec2::min(Vec2::min(a, b), c), Vec2::zero());
+        let max = Vec2::<i32>::min(
+            Vec2::max(Vec2::max(a, b), c),
+            Vec2::new(Fb::W as i32, Fb::H as i32),
+        );
+        let sz = max - min;
+
+        if sz.x <= 0 || sz.y <= 0 {
+            return;
+        }
+
+        // Order polygons so that the top is in the middle
+        let (a, b, c, uv_a, uv_b, uv_c) = if min.y == a.y {
+            (c, a, b, uv_c, uv_a, uv_b)
+        } else if min.y == b.y {
+            (a, b, c, uv_a, uv_b, uv_c)
+        } else {
+            (b, c, a, uv_b, uv_c, uv_a)
+        };
+
+        #[inline(always)]
+        fn edge(a: Vec2<i32>, b: Vec2<i32>, p: Vec2<i32>) -> i32 {
+            (p.x - b.x) * (a.y - b.y) - (p.y - b.y) * (a.x - b.x)
+        }
+        #[inline(always)]
+        fn dx(a: Vec2<i32>, b: Vec2<i32>) -> i32 {
+            a.y - b.y
+        }
+        #[inline(always)]
+        fn dy(a: Vec2<i32>, b: Vec2<i32>) -> i32 {
+            b.x - a.x
+        }
+
+        let area = edge(a, b, c);
+        if area <= 0 {
+            return;
+        }
+
+        let mut edge_a = edge(b, c, min);
+        let mut edge_b = edge(c, a, min);
+        let mut edge_c = edge(a, b, min);
+
+        let dx_a = dx(b, c);
+        let dx_b = dx(c, a);
+        let dx_c = dx(a, b);
+
+        let dy_a = dy(b, c);
+        let dy_b = dy(c, a);
+        let dy_c = dy(a, b);
+
+        let dn_a = dy_a - dx_a * sz.x;
+        let dn_b = dy_b - dx_b * sz.x;
+        let dn_c = dy_c - dx_c * sz.x;
+
+        #[inline(always)]
+        fn uv_at(
+            p: Vec2<i32>,
+            a: Vec2<i32>,
+            b: Vec2<i32>,
+            c: Vec2<i32>,
+            uv_a: Vec2<Fp<UV_BITS>>,
+            uv_b: Vec2<Fp<UV_BITS>>,
+            uv_c: Vec2<Fp<UV_BITS>>,
+        ) -> Vec2<Fp<UV_BITS>> {
+            let edge_a = edge(b, c, p);
+            let edge_b = edge(c, a, p);
+            let edge_c = edge(a, b, p);
+            (uv_a * Fp::from_i32(edge_a)
+                + uv_b * Fp::from_i32(edge_b)
+                + uv_c * Fp::from_i32(edge_c))
+        }
+
+        #[inline(always)]
+        fn uv_diff(
+            diff: Vec2<i32>,
+            a: Vec2<i32>,
+            b: Vec2<i32>,
+            c: Vec2<i32>,
+            uv_a: Vec2<Fp<UV_BITS>>,
+            uv_b: Vec2<Fp<UV_BITS>>,
+            uv_c: Vec2<Fp<UV_BITS>>,
+        ) -> Vec2<Fp<UV_BITS>> {
+            #[inline(always)]
+            fn edge_diff(a: Vec2<i32>, b: Vec2<i32>, diff: Vec2<i32>) -> i32 {
+                diff.x * (a.y - b.y) - diff.y * (a.x - b.x)
+            }
+
+            let edge_diff_a = edge_diff(b, c, diff);
+            let edge_diff_b = edge_diff(c, a, diff);
+            let edge_diff_c = edge_diff(a, b, diff);
+            (uv_a * Fp::from_i32(edge_diff_a)
+                + uv_b * Fp::from_i32(edge_diff_b)
+                + uv_c * Fp::from_i32(edge_diff_c))
+        }
+
+        #[inline(always)]
+        fn uv_diff_x(
+            diff_x: i32,
+            a: Vec2<i32>,
+            b: Vec2<i32>,
+            c: Vec2<i32>,
+            uv_a: Vec2<Fp<UV_BITS>>,
+            uv_b: Vec2<Fp<UV_BITS>>,
+            uv_c: Vec2<Fp<UV_BITS>>,
+        ) -> Vec2<Fp<UV_BITS>> {
+            #[inline(always)]
+            fn edge_diff(a: Vec2<i32>, b: Vec2<i32>, diff_x: i32) -> i32 {
+                diff_x * (a.y - b.y)
+            }
+
+            let edge_diff_a = edge_diff(b, c, diff_x);
+            let edge_diff_b = edge_diff(c, a, diff_x);
+            let edge_diff_c = edge_diff(a, b, diff_x);
+            (uv_a * Fp::from_i32(edge_diff_a)
+                + uv_b * Fp::from_i32(edge_diff_b)
+                + uv_c * Fp::from_i32(edge_diff_c))
+        }
+
+        #[inline(always)]
+        fn uv_diff_y(
+            diff_y: i32,
+            a: Vec2<i32>,
+            b: Vec2<i32>,
+            c: Vec2<i32>,
+            uv_a: Vec2<Fp<UV_BITS>>,
+            uv_b: Vec2<Fp<UV_BITS>>,
+            uv_c: Vec2<Fp<UV_BITS>>,
+        ) -> Vec2<Fp<UV_BITS>> {
+            #[inline(always)]
+            fn edge_diff(a: Vec2<i32>, b: Vec2<i32>, diff_y: i32) -> i32 {
+                diff_y * (b.x - a.x)
+            }
+
+            let edge_diff_a = edge_diff(b, c, diff_y);
+            let edge_diff_b = edge_diff(c, a, diff_y);
+            let edge_diff_c = edge_diff(a, b, diff_y);
+            (uv_a * Fp::from_i32(edge_diff_a)
+                + uv_b * Fp::from_i32(edge_diff_b)
+                + uv_c * Fp::from_i32(edge_diff_c))
+        }
+
+        let uv_min = uv_at(min, a, b, c, uv_a, uv_b, uv_c);
+        let uv_r = uv_diff_x(sz.x, a, b, c, uv_a, uv_b, uv_c);
+        let uv_d = uv_diff_y(sz.y, a, b, c, uv_a, uv_b, uv_c);
+        let mut uv = uv_min / Fp::from_i32(area);
+        let uv_dx = uv_r / (Fp::from_i32(area) * Fp::from_i32(sz.x));
+        let uv_dy = uv_d / (Fp::from_i32(area) * Fp::from_i32(sz.y));
+        let uv_dn = uv_dy - uv_dx * Fp::from_i32(sz.x);
+
+        let prng = a.x as u16 | (b.x as u16) << 6 | (c.x as u16) << 12;
+        let mut selection = fill.select(uv_dx, uv_dy, area as u32);
+
+        let raster_start = metrics.raster_timer.start();
+
+        let mut y = min.y;
+        let mut ptr = self.ptr_at(min.x as usize, min.y as usize);
+        while y < max.y {
+            let ptr_end = ptr.add(sz.x as usize);
+            while ptr != ptr_end {
+                if (edge_a | edge_b | edge_c) >= 0 {
+                    if ptr.cast::<i16>().read() >= 0 {
+                        if let Some(sample) = F::sample(&mut selection, uv) {
+                            ptr.cast::<u16>().write(sample);
+                        }
+                        metrics.pixels_drawn.count(1);
+                    }
+                    metrics.pixels_tested.count(1);
+                }
+                edge_a += dx_a;
+                edge_b += dx_b;
+                edge_c += dx_c;
+                uv += uv_dx;
+                ptr = ptr.add(1);
+            }
+
+            edge_a += dn_a;
+            edge_b += dn_b;
+            edge_c += dn_c;
+            uv += uv_dn;
+            ptr = ptr.add(Fb::STRIDE - sz.x as usize);
+            y += 1;
+        }
+
+        metrics.raster_timer.stop(raster_start);
+    }
+
+    #[link_section = ".iwram"]
     #[inline(never)]
     #[instruction_set(arm::a32)]
     pub unsafe fn put_tri<F: Filler>(
@@ -247,6 +447,8 @@ impl Fb {
         fill: F,
         metrics: &Metrics,
     ) {
+        return self.put_small_tri(a, b, c, uv_a, uv_b, uv_c, fill, metrics);
+
         let min = Vec2::<i32>::min(Vec2::min(a, b), c);
         let max = Vec2::<i32>::max(Vec2::max(a, b), c);
 
@@ -270,6 +472,10 @@ impl Fb {
         let dac = a - c;
 
         let area = dac.y * dab.x - dac.x * dab.y;
+
+        // if area < 10 {
+        //     return self.put_small_tri(a, b, c, uv_a, uv_b, uv_c, fill, metrics);
+        // }
 
         // Backface culling
         if area <= 0 {
@@ -307,7 +513,6 @@ impl Fb {
             delta(Fp::from_i32(b.x), Fp::from_i32(c.x), c.y - b.y),
         );
         let (next_y, last_y) = if a.y < c.y { (a.y, c.y) } else { (c.y, a.y) };
-        let mut row_ptr = self.ptr_at(0, y as usize) as *mut u16;
         let mut uv_row = uv_dx * dx.0.conv() + uv_dy;
         let mut uv = uv_b;
 
@@ -349,12 +554,21 @@ impl Fb {
 
         // Fill top half of triangle
         while y < next_y {
-            fill_scanline::<F>(row_ptr, x.clone(), &mut selection, uv, uv_dx, prng, metrics);
+            // if y >= 0 && y < Fb::H as i32 {
+            fill_scanline::<F>(
+                self.ptr_at(0, y as usize) as *mut u16,
+                x.clone(),
+                &mut selection,
+                uv,
+                uv_dx,
+                prng,
+                metrics,
+            );
+            // }
 
             x.0 += dx.0;
             x.1 += dx.1;
             uv += uv_row;
-            row_ptr = row_ptr.add(Self::STRIDE);
             y += 1;
         }
 
@@ -370,12 +584,21 @@ impl Fb {
 
         // Fill bottom half of triangle
         while y < last_y {
-            fill_scanline::<F>(row_ptr, x.clone(), &mut selection, uv, uv_dx, prng, metrics);
+            // if y >= 0 && y < Fb::H as i32 {
+            fill_scanline::<F>(
+                self.ptr_at(0, y as usize) as *mut u16,
+                x.clone(),
+                &mut selection,
+                uv,
+                uv_dx,
+                prng,
+                metrics,
+            );
+            // }
 
             x.0 += dx.0;
             x.1 += dx.1;
             uv += uv_row;
-            row_ptr = row_ptr.add(Self::STRIDE);
             y += 1;
         }
 
@@ -397,10 +620,10 @@ impl Fb {
         metrics: &Metrics,
     ) {
         let to_px = |p: Vec3<Fp>| {
-            // SAFETY: We already clipped anything off-screen
+            // SAFETY: We already clipped anything in front of the near plane
             // The shifts give us extra precision
-            let stretch_x = unsafe { recip::<{ Self::HALF_W * 8 }>(p.z.shl(3).int().min(2047)) };
-            let stretch_y = unsafe { recip::<{ Self::HALF_H * 8 }>(p.z.shl(3).int().min(2047)) };
+            let stretch_x = unsafe { recip::<{ Self::HALF_W << 3 }>(p.z.shl(3).int().min(2047)) };
+            let stretch_y = unsafe { recip::<{ Self::HALF_H << 3 }>(p.z.shl(3).int().min(2047)) };
 
             Vec2::new(
                 (p.x * stretch_x).int() + Fb::HALF_W,
@@ -412,9 +635,16 @@ impl Fb {
         let mut b = to_px(b);
         let mut c = to_px(c);
 
-        a.y = a.y.clamp(0, Fb::H as i32);
-        b.y = b.y.clamp(0, Fb::H as i32);
-        c.y = c.y.clamp(0, Fb::H as i32);
+        // if !(-128..Fb::H as i32 + 128).contains(&a.y)
+        //     || !(-128..Fb::H as i32 + 128).contains(&b.y)
+        //     || !(-128..Fb::H as i32 + 128).contains(&c.y)
+        // {
+        //     return;
+        // }
+
+        // a.y = a.y.clamp(-512, Fb::H as i32 + 512);
+        // b.y = b.y.clamp(-512, Fb::H as i32 + 512);
+        // c.y = c.y.clamp(-512, Fb::H as i32 + 512);
 
         let draw_start = metrics.draw_timer.start();
         unsafe {
@@ -486,25 +716,25 @@ impl Fb {
             &pn,
             |p| p.z < Fp::one(),
             |tri| {
-                tri.clip_side(
+                // tri.clip_side(
+                //     metrics,
+                //     &pt,
+                //     |p| p.y > p.z,
+                //     |tri| {
+                //         tri.clip_side(
+                //             metrics,
+                //             &pb,
+                //             |p| -p.y > p.z,
+                //             |tri| {
+                metrics.clip_timer.stop(clip_start);
+                self.render_tri_clipped(
+                    tri.a.pos, tri.b.pos, tri.c.pos, tri.a.attr, tri.b.attr, tri.c.attr, fill,
                     metrics,
-                    &pt,
-                    |p| p.y > p.z,
-                    |tri| {
-                        tri.clip_side(
-                            metrics,
-                            &pb,
-                            |p| -p.y > p.z,
-                            |tri| {
-                                metrics.clip_timer.stop(clip_start);
-                                self.render_tri_clipped(
-                                    tri.a.pos, tri.b.pos, tri.c.pos, tri.a.attr, tri.b.attr,
-                                    tri.c.attr, fill, metrics,
-                                );
-                            },
-                        )
-                    },
-                )
+                );
+                //             },
+                //         )
+                //     },
+                // )
             },
         );
     }
