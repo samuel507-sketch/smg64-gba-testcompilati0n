@@ -447,7 +447,7 @@ impl Fb {
         fill: F,
         metrics: &Metrics,
     ) {
-        return self.put_small_tri(a, b, c, uv_a, uv_b, uv_c, fill, metrics);
+        // return self.put_small_tri(a, b, c, uv_a, uv_b, uv_c, fill, metrics);
 
         let min = Vec2::<i32>::min(Vec2::min(a, b), c);
         let max = Vec2::<i32>::max(Vec2::max(a, b), c);
@@ -554,17 +554,17 @@ impl Fb {
 
         // Fill top half of triangle
         while y < next_y {
-            // if y >= 0 && y < Fb::H as i32 {
-            fill_scanline::<F>(
-                self.ptr_at(0, y as usize) as *mut u16,
-                x.clone(),
-                &mut selection,
-                uv,
-                uv_dx,
-                prng,
-                metrics,
-            );
-            // }
+            if y >= 0 && y < Fb::H as i32 {
+                fill_scanline::<F>(
+                    self.ptr_at(0, y as usize) as *mut u16,
+                    x.clone(),
+                    &mut selection,
+                    uv,
+                    uv_dx,
+                    prng,
+                    metrics,
+                );
+            }
 
             x.0 += dx.0;
             x.1 += dx.1;
@@ -584,17 +584,17 @@ impl Fb {
 
         // Fill bottom half of triangle
         while y < last_y {
-            // if y >= 0 && y < Fb::H as i32 {
-            fill_scanline::<F>(
-                self.ptr_at(0, y as usize) as *mut u16,
-                x.clone(),
-                &mut selection,
-                uv,
-                uv_dx,
-                prng,
-                metrics,
-            );
-            // }
+            if y >= 0 && y < Fb::H as i32 {
+                fill_scanline::<F>(
+                    self.ptr_at(0, y as usize) as *mut u16,
+                    x.clone(),
+                    &mut selection,
+                    uv,
+                    uv_dx,
+                    prng,
+                    metrics,
+                );
+            }
 
             x.0 += dx.0;
             x.1 += dx.1;
@@ -716,25 +716,25 @@ impl Fb {
             &pn,
             |p| p.z < Fp::one(),
             |tri| {
-                // tri.clip_side(
-                //     metrics,
-                //     &pt,
-                //     |p| p.y > p.z,
-                //     |tri| {
-                //         tri.clip_side(
-                //             metrics,
-                //             &pb,
-                //             |p| -p.y > p.z,
-                //             |tri| {
-                metrics.clip_timer.stop(clip_start);
-                self.render_tri_clipped(
-                    tri.a.pos, tri.b.pos, tri.c.pos, tri.a.attr, tri.b.attr, tri.c.attr, fill,
+                tri.clip_side(
                     metrics,
-                );
-                //             },
-                //         )
-                //     },
-                // )
+                    &pt,
+                    |p| p.y > p.z,
+                    |tri| {
+                        tri.clip_side(
+                            metrics,
+                            &pb,
+                            |p| -p.y > p.z,
+                            |tri| {
+                                metrics.clip_timer.stop(clip_start);
+                                self.render_tri_clipped(
+                                    tri.a.pos, tri.b.pos, tri.c.pos, tri.a.attr, tri.b.attr,
+                                    tri.c.attr, fill, metrics,
+                                );
+                            },
+                        )
+                    },
+                )
             },
         );
     }
