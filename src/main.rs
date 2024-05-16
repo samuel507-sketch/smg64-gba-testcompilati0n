@@ -16,6 +16,7 @@ mod figure;
 mod phys;
 mod stage;
 mod util;
+mod gfx;
 
 use crate::{
     camera::{Camera, CameraOutput},
@@ -81,6 +82,24 @@ extern "C" fn main() -> ! {
             .with_scale(TimerScale::_1024)
             .with_enabled(true),
     );
+
+    let mut i = 0;
+    loop {
+        let gfx = unsafe { gfx::GRAPHICS.get_mut_unchecked() };
+        gfx.draw_frame(|frame| {
+            frame.clear(Color::CYAN);
+
+            unsafe { frame.put_tri(
+                Vec2::new(10, 10),
+                Vec2::new(80, 40),
+                Vec2::new(20, 60),
+                Color::RED,
+            ); }
+
+            VBlankIntrWait();
+        });
+        i += 1;
+    }
 
     // Magic go faster button? Might lose compatibility
     // unsafe { WAITCNT.write((WAITCNT.read() & 0b1111100000000000)
