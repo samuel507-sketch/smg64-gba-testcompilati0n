@@ -156,7 +156,7 @@ impl<'a> Filler for TextureFill<'a> {
         let uv_tiled = uv.map(|e| e.shl(Texture::DIM_L2 as u32).int() as u32 % Texture::DIM as u32);
         let uv_idx = uv_tiled.y * Texture::DIM as u32 + uv_tiled.x;
         let texel = unsafe { selection.add(uv_idx as usize).read() };
-        if texel & 0x8000 != 0 || true {
+        if texel & 0x8000 != 0 {
             Some(texel)
         } else {
             None
