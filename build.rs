@@ -54,12 +54,17 @@ impl ModelData {
 
                 let tri_idx = tris.len() as u16;
 
-                let norm = Vec3::new(
-                    tri.vertices()[0].normal().unwrap()[0],
-                    -tri.vertices()[0].normal().unwrap()[2],
-                    -tri.vertices()[0].normal().unwrap()[1],
-                )
-                .normalized();
+                let a = points[tri.vertices()[0].position_index()]
+                    .pos
+                    .map(|e| e as f32);
+                let b = points[tri.vertices()[1].position_index()]
+                    .pos
+                    .map(|e| e as f32);
+                let c = points[tri.vertices()[2].position_index()]
+                    .pos
+                    .map(|e| e as f32);
+
+                let norm = (a - b).cross(c - b).normalized();
                 let intensity = 0.6 + norm.dot(-sun_dir) * 0.4;
                 const INTENSITY_LEVELS: u32 = 16;
                 let intensity_disc = (intensity * INTENSITY_LEVELS as f32) as u32;

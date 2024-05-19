@@ -512,17 +512,17 @@ impl Fb {
 
         let mut uv = (uv_b, uv_b);
         let mut uv_row = (
-            (uv_a - uv_b).map(|e| e * recip::<1>(a.y - b.y)),
-            (uv_c - uv_b).map(|e| e * recip::<1>(c.y - b.y)),
+            (uv_a - uv_b).map(|e| e * recip::<1>(a.y - b.y).conv()),
+            (uv_c - uv_b).map(|e| e * recip::<1>(c.y - b.y).conv()),
         );
         let uv_dx = if a.y < c.y {
             let x_r = x.1 + dx.1 * (a.y - b.y);
             let uv_r = uv_b + uv_row.1 * Fp::from_i32(a.y - b.y);
-            (uv_r - uv_a) * recip::<1>(x_r.int() - a.x)
+            (uv_r - uv_a) * recip::<1>(x_r.int() - a.x).conv()
         } else {
             let x_l = x.0 + dx.0 * (c.y - b.y);
             let uv_l = uv_b + uv_row.0 * Fp::from_i32(c.y - b.y);
-            (uv_c - uv_l) * recip::<1>(c.x - x_l.int())
+            (uv_c - uv_l) * recip::<1>(c.x - x_l.int()).conv()
         };
 
         let mut selection = fill.select(uv_dx, uv_dx /*uv_dy*/, area as u32);
@@ -533,8 +533,8 @@ impl Fb {
             row_ptr: *mut u16,
             x_range: (Fp, Fp),
             selection: &mut F::Selected,
-            mut uv: Vec2<Fp>,
-            uv_dx: Vec2<Fp>,
+            mut uv: Vec2<Fp<UV_BITS>>,
+            uv_dx: Vec2<Fp<UV_BITS>>,
             // mut z: Fp,
             // z_dx: Fp,
             prng: u16,

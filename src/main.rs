@@ -295,7 +295,7 @@ extern "C" fn main() -> ! {
             // Fixed-point requires left shift of 8
             // So, right shift of 24 - 8 - 10 = 16
             dt = (Fp::from_i32((frame_end - last_frame) as i32 >> 6) / Fp::from_i32(256))
-                .min(Fp::from_f32(1.0 / 15.0));
+                .min(Fp::from_f32(1.0 / 8.0));
         }
 
         last_frame = frame_end;
