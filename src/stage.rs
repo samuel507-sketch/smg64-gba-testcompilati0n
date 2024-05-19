@@ -168,6 +168,6 @@ pub fn render(
             Fill::Flat(FlatFill(tri.color))
         };
 
-        fb.render_tri(a, b, c, uv_a, uv_b, uv_c, fill, metrics);
+        fb.render_tri(a, b, c, uv_a, uv_b, uv_c, fill, e.tri_idx as u16, metrics);
     }
 }

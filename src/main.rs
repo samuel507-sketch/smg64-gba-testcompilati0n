@@ -62,6 +62,7 @@ macro_rules! logln {
 }
 
 #[no_mangle]
+#[instruction_set(arm::t32)]
 extern "C" fn main() -> ! {
     let mut metrics = Metrics::default();
 
@@ -283,6 +284,7 @@ extern "C" fn main() -> ! {
                         Vec2::zero(), // TODO
                         Vec2::zero(), // TODO
                         Fill::Flat(FlatFill(Color::BLACK.0)),
+                        Color::BLACK.0,
                         &metrics,
                     );
                 }

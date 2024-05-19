@@ -709,6 +709,7 @@ impl Fb {
         mut uv_b: Vec2<Fp<UV_BITS>>,
         mut uv_c: Vec2<Fp<UV_BITS>>,
         fill: Fill,
+        prng: u16,
         metrics: &Metrics,
     ) {
         let to_px = |p: Vec3<Fp>| {
@@ -744,6 +745,7 @@ impl Fb {
                     self.put_tri(a, b, c, a_z, b_z, c_z, uv_a, uv_b, uv_c, flat, metrics)
                 }
                 Fill::Texture(tex) => {
+                    // self.put_tri(a, b, c, a_z, b_z, c_z, uv_a, uv_b, uv_c, FlatFill(prng), metrics)
                     self.put_tri(a, b, c, a_z, b_z, c_z, uv_a, uv_b, uv_c, tex, metrics)
                 }
             }
@@ -765,6 +767,7 @@ impl Fb {
         uv_b: Vec2<Fp<UV_BITS>>,
         uv_c: Vec2<Fp<UV_BITS>>,
         fill: Fill,
+        prng: u16,
         metrics: &Metrics,
     ) {
         let clip_start = metrics.clip_timer.start();
@@ -777,7 +780,7 @@ impl Fb {
 
         if inside_a && inside_b && inside_c {
             metrics.clip_timer.stop(clip_start);
-            self.render_tri_clipped(a, b, c, uv_a, uv_b, uv_c, fill, metrics);
+            self.render_tri_clipped(a, b, c, uv_a, uv_b, uv_c, fill, prng, metrics);
             metrics.polygons_drawn.count(1);
             return;
         } else if a.z < Fp::one() && b.z < Fp::one() && c.z < Fp::one() {
@@ -842,7 +845,7 @@ impl Fb {
                                                 metrics.clip_timer.stop(clip_start);
                                                 self.render_tri_clipped(
                                                     tri.a.pos, tri.b.pos, tri.c.pos, tri.a.attr,
-                                                    tri.b.attr, tri.c.attr, fill, metrics,
+                                                    tri.b.attr, tri.c.attr, fill, prng, metrics,
                                                 );
                                             },
                                         )
