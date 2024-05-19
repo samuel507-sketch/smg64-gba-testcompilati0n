@@ -601,7 +601,18 @@ impl Fb {
             metrics: &Metrics,
         ) {
             while *y < end {
-                fill_scanline::<F>(row_ptr, x.clone(), selection, *uv, uv_dx, *z, z_dx, metrics);
+                if *y > 0 && *y < Fb::H as i32 {
+                    fill_scanline::<F>(
+                        row_ptr,
+                        x.clone(),
+                        selection,
+                        *uv,
+                        uv_dx,
+                        *z,
+                        z_dx,
+                        metrics,
+                    );
+                }
                 x.0 += dx.0;
                 x.1 += dx.1;
                 *uv += uv_row;
@@ -712,9 +723,9 @@ impl Fb {
             )
         };
 
-        let a_z = unsafe { recip::<256>(a.z.int()) };
-        let b_z = unsafe { recip::<256>(b.z.int()) };
-        let c_z = unsafe { recip::<256>(c.z.int()) };
+        let a_z = a.z; //unsafe { recip::<256>(a.z.int()) };
+        let b_z = b.z; //unsafe { recip::<256>(b.z.int()) };
+        let c_z = c.z; //unsafe { recip::<256>(c.z.int()) };
 
         if PERSPECTIVE_TEXTURING {
             uv_a = uv_a * a_z; // * unsafe { recip::<1>(a_z.int()) };

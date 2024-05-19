@@ -24,6 +24,7 @@ impl Player {
     }
 
     #[link_section = ".iwram"]
+    #[inline(never)]
     pub fn tick(&mut self, dt: Fp, stage: &Stage) {
         self.pos += self.vel * dt;
 

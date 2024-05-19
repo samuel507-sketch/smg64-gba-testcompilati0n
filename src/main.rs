@@ -62,7 +62,6 @@ macro_rules! logln {
 }
 
 #[no_mangle]
-#[link_section = ".iwram"]
 extern "C" fn main() -> ! {
     let mut metrics = Metrics::default();
 
@@ -82,6 +81,15 @@ extern "C" fn main() -> ! {
             .with_scale(TimerScale::_1024)
             .with_enabled(true),
     );
+
+    // Speed up cartridge memory
+    // TODO: Might not be portable
+    unsafe {
+        (0x0400_0800 as *mut u32).write(0x0E000020);
+    }
+    unsafe {
+        (0x0400_0204 as *mut u32).write(0x0008 | 0x0010 | 0x4000);
+    }
 
     if false {
         let mut i = 0i32;
