@@ -61,8 +61,8 @@ impl Player {
         }
     }
 
-    pub fn handle_input(&mut self, dt: Fp, keys: KeyInput) {
-        if keys.a() && self.on_ground {
+    pub fn handle_input(&mut self, dt: Fp, keys: KeyInput, keys_change: KeyInput) {
+        if keys_change.a() && self.on_ground {
             self.vel.z = Fp::from_f32(4.0);
         }
     }

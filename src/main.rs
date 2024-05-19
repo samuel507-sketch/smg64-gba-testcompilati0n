@@ -149,14 +149,18 @@ extern "C" fn main() -> ! {
 
     let mut player = Player::new();
 
+    let mut last_keys = KEYINPUT.read();
+
     loop {
         metrics.new_frame();
 
         let input_start = metrics.input_timer.start();
         {
             let keys = KEYINPUT.read();
+            let keys_change = keys & !last_keys;
+            last_keys = keys;
 
-            if keys.select() {
+            if keys_change.select() {
                 current_stage = match current_stage {
                     StageId::BobombBattlefield => StageId::Castle,
                     StageId::Castle => StageId::CastleInterior,
@@ -193,7 +197,7 @@ extern "C" fn main() -> ! {
                     Fp::zero(),
                 );
             }
-            player.handle_input(dt, keys);
+            player.handle_input(dt, keys, keys_change);
         }
         metrics.input_timer.stop(input_start);
 
