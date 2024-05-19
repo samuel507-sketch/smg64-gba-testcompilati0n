@@ -157,6 +157,7 @@ extern "C" fn main() -> ! {
         let input_start = metrics.input_timer.start();
         {
             let keys = KEYINPUT.read();
+            // TODO: Make use of interrupt to catch change instead
             let keys_change = keys & !last_keys;
             last_keys = keys;
 

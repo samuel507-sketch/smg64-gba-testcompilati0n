@@ -184,6 +184,8 @@ impl Filler for FlatFill {
     }
 }
 
+const PERSPECTIVE_TEXTURING: bool = false;
+
 #[derive(Copy, Clone)]
 pub struct Fb(*mut Color);
 
@@ -396,7 +398,6 @@ impl Fb {
         let uv_dy = uv_d / (Fp::from_i32(area) * Fp::from_i32(sz.y));
         let uv_dn = uv_dy - uv_dx * Fp::from_i32(sz.x);
 
-        let prng = a.x as u16 | (b.x as u16) << 6 | (c.x as u16) << 12;
         let mut selection = fill.select(uv_dx, uv_dy, area as u32);
 
         let raster_start = metrics.raster_timer.start();
@@ -506,9 +507,6 @@ impl Fb {
             delta(Fp::from_i32(b.x), Fp::from_i32(a.x), a.y - b.y),
             delta(Fp::from_i32(b.x), Fp::from_i32(c.x), c.y - b.y),
         );
-        let (next_y, last_y) = if a.y < c.y { (a.y, c.y) } else { (c.y, a.y) };
-        // let mut z_row = z_dx * dx.0.conv() + z_dy;
-        // let mut z = b_z;
 
         let mut uv = (uv_b, uv_b);
         let mut uv_row = (
@@ -524,20 +522,32 @@ impl Fb {
             let uv_l = uv_b + uv_row.0 * Fp::from_i32(c.y - b.y);
             (uv_c - uv_l) * recip::<1>(c.x - x_l.int()).conv()
         };
+        let mut z = (b_z, b_z);
+        let mut z_row = (
+            (a_z - b_z) * recip::<1>(a.y - b.y).conv(),
+            (c_z - b_z) * recip::<1>(c.y - b.y).conv(),
+        );
+        let z_dx = if a.y < c.y {
+            let x_r = x.1 + dx.1 * (a.y - b.y);
+            let z_r = b_z + z_row.1 * Fp::from_i32(a.y - b.y);
+            (z_r - a_z) * recip::<1>(x_r.int() - a.x).conv()
+        } else {
+            let x_l = x.0 + dx.0 * (c.y - b.y);
+            let z_l = b_z + z_row.0 * Fp::from_i32(c.y - b.y);
+            (c_z - z_l) * recip::<1>(c.x - x_l.int()).conv()
+        };
 
         let mut selection = fill.select(uv_dx, uv_dx /*uv_dy*/, area as u32);
-        let prng = a.x as u16 | (b.x as u16) << 6 | (c.x as u16) << 12;
 
-        #[inline]
+        #[inline(always)]
         unsafe fn fill_scanline<F: Filler>(
             row_ptr: *mut u16,
             x_range: (Fp, Fp),
             selection: &mut F::Selected,
             mut uv: Vec2<Fp<UV_BITS>>,
             uv_dx: Vec2<Fp<UV_BITS>>,
-            // mut z: Fp,
-            // z_dx: Fp,
-            prng: u16,
+            mut z: Fp,
+            z_dx: Fp,
             metrics: &Metrics,
         ) {
             let mut ptr = row_ptr.add(x_range.0.int().max(0) as usize);
@@ -546,7 +556,11 @@ impl Fb {
             while ptr <= ptr_end {
                 let old_px = ptr.cast::<i16>().read();
                 if old_px >= 0 {
-                    // let uv = (uv * recip::<256>(z.int().clamp(-2047, 2047))).map(|e| e.shr(8));
+                    let uv = if PERSPECTIVE_TEXTURING {
+                        (uv * recip::<256>(z.int().clamp(-2047, 2047))).map(|e| e.shr(8))
+                    } else {
+                        uv
+                    };
                     if let Some(sample) = F::sample(selection, uv) {
                         ptr.write(sample);
                     }
@@ -560,7 +574,7 @@ impl Fb {
                 metrics.pixels_tested.count(1);
 
                 uv += uv_dx;
-                // z += z_dx;
+                z += z_dx;
                 ptr = ptr.add(1);
 
                 #[cfg(feature = "capture_frame")]
@@ -570,70 +584,103 @@ impl Fb {
             }
         }
 
-        // Fill top half of triangle
-        while y < next_y {
-            if y >= 0 && y < Fb::H as i32 {
-                fill_scanline::<F>(
-                    self.ptr_at(0, y as usize) as *mut u16,
-                    x.clone(),
-                    &mut selection,
-                    uv.0,
-                    uv_dx, //(uv.1 - uv.0) / (x.1 - x.0).max(Fp::one()),
-                    // z,
-                    // z_dx,
-                    prng,
-                    metrics,
-                );
+        #[inline(always)]
+        unsafe fn fill_half<F: Filler>(
+            mut row_ptr: *mut u16,
+            x: &mut (Fp, Fp),
+            dx: (Fp, Fp),
+            selection: &mut F::Selected,
+            uv: &mut Vec2<Fp<UV_BITS>>,
+            uv_row: Vec2<Fp<UV_BITS>>,
+            uv_dx: Vec2<Fp<UV_BITS>>,
+            z: &mut Fp,
+            z_row: Fp,
+            z_dx: Fp,
+            y: &mut i32,
+            end: i32,
+            metrics: &Metrics,
+        ) {
+            while *y < end {
+                fill_scanline::<F>(row_ptr, x.clone(), selection, *uv, uv_dx, *z, z_dx, metrics);
+                x.0 += dx.0;
+                x.1 += dx.1;
+                *uv += uv_row;
+                *z += z_row;
+                *y += 1;
+                row_ptr = row_ptr.add(Fb::STRIDE as usize);
             }
-
-            x.0 += dx.0;
-            x.1 += dx.1;
-            // uv += uv_row;
-            uv.0 += uv_row.0;
-            // uv.1 += uv_row.1;
-            // z += z_row;
-            y += 1;
         }
 
-        // Prepare for bottom half of triangle
         if a.y < c.y {
+            fill_half::<F>(
+                self.ptr_at(0, y as usize) as _,
+                &mut x,
+                dx,
+                &mut selection,
+                &mut uv.0,
+                uv_row.0,
+                uv_dx,
+                &mut z.0,
+                z_row.0,
+                z_dx,
+                &mut y,
+                a.y,
+                metrics,
+            );
             x.0 = Fp::from_i32(a.x);
             dx.0 = delta(Fp::from_i32(a.x), Fp::from_i32(c.x), c.y - a.y);
             // uv_row = uv_dx * dx.0.conv() + uv_dy;
             uv_row.0 = (uv_c - uv_a).map(|e| e / (c.y - a.y).max(1));
             uv.0 = uv_a;
-            // z_row = z_dx * dx.0.conv() + z_dy;
+            fill_half::<F>(
+                self.ptr_at(0, y as usize) as _,
+                &mut x,
+                dx,
+                &mut selection,
+                &mut uv.0,
+                uv_row.0,
+                uv_dx,
+                &mut z.0,
+                z_row.0,
+                z_dx,
+                &mut y,
+                c.y,
+                metrics,
+            );
         } else {
+            fill_half::<F>(
+                self.ptr_at(0, y as usize) as _,
+                &mut x,
+                dx,
+                &mut selection,
+                &mut uv.0,
+                uv_row.0,
+                uv_dx,
+                &mut z.0,
+                z_row.0,
+                z_dx,
+                &mut y,
+                c.y,
+                metrics,
+            );
             x.1 = Fp::from_i32(c.x);
             dx.1 = delta(Fp::from_i32(c.x), Fp::from_i32(a.x), a.y - c.y);
-            // uv_row.1 = (uv_a - uv_c).map(|e| e / (a.y - c.y).max(1));
             uv.1 = uv_c;
-        }
-
-        // Fill bottom half of triangle
-        while y < last_y {
-            if y >= 0 && y < Fb::H as i32 {
-                fill_scanline::<F>(
-                    self.ptr_at(0, y as usize) as *mut u16,
-                    x.clone(),
-                    &mut selection,
-                    // uv,
-                    uv.0,
-                    uv_dx, //(uv.1 - uv.0) / (x.1 - x.0).max(Fp::one()),
-                    // z,
-                    // z_dx,
-                    prng,
-                    metrics,
-                );
-            }
-
-            x.0 += dx.0;
-            x.1 += dx.1;
-            // uv += uv_row;
-            uv.0 += uv_row.0;
-            // uv.1 += uv_row.1;
-            // z += z_row;
-            y += 1;
+            fill_half::<F>(
+                self.ptr_at(0, y as usize) as _,
+                &mut x,
+                dx,
+                &mut selection,
+                &mut uv.0,
+                uv_row.0,
+                uv_dx,
+                &mut z.0,
+                z_row.0,
+                z_dx,
+                &mut y,
+                a.y,
+                metrics,
+            );
         }
 
         metrics.raster_timer.stop(raster_start);
@@ -647,9 +694,9 @@ impl Fb {
         a: Vec3<Fp>,
         b: Vec3<Fp>,
         c: Vec3<Fp>,
-        uv_a: Vec2<Fp<UV_BITS>>,
-        uv_b: Vec2<Fp<UV_BITS>>,
-        uv_c: Vec2<Fp<UV_BITS>>,
+        mut uv_a: Vec2<Fp<UV_BITS>>,
+        mut uv_b: Vec2<Fp<UV_BITS>>,
+        mut uv_c: Vec2<Fp<UV_BITS>>,
         fill: Fill,
         metrics: &Metrics,
     ) {
@@ -669,9 +716,11 @@ impl Fb {
         let b_z = unsafe { recip::<256>(b.z.int()) };
         let c_z = unsafe { recip::<256>(c.z.int()) };
 
-        // let uv_a = uv_a * a_z;// * unsafe { recip::<1>(a_z.int()) };
-        // let uv_b = uv_b * b_z;// * unsafe { recip::<1>(b_z.int()) };
-        // let uv_c = uv_c * c_z;// * unsafe { recip::<1>(c_z.int()) };
+        if PERSPECTIVE_TEXTURING {
+            uv_a = uv_a * a_z; // * unsafe { recip::<1>(a_z.int()) };
+            uv_b = uv_b * b_z; // * unsafe { recip::<1>(b_z.int()) };
+            uv_c = uv_c * c_z; // * unsafe { recip::<1>(c_z.int()) };
+        }
 
         let mut a = to_px(a);
         let mut b = to_px(b);
