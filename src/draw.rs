@@ -456,9 +456,9 @@ impl Fb {
         let max = Vec2::<i32>::max(Vec2::max(a, b), c);
 
         // Don't do extra work if the polygon is OOB
-        if min.x >= Fb::W as i32 || max.x <= 0 {
-            return;
-        }
+        // if min.x >= Fb::W as i32 || max.x <= 0 {
+        //     return;
+        // }
 
         // Order polygons so that the top is in the middle
         // Required for future steps
@@ -676,17 +676,6 @@ impl Fb {
         let mut a = to_px(a);
         let mut b = to_px(b);
         let mut c = to_px(c);
-
-        // if !(-128..Fb::H as i32 + 128).contains(&a.y)
-        //     || !(-128..Fb::H as i32 + 128).contains(&b.y)
-        //     || !(-128..Fb::H as i32 + 128).contains(&c.y)
-        // {
-        //     return;
-        // }
-
-        // a.y = a.y.clamp(-512, Fb::H as i32 + 512);
-        // b.y = b.y.clamp(-512, Fb::H as i32 + 512);
-        // c.y = c.y.clamp(-512, Fb::H as i32 + 512);
 
         let draw_start = metrics.draw_timer.start();
         unsafe {
