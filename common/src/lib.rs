@@ -131,7 +131,9 @@ pub mod stages {
     }
 
     stage!(Castle, 1075, 868, 362);
+    // stage!(Castle, 242, 304, 26);
     stage!(BobombBattlefield, 2886, 962, 212);
+    stage!(CastleInterior, 1569, 523, 82);
 }
 
 pub struct Stage<'a> {

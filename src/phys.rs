@@ -13,7 +13,7 @@ pub struct Player {
 
 impl Player {
     pub fn new() -> Self {
-        let pos = Vec3::new(Fp::zero(), Fp::zero(), Fp::from_i32(3));
+        let pos = Vec3::new(Fp::zero(), Fp::zero(), Fp::from_i32(5));
         Self {
             pos,
             old_pos: pos,

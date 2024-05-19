@@ -1135,7 +1135,6 @@ checksum = "af190c94f2773fdb3729c55b007a722abb5384da03bc0986df4c289bf5567e96"
 [[package]]
 name = "wavefront"
 version = "0.2.3"
-source = "git+https://github.com/zesterer/wavefront.git?branch=mtl-support#b253a9106dbf97506d847399207a92f8570a8392"
 dependencies = [
  "hashbrown 0.9.1",
 ]

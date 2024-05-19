@@ -13,10 +13,10 @@
 mod camera;
 mod draw;
 mod figure;
+mod gfx;
 mod phys;
 mod stage;
 mod util;
-mod gfx;
 
 use crate::{
     camera::{Camera, CameraOutput},
@@ -73,7 +73,7 @@ extern "C" fn main() -> ! {
 
     // Enable vblank
     DISPSTAT.write(DisplayStatus::new().with_irq_vblank(true));
-    IE.write(IrqBits::VBLANK);
+    IE.write(IrqBits::new().with_vblank(true));
     IME.write(true);
 
     // Enable clock
@@ -83,22 +83,52 @@ extern "C" fn main() -> ! {
             .with_enabled(true),
     );
 
-    let mut i = 0;
-    loop {
-        let gfx = unsafe { gfx::GRAPHICS.get_mut_unchecked() };
-        gfx.draw_frame(|frame| {
-            frame.clear(Color::CYAN);
+    if false {
+        let mut i = 0i32;
+        let mut last_frame = TIMER2_COUNT.read();
+        loop {
+            let gfx = unsafe { gfx::GRAPHICS.get_mut_unchecked() };
+            gfx.draw_frame(|frame| {
+                frame.clear(Color::BLACK);
 
-            unsafe { frame.put_tri(
-                Vec2::new(10, 10),
-                Vec2::new(80, 40),
-                Vec2::new(20, 60),
-                Color::RED,
-            ); }
+                let rot = |x: f32| {
+                    Vec2::new(
+                        Fp::from_i32(gfx::Frame::W as i32 / 2)
+                            + Fp::from_f32(
+                                (x * core::f32::consts::TAU + i as f32 * 0.003).sin() * 80.0,
+                            ),
+                        Fp::from_i32(gfx::Frame::H as i32 / 2)
+                            + Fp::from_f32(
+                                (x * core::f32::consts::TAU + i as f32 * 0.003).cos() * 40.0,
+                            ),
+                    )
+                };
 
-            VBlankIntrWait();
-        });
-        i += 1;
+                for i in 0..6 {
+                    unsafe {
+                        frame.put_tri(
+                            Vec2::new(gfx::Frame::W as i32 / 2, gfx::Frame::H as i32 / 2)
+                                .map(Fp::from_i32),
+                            rot((i + 1) as f32 / 6.0),
+                            rot(i as f32 / 6.0),
+                            [Color::BLUE, Color::RED][i % 2],
+                        );
+                    }
+                }
+
+                VBlankIntrWait();
+            });
+
+            let frame_end = black_box(TIMER2_COUNT.read());
+            if i % 8 == 0 {
+                let fps =
+                    (16_780_000 / 1024) as f32 / frame_end.saturating_sub(last_frame).max(1) as f32;
+                logln!("fps = {fps:.2}");
+            }
+            last_frame = frame_end;
+
+            i += 1;
+        }
     }
 
     // Magic go faster button? Might lose compatibility
@@ -129,7 +159,8 @@ extern "C" fn main() -> ! {
             if keys.select() {
                 current_stage = match current_stage {
                     StageId::BobombBattlefield => StageId::Castle,
-                    StageId::Castle => StageId::BobombBattlefield,
+                    StageId::Castle => StageId::CastleInterior,
+                    StageId::CastleInterior => StageId::BobombBattlefield,
                 };
                 stage = stage::load(current_stage);
                 player = Player::new();

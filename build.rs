@@ -5,7 +5,7 @@ extern crate std;
 use common::{
     figures::Mario,
     math::Fp,
-    stages::{BobombBattlefield, Castle},
+    stages::{BobombBattlefield, Castle, CastleInterior},
     AxisElem, ModelPoint, ModelTri, ModelVert, OrderedAxes, Texture,
 };
 
@@ -49,29 +49,29 @@ impl ModelData {
         }
 
         for (_, obj) in model.objects() {
-            let mat = obj.material().unwrap_or("");
-
             for tri in obj.triangles() {
-                let pos = |i: usize| points[tri[i].position_index()].pos;
+                let pos = |i: usize| points[tri.vertices()[i].position_index()].pos;
 
                 let tri_idx = tris.len() as u16;
 
                 let norm = Vec3::new(
-                    tri[0].normal().unwrap()[0],
-                    -tri[0].normal().unwrap()[2],
-                    -tri[0].normal().unwrap()[1],
+                    tri.vertices()[0].normal().unwrap()[0],
+                    -tri.vertices()[0].normal().unwrap()[2],
+                    -tri.vertices()[0].normal().unwrap()[1],
                 )
                 .normalized();
                 let intensity = 0.6 + norm.dot(-sun_dir) * 0.4;
                 const INTENSITY_LEVELS: u32 = 16;
                 let intensity_disc = (intensity * INTENSITY_LEVELS as f32) as u32;
 
+                let mat = tri.material().map_or("", |m| m.name());
+
                 // Fetch texture
                 let tex = texture_map.entry((mat, intensity_disc)).or_insert_with(|| {
                     let texture = mtl
                         .lines()
                         .skip_while(|l| !l.contains(mat))
-                        .filter_map(|l| l.strip_prefix("map_Kd "))
+                        .filter_map(|l| l.strip_prefix("map_Kd ").or(l.strip_prefix("map_d ")))
                         .next()?;
                     let fname = format!("{}/{texture}", asset_dir);
                     println!("Attempting to open {fname:?}...");
@@ -140,10 +140,10 @@ impl ModelData {
                 };
 
                 let vert = |i: usize| ModelVert {
-                    point: tri[i].position_index() as u16,
+                    point: tri.vertices()[i].position_index() as u16,
                     uv: Vec2::new(
-                        (tri[i].uv().unwrap_or_default()[0] * 256.0) as i16,
-                        (tri[i].uv().unwrap_or_default()[1] * 256.0) as i16,
+                        (tri.vertices()[i].uv().unwrap_or_default()[0] * 256.0) as i16,
+                        (tri.vertices()[i].uv().unwrap_or_default()[1] * 256.0) as i16,
                     ),
                 };
 
@@ -313,12 +313,33 @@ fn main() {
         "castle.mtl",
         Castle
     );
+    // process_stage!(
+    //     "castle.data",
+    //     "rom-data/Peachs_Castle_Exterior-simplify",
+    //     "Peachs Castle Exterior-simplify.obj",
+    //     "Peachs Castle Exterior-simplify.mtl",
+    //     Castle
+    // );
+    // process_stage!(
+    //     "castle.data",
+    //     "rom-data/Peach's Castle",
+    //     "Peach's Castle.obj",
+    //     "Peach's Castle.mtl",
+    //     Castle
+    // );
     process_stage!(
         "bobomb_battlefield.data",
         "rom-data/Bob-omb Battlefield",
         "Bob-omb Battlefield.obj",
         "Bob-omb Battlefield.mtl",
         BobombBattlefield
+    );
+    process_stage!(
+        "castle-interior.data",
+        "rom-data/castle-interior",
+        "castle-interior.obj",
+        "castle-interior.mtl",
+        CastleInterior
     );
 
     process_figure!("mario.data", "data", "mario.obj", "mario.mtl", Mario);

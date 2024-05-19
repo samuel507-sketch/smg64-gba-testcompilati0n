@@ -22,6 +22,7 @@ type FixedInner<const B: u32> = Fixed<i32, B>;
     dm::Neg,
     dm::Constructor,
     dm::Div,
+    dm::BitOr,
 )]
 #[mul(forward)]
 #[div(forward)]
@@ -89,6 +90,10 @@ impl<const B: u32> Fp<B> {
         } else {
             Fp::from_raw(self.to_raw() >> (B - B2))
         }
+    }
+    #[inline(always)]
+    pub const fn fract(self) -> Self {
+        Self(self.0.fract())
     }
 }
 
