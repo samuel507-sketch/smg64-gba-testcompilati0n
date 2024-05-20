@@ -551,13 +551,13 @@ impl Fb {
             metrics: &Metrics,
         ) {
             let mut ptr = row_ptr.add(x_range.0.int().max(0) as usize);
-            let ptr_end = row_ptr.add(x_range.1.int().min(Fb::W as i32 - 1) as usize);
+            let ptr_end = row_ptr.add(x_range.1.int().min(Fb::W as i32) as usize);
 
-            while ptr <= ptr_end {
+            while ptr < ptr_end {
                 let old_px = ptr.cast::<i16>().read();
                 if old_px >= 0 {
                     let uv = if PERSPECTIVE_TEXTURING {
-                        (uv * recip::<256>(z.int().clamp(-2047, 2047))).map(|e| e.shr(8))
+                        (uv * recip::<256>(z.int().clamp(-2047, 2047)).conv()).map(|e| e.shr(8))
                     } else {
                         uv
                     };
@@ -601,7 +601,7 @@ impl Fb {
             metrics: &Metrics,
         ) {
             while *y < end {
-                if *y > 0 && *y < Fb::H as i32 {
+                if *y >= 0 && *y <= Fb::H as i32 {
                     fill_scanline::<F>(
                         row_ptr,
                         x.clone(),
@@ -724,14 +724,20 @@ impl Fb {
             )
         };
 
-        let a_z = a.z; //unsafe { recip::<256>(a.z.int()) };
-        let b_z = b.z; //unsafe { recip::<256>(b.z.int()) };
-        let c_z = c.z; //unsafe { recip::<256>(c.z.int()) };
+        let (a_z, b_z, c_z) = if PERSPECTIVE_TEXTURING {
+            (
+                unsafe { recip::<256>(a.z.int()).conv() },
+                unsafe { recip::<256>(b.z.int()).conv() },
+                unsafe { recip::<256>(c.z.int()).conv() },
+            )
+        } else {
+            (a.z, b.z, c.z)
+        };
 
         if PERSPECTIVE_TEXTURING {
-            uv_a = uv_a * a_z; // * unsafe { recip::<1>(a_z.int()) };
-            uv_b = uv_b * b_z; // * unsafe { recip::<1>(b_z.int()) };
-            uv_c = uv_c * c_z; // * unsafe { recip::<1>(c_z.int()) };
+            uv_a = uv_a * a_z.conv(); // * unsafe { recip::<1>(a_z.int()) };
+            uv_b = uv_b * b_z.conv(); // * unsafe { recip::<1>(b_z.int()) };
+            uv_c = uv_c * c_z.conv(); // * unsafe { recip::<1>(c_z.int()) };
         }
 
         let mut a = to_px(a);
@@ -822,35 +828,35 @@ impl Fb {
             &pn,
             |p| p.z < Fp::one(),
             |tri| {
+                // tri.clip_side(
+                //     metrics,
+                //     &pt,
+                //     |p| p.y > p.z,
+                //     |tri| {
+                //         tri.clip_side(
+                //             metrics,
+                //             &pb,
+                //             |p| -p.y > p.z,
+                //             |tri| {
                 tri.clip_side(
                     metrics,
-                    &pt,
-                    |p| p.y > p.z,
+                    &pl,
+                    |p| p.x > p.z,
                     |tri| {
                         tri.clip_side(
                             metrics,
-                            &pb,
-                            |p| -p.y > p.z,
+                            &pr,
+                            |p| -p.x > p.z,
                             |tri| {
-                                tri.clip_side(
-                                    metrics,
-                                    &pl,
-                                    |p| p.x > p.z,
-                                    |tri| {
-                                        tri.clip_side(
-                                            metrics,
-                                            &pr,
-                                            |p| -p.x > p.z,
-                                            |tri| {
-                                                metrics.clip_timer.stop(clip_start);
-                                                self.render_tri_clipped(
-                                                    tri.a.pos, tri.b.pos, tri.c.pos, tri.a.attr,
-                                                    tri.b.attr, tri.c.attr, fill, prng, metrics,
-                                                );
-                                            },
-                                        )
-                                    },
-                                )
+                                metrics.clip_timer.stop(clip_start);
+                                self.render_tri_clipped(
+                                    tri.a.pos, tri.b.pos, tri.c.pos, tri.a.attr, tri.b.attr,
+                                    tri.c.attr, fill, prng, metrics,
+                                );
+                                //             },
+                                //         )
+                                //     },
+                                // )
                             },
                         )
                     },

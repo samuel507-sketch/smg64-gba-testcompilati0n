@@ -29,8 +29,8 @@ lto = true
 [build-dependencies]
 common.workspace = true
 bytemuck.workspace = true
-#wavefront = { git = "https://github.com/zesterer/wavefront.git", branch = "mtl-support" }
-wavefront = { path = "../wavefront" }
+wavefront = { git = "https://github.com/zesterer/wavefront.git", branch = "mtl-support" }
+#wavefront = { path = "../wavefront" }
 vek.workspace = true
 image = "0.25.1"
 gba.workspace = true

@@ -341,9 +341,9 @@ fn main() {
     );
     process_stage!(
         "castle-interior.data",
-        "rom-data/castle-interior",
-        "castle-interior.obj",
-        "castle-interior.mtl",
+        "rom-data/Peachs Castle 1F",
+        "Peachs Castle 1F.obj",
+        "Peachs Castle 1F.mtl",
         CastleInterior
     );
 
