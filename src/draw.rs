@@ -104,13 +104,8 @@ impl TextureCache {
 
 pub trait Filler {
     type Selected;
-    fn select(
-        &self,
-        uv_dx: Vec2<Fp<UV_BITS>>,
-        uv_dy: Vec2<Fp<UV_BITS>>,
-        usage: u32,
-    ) -> Self::Selected;
-    fn sample(selection: &mut Self::Selected, uv_idx: u32) -> Option<u16>;
+    fn select(&self, uv_dx: Vec2<u32>, uv_dy: Vec2<u32>, usage: u32) -> Self::Selected;
+    fn sample(selection: &mut Self::Selected, uv_idx_bytes: u32) -> Option<u16>;
 }
 
 #[derive(Copy, Clone)]
@@ -129,32 +124,32 @@ pub struct TextureFill<'a> {
 impl<'a> Filler for TextureFill<'a> {
     type Selected = *const u16;
     #[inline(always)]
-    fn select(
-        &self,
-        uv_dx: Vec2<Fp<UV_BITS>>,
-        uv_dy: Vec2<Fp<UV_BITS>>,
-        usage: u32,
-    ) -> Self::Selected {
+    fn select(&self, uv_dx: Vec2<u32>, uv_dy: Vec2<u32>, usage: u32) -> Self::Selected {
         // Choose mipmap level based on the greatest possible change in UV per pixel
         self.cache.get_entry(
-            if uv_dx
-                .map(Fp::abs)
-                .reduce_max()
-                .max(uv_dy.map(Fp::abs).reduce_max())
-                .shl(Texture::DIM_L2 as u32)
-                < Fp::from_i32(4)
-            {
-                self.m0
-            } else {
-                self.m1
-            },
+            // if uv_dx
+            //     .map(Fp::abs)
+            //     .reduce_max()
+            //     .max(uv_dy.map(Fp::abs).reduce_max())
+            //     .shl(Texture::DIM_L2 as u32)
+            //     < Fp::from_i32(4)
+            // {
+            self.m0, // } else {
+                     //     self.m1
+                     // }
             usage,
         )
     }
     #[inline(always)]
-    fn sample(selection: &mut Self::Selected, uv_idx: u32) -> Option<u16> {
+    fn sample(selection: &mut Self::Selected, uv_idx_bytes: u32) -> Option<u16> {
         // assert!(uv_idx < Texture::DIM * Texture::DIM);
-        let texel = unsafe { selection.add(uv_idx as usize).read() };
+        let texel = unsafe {
+            selection
+                .cast::<u8>()
+                .add(uv_idx_bytes as usize)
+                .cast::<u16>()
+                .read()
+        };
         if texel & 0x8000 != 0 {
             Some(texel)
         } else {
@@ -169,21 +164,14 @@ pub struct FlatFill(pub u16);
 impl Filler for FlatFill {
     type Selected = u16;
     #[inline(always)]
-    fn select(
-        &self,
-        uv_dx: Vec2<Fp<UV_BITS>>,
-        uv_dy: Vec2<Fp<UV_BITS>>,
-        usage: u32,
-    ) -> Self::Selected {
+    fn select(&self, uv_dx: Vec2<u32>, uv_dy: Vec2<u32>, usage: u32) -> Self::Selected {
         self.0 | 0x8000
     }
     #[inline(always)]
-    fn sample(selection: &mut Self::Selected, uv_idx: u32) -> Option<u16> {
+    fn sample(selection: &mut Self::Selected, uv_idx_bytes: u32) -> Option<u16> {
         Some(*selection)
     }
 }
-
-const PERSPECTIVE_TEXTURING: bool = false;
 
 #[derive(Copy, Clone)]
 pub struct Fb(*mut Color);
@@ -335,7 +323,17 @@ impl Fb {
             (c_z - z_l) * recip::<1>(c.x - x_l.int()).conv()
         };
 
+        let mut uv = (uv.0.map(to_shifted_uv), uv.1.map(to_shifted_uv));
+        let uv_dx = uv_dx.map(to_shifted_uv);
+        let mut uv_row = (uv_row.0.map(to_shifted_uv), uv_row.1.map(to_shifted_uv));
+
         let mut selection = fill.select(uv_dx, uv_dx /*uv_dy*/, area as u32);
+
+        // Places a 0.0-1.0 UV in a 32x32 texture to the top bits so that adding always wraps
+        #[inline(always)]
+        fn to_shifted_uv(tex: Fp) -> u32 {
+            (tex.shl(5).to_raw() as u32 & 0x1FFF) << 19
+        }
 
         #[inline(always)]
         unsafe fn fill_pixel<F: Filler>(
@@ -351,13 +349,8 @@ impl Fb {
         ) {
             let old_px = ptr.cast::<i16>().read();
             if old_px >= 0 {
-                let uv_idx = if PERSPECTIVE_TEXTURING {
-                    todo!()
-                    // (*uv * recip::<256>(z.int().clamp(-2047, 2047)).conv()).map(|e| e.shr(8))
-                } else {
-                    (uv.x >> 27) | ((uv.y >> 27) << 5)
-                };
-                if let Some(sample) = F::sample(selection, uv_idx) {
+                let uv_idx_bytes = { ((uv.y >> 27) | uv.x).rotate_left(6) & 0x7FE };
+                if let Some(sample) = F::sample(selection, uv_idx_bytes) {
                     ptr.write(sample);
                 }
                 // ptr.write(Color::new()
@@ -384,8 +377,8 @@ impl Fb {
             row_ptr: *mut u16,
             x_range: (Fp, Fp),
             selection: &mut F::Selected,
-            mut uv: Vec2<Fp<UV_BITS>>,
-            uv_dx: Vec2<Fp<UV_BITS>>,
+            mut uv: Vec2<u32>,
+            uv_dx: Vec2<u32>,
             mut z: Fp,
             z_dx: Fp,
             metrics: &Metrics,
@@ -396,9 +389,6 @@ impl Fb {
             );
             let mut ptr = row_ptr.add(bounds.0);
             let ptr_end = row_ptr.add(bounds.1);
-
-            let mut uv = uv.map(|e| (e.shl(5).to_raw() as u32 & 0x1FFF) << 19);
-            let uv_dx = uv_dx.map(|e| (e.shl(5).to_raw() as u32 & 0x1FFF) << 19);
 
             while ptr < ptr_end {
                 fill_pixel::<F>(&mut ptr, selection, &mut uv, uv_dx, &mut z, z_dx, metrics);
@@ -411,9 +401,9 @@ impl Fb {
             x: &mut (Fp, Fp),
             dx: (Fp, Fp),
             selection: &mut F::Selected,
-            uv: &mut Vec2<Fp<UV_BITS>>,
-            uv_row: Vec2<Fp<UV_BITS>>,
-            uv_dx: Vec2<Fp<UV_BITS>>,
+            uv: &mut Vec2<u32>,
+            uv_row: Vec2<u32>,
+            uv_dx: Vec2<u32>,
             z: &mut Fp,
             z_row: Fp,
             z_dx: Fp,
@@ -462,8 +452,10 @@ impl Fb {
             x.0 = Fp::from_i32(a.x);
             dx.0 = delta(Fp::from_i32(a.x), Fp::from_i32(c.x), c.y - a.y);
             // uv_row = uv_dx * dx.0.conv() + uv_dy;
-            uv_row.0 = (uv_c - uv_a).map(|e| e / (c.y - a.y).max(1));
-            uv.0 = uv_a;
+            uv_row.0 = (uv_c - uv_a)
+                .map(|e| e / (c.y - a.y).max(1))
+                .map(to_shifted_uv);
+            uv.0 = uv_a.map(to_shifted_uv);
             fill_half::<F>(
                 self.ptr_at(0, y as usize) as _,
                 &mut x,
@@ -497,7 +489,7 @@ impl Fb {
             );
             x.1 = Fp::from_i32(c.x);
             dx.1 = delta(Fp::from_i32(c.x), Fp::from_i32(a.x), a.y - c.y);
-            uv.1 = uv_c;
+            uv.1 = uv_c.map(to_shifted_uv);
             fill_half::<F>(
                 self.ptr_at(0, y as usize) as _,
                 &mut x,
@@ -545,21 +537,7 @@ impl Fb {
             )
         };
 
-        let (a_z, b_z, c_z) = if PERSPECTIVE_TEXTURING {
-            (
-                unsafe { recip::<256>(a.z.int()).conv() },
-                unsafe { recip::<256>(b.z.int()).conv() },
-                unsafe { recip::<256>(c.z.int()).conv() },
-            )
-        } else {
-            (a.z, b.z, c.z)
-        };
-
-        if PERSPECTIVE_TEXTURING {
-            uv_a = uv_a * a_z.conv(); // * unsafe { recip::<1>(a_z.int()) };
-            uv_b = uv_b * b_z.conv(); // * unsafe { recip::<1>(b_z.int()) };
-            uv_c = uv_c * c_z.conv(); // * unsafe { recip::<1>(c_z.int()) };
-        }
+        let (a_z, b_z, c_z) = (a.z, b.z, c.z);
 
         let mut a = to_px(a);
         let mut b = to_px(b);
