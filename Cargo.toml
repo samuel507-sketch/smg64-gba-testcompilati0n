@@ -24,6 +24,7 @@ debug = false#"line-tables-only"
 
 [profile.release]
 codegen-units = 1
+opt-level = 3
 lto = true
 
 [build-dependencies]

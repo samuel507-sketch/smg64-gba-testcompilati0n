@@ -6,5 +6,5 @@ build-std-features = ["compiler-builtins-mem"]
 target = "thumbv4t-nintendo-agb.json"
 
 [target.thumbv4t-nintendo-agb]
-rustflags = ["-Clinker=arm-none-eabi-ld", "-Clink-arg=-Tlinker_scripts/mono_boot.ld", "-Ctarget-cpu=arm7tdmi"]
+rustflags = ["-Clinker=arm-none-eabi-ld", "-Clink-arg=-Tlinker_scripts/mono_boot.ld", "-Ctarget-cpu=arm7tdmi", "-Cllvm-args=-cost-kind=latency"]
 runner = ["mgba-qt", "-C", "logToStdout=1", "-C", "logLevel.gba.debug=127"]

@@ -10,7 +10,7 @@
   "linker": "arm-none-eabi-ld",
   "linker-flavor": "ld",
   "linker-is-gnu": true,
-  "llvm-target": "armv4t-none-eabi",
+  "llvm-target": "armv4tdmi-none-eabi",
   "os": "none",
   "panic-strategy": "abort",
   "relocation-model": "static",

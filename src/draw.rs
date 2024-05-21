@@ -333,13 +333,12 @@ impl Fb {
         // Places a 0.0-1.0 UV in a 32x32 texture to the top bits so that adding always wraps
         #[inline(always)]
         fn to_shifted_uv(tex: Fp) -> u32 {
-            (tex.shl(5).to_raw() as u32 & 0x1FFF) << 19
+            (tex.to_raw() as u32 & 0x1FFF) << 19
         }
 
         #[inline(always)]
         fn to_combined_uv(uv: Vec2<Fp>) -> u32 {
-            ((uv.x.shl(5).to_raw() as u32 & 0x1FFF) << 19)
-                | ((uv.y.shl(5).to_raw() as u32 & 0x1FFF) << 5)
+            ((uv.x.to_raw() as u32 & 0x1FFF) << 19) | ((uv.y.to_raw() as u32 & 0x1FFF) << 5)
         }
 
         #[inline(always)]
@@ -354,17 +353,12 @@ impl Fb {
             z_dx: Fp,
             metrics: &Metrics,
         ) {
-            let old_px = ptr.cast::<i16>().read();
-            if old_px >= 0 {
+            let old_px = ptr.read();
+            if old_px & 0x8000 == 0 {
                 let uv_idx_bytes = (*uv | (*uv >> 13)).rotate_left(6) & 0x7FEu32;
                 if let Some(sample) = F::sample(selection, uv_idx_bytes) {
                     ptr.write(sample);
                 }
-                // ptr.write(Color::new()
-                //     .with_red(uv.x.shl(5).int() as u16)
-                //     .with_green(uv.y.shl(5).int() as u16)
-                //     // .with_blue((z * 3).int().clamp(0, 31) as u16)
-                //     .0 | 0x8000);
                 metrics.pixels_drawn.count(1);
             }
             metrics.pixels_tested.count(1);

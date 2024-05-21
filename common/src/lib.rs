@@ -34,9 +34,10 @@ pub struct ModelVert {
 pub const UV_BITS: u32 = 8;
 
 impl ModelVert {
+    // Returns UV positions in range 0-32
     #[inline]
     pub fn uv_fixed(&self) -> Vec2<Fp<UV_BITS>> {
-        self.uv.map(|e| Fp::from_i32(e as i32).shr(8))
+        self.uv.map(|e| Fp::from_i32(e as i32).shr(8 - 5))
     }
 }
 
