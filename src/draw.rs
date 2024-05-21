@@ -104,7 +104,7 @@ impl TextureCache {
 
 pub trait Filler {
     type Selected;
-    fn select(&self, uv_dx: Vec2<u32>, uv_dy: Vec2<u32>, usage: u32) -> Self::Selected;
+    fn select(&self, uv_dx: Vec2<Fp>, uv_dy: Vec2<Fp>, usage: u32) -> Self::Selected;
     fn sample(selection: &mut Self::Selected, uv_idx_bytes: u32) -> Option<u16>;
 }
 
@@ -124,19 +124,20 @@ pub struct TextureFill<'a> {
 impl<'a> Filler for TextureFill<'a> {
     type Selected = *const u16;
     #[inline(always)]
-    fn select(&self, uv_dx: Vec2<u32>, uv_dy: Vec2<u32>, usage: u32) -> Self::Selected {
+    fn select(&self, uv_dx: Vec2<Fp>, uv_dy: Vec2<Fp>, usage: u32) -> Self::Selected {
         // Choose mipmap level based on the greatest possible change in UV per pixel
         self.cache.get_entry(
-            // if uv_dx
-            //     .map(Fp::abs)
-            //     .reduce_max()
-            //     .max(uv_dy.map(Fp::abs).reduce_max())
-            //     .shl(Texture::DIM_L2 as u32)
-            //     < Fp::from_i32(4)
-            // {
-            self.m0, // } else {
-                     //     self.m1
-                     // }
+            if uv_dx
+                .map(Fp::abs)
+                .reduce_max()
+                .max(uv_dy.map(Fp::abs).reduce_max())
+                .shl(Texture::DIM_L2 as u32)
+                < Fp::from_i32(4)
+            {
+                self.m0
+            } else {
+                self.m1
+            },
             usage,
         )
     }
@@ -150,7 +151,7 @@ impl<'a> Filler for TextureFill<'a> {
                 .cast::<u16>()
                 .read()
         };
-        if texel & 0x8000 != 0 {
+        if texel & 0x8000 != 0 || true {
             Some(texel)
         } else {
             None
@@ -164,7 +165,7 @@ pub struct FlatFill(pub u16);
 impl Filler for FlatFill {
     type Selected = u16;
     #[inline(always)]
-    fn select(&self, uv_dx: Vec2<u32>, uv_dy: Vec2<u32>, usage: u32) -> Self::Selected {
+    fn select(&self, uv_dx: Vec2<Fp>, uv_dy: Vec2<Fp>, usage: u32) -> Self::Selected {
         self.0 | 0x8000
     }
     #[inline(always)]
@@ -323,11 +324,11 @@ impl Fb {
             (c_z - z_l) * recip::<1>(c.x - x_l.int()).conv()
         };
 
-        let mut uv = (uv.0.map(to_shifted_uv), uv.1.map(to_shifted_uv));
-        let uv_dx = uv_dx.map(to_shifted_uv);
-        let mut uv_row = (uv_row.0.map(to_shifted_uv), uv_row.1.map(to_shifted_uv));
-
         let mut selection = fill.select(uv_dx, uv_dx /*uv_dy*/, area as u32);
+
+        let mut uv = (to_combined_uv(uv.0), to_combined_uv(uv.1));
+        let uv_dx = to_combined_uv(uv_dx);
+        let mut uv_row = (to_combined_uv(uv_row.0), to_combined_uv(uv_row.1));
 
         // Places a 0.0-1.0 UV in a 32x32 texture to the top bits so that adding always wraps
         #[inline(always)]
@@ -336,20 +337,26 @@ impl Fb {
         }
 
         #[inline(always)]
+        fn to_combined_uv(uv: Vec2<Fp>) -> u32 {
+            ((uv.x.shl(5).to_raw() as u32 & 0x1FFF) << 19)
+                | ((uv.y.shl(5).to_raw() as u32 & 0x1FFF) << 5)
+        }
+
+        #[inline(always)]
         unsafe fn fill_pixel<F: Filler>(
             ptr: &mut *mut u16,
             selection: &mut F::Selected,
             // uv: &mut Vec2<Fp<UV_BITS>>,
             // uv_dx: Vec2<Fp<UV_BITS>>,
-            uv: &mut Vec2<u32>,
-            uv_dx: Vec2<u32>,
+            uv: &mut u32,
+            uv_dx: u32,
             z: &mut Fp,
             z_dx: Fp,
             metrics: &Metrics,
         ) {
             let old_px = ptr.cast::<i16>().read();
             if old_px >= 0 {
-                let uv_idx_bytes = { ((uv.y >> 27) | uv.x).rotate_left(6) & 0x7FE };
+                let uv_idx_bytes = (*uv | (*uv >> 13)).rotate_left(6) & 0x7FEu32;
                 if let Some(sample) = F::sample(selection, uv_idx_bytes) {
                     ptr.write(sample);
                 }
@@ -377,8 +384,8 @@ impl Fb {
             row_ptr: *mut u16,
             x_range: (Fp, Fp),
             selection: &mut F::Selected,
-            mut uv: Vec2<u32>,
-            uv_dx: Vec2<u32>,
+            mut uv: u32,
+            uv_dx: u32,
             mut z: Fp,
             z_dx: Fp,
             metrics: &Metrics,
@@ -401,9 +408,9 @@ impl Fb {
             x: &mut (Fp, Fp),
             dx: (Fp, Fp),
             selection: &mut F::Selected,
-            uv: &mut Vec2<u32>,
-            uv_row: Vec2<u32>,
-            uv_dx: Vec2<u32>,
+            uv: &mut u32,
+            uv_row: u32,
+            uv_dx: u32,
             z: &mut Fp,
             z_row: Fp,
             z_dx: Fp,
@@ -452,10 +459,8 @@ impl Fb {
             x.0 = Fp::from_i32(a.x);
             dx.0 = delta(Fp::from_i32(a.x), Fp::from_i32(c.x), c.y - a.y);
             // uv_row = uv_dx * dx.0.conv() + uv_dy;
-            uv_row.0 = (uv_c - uv_a)
-                .map(|e| e / (c.y - a.y).max(1))
-                .map(to_shifted_uv);
-            uv.0 = uv_a.map(to_shifted_uv);
+            uv_row.0 = to_combined_uv((uv_c - uv_a).map(|e| e / (c.y - a.y).max(1)));
+            uv.0 = to_combined_uv(uv_a);
             fill_half::<F>(
                 self.ptr_at(0, y as usize) as _,
                 &mut x,
@@ -489,7 +494,7 @@ impl Fb {
             );
             x.1 = Fp::from_i32(c.x);
             dx.1 = delta(Fp::from_i32(c.x), Fp::from_i32(a.x), a.y - c.y);
-            uv.1 = uv_c.map(to_shifted_uv);
+            uv.1 = to_combined_uv(uv_c);
             fill_half::<F>(
                 self.ptr_at(0, y as usize) as _,
                 &mut x,
