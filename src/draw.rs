@@ -131,7 +131,6 @@ impl<'a> Filler for TextureFill<'a> {
                 .map(Fp::abs)
                 .reduce_max()
                 .max(uv_dy.map(Fp::abs).reduce_max())
-                .shl(Texture::DIM_L2 as u32)
                 < Fp::from_i32(4)
             {
                 self.m0
