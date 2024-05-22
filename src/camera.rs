@@ -41,8 +41,9 @@ impl Camera {
         CameraOutput {
             camera: self,
             to_screen: Transform {
-                offs: -self.pos,
                 mat,
+                // We pre-multiply the offset so that matrix transforms can take full advantage of fused mul-adds
+                offs: -self.pos * mat_inv,
             },
             dir: mat_inv * Vec3::unit_z(),
             frustum: [

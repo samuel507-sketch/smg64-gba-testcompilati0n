@@ -392,8 +392,8 @@ impl<const B: u32> vek::ops::MulAdd for Fp<B> {
 
     #[inline]
     fn mul_add(self, x: Self, y: Self) -> Self {
-        self * x + y
-        // Self::from_raw(self.to_raw().mul_add(x.to_raw(), y.to_raw() << B) >> B)
+        // self * x + y
+        Self::from_raw(self.to_raw().mul_add(x.to_raw(), y.to_raw() << B) >> B)
     }
 }
 
@@ -406,14 +406,18 @@ impl<const B: u32, const C: u32> vek::Lerp<Fp<C>> for Fp<B> {
 }
 
 pub struct Transform<const B: u32 = 8> {
-    pub offs: Vec3<Fp<B>>,
     pub mat: Mat3<Fp<B>>,
+    pub offs: Vec3<Fp<B>>,
 }
 
 impl<const B: u32> Transform<B> {
     #[inline]
     pub fn transform(&self, v: Vec3<Fp<B>>) -> Vec3<Fp<B>> {
-        self.mat * (v + self.offs)
+        let mut out = self.offs;
+        out = self.mat.cols.x.mul_add(Vec3::broadcast(v.x), out);
+        out = self.mat.cols.y.mul_add(Vec3::broadcast(v.y), out);
+        out = self.mat.cols.z.mul_add(Vec3::broadcast(v.z), out);
+        out
     }
 }
 
