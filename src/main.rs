@@ -189,26 +189,7 @@ extern "C" fn main() -> ! {
             }
 
             // Handle input
-            if keys.up() || keys.down() || keys.left() || keys.right() {
-                let dir_x = (
-                    (camera.ori.x.to_f32() - TAU * 0.25).sin(),
-                    -(camera.ori.x.to_f32() - TAU * 0.25).cos(),
-                );
-                let dir_y = (camera.ori.x.to_f32().sin(), -camera.ori.x.to_f32().cos());
-
-                let amount_x = Fp::from_f32(keys.right() as i32 as f32 - keys.left() as i32 as f32)
-                    * Fp::from_f32(3.0)
-                    * dt;
-                let amount_y = Fp::from_f32(keys.up() as i32 as f32 - keys.down() as i32 as f32)
-                    * Fp::from_f32(3.0)
-                    * dt;
-                player.pos -= Vec3::new(
-                    Fp::from_f32(dir_y.0) * amount_y + Fp::from_f32(dir_x.0) * amount_x,
-                    Fp::from_f32(dir_y.1) * amount_y + Fp::from_f32(dir_x.1) * amount_x,
-                    Fp::zero(),
-                );
-            }
-            player.handle_input(dt, keys, keys_change);
+            player.handle_input(&camera, dt, keys, keys_change);
         }
         metrics.input_timer.stop(input_start);
 
@@ -239,6 +220,8 @@ extern "C" fn main() -> ! {
         // Rendering
         let render_start = metrics.render_timer.start();
         {
+            let cam_output = camera.to_output();
+
             // Select mode 5, then flip the display buffer
             DISPCNT.write(
                 DisplayControl::new()
@@ -265,12 +248,10 @@ extern "C" fn main() -> ! {
                 black_box(());
             }
 
-            let cam_output = camera.to_output();
-
             // player
             {
                 let player_figure = figure::load(FigureId::Mario);
-                figure::render(&player_figure, player.pos, &cam_output, fb, &metrics);
+                figure::render(&player_figure, &player.transform, &cam_output, fb, &metrics);
 
                 if let Some(floor_z) = player.floor_z {
                     let shadow_tri = cam_output.to_screen.transform(Vec3 {

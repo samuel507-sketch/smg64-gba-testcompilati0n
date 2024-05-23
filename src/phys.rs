@@ -9,6 +9,9 @@ pub struct Player {
     pub floor_z: Option<Fp>,
     pub on_ground: bool,
     pub old_pos: Vec3<Fp>,
+
+    pub ori: Vec3<Fp>,
+    pub transform: Transform,
 }
 
 impl Player {
@@ -20,6 +23,8 @@ impl Player {
             vel: Vec3::zero(),
             floor_z: None,
             on_ground: false,
+            ori: Vec3::zero(),
+            transform: Transform::identity(),
         }
     }
 
@@ -60,11 +65,61 @@ impl Player {
         if !self.on_ground {
             self.vel.z = (self.vel.z - Fp::from_f32(0.75)).max(Fp::from_f32(-10.0));
         }
+
+        self.transform = Transform {
+            mat: Mat3::identity().rotated_z(-self.ori.x),
+            offs: self.pos,
+        };
     }
 
-    pub fn handle_input(&mut self, dt: Fp, keys: KeyInput, keys_change: KeyInput) {
+    pub fn handle_input(&mut self, camera: &Camera, dt: Fp, keys: KeyInput, keys_change: KeyInput) {
         if keys_change.a() && self.on_ground {
             self.vel.z = Fp::from_f32(4.0);
+        }
+
+        if keys.up() || keys.down() || keys.left() || keys.right() {
+            let dir_x = (
+                (camera.ori.x.to_f32() - TAU * 0.25).sin(),
+                -(camera.ori.x.to_f32() - TAU * 0.25).cos(),
+            );
+            let dir_y = (camera.ori.x.to_f32().sin(), -camera.ori.x.to_f32().cos());
+
+            let amount_x = Fp::from_f32(keys.left() as i32 as f32 - keys.right() as i32 as f32)
+                * Fp::from_f32(3.0)
+                * dt;
+            let amount_y = Fp::from_f32(keys.down() as i32 as f32 - keys.up() as i32 as f32)
+                * Fp::from_f32(3.0)
+                * dt;
+            let offset = Vec3::new(
+                Fp::from_f32(dir_y.0) * amount_y + Fp::from_f32(dir_x.0) * amount_x,
+                Fp::from_f32(dir_y.1) * amount_y + Fp::from_f32(dir_x.1) * amount_x,
+                Fp::zero(),
+            );
+            self.pos += offset;
+
+            // Lerp orientation
+            let tgt_ori = Fp::from_f32(offset.x.to_f32().atan2(offset.y.to_f32()));
+            self.ori.x = if (tgt_ori - self.ori.x).abs() < Fp::from_f32(TAU * 0.5) {
+                Lerp::lerp_unclamped(self.ori.x, tgt_ori, Fp::<8>::from_f32(0.4))
+            } else if tgt_ori > self.ori.x {
+                Lerp::lerp_unclamped(
+                    self.ori.x,
+                    tgt_ori - Fp::from_f32(TAU),
+                    Fp::<8>::from_f32(0.4),
+                )
+            } else {
+                Lerp::lerp_unclamped(
+                    self.ori.x,
+                    tgt_ori + Fp::from_f32(TAU),
+                    Fp::<8>::from_f32(0.4),
+                )
+            };
+            if self.ori.x > Fp::from_f32(TAU) {
+                self.ori.x -= Fp::from_f32(TAU)
+            }
+            if self.ori.x < Fp::zero() {
+                self.ori.x += Fp::from_f32(TAU)
+            }
         }
     }
 }

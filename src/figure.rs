@@ -21,12 +21,14 @@ pub fn load(id: FigureId) -> Figure<'static> {
 #[inline(never)]
 pub fn render(
     figure: &Figure<'static>,
-    wpos: Vec3<Fp>,
+    figure_transform: &Transform,
     cam_output: &CameraOutput,
     fb: Fb,
     metrics: &Metrics,
 ) {
-    let (axis, _, axis_test) = util::closest_axis(&figure.axes, cam_output);
+    let (axis, _) = util::closest_axis_figure(&figure.axes, cam_output, &figure_transform);
+
+    let transform = figure_transform.apply(&cam_output.to_screen);
 
     let tex_cache = TextureCache::new(&figure.textures, [None; 4]);
 
@@ -34,9 +36,9 @@ pub fn render(
         let tri = unsafe { &figure.tris.get_unchecked(e.tri_idx as usize) };
 
         let transform = |v: ModelVert| {
-            let mpos = index(&figure.points, v.point as usize).pos_fixed() * Fp::from_f32(0.1);
+            let mpos = index(&figure.points, v.point as usize).pos_fixed() * Fp::from_f32(0.075);
             metrics.points_transformed.count(1);
-            cam_output.to_screen.transform(mpos + wpos)
+            transform.transform(mpos)
         };
 
         let (a, b, c) = (transform(tri.a), transform(tri.c), transform(tri.b));

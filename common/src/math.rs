@@ -412,12 +412,45 @@ pub struct Transform<const B: u32 = 8> {
 
 impl<const B: u32> Transform<B> {
     #[inline]
+    pub fn identity() -> Self {
+        Self {
+            mat: Mat3::identity(),
+            offs: Vec3::zero(),
+        }
+    }
+
+    #[inline]
     pub fn transform(&self, v: Vec3<Fp<B>>) -> Vec3<Fp<B>> {
         let mut out = self.offs;
         out = self.mat.cols.x.mul_add(Vec3::broadcast(v.x), out);
         out = self.mat.cols.y.mul_add(Vec3::broadcast(v.y), out);
         out = self.mat.cols.z.mul_add(Vec3::broadcast(v.z), out);
         out
+    }
+
+    #[inline]
+    pub fn transform_dir(&self, v: Vec3<Fp<B>>) -> Vec3<Fp<B>> {
+        let mut out = self.mat.cols.x * Vec3::broadcast(v.x);
+        out = self.mat.cols.y.mul_add(Vec3::broadcast(v.y), out);
+        out = self.mat.cols.z.mul_add(Vec3::broadcast(v.z), out);
+        out
+    }
+
+    #[inline]
+    pub fn transform_dir_rev(&self, v: Vec3<Fp<B>>) -> Vec3<Fp<B>> {
+        let mat = self.mat.transposed();
+        let mut out = mat.cols.x * Vec3::broadcast(v.x);
+        out = mat.cols.y.mul_add(Vec3::broadcast(v.y), out);
+        out = mat.cols.z.mul_add(Vec3::broadcast(v.z), out);
+        out
+    }
+
+    #[inline]
+    pub fn apply(&self, t: &Transform<B>) -> Self {
+        Self {
+            mat: t.mat * self.mat,
+            offs: t.offs + t.mat * self.offs,
+        }
     }
 }
 

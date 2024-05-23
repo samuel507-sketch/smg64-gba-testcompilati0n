@@ -308,17 +308,17 @@ impl Fb {
 
         let mut uv = (uv_b, uv_b);
         let mut uv_row = (
-            (uv_a - uv_b).map(|e| (e * recip::<16>(a.y - b.y)).shr(4)),
-            (uv_c - uv_b).map(|e| (e * recip::<16>(c.y - b.y)).shr(4)),
+            (uv_a - uv_b).map(|e| (e * recip::<64>(a.y - b.y)).shr(6)),
+            (uv_c - uv_b).map(|e| (e * recip::<64>(c.y - b.y)).shr(6)),
         );
         let uv_dx = if a.y < c.y {
             let x_r = x.1 + dx.1 * (a.y - b.y);
             let uv_r = uv_b + uv_row.1 * Fp::from_i32(a.y - b.y);
-            ((uv_r - uv_a) * recip::<16>(x_r.int() - a.x)).map(|e| e.shr(4))
+            ((uv_r - uv_a) * recip::<64>(x_r.int() - a.x)).map(|e| e.shr(6))
         } else {
             let x_l = x.0 + dx.0 * (c.y - b.y);
             let uv_l = uv_b + uv_row.0 * Fp::from_i32(c.y - b.y);
-            ((uv_c - uv_l) * recip::<16>(c.x - x_l.int())).map(|e| e.shr(4))
+            ((uv_c - uv_l) * recip::<64>(c.x - x_l.int())).map(|e| e.shr(6))
         };
         let mut z = (b_z, b_z);
         let mut z_row = (

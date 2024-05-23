@@ -225,7 +225,7 @@ impl ModelData {
             let a = points[t.a.point as usize].pos.as_::<f32>();
             let b = points[t.b.point as usize].pos.as_::<f32>();
             let c = points[t.c.point as usize].pos.as_::<f32>();
-            (((a + b + c) * axis).sum() - (a.z + b.z + c.z) * 1.0) as i32
+            (((a + b + c) * axis).sum() - (a.z + b.z + c.z) * 0.25) as i32
         };
 
         axis_pos_x.sort_by_key(|e| order(e, Vec3::unit_x()));

@@ -227,3 +227,23 @@ pub fn closest_axis<'a>(
         .max_by_key(|(_, dir, _)| cam_output.dir.dot(*dir))
         .unwrap()
 }
+
+pub fn closest_axis_figure<'a>(
+    axes: &'a OrderedAxes<&'static [AxisElem]>,
+    cam_output: &CameraOutput,
+    transform: &Transform,
+) -> (&'a [AxisElem], Vec3<Fp>) {
+    let cam_dir = transform.transform_dir_rev(cam_output.dir);
+    let axes = [
+        (axes.neg_x, -Vec3::unit_x()),
+        (axes.pos_x, Vec3::unit_x()),
+        (axes.neg_y, -Vec3::unit_y()),
+        (axes.pos_y, Vec3::unit_y()),
+        (axes.neg_z, -Vec3::unit_z()),
+        (axes.pos_z, Vec3::unit_z()),
+    ];
+    *axes
+        .iter()
+        .max_by_key(|(_, dir)| cam_dir.dot(*dir))
+        .unwrap()
+}

@@ -124,7 +124,7 @@ pub fn render(
             (b, tri.b.point as usize),
             (c, tri.c.point as usize),
         ] {
-            if !points.is_computed[point] {
+            if !index(&points.is_computed, point) {
                 points.is_computed[point] = true;
                 points.entries[point] = cam_output
                     .to_screen
