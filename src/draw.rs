@@ -142,14 +142,27 @@ impl<'a> Filler for TextureFill<'a> {
     }
     #[inline(always)]
     fn sample(selection: &mut Self::Selected, uv_idx_bytes: u32) -> Option<u16> {
+        #[inline(always)]
+        unsafe fn load_offset(base: *const u16, offset: usize) -> u16 {
+            let mut val;
+            #[cfg(target(arch = "arm"))]
+            {
+                core::arch::asm!(
+                    "ldrh {val}, [{base}, {offset}]",
+                    base = in(reg) base,
+                    offset = in(reg) offset,
+                    val = out(reg) val,
+                );
+            }
+            #[cfg(not(target(arch = "arm")))]
+            {
+                val = base.byte_add(offset).read();
+            }
+            val
+        }
+
         // assert!(uv_idx < Texture::DIM * Texture::DIM);
-        let texel = unsafe {
-            selection
-                .cast::<u8>()
-                .add(uv_idx_bytes as usize)
-                .cast::<u16>()
-                .read()
-        };
+        let texel = unsafe { load_offset(*selection, uv_idx_bytes as usize) };
         if texel & 0x8000 != 0 || true {
             Some(texel)
         } else {
@@ -223,9 +236,15 @@ impl Fb {
     }
 
     #[link_section = ".iwram"]
-    #[inline(never)]
+    #[inline(always)]
     #[instruction_set(arm::a32)]
-    pub unsafe fn put_tri<F: Filler>(
+    unsafe fn put_tri_axis<
+        F: Filler,
+        const X_OFFSET: usize,
+        const Y_OFFSET: usize,
+        const WIDTH: usize,
+        const HEIGHT: usize,
+    >(
         self,
         a: Vec2<i32>,
         b: Vec2<i32>,
@@ -239,19 +258,12 @@ impl Fb {
         fill: F,
         metrics: &Metrics,
     ) {
-        let min = Vec2::<i32>::min(Vec2::min(a, b), c);
-        let max = Vec2::<i32>::max(Vec2::max(a, b), c);
-
-        // Don't do extra work if the polygon is OOB
-        // if min.x >= Fb::W as i32 || max.x <= 0 {
-        //     return;
-        // }
-
         // Order polygons so that the top is in the middle
         // Required for future steps
-        let (a, b, c, uv_a, uv_b, uv_c) = if min.y == a.y {
+        let min_y = a.y.min(b.y).min(c.y);
+        let (a, b, c, uv_a, uv_b, uv_c) = if min_y == a.y {
             (c, a, b, uv_c, uv_a, uv_b)
-        } else if min.y == b.y {
+        } else if min_y == b.y {
             (a, b, c, uv_a, uv_b, uv_c)
         } else {
             (b, c, a, uv_b, uv_c, uv_a)
@@ -296,17 +308,17 @@ impl Fb {
 
         let mut uv = (uv_b, uv_b);
         let mut uv_row = (
-            (uv_a - uv_b).map(|e| e * recip::<1>(a.y - b.y).conv()),
-            (uv_c - uv_b).map(|e| e * recip::<1>(c.y - b.y).conv()),
+            (uv_a - uv_b).map(|e| (e * recip::<16>(a.y - b.y)).shr(4)),
+            (uv_c - uv_b).map(|e| (e * recip::<16>(c.y - b.y)).shr(4)),
         );
         let uv_dx = if a.y < c.y {
             let x_r = x.1 + dx.1 * (a.y - b.y);
             let uv_r = uv_b + uv_row.1 * Fp::from_i32(a.y - b.y);
-            (uv_r - uv_a) * recip::<1>(x_r.int() - a.x).conv()
+            ((uv_r - uv_a) * recip::<16>(x_r.int() - a.x)).map(|e| e.shr(4))
         } else {
             let x_l = x.0 + dx.0 * (c.y - b.y);
             let uv_l = uv_b + uv_row.0 * Fp::from_i32(c.y - b.y);
-            (uv_c - uv_l) * recip::<1>(c.x - x_l.int()).conv()
+            ((uv_c - uv_l) * recip::<16>(c.x - x_l.int())).map(|e| e.shr(4))
         };
         let mut z = (b_z, b_z);
         let mut z_row = (
@@ -341,11 +353,9 @@ impl Fb {
         }
 
         #[inline(always)]
-        unsafe fn fill_pixel<F: Filler>(
+        unsafe fn fill_pixel<F: Filler, const X_OFFSET: usize>(
             ptr: &mut *mut u16,
             selection: &mut F::Selected,
-            // uv: &mut Vec2<Fp<UV_BITS>>,
-            // uv_dx: Vec2<Fp<UV_BITS>>,
             uv: &mut u32,
             uv_dx: u32,
             z: &mut Fp,
@@ -364,7 +374,7 @@ impl Fb {
 
             *uv += uv_dx;
             *z += z_dx;
-            *ptr = ptr.add(1);
+            *ptr = ptr.add(X_OFFSET);
 
             #[cfg(feature = "capture_frame")]
             for _ in 0..20000 {
@@ -373,7 +383,7 @@ impl Fb {
         }
 
         #[inline(always)]
-        unsafe fn fill_scanline<F: Filler>(
+        unsafe fn fill_scanline<F: Filler, const X_OFFSET: usize, const WIDTH: usize>(
             row_ptr: *mut u16,
             x_range: (Fp, Fp),
             selection: &mut F::Selected,
@@ -385,18 +395,26 @@ impl Fb {
         ) {
             let bounds = (
                 x_range.0.int().max(0) as usize,
-                x_range.1.int().max(0).min(Fb::W as i32) as usize,
+                x_range.1.int().max(0).min(WIDTH as i32) as usize,
             );
-            let mut ptr = row_ptr.add(bounds.0);
-            let ptr_end = row_ptr.add(bounds.1);
+            let mut ptr = row_ptr.add(bounds.0 * X_OFFSET);
+            let ptr_end = row_ptr.add(bounds.1 * X_OFFSET);
 
             while ptr < ptr_end {
-                fill_pixel::<F>(&mut ptr, selection, &mut uv, uv_dx, &mut z, z_dx, metrics);
+                fill_pixel::<F, X_OFFSET>(
+                    &mut ptr, selection, &mut uv, uv_dx, &mut z, z_dx, metrics,
+                );
             }
         }
 
         #[inline(always)]
-        unsafe fn fill_half<F: Filler>(
+        unsafe fn fill_half<
+            F: Filler,
+            const X_OFFSET: usize,
+            const Y_OFFSET: usize,
+            const WIDTH: usize,
+            const HEIGHT: usize,
+        >(
             mut row_ptr: *mut u16,
             x: &mut (Fp, Fp),
             dx: (Fp, Fp),
@@ -412,8 +430,8 @@ impl Fb {
             metrics: &Metrics,
         ) {
             while *y < end {
-                if *y >= 0 && *y <= Fb::H as i32 {
-                    fill_scanline::<F>(
+                if *y >= 0 && *y <= HEIGHT as i32 {
+                    fill_scanline::<F, X_OFFSET, WIDTH>(
                         row_ptr,
                         x.clone(),
                         selection,
@@ -429,13 +447,13 @@ impl Fb {
                 *uv += uv_row;
                 *z += z_row;
                 *y += 1;
-                row_ptr = row_ptr.add(Fb::STRIDE as usize);
+                row_ptr = row_ptr.add(Y_OFFSET);
             }
         }
 
         if a.y < c.y {
-            fill_half::<F>(
-                self.ptr_at(0, y as usize) as _,
+            fill_half::<F, X_OFFSET, Y_OFFSET, WIDTH, HEIGHT>(
+                self.0.add(y as usize * Y_OFFSET) as _,
                 &mut x,
                 dx,
                 &mut selection,
@@ -454,8 +472,8 @@ impl Fb {
             // uv_row = uv_dx * dx.0.conv() + uv_dy;
             uv_row.0 = to_combined_uv((uv_c - uv_a).map(|e| e / (c.y - a.y).max(1)));
             uv.0 = to_combined_uv(uv_a);
-            fill_half::<F>(
-                self.ptr_at(0, y as usize) as _,
+            fill_half::<F, X_OFFSET, Y_OFFSET, WIDTH, HEIGHT>(
+                self.0.add(y as usize * Y_OFFSET) as _,
                 &mut x,
                 dx,
                 &mut selection,
@@ -470,8 +488,8 @@ impl Fb {
                 metrics,
             );
         } else {
-            fill_half::<F>(
-                self.ptr_at(0, y as usize) as _,
+            fill_half::<F, X_OFFSET, Y_OFFSET, WIDTH, HEIGHT>(
+                self.0.add(y as usize * Y_OFFSET) as _,
                 &mut x,
                 dx,
                 &mut selection,
@@ -488,8 +506,8 @@ impl Fb {
             x.1 = Fp::from_i32(c.x);
             dx.1 = delta(Fp::from_i32(c.x), Fp::from_i32(a.x), a.y - c.y);
             uv.1 = to_combined_uv(uv_c);
-            fill_half::<F>(
-                self.ptr_at(0, y as usize) as _,
+            fill_half::<F, X_OFFSET, Y_OFFSET, WIDTH, HEIGHT>(
+                self.0.add(y as usize * Y_OFFSET) as _,
                 &mut x,
                 dx,
                 &mut selection,
@@ -506,6 +524,54 @@ impl Fb {
         }
 
         metrics.raster_timer.stop(raster_start);
+    }
+
+    #[link_section = ".iwram"]
+    #[inline(never)]
+    #[instruction_set(arm::a32)]
+    pub unsafe fn put_tri<F: Filler>(
+        self,
+        a: Vec2<i32>,
+        b: Vec2<i32>,
+        c: Vec2<i32>,
+        a_z: Fp,
+        b_z: Fp,
+        c_z: Fp,
+        uv_a: Vec2<Fp<UV_BITS>>,
+        uv_b: Vec2<Fp<UV_BITS>>,
+        uv_c: Vec2<Fp<UV_BITS>>,
+        fill: F,
+        metrics: &Metrics,
+    ) {
+        let min = Vec2::<i32>::min(Vec2::min(a, b), c);
+        let max = Vec2::<i32>::max(Vec2::max(a, b), c);
+
+        // Don't do extra work if the polygon is OOB
+        // if min.x >= Fb::W as i32 || max.x <= 0 {
+        //     return;
+        // }
+
+        if true
+        /*max.x - min.x > max.y - min.y*/
+        {
+            self.put_tri_axis::<_, 1, { Fb::STRIDE as usize }, { Fb::W }, { Fb::H }>(
+                a, b, c, a_z, b_z, c_z, uv_a, uv_b, uv_c, fill, metrics,
+            );
+        } else {
+            self.put_tri_axis::<_, { Fb::STRIDE as usize }, 1, { Fb::H }, { Fb::W }>(
+                a.yx(),
+                c.yx(),
+                b.yx(),
+                a_z,
+                c_z,
+                b_z,
+                uv_a,
+                uv_c,
+                uv_b,
+                fill,
+                metrics,
+            );
+        }
     }
 
     #[link_section = ".iwram"]

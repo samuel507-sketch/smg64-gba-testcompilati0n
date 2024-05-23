@@ -11,7 +11,7 @@ pub fn load(id: FigureId) -> Figure<'static> {
 
     match id {
         FigureId::Mario => {
-            static DATA: Align<[u8; 7520]> = Align(*include_bytes!("../processed/mario.data"));
+            static DATA: Align<[u8; 110196]> = Align(*include_bytes!("../processed/mario.data"));
             bytemuck::from_bytes::<common::figures::Mario>(&DATA.0[..]).as_figure()
         }
     }
@@ -34,15 +34,14 @@ pub fn render(
         let tri = unsafe { &figure.tris.get_unchecked(e.tri_idx as usize) };
 
         let transform = |v: ModelVert| {
-            let mpos = index(&figure.points, v.point as usize).pos_fixed() * Fp::from_f32(0.07);
+            let mpos = index(&figure.points, v.point as usize).pos_fixed() * Fp::from_f32(0.1);
             metrics.points_transformed.count(1);
             cam_output.to_screen.transform(mpos + wpos)
         };
 
-        // TODO: Why are we flipping winding order? Is the asset wrong?
         let (a, b, c) = (transform(tri.a), transform(tri.c), transform(tri.b));
 
-        let (uv_a, uv_b, uv_c) = (tri.a.uv_fixed(), tri.b.uv_fixed(), tri.c.uv_fixed());
+        let (uv_a, uv_b, uv_c) = (tri.a.uv_fixed(), tri.c.uv_fixed(), tri.b.uv_fixed());
 
         let draw_start = black_box(TIMER2_COUNT.read());
 

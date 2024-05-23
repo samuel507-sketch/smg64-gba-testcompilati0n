@@ -4,7 +4,8 @@
     const_fn_floating_point_arithmetic,
     inline_const,
     cell_update,
-    generic_arg_infer
+    generic_arg_infer,
+    cfg_target_compact
 )]
 #![allow(incomplete_features, internal_features)]
 #![no_std]

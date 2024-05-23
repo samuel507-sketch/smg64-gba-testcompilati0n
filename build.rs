@@ -66,7 +66,7 @@ impl ModelData {
 
                 let norm = (a - b).cross(c - b).normalized();
                 let intensity = 0.6 + norm.dot(-sun_dir) * 0.4;
-                const INTENSITY_LEVELS: u32 = 16;
+                const INTENSITY_LEVELS: u32 = 6;
                 let intensity_disc = (intensity * INTENSITY_LEVELS as f32) as u32;
 
                 let mat = tri.material().map_or("", |m| m.name());
@@ -80,7 +80,7 @@ impl ModelData {
                         .next()?;
                     let fname = format!("{}/{texture}", asset_dir);
                     println!("Attempting to open {fname:?}...");
-                    let img = image::open(&fname).unwrap().into_rgb8();
+                    let img = image::open(&fname).unwrap().into_rgba8();
 
                     let mut make_mipmap = |mip: isize| {
                         let mut texels = [0; 32 * 32];
@@ -100,7 +100,8 @@ impl ModelData {
                                 for l in -mip..mip + 1 {
                                     for k in -mip..mip + 1 {
                                         col +=
-                                            Vec3::<u8>::from(px_at(i as isize + k, j as isize + l))
+                                            Vec4::<u8>::from(px_at(i as isize + k, j as isize + l))
+                                                .xyz()
                                                 .as_()
                                                 / (mip * 2 + 1).pow(2) as f32;
                                     }
@@ -112,7 +113,7 @@ impl ModelData {
                                     .with_red(col_conv.x)
                                     .with_green(col_conv.y)
                                     .with_blue(col_conv.z);
-                                let transparent = px_at(i as isize, j as isize) == [255; 3];
+                                let transparent = px_at(i as isize, j as isize)[3] < 128;
                                 // Texture gets flipped vertically
                                 texels[(31 - j) * 32 + i] = if transparent {
                                     0 // Any bit pattern without the top bit set is transparent
@@ -131,7 +132,7 @@ impl ModelData {
                     let texture_m1_id = make_mipmap(1);
 
                     let (n, total) = img.pixels().fold((0, Vec3::zero()), |(n, total), px| {
-                        (n + 1, total + Vec3::<u8>::from(px.0).as_() / 255.0)
+                        (n + 1, total + Vec4::<u8>::from(px.0).xyz().as_() / 255.0)
                     });
                     let avg_color = total / n as f32;
 
@@ -347,5 +348,11 @@ fn main() {
         CastleInterior
     );
 
-    process_figure!("mario.data", "data", "mario.obj", "mario.mtl", Mario);
+    process_figure!(
+        "mario.data",
+        "data/mario",
+        "mario-Simplify.obj",
+        "mario-Simplify.mtl",
+        Mario
+    );
 }

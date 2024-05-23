@@ -158,6 +158,7 @@ fn tri_snap_at(
 }
 
 #[link_section = ".iwram"]
+#[inline(never)]
 pub fn inside_tri(p: Vec3<Fp>, a: Vec3<Fp>, b: Vec3<Fp>, c: Vec3<Fp>, norm: Vec3<Fp>) -> bool {
     norm.cross(a - c).dot(p - a) <= Fp::zero()
         && norm.cross(b - a).dot(p - b) <= Fp::zero()
