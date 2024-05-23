@@ -74,56 +74,18 @@ impl Player {
             .filter(|z| *z <= self.pos.z + mid)
             .max();
 
-        // Apply gravity
-        if !self.on_ground {
+        // Apply friction or gravity
+        if self.on_ground {
+            assert!(dt > Fp::zero());
+            self.vel *=
+                Vec2::broadcast(Fp::from_f32(0.00001f32.powf(dt.to_f32()))).with_z(Fp::one());
+        } else {
             self.vel.z = (self.vel.z - Fp::from_f32(0.75)).max(Fp::from_f32(-10.0));
         }
 
-        self.transform = Transform {
-            mat: Mat3::identity().rotated_z(-self.ori.x),
-            offs: self.pos,
-        };
-
-        // Apply animation
-        {
-            let figure = figure::load(FigureId::Mario);
-            let anim = figure.anims[0];
-            let point_range = figure.keyframes[anim.0 as usize + (tick / 10) % 2];
-            for i in 0..POINTS {
-                let new_point = figure.points[point_range.0 as usize + i];
-                self.points[i] =
-                    (self.points[i] * Fp::from_i32(3) + new_point.pos_fixed()) / Fp::from_i32(4);
-            }
-        }
-    }
-
-    pub fn handle_input(&mut self, camera: &Camera, dt: Fp, keys: KeyInput, keys_change: KeyInput) {
-        if keys_change.a() && self.on_ground {
-            self.vel.z = Fp::from_f32(4.0);
-        }
-
-        if keys.up() || keys.down() || keys.left() || keys.right() {
-            let dir_x = (
-                (camera.ori.x.to_f32() - TAU * 0.25).sin(),
-                -(camera.ori.x.to_f32() - TAU * 0.25).cos(),
-            );
-            let dir_y = (camera.ori.x.to_f32().sin(), -camera.ori.x.to_f32().cos());
-
-            let amount_x = Fp::from_f32(keys.left() as i32 as f32 - keys.right() as i32 as f32)
-                * Fp::from_f32(3.0)
-                * dt;
-            let amount_y = Fp::from_f32(keys.down() as i32 as f32 - keys.up() as i32 as f32)
-                * Fp::from_f32(3.0)
-                * dt;
-            let offset = Vec3::new(
-                Fp::from_f32(dir_y.0) * amount_y + Fp::from_f32(dir_x.0) * amount_x,
-                Fp::from_f32(dir_y.1) * amount_y + Fp::from_f32(dir_x.1) * amount_x,
-                Fp::zero(),
-            );
-            self.pos += offset;
-
-            // Lerp orientation
-            let tgt_ori = Fp::from_f32(offset.x.to_f32().atan2(offset.y.to_f32()));
+        // Lerp orientation
+        if self.vel.magnitude_squared() > Fp::from_f32(0.1) {
+            let tgt_ori = Fp::from_f32(self.vel.x.to_f32().atan2(self.vel.y.to_f32()));
             self.ori.x = if (tgt_ori - self.ori.x).abs() < Fp::from_f32(TAU * 0.5) {
                 Lerp::lerp_unclamped(self.ori.x, tgt_ori, Fp::<8>::from_f32(0.4))
             } else if tgt_ori > self.ori.x {
@@ -145,6 +107,55 @@ impl Player {
             if self.ori.x < Fp::zero() {
                 self.ori.x += Fp::from_f32(TAU)
             }
+        }
+
+        // Set up model transform
+        self.transform = Transform {
+            mat: Mat3::identity().rotated_z(-self.ori.x),
+            offs: self.pos,
+        };
+
+        // Apply animation
+        {
+            let figure = figure::load(FigureId::Mario);
+            let (anim, frame) = if self.vel.magnitude_squared() > Fp::from_f32(0.1) {
+                (figure.anims[1], ((tick as i32 / 3) % 4 - 2).abs())
+            } else {
+                (figure.anims[0], 0)
+            };
+            let point_range = figure.keyframes[anim.0 as usize + frame as usize];
+            for i in 0..POINTS {
+                let new_point = figure.points[point_range.0 as usize + i];
+                self.points[i] =
+                    (self.points[i] * Fp::from_i32(1) + new_point.pos_fixed()) / Fp::from_i32(2);
+            }
+        }
+    }
+
+    pub fn handle_input(&mut self, camera: &Camera, dt: Fp, keys: KeyInput, keys_change: KeyInput) {
+        if keys_change.a() && self.on_ground {
+            self.vel.z = Fp::from_f32(4.0);
+        }
+
+        if self.on_ground && (keys.up() || keys.down() || keys.left() || keys.right()) {
+            let dir_x = (
+                (camera.ori.x.to_f32() - TAU * 0.25).sin(),
+                -(camera.ori.x.to_f32() - TAU * 0.25).cos(),
+            );
+            let dir_y = (camera.ori.x.to_f32().sin(), -camera.ori.x.to_f32().cos());
+
+            let amount_x = Fp::from_f32(keys.left() as i32 as f32 - keys.right() as i32 as f32)
+                * Fp::from_f32(30.0)
+                * dt;
+            let amount_y = Fp::from_f32(keys.down() as i32 as f32 - keys.up() as i32 as f32)
+                * Fp::from_f32(30.0)
+                * dt;
+            let offset = Vec3::new(
+                Fp::from_f32(dir_y.0) * amount_y + Fp::from_f32(dir_x.0) * amount_x,
+                Fp::from_f32(dir_y.1) * amount_y + Fp::from_f32(dir_x.1) * amount_x,
+                Fp::zero(),
+            );
+            self.vel += offset;
         }
     }
 }
