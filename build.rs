@@ -270,7 +270,7 @@ impl ModelData {
 
 fn main() {
     macro_rules! process_stage {
-        ($processed:literal, $asset_dir:literal, $obj_fname:literal, $mtl_fname:literal, $ty:ident) => {
+        ($processed:literal, $asset_dir:literal, $obj_fname:literal, $mtl_fname:literal, $ty:ident $(,)?) => {
             let model = ModelData::generate($asset_dir, $obj_fname, $mtl_fname);
 
             let model = $ty {
@@ -292,11 +292,31 @@ fn main() {
     }
 
     macro_rules! process_figure {
-        ($processed:literal, $asset_dir:literal, $obj_fname:literal, $mtl_fname:literal, $ty:ident) => {
-            let model = ModelData::generate($asset_dir, $obj_fname, $mtl_fname);
+        ($processed:literal, $asset_dir:literal, $obj_fname:literal, $mtl_fname:literal, $ty:ident, [$([$($anim_model:literal),* $(,)?]),* $(,)?] $(,)?) => {
+            let mut model = ModelData::generate($asset_dir, $obj_fname, $mtl_fname);
+
+            let mut keyframes = Vec::new();
+            let mut anims = Vec::new();
+            $({
+                let anim_start = keyframes.len() as u32;
+                $({
+                    let mut anim = ModelData::generate($asset_dir, $anim_model, $mtl_fname);
+                    let keyframe_start = model.points.len() as u32;
+                    model.points.append(&mut anim.points);
+                    let keyframe_end = model.points.len() as u32;
+                    keyframes.push((keyframe_start, keyframe_end));
+                })*
+                let anim_end = keyframes.len() as u32;
+                anims.push((anim_start, anim_end));
+            })*
+
             let model = $ty {
                 points: *<&[_; _]>::try_from(&model.points[..])
                     .unwrap_or_else(|_| panic!("{} is the wrong length", model.points.len())),
+                keyframes: *<&[_; _]>::try_from(&keyframes[..])
+                    .unwrap_or_else(|_| panic!("{} is the wrong length", keyframes.len())),
+                anims: *<&[_; _]>::try_from(&anims[..])
+                    .unwrap_or_else(|_| panic!("{} is the wrong length", anims.len())),
                 tris: *<&[_; _]>::try_from(&model.tris[..])
                     .unwrap_or_else(|_| panic!("{} is the wrong length", model.tris.len())),
                 axes: model.axes_to_arrays(),
@@ -317,7 +337,7 @@ fn main() {
         "rom-data/castle",
         "castle.obj",
         "castle.mtl",
-        Castle
+        Castle,
     );
     // process_stage!(
     //     "castle.data",
@@ -338,14 +358,14 @@ fn main() {
         "rom-data/Bob-omb Battlefield",
         "Bob-omb Battlefield.obj",
         "Bob-omb Battlefield.mtl",
-        BobombBattlefield
+        BobombBattlefield,
     );
     process_stage!(
         "castle-interior.data",
         "rom-data/Peachs Castle 1F",
         "Peachs Castle 1F.obj",
         "Peachs Castle 1F.mtl",
-        CastleInterior
+        CastleInterior,
     );
 
     process_figure!(
@@ -353,6 +373,7 @@ fn main() {
         "data/mario",
         "mario-Simplify.obj",
         "mario-Simplify.mtl",
-        Mario
+        Mario,
+        [["mario-Simplify-run-0.obj", "mario-Simplify-run-1.obj"],],
     );
 }

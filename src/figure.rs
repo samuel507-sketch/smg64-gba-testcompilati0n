@@ -11,7 +11,7 @@ pub fn load(id: FigureId) -> Figure<'static> {
 
     match id {
         FigureId::Mario => {
-            static DATA: Align<[u8; 110196]> = Align(*include_bytes!("../processed/mario.data"));
+            static DATA: Align<[u8; 111120]> = Align(*include_bytes!("../processed/mario.data"));
             bytemuck::from_bytes::<common::figures::Mario>(&DATA.0[..]).as_figure()
         }
     }
@@ -21,6 +21,7 @@ pub fn load(id: FigureId) -> Figure<'static> {
 #[inline(never)]
 pub fn render(
     figure: &Figure<'static>,
+    points: &[Vec3<Fp>],
     figure_transform: &Transform,
     cam_output: &CameraOutput,
     fb: Fb,
@@ -36,7 +37,7 @@ pub fn render(
         let tri = unsafe { &figure.tris.get_unchecked(e.tri_idx as usize) };
 
         let transform = |v: ModelVert| {
-            let mpos = index(&figure.points, v.point as usize).pos_fixed() * Fp::from_f32(0.075);
+            let mpos = *index(points, v.point as usize) * Fp::from_f32(0.075);
             metrics.points_transformed.count(1);
             transform.transform(mpos)
         };

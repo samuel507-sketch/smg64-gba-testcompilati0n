@@ -5,6 +5,7 @@
 pub mod math;
 
 use crate::math::Fp;
+use core::ops::Range;
 use vek::*;
 
 pub type Idx = u16;
@@ -148,11 +149,21 @@ pub mod figures {
     use super::*;
 
     macro_rules! figure {
-        ($name:ident, $points:expr, $tris:expr, $texs:expr) => {
+        (
+            $name:ident,
+            points = $points:expr,
+            tris = $tris:expr,
+            texs = $texs:expr,
+            anims = $anims:expr,
+            keyframes = $keyframes:expr
+            $(,)?
+        ) => {
             #[derive(Copy, Clone, Debug)]
             #[repr(C)]
             pub struct $name {
                 pub points: [ModelPoint; $points],
+                pub anims: [(u32, u32); $anims],
+                pub keyframes: [(u32, u32); $keyframes],
                 pub tris: [ModelTri; $tris],
                 // TODO: Per-axis length so we can cull triangles not facing the axis
                 pub axes: OrderedAxes<[AxisElem; $tris]>,
@@ -166,6 +177,8 @@ pub mod figures {
                 pub fn as_figure(&self) -> Figure<'_> {
                     Figure {
                         points: &self.points[..],
+                        keyframes: &self.keyframes[..],
+                        anims: &self.anims[..],
                         tris: &self.tris[..],
                         axes: self.axes.as_slices(),
                         textures: &self.textures[..],
@@ -175,11 +188,22 @@ pub mod figures {
         };
     }
 
-    figure!(Mario, 75, 102, 50);
+    figure!(
+        Mario,
+        points = 225,
+        tris = 102,
+        texs = 50,
+        anims = 1,
+        keyframes = 2
+    );
 }
 
 pub struct Figure<'a> {
     pub points: &'a [ModelPoint],
+    // Indexes into `points`
+    pub keyframes: &'a [(u32, u32)],
+    // Indexes into `keyframes`
+    pub anims: &'a [(u32, u32)],
     pub tris: &'a [ModelTri],
     pub axes: OrderedAxes<&'a [AxisElem]>,
     pub textures: &'a [Texture],

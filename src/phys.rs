@@ -1,5 +1,7 @@
 use super::*;
 
+const POINTS: usize = 75;
+
 pub struct Player {
     // State
     pub pos: Vec3<Fp>,
@@ -12,6 +14,7 @@ pub struct Player {
 
     pub ori: Vec3<Fp>,
     pub transform: Transform,
+    pub points: [Vec3<Fp>; POINTS],
 }
 
 impl Player {
@@ -25,12 +28,22 @@ impl Player {
             on_ground: false,
             ori: Vec3::zero(),
             transform: Transform::identity(),
+            points: {
+                let figure = figure::load(FigureId::Mario);
+                let anim = figure.anims[0];
+                let point_range = figure.keyframes[anim.0 as usize];
+                let mut points = [Vec3::zero(); POINTS];
+                for i in 0..POINTS {
+                    points[i] = figure.points[point_range.0 as usize + i].pos_fixed();
+                }
+                points
+            },
         }
     }
 
     #[link_section = ".iwram"]
     #[inline(never)]
-    pub fn tick(&mut self, dt: Fp, stage: &Stage) {
+    pub fn tick(&mut self, tick: usize, dt: Fp, stage: &Stage) {
         self.pos += self.vel * dt;
 
         let foot = Fp::from_f32(0.025);
@@ -70,6 +83,18 @@ impl Player {
             mat: Mat3::identity().rotated_z(-self.ori.x),
             offs: self.pos,
         };
+
+        // Apply animation
+        {
+            let figure = figure::load(FigureId::Mario);
+            let anim = figure.anims[0];
+            let point_range = figure.keyframes[anim.0 as usize + (tick / 10) % 2];
+            for i in 0..POINTS {
+                let new_point = figure.points[point_range.0 as usize + i];
+                self.points[i] =
+                    (self.points[i] * Fp::from_i32(3) + new_point.pos_fixed()) / Fp::from_i32(4);
+            }
+        }
     }
 
     pub fn handle_input(&mut self, camera: &Camera, dt: Fp, keys: KeyInput, keys_change: KeyInput) {

@@ -196,7 +196,7 @@ extern "C" fn main() -> ! {
         // Physics
         let phys_start = metrics.phys_timer.start();
         {
-            player.tick(dt, &stage.data);
+            player.tick(tick, dt, &stage.data);
 
             // Orient camera toward player
             camera.ori.x = Fp::from_f32(
@@ -251,7 +251,14 @@ extern "C" fn main() -> ! {
             // player
             {
                 let player_figure = figure::load(FigureId::Mario);
-                figure::render(&player_figure, &player.transform, &cam_output, fb, &metrics);
+                figure::render(
+                    &player_figure,
+                    &player.points,
+                    &player.transform,
+                    &cam_output,
+                    fb,
+                    &metrics,
+                );
 
                 if let Some(floor_z) = player.floor_z {
                     let shadow_tri = cam_output.to_screen.transform(Vec3 {
