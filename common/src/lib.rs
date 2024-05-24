@@ -133,6 +133,7 @@ pub mod stages {
     }
 
     stage!(Castle, 1075, 868, 248);
+    // stage!(Castle, 1443, 1370, 108);
     // stage!(Castle, 242, 304, 26);
     stage!(BobombBattlefield, 2886, 962, 122);
     stage!(CastleInterior, 1857, 619, 52);

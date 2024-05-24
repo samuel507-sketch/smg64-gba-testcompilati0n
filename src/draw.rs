@@ -313,7 +313,7 @@ impl Fb {
             T: core::ops::Sub<Output = T>,
             T: core::ops::Mul<Fp, Output = T>,
         {
-            (end - start) * recip::<1>(span.max(1))
+            (end - start) * recip_clamped::<1>(span.max(1))
         }
 
         let mut x = (Fp::from_i32(b.x), Fp::from_i32(b.x));
@@ -325,31 +325,31 @@ impl Fb {
 
         let mut uv = (uv_b, uv_b);
         let mut uv_row = (
-            (uv_a - uv_b).map(|e| (e * recip::<64>(a.y - b.y)).shr(6)),
-            (uv_c - uv_b).map(|e| (e * recip::<64>(c.y - b.y)).shr(6)),
+            (uv_a - uv_b).map(|e| (e * recip_clamped::<64>(a.y - b.y)).shr(6)),
+            (uv_c - uv_b).map(|e| (e * recip_clamped::<64>(c.y - b.y)).shr(6)),
         );
         let uv_dx = if a.y < c.y {
             let x_r = x.1 + dx.1 * (a.y - b.y);
             let uv_r = uv_b + uv_row.1 * Fp::from_i32(a.y - b.y);
-            ((uv_r - uv_a) * recip::<64>(x_r.int() - a.x)).map(|e| e.shr(6))
+            ((uv_r - uv_a) * recip_clamped::<64>(x_r.int() - a.x)).map(|e| e.shr(6))
         } else {
             let x_l = x.0 + dx.0 * (c.y - b.y);
             let uv_l = uv_b + uv_row.0 * Fp::from_i32(c.y - b.y);
-            ((uv_c - uv_l) * recip::<64>(c.x - x_l.int())).map(|e| e.shr(6))
+            ((uv_c - uv_l) * recip_clamped::<64>(c.x - x_l.int())).map(|e| e.shr(6))
         };
         let mut z = (b_z, b_z);
         let mut z_row = (
-            (a_z - b_z) * recip::<1>(a.y - b.y).conv(),
-            (c_z - b_z) * recip::<1>(c.y - b.y).conv(),
+            (a_z - b_z) * recip_clamped::<1>(a.y - b.y).conv(),
+            (c_z - b_z) * recip_clamped::<1>(c.y - b.y).conv(),
         );
         let z_dx = if a.y < c.y {
             let x_r = x.1 + dx.1 * (a.y - b.y);
             let z_r = b_z + z_row.1 * Fp::from_i32(a.y - b.y);
-            (z_r - a_z) * recip::<1>(x_r.int() - a.x).conv()
+            (z_r - a_z) * recip_clamped::<1>(x_r.int() - a.x).conv()
         } else {
             let x_l = x.0 + dx.0 * (c.y - b.y);
             let z_l = b_z + z_row.0 * Fp::from_i32(c.y - b.y);
-            (c_z - z_l) * recip::<1>(c.x - x_l.int()).conv()
+            (c_z - z_l) * recip_clamped::<1>(c.x - x_l.int()).conv()
         };
 
         let mut selection = fill.select(uv_dx, uv_dx /*uv_dy*/, area as u32);
@@ -389,7 +389,7 @@ impl Fb {
             }
             metrics.pixels_tested.count(1);
 
-            *uv += uv_dx;
+            *uv = uv.wrapping_add(uv_dx);
             *z += z_dx;
             *ptr = ptr.add(X_OFFSET);
 
@@ -410,12 +410,15 @@ impl Fb {
             z_dx: Fp,
             metrics: &Metrics,
         ) {
-            let bounds = (
-                x_range.0.int().max(0) as usize,
-                x_range.1.int().max(0).min(WIDTH as i32) as usize,
-            );
-            let mut ptr = row_ptr.add(bounds.0 * X_OFFSET);
-            let ptr_end = row_ptr.add(bounds.1 * X_OFFSET);
+            let mut bounds = (x_range.0.int(), x_range.1.int().min(Fb::W as i32));
+            if bounds.0 < 0 {
+                uv += uv_dx * (-bounds.0) as u32;
+                z += z_dx * -bounds.0;
+                bounds.0 = 0;
+            }
+
+            let mut ptr = row_ptr.add(bounds.0 as usize * X_OFFSET);
+            let ptr_end = row_ptr.add(bounds.1 as usize * X_OFFSET);
 
             while ptr < ptr_end {
                 fill_pixel::<F, X_OFFSET>(
@@ -461,7 +464,7 @@ impl Fb {
                 }
                 x.0 += dx.0;
                 x.1 += dx.1;
-                *uv += uv_row;
+                *uv = uv.wrapping_add(uv_row);
                 *z += z_row;
                 *y += 1;
                 row_ptr = row_ptr.add(Y_OFFSET);
@@ -658,7 +661,7 @@ impl Fb {
     ) {
         let clip_start = metrics.clip_timer.start();
 
-        let is_inside = |p: Vec3<Fp>| p.z > Fp::one() && p.y.abs() < p.z;
+        let is_inside = |p: Vec3<Fp>| p.z > Fp::one(); // && p.y.abs() < p.z;
 
         let inside_a = is_inside(a);
         let inside_b = is_inside(b);
@@ -668,9 +671,6 @@ impl Fb {
             metrics.clip_timer.stop(clip_start);
             self.render_tri_clipped(a, b, c, uv_a, uv_b, uv_c, fill, prng, metrics);
             metrics.polygons_drawn.count(1);
-            return;
-        } else if a.z < Fp::one() && b.z < Fp::one() && c.z < Fp::one() {
-            metrics.clip_timer.stop(clip_start);
             return;
         }
 
@@ -708,26 +708,26 @@ impl Fb {
             &pn,
             |p| p.z < Fp::one(),
             |tri| {
-                // tri.clip_side(
-                //     metrics,
-                //     &pt,
-                //     |p| p.y > p.z,
-                //     |tri| {
-                //         tri.clip_side(
-                //             metrics,
-                //             &pb,
-                //             |p| -p.y > p.z,
-                //             |tri| {
                 tri.clip_side(
                     metrics,
-                    &pl,
-                    |p| p.x > p.z,
+                    &pt,
+                    |p| p.y > p.z,
                     |tri| {
                         tri.clip_side(
                             metrics,
-                            &pr,
-                            |p| -p.x > p.z,
+                            &pb,
+                            |p| -p.y > p.z,
                             |tri| {
+                                // tri.clip_side(
+                                //     metrics,
+                                //     &pl,
+                                //     |p| p.x > p.z,
+                                //     |tri| {
+                                //         tri.clip_side(
+                                //             metrics,
+                                //             &pr,
+                                //             |p| -p.x > p.z,
+                                //             |tri| {
                                 metrics.clip_timer.stop(clip_start);
                                 self.render_tri_clipped(
                                     tri.a.pos, tri.b.pos, tri.c.pos, tri.a.attr, tri.b.attr,

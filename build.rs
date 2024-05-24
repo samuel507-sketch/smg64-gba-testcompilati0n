@@ -375,7 +375,7 @@ fn main() {
         "mario-Simplify.mtl",
         Mario,
         [
-            ["mario-Simplify.obj"],
+            ["mario-Simplify-stand-0.obj"],
             [
                 "mario-Simplify-run-0.obj",
                 "mario-Simplify.obj",

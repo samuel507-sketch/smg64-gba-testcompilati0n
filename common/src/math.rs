@@ -455,6 +455,12 @@ impl<const B: u32> Transform<B> {
     }
 }
 
+#[track_caller]
+pub unsafe fn recip_clamped<const NUMERATOR: i32>(x: i32) -> Fp {
+    recip::<NUMERATOR>(x.clamp(-2048, 2047))
+}
+
+#[track_caller]
 pub unsafe fn recip<const NUMERATOR: i32>(x: i32) -> Fp {
     const RANGE: core::ops::Range<i32> = -2048..2048;
     const SIZE: usize = (RANGE.end - RANGE.start) as usize;

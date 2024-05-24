@@ -28,7 +28,7 @@ use crate::{
     util::{index, GlobalState, Metrics},
 };
 use common::{
-    math::{recip, Edge, Fp, Plane, Transform, Vertex},
+    math::{recip, recip_clamped, Edge, Fp, Plane, Transform, Vertex},
     AxisElem, Figure, ModelTri, ModelVert, OrderedAxes, Stage, Texture,
 };
 
@@ -92,11 +92,11 @@ extern "C" fn main() -> ! {
 
     // Speed up cartridge memory
     // TODO: Might not be portable
-    unsafe {
-        (0x0400_0800 as *mut u32).write(0x0E000020);
-    }
-    unsafe {
-        (0x0400_0204 as *mut u32).write(0x0008 | 0x0010 | 0x4000);
+    if true {
+        unsafe {
+            (0x0400_0800 as *mut u32).write(0x0E000020);
+            WAITCNT.write((WAITCNT.read() & 0b1111100000000000) | 0b0000011011011010);
+        }
     }
 
     if false {
@@ -146,10 +146,6 @@ extern "C" fn main() -> ! {
             i += 1;
         }
     }
-
-    // Magic go faster button? Might lose compatibility
-    // unsafe { WAITCNT.write((WAITCNT.read() & 0b1111100000000000)
-    //                                        | 0b0000011011011010); }
 
     let mut flip = true;
     let mut tick = 0;
