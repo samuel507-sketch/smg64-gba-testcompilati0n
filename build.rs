@@ -381,6 +381,7 @@ fn main() {
                 "mario-Simplify.obj",
                 "mario-Simplify-run-1.obj"
             ],
+            ["mario-Simplify-jump-0.obj"],
         ],
     );
 }

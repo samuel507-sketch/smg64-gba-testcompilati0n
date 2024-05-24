@@ -56,7 +56,7 @@ impl<const B: u32> Fp<B> {
         Self(FixedInner::wrapping_from(x))
     }
     #[inline(always)]
-    const fn from_raw(x: i32) -> Self {
+    pub const fn from_raw(x: i32) -> Self {
         Self(FixedInner::from_raw(x))
     }
     #[inline(always)]
@@ -86,7 +86,7 @@ impl<const B: u32> Fp<B> {
     #[inline(always)]
     pub const fn conv<const B2: u32>(self) -> Fp<B2> {
         if B2 > B {
-            Fp::from_raw(self.to_raw() >> (B2 - B))
+            Fp::from_raw(self.to_raw() << (B2 - B))
         } else {
             Fp::from_raw(self.to_raw() >> (B - B2))
         }
@@ -405,6 +405,7 @@ impl<const B: u32, const C: u32> vek::Lerp<Fp<C>> for Fp<B> {
     }
 }
 
+#[derive(Copy, Clone)]
 pub struct Transform<const B: u32 = 8> {
     pub mat: Mat3<Fp<B>>,
     pub offs: Vec3<Fp<B>>,

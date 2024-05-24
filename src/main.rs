@@ -62,6 +62,12 @@ macro_rules! logln {
     };
 }
 
+static FRAME_OFFSET: GlobalState<(Vec2<Fp>, u16, Fp)> = GlobalState::new((
+    Vec2::new(Fp::zero(), Fp::zero()),
+    0,
+    Fp::from_f32(1000.0 / 16.0),
+));
+
 #[no_mangle]
 #[instruction_set(arm::t32)]
 extern "C" fn main() -> ! {
@@ -154,6 +160,7 @@ extern "C" fn main() -> ! {
         Fp::from_f32(-10.0),
         Fp::from_f32(4.0),
     ));
+    let mut old_cam_dir = None;
 
     let mut dt = Fp::from_f32(1.0 / 30.0); // Optimistic!
 
@@ -179,13 +186,6 @@ extern "C" fn main() -> ! {
                 };
                 stage = stage::load(current_stage);
                 player = Player::new();
-            }
-
-            if keys.l() {
-                player.pos.z -= Fp::from_f32(10.0) * dt;
-            }
-            if keys.r() {
-                player.pos.z += Fp::from_f32(10.0) * dt;
             }
 
             // Handle input
@@ -221,14 +221,6 @@ extern "C" fn main() -> ! {
         let render_start = metrics.render_timer.start();
         {
             let cam_output = camera.to_output();
-
-            // Select mode 5, then flip the display buffer
-            DISPCNT.write(
-                DisplayControl::new()
-                    .with_video_mode(VideoMode::_5)
-                    .with_show_frame1(flip)
-                    .with_show_bg2(true),
-            );
             flip = !flip;
 
             BG2PA.write(const { Fixed::<i16, 8>::from_raw((256.0 * Fb::W as f32 / 240.0) as i16) });
@@ -281,6 +273,26 @@ extern "C" fn main() -> ! {
 
             stage::render(&stage.data, &stage.tex_cache, &cam_output, fb, &metrics);
             stage.tex_cache.refresh();
+
+            // Select mode 5, then flip the display buffer
+            DISPCNT.write(
+                DisplayControl::new()
+                    .with_video_mode(VideoMode::_5)
+                    .with_show_frame1(flip)
+                    .with_show_bg2(true),
+            );
+            BG2X.write(Fixed::<i32, 8>::from_raw(0));
+            if let Some(old_cam_dir) = old_cam_dir {
+                // TODO: Actually unsafe, should be synced
+                unsafe {
+                    *FRAME_OFFSET.get_mut_unchecked() = (
+                        cam_output.to_screen.transform_dir(old_cam_dir).xy(),
+                        TIMER2_COUNT.read(),
+                        dt,
+                    );
+                }
+            }
+            old_cam_dir = Some(cam_output.dir);
         }
         metrics.render_timer.stop(render_start);
 

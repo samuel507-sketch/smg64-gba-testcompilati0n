@@ -52,10 +52,21 @@ impl Player {
         // Collide with surfaces
         self.on_ground = false;
         for tri in stage.tris {
-            if let Some(snap_dist) = tri_snap_at(self.old_pos, self.pos, foot, mid, stage, tri) {
-                let is_floor = tri.norm.z > Fp::from_f32(0.75);
+            if let Some((snap_dist, old_snap_dist)) =
+                tri_snap_at(self.old_pos, self.pos, foot, mid, stage, tri)
+            {
+                let is_floor = tri.norm.z > Fp::from_f32(0.75) && self.vel.z <= Fp::zero();
+                let snap_threshold = if is_floor {
+                    Fp::from_f32(-0.15)
+                } else {
+                    Fp::zero()
+                };
 
-                if snap_dist >= Fp::zero() {
+                // Only push out of the triangle if we were in front of it previously and are now behind it
+                if snap_dist >= snap_threshold && old_snap_dist <= Fp::zero()
+                    // Only push out of the triangle if we are moving into it
+                    && (is_floor || (self.pos - self.old_pos).dot(tri.norm) <= Fp::zero())
+                {
                     self.pos += tri.norm * snap_dist;
                     if is_floor {
                         self.vel.z = self.vel.z.max(Fp::zero());
@@ -74,12 +85,11 @@ impl Player {
             .filter(|z| *z <= self.pos.z + mid)
             .max();
 
-        // Apply friction or gravity
-        if self.on_ground {
-            assert!(dt > Fp::zero());
-            self.vel *=
-                Vec2::broadcast(Fp::from_f32(0.00001f32.powf(dt.to_f32()))).with_z(Fp::one());
-        } else {
+        // Apply friction
+        let friction = if self.on_ground { 0.00001f32 } else { 0.2f32 };
+        self.vel *= Vec2::broadcast(Fp::from_f32(friction.powf(dt.to_f32()))).with_z(Fp::one());
+        // Apply gravity
+        if !self.on_ground {
             self.vel.z = (self.vel.z - Fp::from_f32(0.75)).max(Fp::from_f32(-10.0));
         }
 
@@ -118,7 +128,9 @@ impl Player {
         // Apply animation
         {
             let figure = figure::load(FigureId::Mario);
-            let (anim, frame) = if self.vel.magnitude_squared() > Fp::from_f32(0.1) {
+            let (anim, frame) = if !self.on_ground {
+                (figure.anims[2], 0)
+            } else if self.vel.magnitude_squared() > Fp::from_f32(0.1) {
                 (figure.anims[1], ((tick as i32 / 3) % 4 - 2).abs())
             } else {
                 (figure.anims[0], 0)
@@ -134,22 +146,27 @@ impl Player {
 
     pub fn handle_input(&mut self, camera: &Camera, dt: Fp, keys: KeyInput, keys_change: KeyInput) {
         if keys_change.a() && self.on_ground {
-            self.vel.z = Fp::from_f32(4.0);
+            self.vel.z = Fp::from_f32(3.0);
+        } else if keys.a() && self.vel.z > Fp::zero() {
+            self.vel.z += Fp::from_f32(0.4);
         }
 
-        if self.on_ground && (keys.up() || keys.down() || keys.left() || keys.right()) {
+        if keys.up() || keys.down() || keys.left() || keys.right() {
             let dir_x = (
                 (camera.ori.x.to_f32() - TAU * 0.25).sin(),
                 -(camera.ori.x.to_f32() - TAU * 0.25).cos(),
             );
             let dir_y = (camera.ori.x.to_f32().sin(), -camera.ori.x.to_f32().cos());
 
-            let amount_x = Fp::from_f32(keys.left() as i32 as f32 - keys.right() as i32 as f32)
-                * Fp::from_f32(30.0)
-                * dt;
-            let amount_y = Fp::from_f32(keys.down() as i32 as f32 - keys.up() as i32 as f32)
-                * Fp::from_f32(30.0)
-                * dt;
+            let force = if self.on_ground {
+                Fp::from_f32(30.0)
+            } else {
+                Fp::from_f32(2.0)
+            };
+            let amount_x =
+                Fp::from_f32(keys.left() as i32 as f32 - keys.right() as i32 as f32) * force * dt;
+            let amount_y =
+                Fp::from_f32(keys.down() as i32 as f32 - keys.up() as i32 as f32) * force * dt;
             let offset = Vec3::new(
                 Fp::from_f32(dir_y.0) * amount_y + Fp::from_f32(dir_x.0) * amount_x,
                 Fp::from_f32(dir_y.1) * amount_y + Fp::from_f32(dir_x.1) * amount_x,
@@ -208,7 +225,7 @@ fn tri_snap_at(
     mid: Fp,
     stage: &Stage,
     tri: &ModelTri,
-) -> Option<Fp> {
+) -> Option<(Fp, Fp)> {
     let tri_min = tri.min.map(|e| Fp::from_i32(e as i32) / Fp::from_i32(256));
     let tri_max = tri.max.map(|e| Fp::from_i32(e as i32) / Fp::from_i32(256));
 
@@ -235,14 +252,11 @@ fn tri_snap_at(
     let clip = (a - (p1 + Vec3::unit_z() * mid)).dot(tri.norm) + mid;
     let old_clip = (a - (p0 + Vec3::unit_z() * mid)).dot(tri.norm);
 
-    // Only push out of the triangle if we are moving into it
-    if (p1 - p0).dot(tri.norm) <= Fp::zero()
-        // Only push out of the triangle if we were in front of it previously and are now behind it
-        && clip >= Fp::zero() && old_clip <= Fp::zero()
-        // A collision can be triggered if either our current or previous position lies in the triangle frustum
-        && (inside_tri(p0 + Vec3::unit_z() * foot, a, b, c, tri.norm) || inside_tri(p1 + Vec3::unit_z() * foot, a, b, c, tri.norm))
+    // A collision can be triggered if either our current or previous position lies in the triangle frustum
+    if inside_tri(p0 + Vec3::unit_z() * foot, a, b, c, tri.norm)
+        || inside_tri(p1 + Vec3::unit_z() * foot, a, b, c, tri.norm)
     {
-        Some(clip)
+        Some((clip, old_clip))
     } else {
         None
     }

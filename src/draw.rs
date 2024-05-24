@@ -186,6 +186,21 @@ impl Filler for FlatFill {
     }
 }
 
+unsafe extern "C" fn irq_handler(irq: IrqBits) {
+    if irq.vblank() {
+        /*
+        let (offset, from, dt) = *FRAME_OFFSET.get_unchecked();
+
+        let time_since = TIMER2_COUNT.read().saturating_sub(from);
+        let diff = Fp::from_f32((time_since.max(1) as u64 * 1024 * 1024 / (16_780_000)) as f32).shr(10);
+        let frac = diff / dt;
+
+        BG2X.write(Fixed::<i32, 8>::from_raw((-offset.x * frac * Fp::from_f32(3.5)).to_raw()));
+        BG2Y.write(Fixed::<i32, 8>::from_raw((-offset.y * frac * Fp::from_f32(2.5)).to_raw()));
+        */
+    }
+}
+
 #[derive(Copy, Clone)]
 pub struct Fb(*mut Color);
 
@@ -201,6 +216,8 @@ impl Fb {
     pub const HALF_H: i32 = Self::H as i32 / 2;
 
     pub fn new(grid: VolGrid2d<Color, Safe, Safe, { Self::STRIDE }, { Self::ROWS }>) -> Self {
+        RUST_IRQ_HANDLER.write(Some(irq_handler));
+
         let ptr = unsafe {
             VolGrid2d::<Color, Safe, Safe, { Self::STRIDE }, { Self::ROWS }>::new(grid.as_usize())
                 .into_block::<{ Self::STRIDE * Self::ROWS }>()

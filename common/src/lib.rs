@@ -190,11 +190,11 @@ pub mod figures {
 
     figure!(
         Mario,
-        points = 375,
-        tris = 102,
-        texs = 50,
-        anims = 2,
-        keyframes = 4,
+        points = 450,
+        tris = 110,
+        texs = 52,
+        anims = 3,
+        keyframes = 5,
     );
 }
 
