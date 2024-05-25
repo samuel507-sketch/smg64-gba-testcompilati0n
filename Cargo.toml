@@ -23,6 +23,7 @@ debug-assertions = false
 debug = false#"line-tables-only"
 
 [profile.release]
+# overflow-checks = true
 codegen-units = 1
 opt-level = 3
 lto = true
@@ -43,7 +44,7 @@ members = ["common"]
 common = { package = "sm64-gba-common", path = "common" }
 bytemuck = "1.15.0"
 derive_more = "0.99.17"
-gba = { git = "https://github.com/rust-console/gba.git", default-features = false }
+gba = { git = "https://github.com/rust-console/gba.git", default-features = false, features = ["track_caller"] }
 # gba = "0.11.5"
 micromath = "2.1.0"
 vek = { version = "0.16.1", default-features = false, features = ["libm", "bytemuck"] }

@@ -410,12 +410,14 @@ impl Fb {
             z_dx: Fp,
             metrics: &Metrics,
         ) {
-            let mut bounds = (x_range.0.int(), x_range.1.int().min(Fb::W as i32));
-            if bounds.0 < 0 {
-                uv += uv_dx * (-bounds.0) as u32;
-                z += z_dx * -bounds.0;
-                bounds.0 = 0;
-            }
+            let mut bounds = (x_range.0.int(), x_range.1.int());
+            // if bounds.0 < 0 {
+            //     let skip = (-bounds.0).min(bounds.1 - bounds.0);
+            //     uv += uv_dx * skip as u32;
+            //     z += z_dx * skip;
+            //     bounds.0 += skip;
+            // }
+            // bounds.1 = bounds.1.min(WIDTH as i32);
 
             let mut ptr = row_ptr.add(bounds.0 as usize * X_OFFSET);
             let ptr_end = row_ptr.add(bounds.1 as usize * X_OFFSET);
@@ -449,19 +451,30 @@ impl Fb {
             end: i32,
             metrics: &Metrics,
         ) {
+            // let end = end.min(HEIGHT as i32);
+            // if *y < 0 {
+            //     let skip = (-*y).min(end - *y);
+            //     x.0 += dx.0 * skip;
+            //     x.1 += dx.1 * skip;
+            //     *uv = uv.wrapping_add(uv_row * skip as u32);
+            //     *z += z_row * skip;
+            //     row_ptr = row_ptr.add(Y_OFFSET * skip as usize);
+            //     *y += skip;
+            // }
+
             while *y < end {
-                if *y >= 0 && *y <= HEIGHT as i32 {
-                    fill_scanline::<F, X_OFFSET, WIDTH>(
-                        row_ptr,
-                        x.clone(),
-                        selection,
-                        *uv,
-                        uv_dx,
-                        *z,
-                        z_dx,
-                        metrics,
-                    );
-                }
+                // if *y >= 0 && *y < HEIGHT as i32 {
+                fill_scanline::<F, X_OFFSET, WIDTH>(
+                    row_ptr,
+                    x.clone(),
+                    selection,
+                    *uv,
+                    uv_dx,
+                    *z,
+                    z_dx,
+                    metrics,
+                );
+                // }
                 x.0 += dx.0;
                 x.1 += dx.1;
                 *uv = uv.wrapping_add(uv_row);
@@ -612,12 +625,20 @@ impl Fb {
         let to_px = |p: Vec3<Fp>| {
             // SAFETY: We already clipped anything in front of the near plane
             // The shifts give us extra precision
-            let stretch_x = unsafe { recip::<{ Self::HALF_W << 3 }>(p.z.shl(3).int().min(2047)) };
-            let stretch_y = unsafe { recip::<{ Self::HALF_H << 3 }>(p.z.shl(3).int().min(2047)) };
+            let stretch = unsafe {
+                Vec2::new(
+                    recip::<{ Self::HALF_W << 3 }>(p.z.shl(3).int().min(2047)),
+                    recip::<{ Self::HALF_H << 3 }>(p.z.shl(3).int().min(2047)),
+                )
+            };
 
-            Vec2::new(
-                (p.x * stretch_x).int() + Fb::HALF_W,
-                (p.y * stretch_y).int() + Fb::HALF_H,
+            let p = (p.xy() * stretch).map2(Vec2::new(Fb::HALF_W, Fb::HALF_H), |e, half| {
+                (e + Fp::from_f32(0.5)).int() + half
+            });
+
+            Vec2::min(
+                Vec2::max(Vec2::zero(), p),
+                Vec2::new(Fb::W as i32, Fb::H as i32),
             )
         };
 
@@ -655,24 +676,26 @@ impl Fb {
         uv_a: Vec2<Fp<UV_BITS>>,
         uv_b: Vec2<Fp<UV_BITS>>,
         uv_c: Vec2<Fp<UV_BITS>>,
+        a_clip: u8,
+        b_clip: u8,
+        c_clip: u8,
         fill: Fill,
         prng: u16,
         metrics: &Metrics,
     ) {
         let clip_start = metrics.clip_timer.start();
 
-        let is_inside = |p: Vec3<Fp>| p.z > Fp::one(); // && p.y.abs() < p.z;
-
-        let inside_a = is_inside(a);
-        let inside_b = is_inside(b);
-        let inside_c = is_inside(c);
-
-        if inside_a && inside_b && inside_c {
+        if a_clip | b_clip | c_clip == 0 {
             metrics.clip_timer.stop(clip_start);
             self.render_tri_clipped(a, b, c, uv_a, uv_b, uv_c, fill, prng, metrics);
             metrics.polygons_drawn.count(1);
             return;
+        } else if a_clip & b_clip & c_clip != 0 {
+            metrics.clip_timer.stop(clip_start);
+            return;
         }
+
+        metrics.polygons_drawn.count(1);
 
         let tri = Tri {
             a: Vertex { pos: a, attr: uv_a },
@@ -701,7 +724,7 @@ impl Fb {
             dir: Vec3::unit_x() + Vec3::unit_z(),
         };
 
-        metrics.polygons_drawn.count(1);
+        let mut prng = prng;
 
         tri.clip_side(
             metrics,
@@ -710,33 +733,34 @@ impl Fb {
             |tri| {
                 tri.clip_side(
                     metrics,
-                    &pt,
-                    |p| p.y > p.z,
+                    &pb,
+                    |p| -p.y > p.z,
                     |tri| {
                         tri.clip_side(
                             metrics,
-                            &pb,
-                            |p| -p.y > p.z,
+                            &pt,
+                            |p| p.y > p.z,
                             |tri| {
-                                // tri.clip_side(
-                                //     metrics,
-                                //     &pl,
-                                //     |p| p.x > p.z,
-                                //     |tri| {
-                                //         tri.clip_side(
-                                //             metrics,
-                                //             &pr,
-                                //             |p| -p.x > p.z,
-                                //             |tri| {
-                                metrics.clip_timer.stop(clip_start);
-                                self.render_tri_clipped(
-                                    tri.a.pos, tri.b.pos, tri.c.pos, tri.a.attr, tri.b.attr,
-                                    tri.c.attr, fill, prng, metrics,
-                                );
-                                //             },
-                                //         )
-                                //     },
-                                // )
+                                tri.clip_side(
+                                    metrics,
+                                    &pl,
+                                    |p| p.x > p.z,
+                                    |tri| {
+                                        tri.clip_side(
+                                            metrics,
+                                            &pr,
+                                            |p| -p.x > p.z,
+                                            |tri| {
+                                                prng = prng.wrapping_add(13223);
+                                                metrics.clip_timer.stop(clip_start);
+                                                self.render_tri_clipped(
+                                                    tri.a.pos, tri.b.pos, tri.c.pos, tri.a.attr,
+                                                    tri.b.attr, tri.c.attr, fill, prng, metrics,
+                                                );
+                                            },
+                                        )
+                                    },
+                                )
                             },
                         )
                     },
@@ -752,12 +776,13 @@ fn intersect<A>(edge: Edge<Vec3<Fp>, A>, plane: &Plane) -> Vertex<Vec3<Fp>, A>
 where
     A: Lerp<Fp<12>, Output = A>,
 {
-    let ba = (edge.b.pos - edge.a.pos).dot(plane.dir).conv();
+    let ba = (edge.a.pos - edge.b.pos).dot(plane.dir);
     if ba == Fp::zero() {
         edge.a
     } else {
-        let t = (plane.pos - edge.a.pos).dot(plane.dir).conv() / ba;
-        let t = t.clamp(Fp::zero(), Fp::one());
+        // let t = ((edge.a.pos - plane.pos).dot(plane.dir).conv() * unsafe { recip::<64>(ba.int()).conv() }).shr(6);
+        let t = (edge.a.pos - plane.pos).dot(plane.dir).conv() / ba.conv();
+        // let t = t.clamp(Fp::zero(), Fp::one());
         Lerp::lerp_unclamped(edge.a, edge.b, t)
     }
 }
@@ -842,4 +867,19 @@ where
             }
         }
     }
+}
+
+#[inline]
+pub fn clip_for(cam_output: &CameraOutput, p: Vec3<Fp>) -> u8 {
+    let behind_plane = |pos, dir| {
+        Vertex { pos, attr: () }.is_clipped_by(&Plane {
+            pos: cam_output.camera.pos,
+            dir,
+        })
+    };
+
+    (behind_plane(p, cam_output.frustum[0]) as u8) << 0
+        | (behind_plane(p, cam_output.frustum[1]) as u8) << 1
+        | (behind_plane(p, cam_output.frustum[2]) as u8) << 3
+        | (behind_plane(p, cam_output.frustum[3]) as u8) << 2
 }

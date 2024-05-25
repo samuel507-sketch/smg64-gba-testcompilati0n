@@ -21,7 +21,7 @@ mod util;
 
 use crate::{
     camera::{Camera, CameraOutput},
-    draw::{Fb, Fill, FlatFill, TextureCache, TextureFill},
+    draw::{clip_for, Fb, Fill, FlatFill, TextureCache, TextureFill},
     figure::FigureId,
     phys::Player,
     stage::StageId,
@@ -260,6 +260,10 @@ extern "C" fn main() -> ! {
                         Vec2::zero(), // TODO
                         Vec2::zero(), // TODO
                         Vec2::zero(), // TODO
+                        // TODO: Generate clip codes
+                        0,
+                        0,
+                        0,
                         Fill::Flat(FlatFill(Color::BLACK.0)),
                         Color::BLACK.0,
                         &metrics,

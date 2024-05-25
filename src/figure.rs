@@ -60,7 +60,21 @@ pub fn render(
         };
 
         let clip_start = metrics.clip_timer.start();
-        fb.render_tri(a, b, c, uv_a, uv_b, uv_c, fill, Color::RED.0, metrics);
+        // TODO: Generate clip codes
+        fb.render_tri(
+            a,
+            b,
+            c,
+            uv_a,
+            uv_b,
+            uv_c,
+            0,
+            0,
+            0,
+            fill,
+            Color::RED.0,
+            metrics,
+        );
         metrics.clip_timer.stop(clip_start);
     }
 }
