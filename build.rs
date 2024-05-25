@@ -6,7 +6,7 @@ use common::{
     figures::Mario,
     math::Fp,
     stages::{BobombBattlefield, Castle, CastleInterior},
-    AxisElem, ModelPoint, ModelTri, ModelVert, OrderedAxes, Texture,
+    AxisElem, ModelPoint, ModelTri, ModelVert, OrderedAxes, Stage, Texture,
 };
 
 use gba::video::Color;
@@ -277,8 +277,8 @@ impl ModelData {
 
                 let grid_pos = |e: usize| e as f32;
                 let grid_cell = Aabr {
-                    min: Vec2::new(i, j).map(grid_pos) - 32.0 - border,
-                    max: Vec2::new(i, j).map(grid_pos) - 31.0 + border,
+                    min: (Vec2::new(i, j).map(grid_pos) - 32.0) * Stage::GRID_SCALE as f32 - border,
+                    max: (Vec2::new(i, j).map(grid_pos) - 31.0) * Stage::GRID_SCALE as f32 + border,
                 };
 
                 let tri_start = tri_ids.len();

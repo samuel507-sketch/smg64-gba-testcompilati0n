@@ -197,7 +197,7 @@ fn tri_z_at(p: Vec2<Fp>, stage: &Stage, tri: &ModelTri) -> Option<Fp> {
 
     let area = edge(a.xy(), b.xy(), c.xy());
 
-    if area == Fp::zero() {
+    if area <= Fp::zero() {
         return None;
     }
 

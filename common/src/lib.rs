@@ -137,11 +137,11 @@ pub mod stages {
         };
     }
 
-    stage!(Castle, 1075, 868, 248, 24823);
+    stage!(Castle, 1075, 868, 248, 9334);
     // stage!(Castle, 1443, 1370, 108, 1);
     // stage!(Castle, 242, 304, 26, 1);
-    stage!(BobombBattlefield, 2886, 962, 122, 38583);
-    stage!(CastleInterior, 1857, 619, 52, 6681);
+    stage!(BobombBattlefield, 2886, 962, 122, 12685);
+    stage!(CastleInterior, 1857, 619, 52, 3079);
 }
 
 pub struct Stage<'a> {
@@ -154,8 +154,11 @@ pub struct Stage<'a> {
 }
 
 impl<'a> Stage<'a> {
+    pub const GRID_SCALE: i32 = 2;
+
     pub fn tris_at(&self, pos: Vec2<Fp>) -> impl ExactSizeIterator<Item = &ModelTri> {
-        let range = self.grid[(pos.y.int() + 32) as usize][(pos.x.int() + 32) as usize];
+        let pos = pos.map(|e| (e.int() / Self::GRID_SCALE + 32) as usize);
+        let range = self.grid[pos.y][pos.x];
         self.grid_tris[range.0 as usize..range.1 as usize]
             .iter()
             .map(|idx| &self.tris[*idx as usize])
