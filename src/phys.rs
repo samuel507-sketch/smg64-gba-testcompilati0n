@@ -51,7 +51,7 @@ impl Player {
 
         // Collide with surfaces
         self.on_ground = false;
-        for tri in stage.tris {
+        for tri in stage.tris_at(self.pos.xy()) {
             if let Some((snap_dist, old_snap_dist)) =
                 tri_snap_at(self.old_pos, self.pos, foot, mid, stage, tri)
             {
@@ -79,8 +79,7 @@ impl Player {
 
         // Find the closest floor, for our shadow
         self.floor_z = stage
-            .tris
-            .iter()
+            .tris_at(self.pos.xy())
             .filter_map(|tri| tri_z_at(self.pos.xy(), stage, tri))
             .filter(|z| *z <= self.pos.z + mid)
             .max();
@@ -90,7 +89,7 @@ impl Player {
         self.vel *= Vec2::broadcast(Fp::from_f32(friction.powf(dt.to_f32()))).with_z(Fp::one());
         // Apply gravity
         if !self.on_ground {
-            self.vel.z = (self.vel.z - Fp::from_f32(0.75)).max(Fp::from_f32(-10.0));
+            self.vel.z = (self.vel.z - Fp::from_f32(0.85)).max(Fp::from_f32(-10.0));
         }
 
         // Lerp orientation

@@ -37,7 +37,8 @@ pub fn render(
         let tri = unsafe { &figure.tris.get_unchecked(e.tri_idx as usize) };
 
         let transform = |v: ModelVert| {
-            let mpos = *index(points, v.point as usize) * Fp::from_f32(0.075);
+            let mpos = *index(points, v.point as usize)
+                * Vec3::new(Fp::from_f32(0.075), Fp::from_f32(0.075), Fp::from_f32(0.07));
             metrics.points_transformed.count(1);
             transform.transform(mpos)
         };

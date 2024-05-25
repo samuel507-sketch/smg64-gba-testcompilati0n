@@ -225,7 +225,7 @@ impl ModelData {
             let a = points[t.a.point as usize].pos.as_::<f32>();
             let b = points[t.b.point as usize].pos.as_::<f32>();
             let c = points[t.c.point as usize].pos.as_::<f32>();
-            (((a + b + c) * axis).sum() - (a.z + b.z + c.z) * 0.25) as i32
+            (((a + b + c) * axis).sum() - (a.z + b.z + c.z) * 0.15) as i32
         };
 
         axis_pos_x.sort_by_key(|e| order(e, Vec3::unit_x()));
@@ -266,12 +266,55 @@ impl ModelData {
                 .unwrap_or_else(|_| panic!("{} is the wrong length", self.axes.neg_z.len())),
         }
     }
+
+    fn generate_grid(&self) -> (Vec<u16>, [[(u16, u16); 64]; 64]) {
+        let mut tri_ids = Vec::new();
+        let mut grid = [[(0, 0); 64]; 64];
+
+        for j in 0..64 {
+            for i in 0..64 {
+                let border = 0.5;
+
+                let grid_pos = |e: usize| e as f32;
+                let grid_cell = Aabr {
+                    min: Vec2::new(i, j).map(grid_pos) - 32.0 - border,
+                    max: Vec2::new(i, j).map(grid_pos) - 31.0 + border,
+                };
+
+                let tri_start = tri_ids.len();
+                for (tri_idx, tri) in self.tris.iter().enumerate() {
+                    let vert_pos = |v: ModelVert| self.points[v.point as usize].pos_fixed().xy();
+                    let in_cell = grid_cell.collides_with_aabr(Aabr {
+                        min: Vec2::<Fp>::min(
+                            Vec2::min(vert_pos(tri.a), vert_pos(tri.b)),
+                            vert_pos(tri.c),
+                        )
+                        .map(|e| e.to_f32()),
+                        max: Vec2::<Fp>::max(
+                            Vec2::max(vert_pos(tri.a), vert_pos(tri.b)),
+                            vert_pos(tri.c),
+                        )
+                        .map(|e| e.to_f32()),
+                    });
+                    if in_cell {
+                        tri_ids.push(tri_idx as u16);
+                    }
+                }
+                let tri_end = tri_ids.len();
+                grid[j][i] = (tri_start as u16, tri_end as u16);
+            }
+        }
+
+        (tri_ids, grid)
+    }
 }
 
 fn main() {
     macro_rules! process_stage {
         ($processed:literal, $asset_dir:literal, $obj_fname:literal, $mtl_fname:literal, $ty:ident $(,)?) => {
             let model = ModelData::generate($asset_dir, $obj_fname, $mtl_fname);
+
+            let (grid_tris, grid) = model.generate_grid();
 
             let model = $ty {
                 points: *<&[_; _]>::try_from(&model.points[..])
@@ -281,6 +324,9 @@ fn main() {
                 axes: model.axes_to_arrays(),
                 textures: *<&[_; _]>::try_from(&model.textures[..])
                     .unwrap_or_else(|_| panic!("{} is the wrong length", model.textures.len())),
+                grid_tris: *<&[_; _]>::try_from(&grid_tris[..])
+                    .unwrap_or_else(|_| panic!("{} is the wrong length", grid_tris.len())),
+                grid,
             };
 
             fs::write(

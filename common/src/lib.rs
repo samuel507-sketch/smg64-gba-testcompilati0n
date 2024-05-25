@@ -106,7 +106,7 @@ pub mod stages {
     use super::*;
 
     macro_rules! stage {
-        ($name:ident, $points:expr, $tris:expr, $texs:expr) => {
+        ($name:ident, $points:expr, $tris:expr, $texs:expr, $grid_tris:expr) => {
             #[derive(Copy, Clone, Debug)]
             #[repr(C)]
             pub struct $name {
@@ -114,6 +114,9 @@ pub mod stages {
                 pub tris: [ModelTri; $tris],
                 pub axes: OrderedAxes<[AxisElem; $tris]>,
                 pub textures: [Texture; $texs],
+                // For each grid cell, a range of triangle IDs
+                pub grid_tris: [u16; $grid_tris],
+                pub grid: [[(u16, u16); 64]; 64],
             }
 
             unsafe impl bytemuck::Zeroable for $name {}
@@ -126,17 +129,19 @@ pub mod stages {
                         tris: &self.tris[..],
                         axes: self.axes.as_slices(),
                         textures: &self.textures[..],
+                        grid_tris: &self.grid_tris[..],
+                        grid: &self.grid,
                     }
                 }
             }
         };
     }
 
-    stage!(Castle, 1075, 868, 248);
-    // stage!(Castle, 1443, 1370, 108);
-    // stage!(Castle, 242, 304, 26);
-    stage!(BobombBattlefield, 2886, 962, 122);
-    stage!(CastleInterior, 1857, 619, 52);
+    stage!(Castle, 1075, 868, 248, 24823);
+    // stage!(Castle, 1443, 1370, 108, 1);
+    // stage!(Castle, 242, 304, 26, 1);
+    stage!(BobombBattlefield, 2886, 962, 122, 38583);
+    stage!(CastleInterior, 1857, 619, 52, 6681);
 }
 
 pub struct Stage<'a> {
@@ -144,6 +149,17 @@ pub struct Stage<'a> {
     pub tris: &'a [ModelTri],
     pub axes: OrderedAxes<&'a [AxisElem]>,
     pub textures: &'a [Texture],
+    pub grid_tris: &'a [u16],
+    pub grid: &'a [[(u16, u16); 64]; 64],
+}
+
+impl<'a> Stage<'a> {
+    pub fn tris_at(&self, pos: Vec2<Fp>) -> impl ExactSizeIterator<Item = &ModelTri> {
+        let range = self.grid[(pos.y.int() + 32) as usize][(pos.x.int() + 32) as usize];
+        self.grid_tris[range.0 as usize..range.1 as usize]
+            .iter()
+            .map(|idx| &self.tris[*idx as usize])
+    }
 }
 
 pub mod figures {

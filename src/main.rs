@@ -278,6 +278,7 @@ extern "C" fn main() -> ! {
                     .with_show_bg2(true),
             );
             BG2X.write(Fixed::<i32, 8>::from_raw(0));
+            /*
             if let Some(old_cam_dir) = old_cam_dir {
                 // TODO: Actually unsafe, should be synced
                 unsafe {
@@ -288,6 +289,7 @@ extern "C" fn main() -> ! {
                     );
                 }
             }
+            */
             old_cam_dir = Some(cam_output.dir);
         }
         metrics.render_timer.stop(render_start);
