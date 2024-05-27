@@ -560,7 +560,7 @@ impl Fb {
     }
 
     #[link_section = ".iwram"]
-    #[inline(never)]
+    #[inline(always)]
     #[instruction_set(arm::a32)]
     pub unsafe fn put_tri<F: Filler>(
         self,
@@ -608,7 +608,7 @@ impl Fb {
     }
 
     #[link_section = ".iwram"]
-    #[inline]
+    #[inline(never)]
     #[instruction_set(arm::a32)]
     pub fn render_tri_clipped(
         self,
@@ -703,52 +703,52 @@ impl Fb {
             c: Vertex { pos: c, attr: uv_c },
         };
 
-        let pn = Plane {
-            pos: Vec3::unit_z(),
-            dir: Vec3::unit_z(),
+        const PN: Plane = Plane {
+            pos: Vec3::new(Fp::zero(), Fp::zero(), Fp::one()),
+            dir: Vec3::new(Fp::zero(), Fp::zero(), Fp::one()),
         };
-        let pt = Plane {
-            pos: Vec3::zero(),
-            dir: -Vec3::unit_y() + Vec3::unit_z(),
+        const PT: Plane = Plane {
+            pos: Vec3::new(Fp::zero(), Fp::zero(), Fp::zero()),
+            dir: Vec3::new(Fp::zero(), Fp::from_i32(-1), Fp::one()),
         };
-        let pb = Plane {
-            pos: Vec3::zero(),
-            dir: Vec3::unit_y() + Vec3::unit_z(),
+        const PB: Plane = Plane {
+            pos: Vec3::new(Fp::zero(), Fp::zero(), Fp::zero()),
+            dir: Vec3::new(Fp::zero(), Fp::one(), Fp::one()),
         };
-        let pl = Plane {
-            pos: Vec3::zero(),
-            dir: -Vec3::unit_x() + Vec3::unit_z(),
+        const PL: Plane = Plane {
+            pos: Vec3::new(Fp::zero(), Fp::zero(), Fp::zero()),
+            dir: Vec3::new(Fp::from_i32(-1), Fp::zero(), Fp::one()),
         };
-        let pr = Plane {
-            pos: Vec3::zero(),
-            dir: Vec3::unit_x() + Vec3::unit_z(),
+        const PR: Plane = Plane {
+            pos: Vec3::new(Fp::zero(), Fp::zero(), Fp::zero()),
+            dir: Vec3::new(Fp::one(), Fp::zero(), Fp::one()),
         };
 
         let mut prng = prng;
 
         tri.clip_side(
             metrics,
-            &pn,
+            &PN,
             |p| p.z < Fp::one(),
             |tri| {
                 tri.clip_side(
                     metrics,
-                    &pb,
+                    &PB,
                     |p| -p.y > p.z,
                     |tri| {
                         tri.clip_side(
                             metrics,
-                            &pt,
+                            &PT,
                             |p| p.y > p.z,
                             |tri| {
                                 tri.clip_side(
                                     metrics,
-                                    &pl,
+                                    &PL,
                                     |p| p.x > p.z,
                                     |tri| {
                                         tri.clip_side(
                                             metrics,
-                                            &pr,
+                                            &PR,
                                             |p| -p.x > p.z,
                                             |tri| {
                                                 prng = prng.wrapping_add(13223);
@@ -767,6 +767,118 @@ impl Fb {
                 )
             },
         );
+        return;
+
+        use core::mem::MaybeUninit;
+
+        #[link_section = ".iwram"]
+        static TRI_TODO: GlobalState<[MaybeUninit<(Tri<Vec3<Fp>, Vec2<Fp<UV_BITS>>>, u8)>; 5]> =
+            GlobalState::new([MaybeUninit::uninit(); 5]);
+
+        let mut tri_todo = unsafe { TRI_TODO.get_mut_unchecked() };
+        let mut todo_len = 0usize;
+
+        let mut tri = tri;
+
+        macro_rules! clip_tri {
+            ($skip:expr, $plane:expr, $is_clip:expr) => {
+                let plane = $plane;
+                let is_clip = $is_clip;
+                match (is_clip(tri.a.pos), is_clip(tri.b.pos), is_clip(tri.c.pos)) {
+                    // All clipped, skip
+                    (true, true, true) => break,
+                    // Non clipped, render as-is
+                    (false, false, false) => {}
+                    // Two vertices clipped, triangle dimensions get shrunk
+                    (false, true, true) => {
+                        tri = Tri::new(
+                            tri.a,
+                            intersect(Edge::new(tri.a, tri.b), &plane),
+                            intersect(Edge::new(tri.a, tri.c), &plane),
+                        )
+                    }
+                    (true, false, true) => {
+                        tri = Tri::new(
+                            tri.b,
+                            intersect(Edge::new(tri.b, tri.c), &plane),
+                            intersect(Edge::new(tri.b, tri.a), &plane),
+                        )
+                    }
+                    (true, true, false) => {
+                        tri = Tri::new(
+                            tri.c,
+                            intersect(Edge::new(tri.c, tri.a), &plane),
+                            intersect(Edge::new(tri.c, tri.b), &plane),
+                        )
+                    }
+                    // One vertex clipped, triangle gets turned into two
+                    (true, false, false) => {
+                        let ba = intersect(Edge::new(tri.b, tri.a), &plane);
+                        unsafe {
+                            tri_todo
+                                .get_unchecked_mut(todo_len)
+                                .write((Tri::new(ba, tri.b, tri.c), $skip));
+                        }
+                        todo_len += 1;
+                        tri = Tri::new(ba, tri.c, intersect(Edge::new(tri.c, tri.a), &plane));
+                    }
+                    (false, true, false) => {
+                        let cb = intersect(Edge::new(tri.c, tri.b), &plane);
+                        unsafe {
+                            tri_todo
+                                .get_unchecked_mut(todo_len)
+                                .write((Tri::new(cb, tri.c, tri.a), $skip));
+                        }
+                        todo_len += 1;
+                        tri = Tri::new(cb, tri.a, intersect(Edge::new(tri.a, tri.b), &plane));
+                    }
+                    (false, false, true) => {
+                        let ac = intersect(Edge::new(tri.a, tri.c), &plane);
+                        unsafe {
+                            tri_todo
+                                .get_unchecked_mut(todo_len)
+                                .write((Tri::new(ac, tri.a, tri.b), $skip));
+                        }
+                        todo_len += 1;
+                        tri = Tri::new(ac, tri.b, intersect(Edge::new(tri.b, tri.c), &plane));
+                    }
+                }
+            };
+        }
+
+        let mut skip_to = 0;
+        loop {
+            loop {
+                static PLANES: [(Plane, fn(Vec3<Fp>) -> bool); 5] = [
+                    (PN, |p: Vec3<Fp>| p.z < Fp::one()),
+                    (PB, |p: Vec3<Fp>| -p.y > p.z),
+                    (PT, |p: Vec3<Fp>| p.y > p.z),
+                    (PL, |p: Vec3<Fp>| p.x > p.z),
+                    (PR, |p: Vec3<Fp>| -p.x > p.z),
+                ];
+                for (idx, (plane, is_clip)) in PLANES.iter().skip(skip_to as usize).enumerate() {
+                    clip_tri!(idx as u8 + 1, plane, is_clip);
+                }
+                // if skip_to <= 0 { clip_tri!(1, pn, |p: Vec3<Fp>| p.z < Fp::one()); }
+                // if skip_to <= 1 { clip_tri!(2, pb, |p: Vec3<Fp>| -p.y > p.z); }
+                // if skip_to <= 2 { clip_tri!(3, pt, |p: Vec3<Fp>| p.y > p.z); }
+                // if skip_to <= 3 { clip_tri!(4, pl, |p: Vec3<Fp>| p.x > p.z); }
+                // if skip_to <= 4 { clip_tri!(5, pr, |p: Vec3<Fp>| -p.x > p.z); }
+
+                self.render_tri_clipped(
+                    tri.a.pos, tri.b.pos, tri.c.pos, tri.a.attr, tri.b.attr, tri.c.attr, fill,
+                    prng, metrics,
+                );
+                break;
+            }
+
+            if let Some(len) = todo_len.checked_sub(1) {
+                todo_len = len;
+                (tri, skip_to) = unsafe { tri_todo.get_unchecked(todo_len).assume_init_read() };
+            } else {
+                break;
+            }
+        }
     }
 }
 
