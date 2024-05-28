@@ -66,23 +66,24 @@ pub fn render(
     let (axis, _, axis_test) = util::closest_axis(&stage.axes, cam_output);
 
     struct PointBuf {
-        is_computed: [bool; MAX_POINTS],
-        entries: [(Vec3<i16>, u8); MAX_POINTS],
+        is_active: [bool; MAX_POINTS],
+        entries: [(Vec3<Fp>, u8); MAX_POINTS],
     }
 
     const MAX_POINTS: usize = 4096;
     #[link_section = ".ewram"]
     static POINTS: GlobalState<PointBuf> = GlobalState::new(PointBuf {
-        is_computed: [false; MAX_POINTS],
-        entries: [(Vec3::new(0, 0, 0), 0); MAX_POINTS],
+        is_active: [false; MAX_POINTS],
+        entries: [(Vec3::new(Fp::zero(), Fp::zero(), Fp::zero()), 0); MAX_POINTS],
     });
     let points = unsafe { POINTS.get_mut_unchecked() };
 
     // Reset points buffer
-    points.is_computed.fill(false);
+    points.is_active[0..stage.points.len()].fill(false);
 
     // Mark vertices according to visibility
-    let transform_start = metrics.transform_timer.start();
+    let cull_start = metrics.cull_timer.start();
+    let mut max_point = 0;
     for e in axis {
         if Fp::from_i32(e.axis_test as i32) / Fp::from_i32(256) < axis_test {
             continue;
@@ -96,41 +97,42 @@ pub fn render(
             index(&stage.points, tri.c.point as usize).pos_fixed(),
         );
 
-        let a_clip = clip_for(cam_output, a);
-        let b_clip = clip_for(cam_output, b);
-        let c_clip = clip_for(cam_output, c);
-
         let in_range = |p: Vec3<Fp>| {
             VIEW_DISTANCE.map_or(true, |vd| {
                 p.xy().distance_squared(cam_output.camera.pos.xy()) < Fp::from_i32(vd.pow(2))
             })
         };
 
-        // Cull the triangle if we're behind it
+        // Cull the triangle if we're behind it or out of range
         if (a - cam_output.camera.pos).dot(tri.norm) > Fp::zero()
-            || (!in_range(a) && !in_range(b) && !in_range(c))
-            || a_clip & b_clip & c_clip != 0
+            || !(in_range(a) || in_range(b) || in_range(c))
         {
             continue;
         }
 
-        // Transform vertices to screen space
-        for (pos, point, clip) in [
-            (a, tri.a.point as usize, a_clip),
-            (b, tri.b.point as usize, b_clip),
-            (c, tri.c.point as usize, c_clip),
-        ] {
-            if !index(&points.is_computed, point) {
-                points.is_computed[point] = true;
-                points.entries[point] = (
-                    cam_output
-                        .to_screen
-                        .transform(pos)
-                        .map(|e| e.shl(6).int() as i16),
-                    clip,
+        unsafe {
+            *points.is_active.get_unchecked_mut(tri.a.point as usize) = true;
+            *points.is_active.get_unchecked_mut(tri.b.point as usize) = true;
+            *points.is_active.get_unchecked_mut(tri.c.point as usize) = true;
+        }
+
+        max_point = max_point.max(tri.a.point.max(tri.b.point).max(tri.c.point) as usize);
+    }
+    metrics.cull_timer.stop(cull_start);
+
+    // Transform vertices to screen space
+    let transform_start = metrics.transform_timer.start();
+    for point_idx in 0..max_point + 1 {
+        // Transform vertices to screen space, compute clip code
+        if *index(&points.is_active, point_idx) {
+            let pos = index(&stage.points, point_idx).pos_fixed();
+            unsafe {
+                *points.entries.get_unchecked_mut(point_idx) = (
+                    cam_output.to_screen.transform(pos),
+                    clip_for(cam_output, pos),
                 );
-                metrics.points_transformed.count(1);
             }
+            metrics.points_transformed.count(1);
         }
     }
     metrics.transform_timer.stop(transform_start);
@@ -142,20 +144,21 @@ pub fn render(
 
         let tri = unsafe { &stage.tris.get_unchecked(e.tri_idx as usize) };
 
-        if !*index(&points.is_computed, tri.a.point as usize)
-            || !*index(&points.is_computed, tri.b.point as usize)
-            || !*index(&points.is_computed, tri.c.point as usize)
+        if !(*index(&points.is_active, tri.a.point as usize)
+            && *index(&points.is_active, tri.b.point as usize)
+            && *index(&points.is_active, tri.c.point as usize))
         {
             continue;
         }
 
-        let (a, a_clip) = index(&points.entries, tri.a.point as usize);
-        let (b, b_clip) = index(&points.entries, tri.b.point as usize);
-        let (c, c_clip) = index(&points.entries, tri.c.point as usize);
+        let (a, a_clip) = *index(&points.entries, tri.a.point as usize);
+        let (b, b_clip) = *index(&points.entries, tri.b.point as usize);
+        let (c, c_clip) = *index(&points.entries, tri.c.point as usize);
 
-        let a = a.map(|e| Fp::from_i32(e as i32).shr(6));
-        let b = b.map(|e| Fp::from_i32(e as i32).shr(6));
-        let c = c.map(|e| Fp::from_i32(e as i32).shr(6));
+        // If at least one of the clipping planes obscures all of the points, skip the triangle
+        if a_clip & b_clip & c_clip != 0 {
+            continue;
+        }
 
         let (uv_a, uv_b, uv_c) = (tri.a.uv_fixed(), tri.b.uv_fixed(), tri.c.uv_fixed());
 
@@ -178,9 +181,9 @@ pub fn render(
             uv_a,
             uv_b,
             uv_c,
-            *a_clip,
-            *b_clip,
-            *c_clip,
+            a_clip,
+            b_clip,
+            c_clip,
             fill,
             e.tri_idx as u16,
             metrics,

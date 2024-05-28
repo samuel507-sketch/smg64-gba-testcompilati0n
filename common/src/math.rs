@@ -497,7 +497,7 @@ pub struct Vertex<P, A> {
 }
 
 impl<A> Vertex<Vec3<Fp>, A> {
-    #[inline]
+    #[inline(always)]
     pub fn is_clipped_by(&self, plane: &Plane) -> bool {
         (self.pos - plane.pos).dot(plane.dir) < Fp::zero()
     }

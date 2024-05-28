@@ -69,7 +69,7 @@ static FRAME_OFFSET: GlobalState<(Vec2<Fp>, u16, Fp)> = GlobalState::new((
 ));
 
 #[no_mangle]
-#[instruction_set(arm::t32)]
+#[instruction_set(arm::a32)]
 extern "C" fn main() -> ! {
     let mut metrics = Metrics::default();
 
