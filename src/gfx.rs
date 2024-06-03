@@ -97,7 +97,7 @@ impl Frame {
             .write(px);
     }
 
-    #[link_section = ".iwram"]
+    // #[link_section = ".iwram"]
     #[inline(never)]
     #[instruction_set(arm::a32)]
     pub unsafe fn put_tri_scanline(
@@ -201,7 +201,7 @@ impl Frame {
         }
     }
 
-    #[link_section = ".iwram"]
+    // #[link_section = ".iwram"]
     #[inline(never)]
     #[instruction_set(arm::a32)]
     pub unsafe fn put_tri(

@@ -1,8 +1,14 @@
-#![feature(generic_const_exprs, inline_const, const_fn_floating_point_arithmetic)]
+#![feature(
+    generic_const_exprs,
+    inline_const,
+    const_fn_floating_point_arithmetic,
+    cfg_target_compact
+)]
 #![allow(incomplete_features)]
 #![no_std]
 
 pub mod math;
+pub mod util;
 
 use crate::math::Fp;
 use core::ops::Range;
@@ -138,7 +144,7 @@ pub mod stages {
     }
 
     stage!(Castle, 1075, 868, 248, 9334);
-    // stage!(Castle, 1443, 1370, 108, 1);
+    // stage!(Castle, 1443, 1370, 108, 11602);
     // stage!(Castle, 242, 304, 26, 1);
     stage!(BobombBattlefield, 2886, 962, 122, 12685);
     stage!(CastleInterior, 1857, 619, 52, 3079);

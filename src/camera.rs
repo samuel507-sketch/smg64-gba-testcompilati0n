@@ -21,7 +21,7 @@ impl Camera {
         let scale = Fp::from_f32(4.0);
 
         // TODO: Remove f32 ops
-        let mat: Mat3<Fp> = Mat3::<Fp>::identity()
+        let mat = vek::row_major::Mat3::<Fp>::identity()
             // Handle camera orientation
             .rotated_z(Fp::from_f32(TAU * 0.5) - self.ori.x)
             .rotated_x(self.ori.y)

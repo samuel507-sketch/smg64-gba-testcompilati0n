@@ -411,13 +411,6 @@ impl Fb {
             metrics: &Metrics,
         ) {
             let mut bounds = (x_range.0.int(), x_range.1.int());
-            // if bounds.0 < 0 {
-            //     let skip = (-bounds.0).min(bounds.1 - bounds.0);
-            //     uv += uv_dx * skip as u32;
-            //     z += z_dx * skip;
-            //     bounds.0 += skip;
-            // }
-            // bounds.1 = bounds.1.min(WIDTH as i32);
 
             let mut ptr = row_ptr.add(bounds.0 as usize * X_OFFSET);
             let ptr_end = row_ptr.add(bounds.1 as usize * X_OFFSET);
@@ -451,19 +444,7 @@ impl Fb {
             end: i32,
             metrics: &Metrics,
         ) {
-            // let end = end.min(HEIGHT as i32);
-            // if *y < 0 {
-            //     let skip = (-*y).min(end - *y);
-            //     x.0 += dx.0 * skip;
-            //     x.1 += dx.1 * skip;
-            //     *uv = uv.wrapping_add(uv_row * skip as u32);
-            //     *z += z_row * skip;
-            //     row_ptr = row_ptr.add(Y_OFFSET * skip as usize);
-            //     *y += skip;
-            // }
-
             while *y < end {
-                // if *y >= 0 && *y < HEIGHT as i32 {
                 fill_scanline::<F, X_OFFSET, WIDTH>(
                     row_ptr,
                     x.clone(),
@@ -474,7 +455,6 @@ impl Fb {
                     z_dx,
                     metrics,
                 );
-                // }
                 x.0 += dx.0;
                 x.1 += dx.1;
                 *uv = uv.wrapping_add(uv_row);
@@ -666,7 +646,7 @@ impl Fb {
         metrics.draw_timer.stop(draw_start);
     }
 
-    // #[link_section = ".ewram"]
+    // #[link_section = ".iwram"]
     #[inline]
     #[instruction_set(arm::a32)]
     pub fn render_tri(
@@ -785,10 +765,6 @@ impl Fb {
                 for idx in 0..clip_len {
                     if let Some(tri) = &clip_queue[idx] {
                         match (is_clip(tri.a.pos), is_clip(tri.b.pos), is_clip(tri.c.pos)) {
-                            // All clipped, skip
-                            (true, true, true) => *clip_queue.get_unchecked_mut(idx) = None,
-                            // Non clipped, render as-is
-                            (false, false, false) => {}
                             // Two vertices clipped, triangle dimensions get shrunk
                             (false, true, true) => {
                                 *clip_queue.get_unchecked_mut(idx) = Some(Tri::new(
@@ -839,6 +815,10 @@ impl Fb {
                                 clip_len += 1;
                                 *clip_queue.get_unchecked_mut(idx) = Some(b);
                             }
+                            // All clipped, skip
+                            (true, true, true) => *clip_queue.get_unchecked_mut(idx) = None,
+                            // Non clipped, render as-is
+                            (false, false, false) => {}
                         }
                     }
                 }
@@ -846,24 +826,26 @@ impl Fb {
         }
 
         unsafe {
+            // if clip_mask & 0b10000 != 0 {
             do_clip!(PN, |p: Vec3<Fp>| p.z < Fp::one());
-            if clip_mask & 0b0100 != 0 {
+            // }
+            if clip_mask & 0b00100 != 0 {
                 do_clip!(PB, |p: Vec3<Fp>| -p.y > p.z);
             }
-            if clip_mask & 0b1000 != 0 {
+            if clip_mask & 0b01000 != 0 {
                 do_clip!(PT, |p: Vec3<Fp>| p.y > p.z);
             }
-            if clip_mask & 0b0001 != 0 {
+            if clip_mask & 0b00001 != 0 {
                 do_clip!(PL, |p: Vec3<Fp>| p.x > p.z);
             }
-            if clip_mask & 0b0010 != 0 {
+            if clip_mask & 0b00010 != 0 {
                 do_clip!(PR, |p: Vec3<Fp>| -p.x > p.z);
             }
         }
 
         metrics.clip_timer.stop(clip_start);
 
-        for tri in &clip_queue[..clip_len] {
+        for tri in unsafe { clip_queue.get_unchecked(..clip_len) } {
             if let Some(tri) = tri {
                 prng = prng.wrapping_add(13223);
                 self.render_tri_clipped(
@@ -1007,4 +989,5 @@ pub fn clip_for(cam_output: &CameraOutput, p: Vec3<Fp>) -> u8 {
         | (behind_plane(p, cam_output.frustum[1]) as u8) << 1
         | (behind_plane(p, cam_output.frustum[2]) as u8) << 3
         | (behind_plane(p, cam_output.frustum[3]) as u8) << 2
+    //| (behind_plane(p + cam_output.dir, cam_output.dir) as u8) << 4
 }

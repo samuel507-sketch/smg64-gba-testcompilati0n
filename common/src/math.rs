@@ -34,6 +34,8 @@ unsafe impl<const B: u32> bytemuck::Pod for Fp<B> {}
 unsafe impl<const B: u32> bytemuck::Zeroable for Fp<B> {}
 
 impl<const B: u32> Fp<B> {
+    pub const FRAC: u32 = B;
+
     #[inline(always)]
     pub const fn zero() -> Self {
         Self::from_i32(0)
@@ -121,6 +123,7 @@ impl<const B: u32> vek::num_traits::One for Fp<B> {
 
 impl<const B: u32> core::ops::Rem for Fp<B> {
     type Output = Self;
+    #[inline(always)]
     fn rem(self, other: Self) -> Self::Output {
         Self(self.0.rem(other.0))
     }
@@ -407,7 +410,7 @@ impl<const B: u32, const C: u32> vek::Lerp<Fp<C>> for Fp<B> {
 
 #[derive(Copy, Clone)]
 pub struct Transform<const B: u32 = 8> {
-    pub mat: Mat3<Fp<B>>,
+    pub mat: vek::row_major::Mat3<Fp<B>>,
     pub offs: Vec3<Fp<B>>,
 }
 
@@ -415,35 +418,61 @@ impl<const B: u32> Transform<B> {
     #[inline]
     pub fn identity() -> Self {
         Self {
-            mat: Mat3::identity(),
+            mat: vek::row_major::Mat3::identity(),
             offs: Vec3::zero(),
+        }
+    }
+
+    #[inline(always)]
+    pub fn transform_ref(&self, v: &Vec3<Fp<B>>, out: &mut Vec3<Fp<B>>) {
+        unsafe {
+            let (mut ox, mut oy, mut oz) = util::load_slot0(&self.offs as *const _ as _);
+            let (x, y, z) = util::load_slot1(v as *const _ as _);
+            let (mxx, mxy, mxz) = util::load_slot2(&self.mat.rows.x as *const _ as _);
+            ox = ((mxx * x + mxy * y + mxz * z) >> B) + ox;
+            let (myx, myy, myz) = util::load_slot2(&self.mat.rows.y as *const _ as _);
+            oy = ((myx * x + myy * y + myz * z) >> B) + oy;
+            let (mzx, mzy, mzz) = util::load_slot2(&self.mat.rows.z as *const _ as _);
+            oz = ((mzx * x + mzy * y + mzz * z) >> B) + oz;
+            util::store_slot0(out as *mut _ as _, ox, oy, oz);
         }
     }
 
     #[inline]
     pub fn transform(&self, v: Vec3<Fp<B>>) -> Vec3<Fp<B>> {
-        let mut out = self.offs;
-        out = self.mat.cols.x.mul_add(Vec3::broadcast(v.x), out);
-        out = self.mat.cols.y.mul_add(Vec3::broadcast(v.y), out);
-        out = self.mat.cols.z.mul_add(Vec3::broadcast(v.z), out);
-        out
+        Vec3::new(
+            self.offs.x
+                + self.mat.rows.x.x * v.x
+                + self.mat.rows.x.y * v.y
+                + self.mat.rows.x.z * v.z,
+            self.offs.y
+                + self.mat.rows.y.x * v.x
+                + self.mat.rows.y.y * v.y
+                + self.mat.rows.y.z * v.z,
+            self.offs.z
+                + self.mat.rows.z.x * v.x
+                + self.mat.rows.z.y * v.y
+                + self.mat.rows.z.z * v.z,
+        )
     }
 
     #[inline]
     pub fn transform_dir(&self, v: Vec3<Fp<B>>) -> Vec3<Fp<B>> {
-        let mut out = self.mat.cols.x * Vec3::broadcast(v.x);
-        out = self.mat.cols.y.mul_add(Vec3::broadcast(v.y), out);
-        out = self.mat.cols.z.mul_add(Vec3::broadcast(v.z), out);
-        out
+        Vec3::new(
+            self.mat.rows.x.x * v.x + self.mat.rows.x.y * v.y + self.mat.rows.x.z * v.z,
+            self.mat.rows.y.x * v.x + self.mat.rows.y.y * v.y + self.mat.rows.y.z * v.z,
+            self.mat.rows.z.x * v.x + self.mat.rows.z.y * v.y + self.mat.rows.z.z * v.z,
+        )
     }
 
     #[inline]
     pub fn transform_dir_rev(&self, v: Vec3<Fp<B>>) -> Vec3<Fp<B>> {
         let mat = self.mat.transposed();
-        let mut out = mat.cols.x * Vec3::broadcast(v.x);
-        out = mat.cols.y.mul_add(Vec3::broadcast(v.y), out);
-        out = mat.cols.z.mul_add(Vec3::broadcast(v.z), out);
-        out
+        Vec3::new(
+            mat.rows.x.x * v.x + mat.rows.x.y * v.y + mat.rows.x.z * v.z,
+            mat.rows.y.x * v.x + mat.rows.y.y * v.y + mat.rows.y.z * v.z,
+            mat.rows.z.x * v.x + mat.rows.z.y * v.y + mat.rows.z.z * v.z,
+        )
     }
 
     #[inline]
@@ -461,6 +490,7 @@ pub unsafe fn recip_clamped<const NUMERATOR: i32>(x: i32) -> Fp {
 }
 
 #[track_caller]
+#[inline]
 pub unsafe fn recip<const NUMERATOR: i32>(x: i32) -> Fp {
     const RANGE: core::ops::Range<i32> = -2048..2048;
     const SIZE: usize = (RANGE.end - RANGE.start) as usize;

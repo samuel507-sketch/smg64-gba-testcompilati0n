@@ -127,9 +127,13 @@ pub fn render(
         if *index(&points.is_active, point_idx) {
             let pos = index(&stage.points, point_idx).pos_fixed();
             unsafe {
-                *points.entries.get_unchecked_mut(point_idx) = (
-                    cam_output.to_screen.transform(pos),
-                    clip_for(cam_output, pos),
+                cam_output
+                    .to_screen
+                    .transform_ref(&pos, &mut points.entries.get_unchecked_mut(point_idx).0);
+
+                points.entries.get_unchecked_mut(point_idx).1 = (
+                    // cam_output.to_screen.transform(pos),
+                    clip_for(cam_output, pos)
                 );
             }
             metrics.points_transformed.count(1);

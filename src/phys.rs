@@ -120,7 +120,7 @@ impl Player {
 
         // Set up model transform
         self.transform = Transform {
-            mat: Mat3::identity().rotated_z(-self.ori.x),
+            mat: vek::row_major::Mat3::identity().rotated_z(-self.ori.x),
             offs: self.pos,
         };
 
