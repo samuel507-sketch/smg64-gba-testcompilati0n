@@ -130,12 +130,7 @@ pub fn render(
             unsafe {
                 cam_output
                     .to_screen
-                    .transform_ref(&pos, &mut points.entries.get_unchecked_mut(point_idx).0);
-
-                points.entries.get_unchecked_mut(point_idx).1 = (
-                    // cam_output.to_screen.transform(pos),
-                    clip_for(cam_output, pos)
-                );
+                    .transform_with_clip(&pos, points.entries.get_unchecked_mut(point_idx));
             }
             metrics.points_transformed.count(1);
         }

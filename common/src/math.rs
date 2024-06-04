@@ -424,7 +424,7 @@ impl<const B: u32> Transform<B> {
     }
 
     #[inline(always)]
-    pub fn transform_ref(&self, v: &Vec3<Fp<B>>, out: &mut Vec3<Fp<B>>) {
+    pub fn transform_with_clip(&self, v: &Vec3<Fp<B>>, out: &mut (Vec3<Fp<B>>, u8)) {
         unsafe {
             let (mut ox, mut oy, mut oz) = util::load_slot0(&self.offs as *const _ as _);
             let (x, y, z) = util::load_slot1(v as *const _ as _);
@@ -434,7 +434,23 @@ impl<const B: u32> Transform<B> {
             oy = ((myx * x + myy * y + myz * z) >> B) + oy;
             let (mzx, mzy, mzz) = util::load_slot2(&self.mat.rows.z as *const _ as _);
             oz = ((mzx * x + mzy * y + mzz * z) >> B) + oz;
-            util::store_slot0(out as *mut _ as _, ox, oy, oz);
+            util::store_slot0(&mut out.0 as *mut _ as _, ox, oy, oz);
+
+            // Generate clip code
+            let mut code = 0;
+            if -ox > oz {
+                code |= 0b0010
+            }
+            if ox > oz {
+                code |= 0b0001
+            }
+            if -oy > oz {
+                code |= 0b0100
+            }
+            if oy > oz {
+                code |= 0b1000
+            }
+            out.1 = code;
         }
     }
 

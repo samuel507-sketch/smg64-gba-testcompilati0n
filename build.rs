@@ -225,7 +225,33 @@ impl ModelData {
             let a = points[t.a.point as usize].pos.as_::<f32>();
             let b = points[t.b.point as usize].pos.as_::<f32>();
             let c = points[t.c.point as usize].pos.as_::<f32>();
-            (((a + b + c) * axis).sum() - (a.z + b.z + c.z) * 0.15) as i32
+            (((a + b + c) * axis).sum() / 3.0 - (a.z + b.z + c.z) * 0.1) as i32
+        };
+
+        let is_infront = |a: &ModelTri, b: &ModelTri, axis: Vec3<f32>| {
+            let base = points[b.a.point as usize].pos.as_::<f32>();
+            let norm = b.norm.map(|e| e.to_f32());
+
+            [a.a, a.b, a.c].iter().all(|v| {
+                let p = points[v.point as usize].pos.as_::<f32>();
+
+                (p - base).dot(norm) /* * norm.dot(axis)*/ > 0.0
+            })
+        };
+
+        use core::cmp::Ordering;
+
+        let cmp = |a: &AxisElem, b: &AxisElem, axis: Vec3<f32>| {
+            let a_tri = &tris[a.tri_idx as usize];
+            let b_tri = &tris[b.tri_idx as usize];
+
+            if is_infront(a_tri, b_tri, axis) {
+                Ordering::Less
+            } else if is_infront(b_tri, a_tri, axis) {
+                Ordering::Greater
+            } else {
+                order(a, axis).cmp(&order(b, axis))
+            }
         };
 
         axis_pos_x.sort_by_key(|e| order(e, Vec3::unit_x()));
@@ -234,6 +260,13 @@ impl ModelData {
         axis_neg_y.sort_by_key(|e| order(e, -Vec3::unit_y()));
         axis_pos_z.sort_by_key(|e| order(e, Vec3::unit_z()));
         axis_neg_z.sort_by_key(|e| order(e, -Vec3::unit_z()));
+
+        // axis_pos_x.sort_by(|a, b| cmp(a, b, Vec3::unit_x()));
+        // axis_neg_x.sort_by(|a, b| cmp(a, b, -Vec3::unit_x()));
+        // axis_pos_y.sort_by(|a, b| cmp(a, b, Vec3::unit_y()));
+        // axis_neg_y.sort_by(|a, b| cmp(a, b, -Vec3::unit_y()));
+        // axis_pos_z.sort_by(|a, b| cmp(a, b, Vec3::unit_z()));
+        // axis_neg_z.sort_by(|a, b| cmp(a, b, -Vec3::unit_z()));
 
         ModelData {
             points,
