@@ -249,14 +249,14 @@ extern "C" fn main() -> ! {
                 );
 
                 if let Some(floor_z) = player.floor_z {
-                    let shadow_tri = cam_output.to_screen.transform(Vec3 {
+                    let (shadow_pos, _) = cam_output.to_screen.transform_with_clip(Vec3 {
                         z: floor_z,
                         ..player.pos
                     });
                     fb.render_tri(
-                        shadow_tri + Vec3::unit_y() * Fp::from_f32(0.5),
-                        shadow_tri - Vec3::unit_x() * Fp::from_f32(0.65),
-                        shadow_tri + Vec3::unit_x() * Fp::from_f32(0.65),
+                        shadow_pos + Vec3::unit_y() * Fp::from_f32(0.5),
+                        shadow_pos - Vec3::unit_x() * Fp::from_f32(0.65),
+                        shadow_pos + Vec3::unit_x() * Fp::from_f32(0.65),
                         Vec2::zero(), // TODO
                         Vec2::zero(), // TODO
                         Vec2::zero(), // TODO

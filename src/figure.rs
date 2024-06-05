@@ -38,12 +38,17 @@ pub fn render(
 
         let transform = |v: ModelVert| {
             let mpos = *index(points, v.point as usize)
+                // TODO: Don't hard-code scale
                 * Vec3::new(Fp::from_f32(0.075), Fp::from_f32(0.075), Fp::from_f32(0.07));
             metrics.points_transformed.count(1);
-            transform.transform(mpos)
+            transform.transform_with_clip(mpos)
         };
 
-        let (a, b, c) = (transform(tri.a), transform(tri.c), transform(tri.b));
+        let ((a, a_clip), (b, b_clip), (c, c_clip)) = (
+            transform(tri.a),
+            transform(tri.c),
+            transform(tri.b),
+        );
 
         let (uv_a, uv_b, uv_c) = (tri.a.uv_fixed(), tri.c.uv_fixed(), tri.b.uv_fixed());
 
@@ -60,7 +65,6 @@ pub fn render(
         };
 
         let clip_start = metrics.clip_timer.start();
-        // TODO: Generate clip codes
         fb.render_tri(
             a,
             b,
@@ -68,11 +72,11 @@ pub fn render(
             uv_a,
             uv_b,
             uv_c,
-            0,
-            0,
-            0,
+            a_clip,
+            b_clip,
+            c_clip,
             fill,
-            Color::RED.0,
+            e.tri_idx.wrapping_mul(137) as u16,
             metrics,
         );
         metrics.clip_timer.stop(clip_start);

@@ -424,7 +424,7 @@ impl<const B: u32> Transform<B> {
     }
 
     #[inline(always)]
-    pub fn transform_with_clip(&self, v: &Vec3<Fp<B>>, out: &mut (Vec3<Fp<B>>, u8)) {
+    pub fn transform_with_clip_fast(&self, v: &Vec3<Fp<B>>, out: &mut (Vec3<Fp<B>>, u8)) {
         unsafe {
             let (mut ox, mut oy, mut oz) = util::load_slot0(&self.offs as *const _ as _);
             let (x, y, z) = util::load_slot1(v as *const _ as _);
@@ -455,8 +455,8 @@ impl<const B: u32> Transform<B> {
     }
 
     #[inline]
-    pub fn transform(&self, v: Vec3<Fp<B>>) -> Vec3<Fp<B>> {
-        Vec3::new(
+    pub fn transform_with_clip(&self, v: Vec3<Fp<B>>) -> (Vec3<Fp<B>>, u8) {
+        let pos = Vec3::new(
             self.offs.x
                 + self.mat.rows.x.x * v.x
                 + self.mat.rows.x.y * v.y
@@ -469,7 +469,22 @@ impl<const B: u32> Transform<B> {
                 + self.mat.rows.z.x * v.x
                 + self.mat.rows.z.y * v.y
                 + self.mat.rows.z.z * v.z,
-        )
+        );
+        // Generate clip code
+        let mut code = 0;
+        if -pos.x > pos.z {
+            code |= 0b0010
+        }
+        if pos.x > pos.z {
+            code |= 0b0001
+        }
+        if -pos.y > pos.z {
+            code |= 0b0100
+        }
+        if pos.y > pos.z {
+            code |= 0b1000
+        }
+        (pos, code)
     }
 
     #[inline]
