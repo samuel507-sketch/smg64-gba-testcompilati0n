@@ -482,8 +482,7 @@ impl Fb {
             );
             x.0 = Fp::from_i32(a.x);
             dx.0 = delta(Fp::from_i32(a.x), Fp::from_i32(c.x), c.y - a.y);
-            // uv_row = uv_dx * dx.0.conv() + uv_dy;
-            uv_row.0 = to_combined_uv((uv_c - uv_a).map(|e| e / (c.y - a.y).max(1)));
+            uv_row.0 = to_combined_uv(uv_a.map2(uv_c, |uv_a, uv_c| delta(uv_a, uv_c, c.y - a.y)));
             uv.0 = to_combined_uv(uv_a);
             fill_half::<F, X_OFFSET, Y_OFFSET, WIDTH, HEIGHT>(
                 self.0.add(y as usize * Y_OFFSET) as _,
