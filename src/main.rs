@@ -236,18 +236,11 @@ extern "C" fn main() -> ! {
                 black_box(());
             }
 
+            stage::render(&stage.data, &stage.tex_cache, &cam_output, fb, &metrics);
+            stage.tex_cache.refresh();
+
             // player
             {
-                let player_figure = figure::load(FigureId::Mario);
-                figure::render(
-                    &player_figure,
-                    &player.points,
-                    &player.transform,
-                    &cam_output,
-                    fb,
-                    &metrics,
-                );
-
                 if let Some(floor_z) = player.floor_z {
                     let (shadow_pos, _) = cam_output.to_screen.transform_with_clip(Vec3 {
                         z: floor_z,
@@ -269,10 +262,17 @@ extern "C" fn main() -> ! {
                         &metrics,
                     );
                 }
-            }
 
-            stage::render(&stage.data, &stage.tex_cache, &cam_output, fb, &metrics);
-            stage.tex_cache.refresh();
+                let player_figure = figure::load(FigureId::Mario);
+                figure::render(
+                    &player_figure,
+                    &player.points,
+                    &player.transform,
+                    &cam_output,
+                    fb,
+                    &metrics,
+                );
+            }
 
             // Select mode 5, then flip the display buffer
             DISPCNT.write(

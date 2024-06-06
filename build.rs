@@ -254,12 +254,12 @@ impl ModelData {
             }
         };
 
-        axis_pos_x.sort_by_key(|e| order(e, Vec3::unit_x()));
-        axis_neg_x.sort_by_key(|e| order(e, -Vec3::unit_x()));
-        axis_pos_y.sort_by_key(|e| order(e, Vec3::unit_y()));
-        axis_neg_y.sort_by_key(|e| order(e, -Vec3::unit_y()));
-        axis_pos_z.sort_by_key(|e| order(e, Vec3::unit_z()));
-        axis_neg_z.sort_by_key(|e| order(e, -Vec3::unit_z()));
+        axis_pos_x.sort_by_key(|e| order(e, -Vec3::unit_x()));
+        axis_neg_x.sort_by_key(|e| order(e, Vec3::unit_x()));
+        axis_pos_y.sort_by_key(|e| order(e, -Vec3::unit_y()));
+        axis_neg_y.sort_by_key(|e| order(e, Vec3::unit_y()));
+        axis_pos_z.sort_by_key(|e| order(e, -Vec3::unit_z()));
+        axis_neg_z.sort_by_key(|e| order(e, Vec3::unit_z()));
 
         // axis_pos_x.sort_by(|a, b| cmp(a, b, Vec3::unit_x()));
         // axis_neg_x.sort_by(|a, b| cmp(a, b, -Vec3::unit_x()));

@@ -93,7 +93,7 @@ pub fn render(
     let cull_start = metrics.cull_timer.start();
     let mut max_point = 0;
     let mut max_tri = 0;
-    for e in axis.iter().rev() {
+    for e in axis {
         if Fp::from_i32(e.axis_test as i32) / Fp::from_i32(256) < axis_test {
             continue;
         }
@@ -151,7 +151,7 @@ pub fn render(
     // Sort triangles into bins based on depth
     points.sorted_bins.fill(BIN_END);
     for p in 0..max_tri {
-        let tri_idx = points.tris[p].0;
+        let tri_idx = index(&points.tris, p).0;
 
         let tri = unsafe { &stage.tris.get_unchecked(tri_idx as usize) };
 
@@ -164,19 +164,21 @@ pub fn render(
         // Assign a single depth to the triangle
         let z = a.max(b).max(c).shl(4).int().max(0) as usize / 8;
 
-        match unsafe { points.sorted_bins.get_unchecked_mut(z) } {
-            s if *s == BIN_END => {
-                *s = p as u16;
-                points.tris[p].1 = BIN_END;
-            }
-            next => {
-                points.tris[p].1 = *next as u16;
-                *next = p as u16;
+        unsafe {
+            match points.sorted_bins.get_unchecked_mut(z) {
+                s if *s == BIN_END => {
+                    *s = p as u16;
+                    points.tris.get_unchecked_mut(p).1 = BIN_END;
+                }
+                next => {
+                    points.tris.get_unchecked_mut(p).1 = *next as u16;
+                    *next = p as u16;
+                }
             }
         }
     }
 
-    for bin in &points.sorted_bins {
+    for bin in points.sorted_bins.iter().rev() {
         let mut next = *bin;
         while next != BIN_END {
             let tri_idx;

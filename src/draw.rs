@@ -143,15 +143,14 @@ impl<'a> Filler for TextureFill<'a> {
     #[inline(always)]
     fn sample(selection: &mut Self::Selected, uv_idx_bytes: u32) -> Option<u16> {
         #[inline(always)]
-        unsafe fn load_offset(base: *const u16, offset: usize) -> u16 {
-            let mut val;
+        unsafe fn load_offset(base: *const u16, mut val: i32) -> i32 {
             #[cfg(target(arch = "arm"))]
             {
                 core::arch::asm!(
-                    "ldrh {val}, [{base}, {offset}]",
+                    "ldrsh {val}, [{base}, {val}]",
                     base = in(reg) base,
-                    offset = in(reg) offset,
-                    val = out(reg) val,
+                    val = inout(reg) val,
+                    options(pure, nostack, readonly, preserves_flags),
                 );
             }
             #[cfg(not(target(arch = "arm")))]
@@ -162,9 +161,10 @@ impl<'a> Filler for TextureFill<'a> {
         }
 
         // assert!(uv_idx < Texture::DIM * Texture::DIM);
-        let texel = unsafe { load_offset(*selection, uv_idx_bytes as usize) };
-        if texel & 0x8000 != 0 || true {
-            Some(texel)
+        let texel = unsafe { load_offset(*selection, uv_idx_bytes as i32) };
+        if texel < 0 {
+            // TODO: This is stupid, find another way to stop the compiler screwing codegen
+            Some(unsafe { core::mem::transmute::<_, u32>(texel) as u16 })
         } else {
             None
         }
@@ -362,12 +362,12 @@ impl Fb {
         let mut uv_row = (to_combined_uv(uv_row.0), to_combined_uv(uv_row.1));
 
         // Places a 0.0-1.0 UV in a 32x32 texture to the top bits so that adding always wraps
-        #[inline(always)]
+        #[inline]
         fn to_combined_uv(uv: Vec2<Fp>) -> u32 {
             ((uv.x.to_raw() as u32 & 0x1FFF) << 19) | ((uv.y.to_raw() as u32 & 0x1FFF) << 5)
         }
 
-        #[inline(always)]
+        #[inline]
         unsafe fn fill_pixel<F: Filler, const X_OFFSET: usize>(
             ptr: &mut *mut u16,
             selection: &mut F::Selected,
@@ -377,14 +377,14 @@ impl Fb {
             z_dx: Fp,
             metrics: &Metrics,
         ) {
-            let old_px = ptr.read();
-            if old_px & 0x8000 == 0 {
-                let uv_idx_bytes = (*uv | (*uv >> 13)).rotate_left(6) & 0x7FEu32;
-                if let Some(sample) = F::sample(selection, uv_idx_bytes) {
-                    ptr.write(sample);
-                }
-                metrics.pixels_drawn.count(1);
+            // let old_px = ptr.read();
+            // if old_px & 0x8000 == 0 {
+            let uv_idx_bytes = (*uv | (*uv >> 13)).rotate_left(6) & 0x7FEu32;
+            if let Some(sample) = F::sample(selection, uv_idx_bytes) {
+                ptr.write(sample);
             }
+            metrics.pixels_drawn.count(1);
+            // }
             metrics.pixels_tested.count(1);
 
             *uv = uv.wrapping_add(uv_dx);
@@ -397,7 +397,7 @@ impl Fb {
             }
         }
 
-        #[inline(always)]
+        #[inline]
         unsafe fn fill_scanline<F: Filler, const X_OFFSET: usize, const WIDTH: usize>(
             row_ptr: *mut u16,
             x_range: (Fp, Fp),
@@ -420,7 +420,7 @@ impl Fb {
             }
         }
 
-        #[inline(always)]
+        #[inline]
         unsafe fn fill_half<
             F: Filler,
             const X_OFFSET: usize,
@@ -428,7 +428,7 @@ impl Fb {
             const WIDTH: usize,
             const HEIGHT: usize,
         >(
-            mut row_ptr: *mut u16,
+            mut row_ptr: &mut *mut u16,
             x: &mut (Fp, Fp),
             dx: (Fp, Fp),
             selection: &mut F::Selected,
@@ -438,13 +438,12 @@ impl Fb {
             z: &mut Fp,
             z_row: Fp,
             z_dx: Fp,
-            y: &mut i32,
-            end: i32,
+            row_end: *mut u16,
             metrics: &Metrics,
         ) {
-            while *y < end {
+            while *row_ptr < row_end {
                 fill_scanline::<F, X_OFFSET, WIDTH>(
-                    row_ptr,
+                    *row_ptr,
                     x.clone(),
                     selection,
                     *uv,
@@ -457,14 +456,15 @@ impl Fb {
                 x.1 += dx.1;
                 *uv = uv.wrapping_add(uv_row);
                 *z += z_row;
-                *y += 1;
-                row_ptr = row_ptr.add(Y_OFFSET);
+                // *y += 1;
+                *row_ptr = row_ptr.add(Y_OFFSET);
             }
         }
 
+        let mut row_ptr = self.0.add(y as usize * Y_OFFSET) as _;
         if a.y < c.y {
             fill_half::<F, X_OFFSET, Y_OFFSET, WIDTH, HEIGHT>(
-                self.0.add(y as usize * Y_OFFSET) as _,
+                &mut row_ptr,
                 &mut x,
                 dx,
                 &mut selection,
@@ -474,8 +474,7 @@ impl Fb {
                 &mut z.0,
                 z_row.0,
                 z_dx,
-                &mut y,
-                a.y,
+                self.0.add(a.y as usize * Y_OFFSET) as _,
                 metrics,
             );
             x.0 = Fp::from_i32(a.x);
@@ -483,7 +482,7 @@ impl Fb {
             uv_row.0 = to_combined_uv(uv_a.map2(uv_c, |uv_a, uv_c| delta(uv_a, uv_c, c.y - a.y)));
             uv.0 = to_combined_uv(uv_a);
             fill_half::<F, X_OFFSET, Y_OFFSET, WIDTH, HEIGHT>(
-                self.0.add(y as usize * Y_OFFSET) as _,
+                &mut row_ptr,
                 &mut x,
                 dx,
                 &mut selection,
@@ -493,13 +492,12 @@ impl Fb {
                 &mut z.0,
                 z_row.0,
                 z_dx,
-                &mut y,
-                c.y,
+                self.0.add(c.y as usize * Y_OFFSET) as _,
                 metrics,
             );
         } else {
             fill_half::<F, X_OFFSET, Y_OFFSET, WIDTH, HEIGHT>(
-                self.0.add(y as usize * Y_OFFSET) as _,
+                &mut row_ptr,
                 &mut x,
                 dx,
                 &mut selection,
@@ -509,15 +507,14 @@ impl Fb {
                 &mut z.0,
                 z_row.0,
                 z_dx,
-                &mut y,
-                c.y,
+                self.0.add(c.y as usize * Y_OFFSET) as _,
                 metrics,
             );
             x.1 = Fp::from_i32(c.x);
             dx.1 = delta(Fp::from_i32(c.x), Fp::from_i32(a.x), a.y - c.y);
             uv.1 = to_combined_uv(uv_c);
             fill_half::<F, X_OFFSET, Y_OFFSET, WIDTH, HEIGHT>(
-                self.0.add(y as usize * Y_OFFSET) as _,
+                &mut row_ptr,
                 &mut x,
                 dx,
                 &mut selection,
@@ -527,8 +524,7 @@ impl Fb {
                 &mut z.0,
                 z_row.0,
                 z_dx,
-                &mut y,
-                a.y,
+                self.0.add(a.y as usize * Y_OFFSET) as _,
                 metrics,
             );
         }
