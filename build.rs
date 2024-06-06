@@ -225,7 +225,7 @@ impl ModelData {
             let a = points[t.a.point as usize].pos.as_::<f32>();
             let b = points[t.b.point as usize].pos.as_::<f32>();
             let c = points[t.c.point as usize].pos.as_::<f32>();
-            (((a + b + c) * axis).sum() / 3.0 - (a.z + b.z + c.z) * 0.1) as i32
+            (a.dot(axis) + b.dot(axis) + c.dot(axis)) as i32
         };
 
         let is_infront = |a: &ModelTri, b: &ModelTri, axis: Vec3<f32>| {

@@ -69,13 +69,20 @@ pub fn render(
     struct PointBuf {
         is_active: [bool; MAX_POINTS],
         entries: [(Vec3<Fp>, u8); MAX_POINTS],
+        // (triangle index, next_bin_idx)
+        tris: [(u16, u16); MAX_TRIS],
+        sorted_bins: [u16; 1024],
     }
 
     const MAX_POINTS: usize = 4096;
+    const MAX_TRIS: usize = 1024;
+    const BIN_END: u16 = 0xFFFF;
     #[link_section = ".ewram"]
     static POINTS: GlobalState<PointBuf> = GlobalState::new(PointBuf {
         is_active: [false; MAX_POINTS],
         entries: [(Vec3::new(Fp::zero(), Fp::zero(), Fp::zero()), 0); MAX_POINTS],
+        tris: [(0, 0); MAX_TRIS],
+        sorted_bins: [BIN_END; 1024],
     });
     let points = unsafe { POINTS.get_mut_unchecked() };
 
@@ -85,7 +92,8 @@ pub fn render(
     // Mark vertices according to visibility
     let cull_start = metrics.cull_timer.start();
     let mut max_point = 0;
-    for e in axis {
+    let mut max_tri = 0;
+    for e in axis.iter().rev() {
         if Fp::from_i32(e.axis_test as i32) / Fp::from_i32(256) < axis_test {
             continue;
         }
@@ -115,6 +123,9 @@ pub fn render(
             *points.is_active.get_unchecked_mut(tri.a.point as usize) = true;
             *points.is_active.get_unchecked_mut(tri.b.point as usize) = true;
             *points.is_active.get_unchecked_mut(tri.c.point as usize) = true;
+
+            points.tris.get_unchecked_mut(max_tri).0 = e.tri_idx;
+            max_tri += 1;
         }
 
         max_point = max_point.max(tri.a.point.max(tri.b.point).max(tri.c.point) as usize);
@@ -137,56 +148,75 @@ pub fn render(
     }
     metrics.transform_timer.stop(transform_start);
 
-    for e in axis {
-        if Fp::from_i32(e.axis_test as i32) / Fp::from_i32(256) < axis_test {
-            continue;
-        }
+    // Sort triangles into bins based on depth
+    points.sorted_bins.fill(BIN_END);
+    for p in 0..max_tri {
+        let tri_idx = points.tris[p].0;
 
-        let tri = unsafe { &stage.tris.get_unchecked(e.tri_idx as usize) };
+        let tri = unsafe { &stage.tris.get_unchecked(tri_idx as usize) };
 
-        if !(*index(&points.is_active, tri.a.point as usize)
-            && *index(&points.is_active, tri.b.point as usize)
-            && *index(&points.is_active, tri.c.point as usize))
-        {
-            continue;
-        }
-
-        let (a, a_clip) = *index(&points.entries, tri.a.point as usize);
-        let (b, b_clip) = *index(&points.entries, tri.b.point as usize);
-        let (c, c_clip) = *index(&points.entries, tri.c.point as usize);
-
-        // If at least one of the clipping planes obscures all of the points, skip the triangle
-        if a_clip & b_clip & c_clip != 0 {
-            continue;
-        }
-
-        let (uv_a, uv_b, uv_c) = (tri.a.uv_fixed(), tri.b.uv_fixed(), tri.c.uv_fixed());
-
-        let draw_start = black_box(TIMER2_COUNT.read());
-
-        let fill = if tri.color & 0x8000 != 0 && TEXTURE_MAPPING {
-            Fill::Texture(TextureFill {
-                cache: tex_cache,
-                m0: tri.tex_m0 as usize,
-                m1: tri.tex_m1 as usize,
-            })
-        } else {
-            Fill::Flat(FlatFill(tri.color))
-        };
-
-        fb.render_tri(
-            a,
-            b,
-            c,
-            uv_a,
-            uv_b,
-            uv_c,
-            a_clip,
-            b_clip,
-            c_clip,
-            fill,
-            e.tri_idx as u16,
-            metrics,
+        let (a, b, c) = (
+            index(&points.entries, tri.a.point as usize).0.z,
+            index(&points.entries, tri.b.point as usize).0.z,
+            index(&points.entries, tri.c.point as usize).0.z,
         );
+
+        // Assign a single depth to the triangle
+        let z = a.max(b).max(c).shl(4).int().max(0) as usize / 8;
+
+        match unsafe { points.sorted_bins.get_unchecked_mut(z) } {
+            s if *s == BIN_END => {
+                *s = p as u16;
+                points.tris[p].1 = BIN_END;
+            }
+            next => {
+                points.tris[p].1 = *next as u16;
+                *next = p as u16;
+            }
+        }
+    }
+
+    for bin in &points.sorted_bins {
+        let mut next = *bin;
+        while next != BIN_END {
+            let tri_idx;
+            (tri_idx, next) = *index(&points.tris, next as usize);
+
+            let tri = unsafe { &stage.tris.get_unchecked(tri_idx as usize) };
+
+            if !(*index(&points.is_active, tri.a.point as usize)
+                && *index(&points.is_active, tri.b.point as usize)
+                && *index(&points.is_active, tri.c.point as usize))
+            {
+                continue;
+            }
+
+            let (a, a_clip) = *index(&points.entries, tri.a.point as usize);
+            let (b, b_clip) = *index(&points.entries, tri.b.point as usize);
+            let (c, c_clip) = *index(&points.entries, tri.c.point as usize);
+
+            // If at least one of the clipping planes obscures all of the points, skip the triangle
+            if a_clip & b_clip & c_clip != 0 {
+                continue;
+            }
+
+            let (uv_a, uv_b, uv_c) = (tri.a.uv_fixed(), tri.b.uv_fixed(), tri.c.uv_fixed());
+
+            let draw_start = black_box(TIMER2_COUNT.read());
+
+            let fill = if tri.color & 0x8000 != 0 && TEXTURE_MAPPING {
+                Fill::Texture(TextureFill {
+                    cache: tex_cache,
+                    m0: tri.tex_m0 as usize,
+                    m1: tri.tex_m1 as usize,
+                })
+            } else {
+                Fill::Flat(FlatFill(tri.color))
+            };
+
+            fb.render_tri(
+                a, b, c, uv_a, uv_b, uv_c, a_clip, b_clip, c_clip, fill, tri_idx, metrics,
+            );
+        }
     }
 }

@@ -44,11 +44,8 @@ pub fn render(
             transform.transform_with_clip(mpos)
         };
 
-        let ((a, a_clip), (b, b_clip), (c, c_clip)) = (
-            transform(tri.a),
-            transform(tri.c),
-            transform(tri.b),
-        );
+        let ((a, a_clip), (b, b_clip), (c, c_clip)) =
+            (transform(tri.a), transform(tri.c), transform(tri.b));
 
         let (uv_a, uv_b, uv_c) = (tri.a.uv_fixed(), tri.c.uv_fixed(), tri.b.uv_fixed());
 

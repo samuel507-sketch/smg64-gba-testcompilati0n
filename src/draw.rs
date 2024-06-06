@@ -234,16 +234,19 @@ impl Fb {
             DMA_SRC.write(px);
 
             DMA3_SRC.write(core::ptr::addr_of!(DMA_SRC) as *const _);
-            DMA3_DEST.write(self.0 as *mut _);
-            DMA3_COUNT.write((Self::STRIDE * Self::H) as u16);
-            DMA3_CONTROL.write(
-                DmaControl::new()
-                    .with_dest_addr_control(DestAddrControl::Increment)
-                    .with_src_addr_control(SrcAddrControl::Fixed)
-                    .with_transfer_32bit(false)
-                    .with_start_time(DmaStartTime::Immediate)
-                    .with_enabled(true),
-            );
+            DMA3_COUNT.write(Self::W as u16);
+
+            for j in 0..Self::H {
+                DMA3_DEST.write(self.ptr_at(0, j) as *mut _);
+                DMA3_CONTROL.write(
+                    DmaControl::new()
+                        .with_dest_addr_control(DestAddrControl::Increment)
+                        .with_src_addr_control(SrcAddrControl::Fixed)
+                        .with_transfer_32bit(false)
+                        .with_start_time(DmaStartTime::Immediate)
+                        .with_enabled(true),
+                );
+            }
         }
     }
 
@@ -359,11 +362,6 @@ impl Fb {
         let mut uv_row = (to_combined_uv(uv_row.0), to_combined_uv(uv_row.1));
 
         // Places a 0.0-1.0 UV in a 32x32 texture to the top bits so that adding always wraps
-        #[inline(always)]
-        fn to_shifted_uv(tex: Fp) -> u32 {
-            (tex.to_raw() as u32 & 0x1FFF) << 19
-        }
-
         #[inline(always)]
         fn to_combined_uv(uv: Vec2<Fp>) -> u32 {
             ((uv.x.to_raw() as u32 & 0x1FFF) << 19) | ((uv.y.to_raw() as u32 & 0x1FFF) << 5)
