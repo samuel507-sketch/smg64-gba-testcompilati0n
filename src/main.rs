@@ -253,9 +253,7 @@ extern "C" fn main() -> ! {
                         Vec2::zero(), // TODO
                         Vec2::zero(), // TODO
                         Vec2::zero(), // TODO
-                        // TODO: Generate clip codes
-                        0,
-                        0,
+                        // TODO: Generate clip mask
                         0,
                         Fill::Flat(FlatFill(Color::BLACK.0)),
                         Color::BLACK.0,

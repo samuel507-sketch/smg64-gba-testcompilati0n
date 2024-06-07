@@ -61,21 +61,32 @@ pub fn render(
             Fill::Flat(FlatFill(tri.color))
         };
 
-        let clip_start = metrics.clip_timer.start();
-        fb.render_tri(
-            a,
-            b,
-            c,
-            uv_a,
-            uv_b,
-            uv_c,
-            a_clip,
-            b_clip,
-            c_clip,
-            fill,
-            e.tri_idx.wrapping_mul(137) as u16,
-            metrics,
-        );
-        metrics.clip_timer.stop(clip_start);
+        let clip_mask = a_clip | b_clip | c_clip;
+        if clip_mask == 0 {
+            fb.render_tri_clipped(
+                a,
+                b,
+                c,
+                uv_a,
+                uv_b,
+                uv_c,
+                fill,
+                e.tri_idx.wrapping_mul(137) as u16,
+                metrics,
+            );
+        } else {
+            fb.render_tri(
+                a,
+                b,
+                c,
+                uv_a,
+                uv_b,
+                uv_c,
+                clip_mask,
+                fill,
+                e.tri_idx.wrapping_mul(137) as u16,
+                metrics,
+            );
+        }
     }
 }

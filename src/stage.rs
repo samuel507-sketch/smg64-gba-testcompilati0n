@@ -63,11 +63,11 @@ pub fn render(
     metrics: &Metrics,
 ) {
     use draw::Tri;
+    let cull_start = metrics.cull_timer.start();
 
     let (axis, _, axis_test) = util::closest_axis(&stage.axes, cam_output);
 
     struct PointBuf {
-        is_active: [bool; MAX_POINTS],
         entries: [(Vec3<Fp>, u8); MAX_POINTS],
         // (triangle index, next_bin_idx)
         tris: [(u16, u16); MAX_TRIS],
@@ -77,9 +77,10 @@ pub fn render(
     const MAX_POINTS: usize = 4096;
     const MAX_TRIS: usize = 1024;
     const BIN_END: u16 = 0xFFFF;
+    const IS_ACTIVE: u8 = 0;
+    const IS_INACTIVE: u8 = 0xFF;
     #[link_section = ".ewram"]
     static POINTS: GlobalState<PointBuf> = GlobalState::new(PointBuf {
-        is_active: [false; MAX_POINTS],
         entries: [(Vec3::new(Fp::zero(), Fp::zero(), Fp::zero()), 0); MAX_POINTS],
         tris: [(0, 0); MAX_TRIS],
         sorted_bins: [BIN_END; 1024],
@@ -87,10 +88,11 @@ pub fn render(
     let points = unsafe { POINTS.get_mut_unchecked() };
 
     // Reset points buffer
-    points.is_active[0..stage.points.len()].fill(false);
+    points.entries[0..stage.points.len()]
+        .iter_mut()
+        .for_each(|e| e.1 = IS_INACTIVE);
 
     // Mark vertices according to visibility
-    let cull_start = metrics.cull_timer.start();
     let mut max_point = 0;
     let mut max_tri = 0;
     for e in axis {
@@ -120,9 +122,9 @@ pub fn render(
         }
 
         unsafe {
-            *points.is_active.get_unchecked_mut(tri.a.point as usize) = true;
-            *points.is_active.get_unchecked_mut(tri.b.point as usize) = true;
-            *points.is_active.get_unchecked_mut(tri.c.point as usize) = true;
+            points.entries.get_unchecked_mut(tri.a.point as usize).1 = IS_ACTIVE;
+            points.entries.get_unchecked_mut(tri.b.point as usize).1 = IS_ACTIVE;
+            points.entries.get_unchecked_mut(tri.c.point as usize).1 = IS_ACTIVE;
 
             points.tris.get_unchecked_mut(max_tri).0 = e.tri_idx;
             max_tri += 1;
@@ -136,7 +138,7 @@ pub fn render(
     let transform_start = metrics.transform_timer.start();
     for point_idx in 0..max_point + 1 {
         // Transform vertices to screen space, compute clip code
-        if *index(&points.is_active, point_idx) {
+        if index(&points.entries, point_idx).1 == IS_ACTIVE {
             let pos = index(&stage.points, point_idx).pos_fixed();
             unsafe {
                 cam_output
@@ -149,6 +151,7 @@ pub fn render(
     metrics.transform_timer.stop(transform_start);
 
     // Sort triangles into bins based on depth
+    let sort_start = metrics.sort_timer.start();
     points.sorted_bins.fill(BIN_END);
     for p in 0..max_tri {
         let tri_idx = index(&points.tris, p).0;
@@ -177,6 +180,7 @@ pub fn render(
             }
         }
     }
+    metrics.sort_timer.stop(sort_start);
 
     for bin in points.sorted_bins.iter().rev() {
         let mut next = *bin;
@@ -185,13 +189,6 @@ pub fn render(
             (tri_idx, next) = *index(&points.tris, next as usize);
 
             let tri = unsafe { &stage.tris.get_unchecked(tri_idx as usize) };
-
-            if !(*index(&points.is_active, tri.a.point as usize)
-                && *index(&points.is_active, tri.b.point as usize)
-                && *index(&points.is_active, tri.c.point as usize))
-            {
-                continue;
-            }
 
             let (a, a_clip) = *index(&points.entries, tri.a.point as usize);
             let (b, b_clip) = *index(&points.entries, tri.b.point as usize);
@@ -204,8 +201,6 @@ pub fn render(
 
             let (uv_a, uv_b, uv_c) = (tri.a.uv_fixed(), tri.b.uv_fixed(), tri.c.uv_fixed());
 
-            let draw_start = black_box(TIMER2_COUNT.read());
-
             let fill = if tri.color & 0x8000 != 0 && TEXTURE_MAPPING {
                 Fill::Texture(TextureFill {
                     cache: tex_cache,
@@ -216,9 +211,12 @@ pub fn render(
                 Fill::Flat(FlatFill(tri.color))
             };
 
-            fb.render_tri(
-                a, b, c, uv_a, uv_b, uv_c, a_clip, b_clip, c_clip, fill, tri_idx, metrics,
-            );
+            let clip_mask = a_clip | b_clip | c_clip;
+            if clip_mask == 0 {
+                fb.render_tri_clipped(a, b, c, uv_a, uv_b, uv_c, fill, tri_idx, metrics);
+            } else {
+                fb.render_tri(a, b, c, uv_a, uv_b, uv_c, clip_mask, fill, tri_idx, metrics);
+            }
         }
     }
 }

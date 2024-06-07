@@ -97,6 +97,7 @@ pub struct Metrics {
     pub render_timer: Timer,
     pub cull_timer: Timer,
     pub transform_timer: Timer,
+    pub sort_timer: Timer,
     pub clip_timer: Timer,
     pub draw_timer: Timer,
     pub raster_timer: Timer,
@@ -115,6 +116,7 @@ impl Metrics {
         self.render_timer.reset();
         self.cull_timer.reset();
         self.transform_timer.reset();
+        self.sort_timer.reset();
         self.clip_timer.reset();
         self.draw_timer.reset();
         self.raster_timer.reset();
@@ -151,6 +153,7 @@ impl Metrics {
                 "transform_timer: {}",
                 ms_between(self.transform_timer.0.get() as u16)
             );
+            logln!("sort_timer: {}", ms_between(self.sort_timer.0.get() as u16));
             logln!("clip_timer: {}", ms_between(self.clip_timer.0.get() as u16));
             logln!("draw_timer: {}", ms_between(self.draw_timer.0.get() as u16));
             logln!(

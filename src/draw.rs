@@ -307,8 +307,6 @@ impl Fb {
         // let z_dx = (a_z * (dx_a / area) + b_z * (dx_b / area) + c_z * (dx_c / area));
         // let z_dy = (a_z * (dy_a / area) + b_z * (dy_b / area) + c_z * (dy_c / area));
 
-        let raster_start = metrics.raster_timer.start();
-
         #[inline]
         #[track_caller]
         unsafe fn delta<T>(start: T, end: T, span: i32) -> T
@@ -461,6 +459,8 @@ impl Fb {
             }
         }
 
+        let raster_start = metrics.raster_timer.start();
+
         let mut row_ptr = self.0.add(y as usize * Y_OFFSET) as _;
         if a.y < c.y {
             fill_half::<F, X_OFFSET, Y_OFFSET, WIDTH, HEIGHT>(
@@ -581,7 +581,7 @@ impl Fb {
     }
 
     #[link_section = ".iwram"]
-    #[inline(never)]
+    #[inline]
     #[instruction_set(arm::a32)]
     pub fn render_tri_clipped(
         self,
@@ -650,21 +650,12 @@ impl Fb {
         uv_a: Vec2<Fp<UV_BITS>>,
         uv_b: Vec2<Fp<UV_BITS>>,
         uv_c: Vec2<Fp<UV_BITS>>,
-        a_clip: u8,
-        b_clip: u8,
-        c_clip: u8,
+        clip_mask: u8,
         fill: Fill,
         prng: u16,
         metrics: &Metrics,
     ) {
         metrics.polygons_drawn.count(1);
-
-        let clip_mask = a_clip | b_clip | c_clip;
-
-        if clip_mask == 0 {
-            self.render_tri_clipped(a, b, c, uv_a, uv_b, uv_c, fill, prng, metrics);
-            return;
-        }
 
         let clip_start = metrics.clip_timer.start();
 
