@@ -21,7 +21,7 @@ mod util;
 
 use crate::{
     camera::{Camera, CameraOutput},
-    draw::{clip_for, Fb, Fill, FlatFill, TextureCache, TextureFill},
+    draw::{Fb, Fill, FlatFill, TextureCache, TextureFill},
     figure::FigureId,
     phys::Player,
     stage::StageId,

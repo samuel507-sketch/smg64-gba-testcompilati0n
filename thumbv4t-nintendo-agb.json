@@ -6,7 +6,7 @@
   "emit-debug-gdb-scripts": false,
   "env": "eabi",
   "executables": true,
-  "features": "+soft-float,+strict-align,+no-branch-predictor,-thumb-mode,+atomics-32",
+  "features": "+soft-float,+strict-align,+no-branch-predictor,+atomics-32,+avoid-movs-shop,+v4t",
   "linker": "arm-none-eabi-ld",
   "linker-flavor": "ld",
   "linker-is-gnu": true,

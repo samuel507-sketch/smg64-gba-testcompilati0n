@@ -123,7 +123,7 @@ pub struct TextureFill<'a> {
 
 impl<'a> Filler for TextureFill<'a> {
     type Selected = *const u16;
-    #[inline(always)]
+    #[inline]
     fn select(&self, uv_dx: Vec2<Fp>, uv_dy: Vec2<Fp>, usage: u32) -> Self::Selected {
         // Choose mipmap level based on the greatest possible change in UV per pixel
         self.cache.get_entry(
@@ -140,9 +140,9 @@ impl<'a> Filler for TextureFill<'a> {
             usage,
         )
     }
-    #[inline(always)]
+    #[inline]
     fn sample(selection: &mut Self::Selected, uv_idx_bytes: u32) -> Option<u16> {
-        #[inline(always)]
+        #[inline]
         unsafe fn load_offset(base: *const u16, mut val: i32) -> i32 {
             #[cfg(target(arch = "arm"))]
             {
@@ -176,11 +176,11 @@ pub struct FlatFill(pub u16);
 
 impl Filler for FlatFill {
     type Selected = u16;
-    #[inline(always)]
+    #[inline]
     fn select(&self, uv_dx: Vec2<Fp>, uv_dy: Vec2<Fp>, usage: u32) -> Self::Selected {
-        self.0 | 0x8000
+        self.0 // | 0x8000
     }
-    #[inline(always)]
+    #[inline]
     fn sample(selection: &mut Self::Selected, uv_idx_bytes: u32) -> Option<u16> {
         Some(*selection)
     }
@@ -250,13 +250,13 @@ impl Fb {
         }
     }
 
-    #[inline(always)]
+    #[inline]
     pub unsafe fn ptr_at(self, x: usize, y: usize) -> *mut Color {
         self.0.add(Self::STRIDE * y + x)
     }
 
     #[link_section = ".iwram"]
-    #[inline(always)]
+    #[inline]
     #[instruction_set(arm::a32)]
     unsafe fn put_tri_axis<
         F: Filler,
@@ -309,7 +309,7 @@ impl Fb {
 
         let raster_start = metrics.raster_timer.start();
 
-        #[inline(always)]
+        #[inline]
         #[track_caller]
         unsafe fn delta<T>(start: T, end: T, span: i32) -> T
         where
@@ -533,7 +533,7 @@ impl Fb {
     }
 
     #[link_section = ".iwram"]
-    #[inline(always)]
+    #[inline]
     #[instruction_set(arm::a32)]
     pub unsafe fn put_tri<F: Filler>(
         self,
@@ -890,7 +890,7 @@ where
     VA: Lerp<Fp<12>, Output = VA> + Copy + fmt::Debug,
 {
     #[link_section = ".iwram"]
-    #[inline(always)]
+    #[inline]
     pub fn clip_side<F, G>(self, metrics: &Metrics, plane: &Plane, mut is_clip: G, mut f: F)
     where
         F: FnMut(Tri<Vec3<Fp>, VA>),
@@ -951,36 +951,4 @@ where
             }
         }
     }
-}
-
-#[inline]
-pub fn clip_for(cam_output: &CameraOutput, p: Vec3<Fp>) -> u8 {
-    let behind_plane = |pos, dir| {
-        Vertex { pos, attr: () }.is_clipped_by(&Plane {
-            pos: cam_output.camera.pos,
-            dir,
-        })
-    };
-
-    // let mut mask = 0;
-
-    // if behind_plane(p, cam_output.frustum[0]) {
-    //     mask |= 0b0001;
-    // } else if behind_plane(p, cam_output.frustum[1]) {
-    //     mask |= 0b0010;
-    // }
-
-    // if behind_plane(p, cam_output.frustum[2]) {
-    //     mask |= 0b1000;
-    // } else if behind_plane(p, cam_output.frustum[3]) {
-    //     mask |= 0b0100;
-    // }
-
-    // mask
-
-    (behind_plane(p, cam_output.frustum[0]) as u8) << 0
-        | (behind_plane(p, cam_output.frustum[1]) as u8) << 1
-        | (behind_plane(p, cam_output.frustum[2]) as u8) << 3
-        | (behind_plane(p, cam_output.frustum[3]) as u8) << 2
-    //| (behind_plane(p + cam_output.dir, cam_output.dir) as u8) << 4
 }

@@ -36,40 +36,40 @@ unsafe impl<const B: u32> bytemuck::Zeroable for Fp<B> {}
 impl<const B: u32> Fp<B> {
     pub const FRAC: u32 = B;
 
-    #[inline(always)]
+    #[inline]
     pub const fn zero() -> Self {
         Self::from_i32(0)
     }
-    #[inline(always)]
+    #[inline]
     pub const fn one() -> Self {
         Self::from_i32(1)
     }
 
-    #[inline(always)]
+    #[inline]
     pub const fn from_f32(x: f32) -> Self {
         Self(FixedInner::from_raw((x * (1 << B) as f32) as i32))
     }
-    #[inline(always)]
+    #[inline]
     pub const fn to_f32(&self) -> f32 {
         self.0.into_raw() as f32 * const { 1.0 / (1 << B) as f32 }
     }
-    #[inline(always)]
+    #[inline]
     pub const fn from_i32(x: i32) -> Self {
         Self(FixedInner::wrapping_from(x))
     }
-    #[inline(always)]
+    #[inline]
     pub const fn from_raw(x: i32) -> Self {
         Self(FixedInner::from_raw(x))
     }
-    #[inline(always)]
+    #[inline]
     pub const fn to_raw(&self) -> i32 {
         self.0.into_raw()
     }
-    #[inline(always)]
+    #[inline]
     pub const fn int(self) -> i32 {
         self.0.into_raw() >> B
     }
-    #[inline(always)]
+    #[inline]
     pub fn abs(self) -> Self {
         if self < Fp::zero() {
             -self
@@ -77,15 +77,15 @@ impl<const B: u32> Fp<B> {
             self
         }
     }
-    #[inline(always)]
+    #[inline]
     pub const fn shl(self, rhs: u32) -> Self {
         Self(self.0.shl(rhs))
     }
-    #[inline(always)]
+    #[inline]
     pub const fn shr(self, rhs: u32) -> Self {
         Self(self.0.shr(rhs))
     }
-    #[inline(always)]
+    #[inline]
     pub const fn conv<const B2: u32>(self) -> Fp<B2> {
         if B2 > B {
             Fp::from_raw(self.to_raw() << (B2 - B))
@@ -93,29 +93,29 @@ impl<const B: u32> Fp<B> {
             Fp::from_raw(self.to_raw() >> (B - B2))
         }
     }
-    #[inline(always)]
+    #[inline]
     pub const fn fract(self) -> Self {
         Self(self.0.fract())
     }
 }
 
 impl<const B: u32> vek::num_traits::Zero for Fp<B> {
-    #[inline(always)]
+    #[inline]
     fn zero() -> Self {
         Self::zero()
     }
-    #[inline(always)]
+    #[inline]
     fn is_zero(&self) -> bool {
         *self == Self::zero()
     }
 }
 
 impl<const B: u32> vek::num_traits::One for Fp<B> {
-    #[inline(always)]
+    #[inline]
     fn one() -> Self {
         Self::one()
     }
-    #[inline(always)]
+    #[inline]
     fn is_one(&self) -> bool {
         *self == Self::one()
     }
@@ -123,7 +123,7 @@ impl<const B: u32> vek::num_traits::One for Fp<B> {
 
 impl<const B: u32> core::ops::Rem for Fp<B> {
     type Output = Self;
-    #[inline(always)]
+    #[inline]
     fn rem(self, other: Self) -> Self::Output {
         Self(self.0.rem(other.0))
     }
@@ -423,7 +423,7 @@ impl<const B: u32> Transform<B> {
         }
     }
 
-    #[inline(always)]
+    #[inline]
     pub fn transform_with_clip_fast(&self, v: &Vec3<Fp<B>>, out: &mut (Vec3<Fp<B>>, u8)) {
         unsafe {
             let (mut ox, mut oy, mut oz) = util::load_slot0(&self.offs as *const _ as _);
@@ -558,7 +558,7 @@ pub struct Vertex<P, A> {
 }
 
 impl<A> Vertex<Vec3<Fp>, A> {
-    #[inline(always)]
+    #[inline]
     pub fn is_clipped_by(&self, plane: &Plane) -> bool {
         (self.pos - plane.pos).dot(plane.dir) < Fp::zero()
     }

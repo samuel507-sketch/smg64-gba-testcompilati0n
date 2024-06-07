@@ -1,4 +1,4 @@
-#[inline(always)]
+#[inline]
 pub unsafe fn load_slot0(p: *const i32) -> (i32, i32, i32) {
     let a: i32;
     let b: i32;
@@ -20,7 +20,7 @@ pub unsafe fn load_slot0(p: *const i32) -> (i32, i32, i32) {
     (a, b, c)
 }
 
-#[inline(always)]
+#[inline]
 pub unsafe fn load_slot1(p: *const i32) -> (i32, i32, i32) {
     let a: i32;
     let b: i32;
@@ -42,7 +42,7 @@ pub unsafe fn load_slot1(p: *const i32) -> (i32, i32, i32) {
     (a, b, c)
 }
 
-#[inline(always)]
+#[inline]
 pub unsafe fn load_slot2(p: *const i32) -> (i32, i32, i32) {
     let a: i32;
     let b: i32;
@@ -64,7 +64,7 @@ pub unsafe fn load_slot2(p: *const i32) -> (i32, i32, i32) {
     (a, b, c)
 }
 
-#[inline(always)]
+#[inline]
 pub unsafe fn store_slot0(p: *mut i32, a: i32, b: i32, c: i32) {
     #[cfg(target(arch = "arm"))]
     {
@@ -82,7 +82,7 @@ pub unsafe fn store_slot0(p: *mut i32, a: i32, b: i32, c: i32) {
     }
 }
 
-#[inline(always)]
+#[inline]
 pub unsafe fn mla(mut sum: i32, x: i32, y: i32) -> i32 {
     #[cfg(target(arch = "arm"))]
     {

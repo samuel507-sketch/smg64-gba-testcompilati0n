@@ -162,7 +162,7 @@ pub fn render(
         );
 
         // Assign a single depth to the triangle
-        let z = a.max(b).max(c).shl(4).int().max(0) as usize / 8;
+        let z = (a.max(b).max(c).shl(2).int() as usize).clamp(0, points.sorted_bins.len()) as usize;
 
         unsafe {
             match points.sorted_bins.get_unchecked_mut(z) {
