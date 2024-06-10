@@ -10,7 +10,7 @@ impl Camera {
     pub fn new(pos: Vec3<Fp>) -> Self {
         Self {
             pos,
-            ori: Vec3::new(Fp::zero(), Fp::from_f32(-0.1), Fp::zero()),
+            ori: Vec3::new(Fp::zero(), Fp::from_f32(-0.3), Fp::zero()),
         }
     }
 

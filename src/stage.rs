@@ -13,18 +13,17 @@ pub fn load(id: StageId) -> StageState {
 
     let data = match id {
         StageId::Castle => {
-            static DATA: Align<[u8; 609948]> = Align(*include_bytes!("../processed/castle.data"));
-            // static DATA: Align<[u8; 365588]> = Align(*include_bytes!("../processed/castle.data"));
+            static DATA: Align<[u8; 301352]> =
+                Align(*include_bytes!("../processed/castle_exterior.data"));
             bytemuck::from_bytes::<common::stages::Castle>(&DATA.0[..]).as_stage()
         }
         StageId::BobombBattlefield => {
-            static DATA: Align<[u8; 364304]> =
-                Align(*include_bytes!("../processed/bobomb_battlefield.data"));
+            static DATA: Align<[u8; 315964]> = Align(*include_bytes!("../processed/bob.data"));
             bytemuck::from_bytes::<common::stages::BobombBattlefield>(&DATA.0[..]).as_stage()
         }
         StageId::CastleInterior => {
-            static DATA: Align<[u8; 184736]> =
-                Align(*include_bytes!("../processed/castle-interior.data"));
+            static DATA: Align<[u8; 255472]> =
+                Align(*include_bytes!("../processed/castle_interior.data"));
             bytemuck::from_bytes::<common::stages::CastleInterior>(&DATA.0[..]).as_stage()
         }
     };

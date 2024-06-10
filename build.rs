@@ -411,13 +411,13 @@ fn main() {
         };
     }
 
-    process_stage!(
-        "castle.data",
-        "rom-data/castle",
-        "castle.obj",
-        "castle.mtl",
-        Castle,
-    );
+    // process_stage!(
+    //     "castle.data",
+    //     "rom-data/castle",
+    //     "castle.obj",
+    //     "castle.mtl",
+    //     Castle,
+    // );
     // process_stage!(
     //     "castle.data",
     //     "rom-data/Peachs_Castle_Exterior-simplify",
@@ -433,18 +433,39 @@ fn main() {
     //     Castle
     // );
     process_stage!(
-        "bobomb_battlefield.data",
-        "rom-data/Bob-omb Battlefield",
-        "Bob-omb Battlefield.obj",
-        "Bob-omb Battlefield.mtl",
-        BobombBattlefield,
+        "castle_exterior.data",
+        "rom-data/castle_exterior",
+        "castle_exterior.obj",
+        "castle_exterior.mtl",
+        Castle
     );
+    // process_stage!(
+    //     "castle-interior.data",
+    //     "rom-data/Peachs Castle 1F",
+    //     "Peachs Castle 1F.obj",
+    //     "Peachs Castle 1F.mtl",
+    //     CastleInterior,
+    // );
     process_stage!(
-        "castle-interior.data",
-        "rom-data/Peachs Castle 1F",
-        "Peachs Castle 1F.obj",
-        "Peachs Castle 1F.mtl",
+        "castle_interior.data",
+        "rom-data/castle_interior",
+        "castle_interior.obj",
+        "castle_interior.mtl",
         CastleInterior,
+    );
+    // process_stage!(
+    //     "bobomb_battlefield.data",
+    //     "rom-data/Bob-omb Battlefield",
+    //     "Bob-omb Battlefield.obj",
+    //     "Bob-omb Battlefield.mtl",
+    //     BobombBattlefield,
+    // );
+    process_stage!(
+        "bob.data",
+        "rom-data/bob",
+        "bob.obj",
+        "bob.mtl",
+        BobombBattlefield,
     );
 
     process_figure!(

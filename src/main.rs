@@ -201,15 +201,16 @@ extern "C" fn main() -> ! {
                     .atan2((player.pos.y - camera.pos.y).to_f32()),
             );
             let focus = player.pos.xy();
-            if (camera.pos.xy() - focus).magnitude_squared() > Fp::from_f32(1.5.powi(2)) {
-                camera.pos = (focus + (camera.pos.xy() - focus).normalized() * Fp::from_f32(1.5))
+            let dist_sq = (camera.pos.xy() - focus).magnitude_squared();
+            if dist_sq > Fp::from_f32(1.8.powi(2)) {
+                camera.pos = (focus + (camera.pos.xy() - focus).normalized() * Fp::from_f32(1.8))
                     .with_z(camera.pos.z);
             }
-            if (camera.pos.xy() - focus).magnitude_squared() < Fp::from_f32(1.1.powi(2)) {
-                camera.pos = (focus + (camera.pos.xy() - focus).normalized() * Fp::from_f32(1.1))
+            if dist_sq < Fp::from_f32(1.0.powi(2)) {
+                camera.pos = (focus + (camera.pos.xy() - focus).normalized() * Fp::from_f32(1.0))
                     .with_z(camera.pos.z);
             }
-            camera.pos.z = player.pos.z + Fp::from_f32(0.75);
+            camera.pos.z = player.pos.z + Fp::from_f32(0.75) + dist_sq * Fp::from_f32(0.1);
         }
         metrics.phys_timer.stop(phys_start);
 

@@ -145,9 +145,9 @@ impl Player {
 
     pub fn handle_input(&mut self, camera: &Camera, dt: Fp, keys: KeyInput, keys_change: KeyInput) {
         if keys_change.a() && self.on_ground {
-            self.vel.z = Fp::from_f32(3.0);
+            self.vel.z = Fp::from_f32(3.5);
         } else if keys.a() && self.vel.z > Fp::zero() {
-            self.vel.z += Fp::from_f32(0.4);
+            self.vel.z += Fp::from_f32(0.5);
         }
 
         if keys.up() || keys.down() || keys.left() || keys.right() {
