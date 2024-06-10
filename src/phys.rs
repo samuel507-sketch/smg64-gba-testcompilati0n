@@ -89,11 +89,11 @@ impl Player {
         self.vel *= Vec2::broadcast(Fp::from_f32(friction.powf(dt.to_f32()))).with_z(Fp::one());
         // Apply gravity
         if !self.on_ground {
-            self.vel.z = (self.vel.z - Fp::from_f32(0.85)).max(Fp::from_f32(-10.0));
+            self.vel.z = (self.vel.z - Fp::from_f32(15.0) * dt).max(Fp::from_f32(-10.0));
         }
 
         // Lerp orientation
-        if self.vel.magnitude_squared() > Fp::from_f32(0.1) {
+        if self.vel.xy().magnitude_squared() > Fp::from_f32(0.1) {
             let tgt_ori = Fp::from_f32(self.vel.x.to_f32().atan2(self.vel.y.to_f32()));
             self.ori.x = if (tgt_ori - self.ori.x).abs() < Fp::from_f32(TAU * 0.5) {
                 Lerp::lerp_unclamped(self.ori.x, tgt_ori, Fp::<8>::from_f32(0.4))
@@ -147,7 +147,7 @@ impl Player {
         if keys_change.a() && self.on_ground {
             self.vel.z = Fp::from_f32(3.5);
         } else if keys.a() && self.vel.z > Fp::zero() {
-            self.vel.z += Fp::from_f32(0.5);
+            self.vel.z += Fp::from_f32(9.0) * dt;
         }
 
         if keys.up() || keys.down() || keys.left() || keys.right() {
