@@ -200,12 +200,20 @@ pub fn render(
 
             let (uv_a, uv_b, uv_c) = (tri.a.uv_fixed(), tri.b.uv_fixed(), tri.c.uv_fixed());
 
-            let fill = if tri.color & 0x8000 != 0 && TEXTURE_MAPPING {
-                Fill::Texture(TextureFill {
-                    cache: tex_cache,
-                    m0: tri.tex_m0 as usize,
-                    m1: tri.tex_m1 as usize,
-                })
+            let fill = if TEXTURE_MAPPING {
+                if tri.color & 0x8000 != 0 {
+                    Fill::TextureAlpha(TextureFill {
+                        cache: tex_cache,
+                        m0: tri.tex_m0 as usize,
+                        m1: tri.tex_m1 as usize,
+                    })
+                } else {
+                    Fill::Texture(TextureFill {
+                        cache: tex_cache,
+                        m0: tri.tex_m0 as usize,
+                        m1: tri.tex_m1 as usize,
+                    })
+                }
             } else {
                 Fill::Flat(FlatFill(tri.color))
             };

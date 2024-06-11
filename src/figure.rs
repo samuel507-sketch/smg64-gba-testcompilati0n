@@ -51,12 +51,21 @@ pub fn render(
 
         let draw_start = black_box(TIMER2_COUNT.read());
 
-        let fill = if tri.color & 0x8000 != 0 {
-            Fill::Texture(TextureFill {
-                cache: &tex_cache,
-                m0: tri.tex_m0 as usize,
-                m1: tri.tex_m1 as usize,
-            })
+        const TEXTURE_MAPPING: bool = true;
+        let fill = if TEXTURE_MAPPING {
+            if tri.color & 0x8000 != 0 {
+                Fill::TextureAlpha(TextureFill {
+                    cache: &tex_cache,
+                    m0: tri.tex_m0 as usize,
+                    m1: tri.tex_m1 as usize,
+                })
+            } else {
+                Fill::Texture(TextureFill {
+                    cache: &tex_cache,
+                    m0: tri.tex_m0 as usize,
+                    m1: tri.tex_m1 as usize,
+                })
+            }
         } else {
             Fill::Flat(FlatFill(tri.color))
         };

@@ -111,17 +111,18 @@ pub trait Filler {
 #[derive(Copy, Clone)]
 pub enum Fill<'a> {
     Flat(FlatFill),
-    Texture(TextureFill<'a>),
+    Texture(TextureFill<'a, false>),
+    TextureAlpha(TextureFill<'a, true>),
 }
 
 #[derive(Copy, Clone)]
-pub struct TextureFill<'a> {
+pub struct TextureFill<'a, const ALPHA: bool> {
     pub cache: &'a TextureCache,
     pub m0: usize,
     pub m1: usize,
 }
 
-impl<'a> Filler for TextureFill<'a> {
+impl<'a, const ALPHA: bool> Filler for TextureFill<'a, ALPHA> {
     type Selected = *const u16;
     #[inline]
     fn select(&self, uv_dx: Vec2<Fp>, uv_dy: Vec2<Fp>, usage: u32) -> Self::Selected {
@@ -149,7 +150,7 @@ impl<'a> Filler for TextureFill<'a> {
                 core::arch::asm!(
                     "ldrsh {val}, [{base}, {val}]",
                     base = in(reg) base,
-                    val = inout(reg) val,
+                    val = inlateout(reg) val,
                     options(pure, nostack, readonly, preserves_flags),
                 );
             }
@@ -162,7 +163,7 @@ impl<'a> Filler for TextureFill<'a> {
 
         // assert!(uv_idx < Texture::DIM * Texture::DIM);
         let texel = unsafe { load_offset(*selection, uv_idx_bytes as i32) };
-        if texel < 0 {
+        if texel < 0 || !ALPHA {
             // TODO: This is stupid, find another way to stop the compiler screwing codegen
             Some(unsafe { core::mem::transmute::<_, u32>(texel) as u16 })
         } else {
@@ -385,7 +386,19 @@ impl Fb {
             // }
             metrics.pixels_tested.count(1);
 
-            *uv = uv.wrapping_add(uv_dx);
+            #[inline(always)]
+            unsafe fn incr_by(mut a: u32, b: u32) -> u32 {
+                core::arch::asm!(
+                    "add {a}, {a}, {b}",
+                    a = inlateout(reg) a,
+                    b = in(reg) b,
+                    options(pure, nostack, nomem, preserves_flags),
+                );
+                a
+            }
+
+            *uv = incr_by(*uv, uv_dx);
+            // *uv = uv.wrapping_add(uv_dx);
             *z += z_dx;
             *ptr = ptr.add(X_OFFSET);
 
@@ -632,6 +645,9 @@ impl Fb {
                 }
                 Fill::Texture(tex) => {
                     // self.put_tri(a, b, c, a_z, b_z, c_z, uv_a, uv_b, uv_c, FlatFill(prng), metrics)
+                    self.put_tri(a, b, c, a_z, b_z, c_z, uv_a, uv_b, uv_c, tex, metrics)
+                }
+                Fill::TextureAlpha(tex) => {
                     self.put_tri(a, b, c, a_z, b_z, c_z, uv_a, uv_b, uv_c, tex, metrics)
                 }
             }

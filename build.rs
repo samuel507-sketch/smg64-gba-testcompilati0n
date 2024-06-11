@@ -82,6 +82,8 @@ impl ModelData {
                     println!("Attempting to open {fname:?}...");
                     let img = image::open(&fname).unwrap().into_rgba8();
 
+                    let mut tex_transparent = false;
+
                     let mut make_mipmap = |mip: isize| {
                         let mut texels = [0; 32 * 32];
                         for j in 0..32 {
@@ -116,6 +118,7 @@ impl ModelData {
                                 let transparent = px_at(i as isize, j as isize)[3] < 128;
                                 // Texture gets flipped vertically
                                 texels[(31 - j) * 32 + i] = if transparent {
+                                    tex_transparent = true;
                                     0 // Any bit pattern without the top bit set is transparent
                                 } else {
                                     color.0 | 0x8000
@@ -136,10 +139,10 @@ impl ModelData {
                     });
                     let avg_color = total / n as f32;
 
-                    Some((texture_m0_id, texture_m1_id, avg_color))
+                    Some((texture_m0_id, texture_m1_id, avg_color, tex_transparent))
                 });
 
-                let obj_color = if let Some((_, _, avg_color)) = tex {
+                let obj_color = if let Some((_, _, avg_color, _)) = tex {
                     *avg_color
                 } else {
                     Vec3::one()
@@ -161,7 +164,7 @@ impl ModelData {
                     a: vert(0),
                     b: vert(1),
                     c: vert(2),
-                    color: if tex.is_some() {
+                    color: if tex.map_or(false, |e| e.3) {
                         color_bits | 0x8000
                     } else {
                         color_bits
