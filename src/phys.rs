@@ -41,7 +41,7 @@ impl Player {
         }
     }
 
-    #[link_section = ".iwram"]
+    #[link_section = ".fast_text"]
     #[inline(never)]
     pub fn tick(&mut self, tick: usize, dt: Fp, stage: &Stage) {
         self.pos += self.vel * dt;
@@ -176,7 +176,7 @@ impl Player {
     }
 }
 
-#[link_section = ".iwram"]
+#[link_section = ".fast_text"]
 fn tri_z_at(p: Vec2<Fp>, stage: &Stage, tri: &ModelTri) -> Option<Fp> {
     let tri_min = tri.min.map(|e| Fp::from_i32(e as i32) / Fp::from_i32(256));
     let tri_max = tri.max.map(|e| Fp::from_i32(e as i32) / Fp::from_i32(256));
@@ -216,7 +216,7 @@ fn tri_z_at(p: Vec2<Fp>, stage: &Stage, tri: &ModelTri) -> Option<Fp> {
     Some(a.z * wa + b.z * wb + c.z * wc)
 }
 
-#[link_section = ".iwram"]
+#[link_section = ".fast_text"]
 fn tri_snap_at(
     p0: Vec3<Fp>,
     p1: Vec3<Fp>,
@@ -261,7 +261,7 @@ fn tri_snap_at(
     }
 }
 
-#[link_section = ".iwram"]
+#[link_section = ".fast_text"]
 #[inline(never)]
 pub fn inside_tri(p: Vec3<Fp>, a: Vec3<Fp>, b: Vec3<Fp>, c: Vec3<Fp>, norm: Vec3<Fp>) -> bool {
     norm.cross(a - c).dot(p - a) <= Fp::zero()

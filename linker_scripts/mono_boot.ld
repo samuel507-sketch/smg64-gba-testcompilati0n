@@ -27,7 +27,7 @@ SECTIONS {
     __iwram_start = ABSOLUTE(.);
 
     *(.data .data.*);
-    *(.iwram .iwram.*);
+    *(.iwram .iwram.* .fast_text);
     . = ALIGN(4);
 
     __iwram_end = ABSOLUTE(.);

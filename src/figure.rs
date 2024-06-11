@@ -17,7 +17,7 @@ pub fn load(id: FigureId) -> Figure<'static> {
     }
 }
 
-#[link_section = ".iwram"]
+#[link_section = ".fast_text"]
 #[inline(never)]
 pub fn render(
     figure: &Figure<'static>,

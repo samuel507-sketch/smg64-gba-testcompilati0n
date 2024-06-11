@@ -13,7 +13,7 @@ pub fn load(id: StageId) -> StageState {
 
     let data = match id {
         StageId::Castle => {
-            static DATA: Align<[u8; 299484]> =
+            static DATA: Align<[u8; 299052]> =
                 Align(*include_bytes!("../processed/castle_exterior.data"));
             bytemuck::from_bytes::<common::stages::Castle>(&DATA.0[..]).as_stage()
         }
@@ -52,7 +52,7 @@ pub struct StageState {
 const TEXTURE_MAPPING: bool = true;
 const VIEW_DISTANCE: Option<i32> = None;
 
-#[link_section = ".iwram"]
+#[link_section = ".fast_text"]
 #[inline(never)]
 pub fn render(
     stage: &Stage<'static>,

@@ -256,7 +256,7 @@ impl Fb {
         self.0.add(Self::STRIDE * y + x)
     }
 
-    #[link_section = ".iwram"]
+    #[link_section = ".fast_text"]
     #[inline]
     #[instruction_set(arm::a32)]
     unsafe fn put_tri_axis<
@@ -545,7 +545,7 @@ impl Fb {
         metrics.raster_timer.stop(raster_start);
     }
 
-    #[link_section = ".iwram"]
+    #[link_section = ".fast_text"]
     #[inline]
     #[instruction_set(arm::a32)]
     pub unsafe fn put_tri<F: Filler>(
@@ -593,7 +593,7 @@ impl Fb {
         }
     }
 
-    #[link_section = ".iwram"]
+    #[link_section = ".fast_text"]
     #[inline]
     #[instruction_set(arm::a32)]
     pub fn render_tri_clipped(
@@ -655,7 +655,7 @@ impl Fb {
         metrics.draw_timer.stop(draw_start);
     }
 
-    // #[link_section = ".iwram"]
+    // #[link_section = ".fast_text"]
     #[inline]
     #[instruction_set(arm::a32)]
     pub fn render_tri(
@@ -896,7 +896,7 @@ impl<VA> Tri<Vec3<Fp>, VA>
 where
     VA: Lerp<Fp<12>, Output = VA> + Copy + fmt::Debug,
 {
-    #[link_section = ".iwram"]
+    #[link_section = ".fast_text"]
     #[inline]
     pub fn clip_side<F, G>(self, metrics: &Metrics, plane: &Plane, mut is_clip: G, mut f: F)
     where
