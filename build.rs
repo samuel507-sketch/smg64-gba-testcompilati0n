@@ -508,6 +508,8 @@ fn main() {
             ["mario-stand-0.obj"],
             ["mario-run-0.obj", "mario-run-1.obj", "mario-run-2.obj"],
             ["mario-jump-0.obj"],
+            ["mario-crouch-0.obj"],
+            ["mario-longjump-0.obj"],
         ],
     );
 }

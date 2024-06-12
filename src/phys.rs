@@ -2,20 +2,29 @@ use super::*;
 
 const POINTS: usize = 84;
 
+#[derive(Copy, Clone, PartialEq)]
+enum JumpKind {
+    Normal,
+    Long,
+}
+
 pub struct Player {
     // State
     pub pos: Vec3<Fp>,
     pub vel: Vec3<Fp>,
+    pub ori: Vec3<Fp>,
+    pub anim_time: Fp,
+    pub jump_kind: Option<JumpKind>,
 
     // Output
     pub floor_z: Option<Fp>,
     pub on_ground: bool,
     pub old_pos: Vec3<Fp>,
+    pub crouching: bool,
 
-    pub ori: Vec3<Fp>,
+    // Animation
     pub transform: Transform,
     pub points: [Vec3<Fp>; POINTS],
-    pub anim_time: Fp,
 }
 
 impl Player {
@@ -23,11 +32,16 @@ impl Player {
         let pos = Vec3::new(Fp::zero(), Fp::zero(), Fp::from_i32(5));
         Self {
             pos,
-            old_pos: pos,
             vel: Vec3::zero(),
+            ori: Vec3::zero(),
+            anim_time: Fp::zero(),
+            jump_kind: None,
+
             floor_z: None,
             on_ground: false,
-            ori: Vec3::zero(),
+            old_pos: pos,
+            crouching: false,
+
             transform: Transform::identity(),
             points: {
                 let figure = figure::load(FigureId::Mario);
@@ -39,7 +53,6 @@ impl Player {
                 }
                 points
             },
-            anim_time: Fp::zero(),
         }
     }
 
@@ -87,15 +100,28 @@ impl Player {
             .max();
 
         // Apply friction
-        let friction = if self.on_ground { 0.0005f32 } else { 0.2f32 };
+        let friction = if self.on_ground {
+            0.0005f32
+        } else {
+            match self.jump_kind {
+                Some(JumpKind::Normal) => 0.2,
+                Some(JumpKind::Long) => 0.1,
+                None => 0.2,
+            }
+        };
         self.vel *= Vec2::broadcast(Fp::from_f32(friction.powf(dt.to_f32()))).with_z(Fp::one());
         // Apply gravity
         if !self.on_ground {
-            self.vel.z = (self.vel.z - Fp::from_f32(15.0) * dt).max(Fp::from_f32(-10.0));
+            self.vel.z = (self.vel.z - Fp::from_f32(12.0) * dt).max(Fp::from_f32(-10.0));
+        }
+
+        // Reset jump
+        if self.on_ground {
+            self.jump_kind = None;
         }
 
         // Lerp orientation
-        if self.vel.xy().magnitude_squared() > Fp::from_f32(0.1) {
+        if self.vel.xy().magnitude_squared() > Fp::from_f32(0.1) && self.on_ground {
             let tgt_ori = Fp::from_f32(self.vel.x.to_f32().atan2(self.vel.y.to_f32()));
             self.ori.x = if (tgt_ori - self.ori.x).abs() < Fp::from_f32(TAU * 0.5) {
                 Lerp::lerp_unclamped(self.ori.x, tgt_ori, Fp::<8>::from_f32(0.4))
@@ -137,7 +163,13 @@ impl Player {
 
         let figure = figure::load(FigureId::Mario);
         let (anim, frame) = if !self.on_ground {
-            (figure.anims[2], 0)
+            match self.jump_kind {
+                Some(JumpKind::Normal) => (figure.anims[2], 0),
+                Some(JumpKind::Long) => (figure.anims[4], 0),
+                None => (figure.anims[2], 0),
+            }
+        } else if self.crouching {
+            (figure.anims[3], 0)
         } else if self.vel.magnitude_squared() > Fp::from_f32(0.1) {
             (figure.anims[1], (self.anim_time.shl(3).int() % 4 - 2).abs())
         } else {
@@ -154,12 +186,22 @@ impl Player {
 
     pub fn handle_input(&mut self, camera: &Camera, dt: Fp, keys: KeyInput, keys_change: KeyInput) {
         if keys_change.a() && self.on_ground {
-            self.vel.z = Fp::from_f32(3.5);
-        } else if keys.a() && self.vel.z > Fp::zero() {
-            self.vel.z += Fp::from_f32(9.0) * dt;
+            self.jump_kind =
+                if self.crouching && self.vel.xy().magnitude_squared() > Fp::from_f32(0.025) {
+                    self.vel =
+                        (self.vel.xy().normalized() * Fp::from_f32(8.0)).with_z(Fp::from_f32(4.0));
+                    Some(JumpKind::Long)
+                } else {
+                    self.vel.z = Fp::from_f32(3.5);
+                    Some(JumpKind::Normal)
+                };
+        } else if keys.a() && self.jump_kind == Some(JumpKind::Normal) && self.vel.z > Fp::zero() {
+            self.vel.z += Fp::from_f32(6.0) * dt;
         }
 
-        if keys.up() || keys.down() || keys.left() || keys.right() {
+        self.crouching = self.on_ground && keys.r();
+
+        if (keys.up() || keys.down() || keys.left() || keys.right()) && !self.crouching {
             let dir_x = (
                 (camera.ori.x.to_f32() - TAU * 0.25).sin(),
                 -(camera.ori.x.to_f32() - TAU * 0.25).cos(),
@@ -169,7 +211,11 @@ impl Player {
             let force = if self.on_ground {
                 Fp::from_f32(20.0)
             } else {
-                Fp::from_f32(2.0)
+                match self.jump_kind {
+                    Some(JumpKind::Normal) => Fp::from_f32(6.0),
+                    Some(JumpKind::Long) => Fp::from_f32(10.0),
+                    None => Fp::from_f32(5.0),
+                }
             };
             let amount_x =
                 Fp::from_f32(keys.left() as i32 as f32 - keys.right() as i32 as f32) * force * dt;
