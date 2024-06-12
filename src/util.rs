@@ -203,6 +203,7 @@ impl<T> GlobalState<T> {
 
 // Really, this function should be `unsafe` but it's too annoying
 #[inline(always)]
+#[track_caller]
 pub fn index<T>(slice: &[T], index: usize) -> &T {
     #[cfg(feature = "gotta_go_fast")]
     unsafe {

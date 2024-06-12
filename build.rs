@@ -21,7 +21,13 @@ struct ModelData {
 }
 
 impl ModelData {
-    pub fn generate(asset_dir: &str, obj_fname: &str, mtl_fname: &str) -> Self {
+    pub fn generate(
+        asset_dir: &str,
+        obj_fname: &str,
+        mtl_fname: &str,
+        shading: f32,
+        sun_dir: Vec3<f32>,
+    ) -> Self {
         println!("cargo::rerun-if-changed={}/{}", asset_dir, obj_fname);
         println!("cargo::rerun-if-changed={}/{}", asset_dir, mtl_fname);
 
@@ -31,8 +37,6 @@ impl ModelData {
         let mtl_fname = format!("{}/{}", asset_dir, mtl_fname);
         println!("Attempting to open {mtl_fname:?}...");
         let mtl = fs::read_to_string(mtl_fname).unwrap();
-
-        let sun_dir = Vec3::new(0.4, 0.4, -1.0).normalized();
 
         let mut textures = Vec::new();
         let mut texture_map = HashMap::new();
@@ -65,9 +69,10 @@ impl ModelData {
                     .map(|e| e as f32);
 
                 let norm = (a - b).cross(c - b).normalized();
-                let intensity = 0.6 + norm.dot(-sun_dir) * 0.4;
+                let intensity = Lerp::lerp(1.0, 0.5 + norm.dot(-sun_dir) * 0.5, shading);
                 const INTENSITY_LEVELS: u32 = 6;
-                let intensity_disc = (intensity * INTENSITY_LEVELS as f32) as u32;
+                let intensity_disc =
+                    (intensity * INTENSITY_LEVELS as f32 / shading.max(0.01)) as u32;
 
                 let mat = tri.material().map_or("", |m| m.name());
 
@@ -109,7 +114,7 @@ impl ModelData {
                                     }
                                 }
                                 let col_conv = col.map(|e| {
-                                    (e as u32 * intensity_disc / 8 / INTENSITY_LEVELS) as u16
+                                    ((e / 256.0 * intensity) * 32.0).clamp(0.0, 31.0) as u16
                                 });
                                 let color = Color::new()
                                     .with_red(col_conv.x)
@@ -346,22 +351,27 @@ impl ModelData {
 }
 
 fn main() {
+    let sun_dir = Vec3::new(0.4, 0.4, -1.0).normalized();
+
     macro_rules! process_stage {
         ($processed:literal, $asset_dir:literal, $obj_fname:literal, $mtl_fname:literal, $ty:ident $(,)?) => {
-            let model = ModelData::generate($asset_dir, $obj_fname, $mtl_fname);
+            let model = ModelData::generate($asset_dir, $obj_fname, $mtl_fname, 0.75, sun_dir);
 
             let (grid_tris, grid) = model.generate_grid();
 
             let model = $ty {
-                points: *<&[_; _]>::try_from(&model.points[..])
-                    .unwrap_or_else(|_| panic!("{} is the wrong length", model.points.len())),
-                tris: *<&[_; _]>::try_from(&model.tris[..])
-                    .unwrap_or_else(|_| panic!("{} is the wrong length", model.tris.len())),
+                points: *<&[_; _]>::try_from(&model.points[..]).unwrap_or_else(|err| {
+                    panic!("{} is the wrong length: {err}", model.points.len())
+                }),
+                tris: *<&[_; _]>::try_from(&model.tris[..]).unwrap_or_else(|err| {
+                    panic!("{} is the wrong length: {err}", model.tris.len())
+                }),
                 axes: model.axes_to_arrays(),
-                textures: *<&[_; _]>::try_from(&model.textures[..])
-                    .unwrap_or_else(|_| panic!("{} is the wrong length", model.textures.len())),
+                textures: *<&[_; _]>::try_from(&model.textures[..]).unwrap_or_else(|err| {
+                    panic!("{} is the wrong length: {err}", model.textures.len())
+                }),
                 grid_tris: *<&[_; _]>::try_from(&grid_tris[..])
-                    .unwrap_or_else(|_| panic!("{} is the wrong length", grid_tris.len())),
+                    .unwrap_or_else(|err| panic!("{} is the wrong length: {err}", grid_tris.len())),
                 grid,
             };
 
@@ -375,14 +385,14 @@ fn main() {
 
     macro_rules! process_figure {
         ($processed:literal, $asset_dir:literal, $obj_fname:literal, $mtl_fname:literal, $ty:ident, [$([$($anim_model:literal),* $(,)?]),* $(,)?] $(,)?) => {
-            let mut model = ModelData::generate($asset_dir, $obj_fname, $mtl_fname);
+            let mut model = ModelData::generate($asset_dir, $obj_fname, $mtl_fname, 0.5, -Vec3::unit_z());
 
             let mut keyframes = Vec::new();
             let mut anims = Vec::new();
             $({
                 let anim_start = keyframes.len() as u32;
                 $({
-                    let mut anim = ModelData::generate($asset_dir, $anim_model, $mtl_fname);
+                    let mut anim = ModelData::generate($asset_dir, $anim_model, $mtl_fname, 0.5, -Vec3::unit_z());
                     let keyframe_start = model.points.len() as u32;
                     model.points.append(&mut anim.points);
                     let keyframe_end = model.points.len() as u32;
@@ -394,16 +404,16 @@ fn main() {
 
             let model = $ty {
                 points: *<&[_; _]>::try_from(&model.points[..])
-                    .unwrap_or_else(|_| panic!("{} is the wrong length", model.points.len())),
+                    .unwrap_or_else(|err| panic!("{} is the wrong length: {err}", model.points.len())),
                 keyframes: *<&[_; _]>::try_from(&keyframes[..])
-                    .unwrap_or_else(|_| panic!("{} is the wrong length", keyframes.len())),
+                    .unwrap_or_else(|err| panic!("{} is the wrong length: {err}", keyframes.len())),
                 anims: *<&[_; _]>::try_from(&anims[..])
-                    .unwrap_or_else(|_| panic!("{} is the wrong length", anims.len())),
+                    .unwrap_or_else(|err| panic!("{} is the wrong length: {err}", anims.len())),
                 tris: *<&[_; _]>::try_from(&model.tris[..])
-                    .unwrap_or_else(|_| panic!("{} is the wrong length", model.tris.len())),
+                    .unwrap_or_else(|err| panic!("{} is the wrong length: {err}", model.tris.len())),
                 axes: model.axes_to_arrays(),
                 textures: *<&[_; _]>::try_from(&model.textures[..])
-                    .unwrap_or_else(|_| panic!("{} is the wrong length", model.textures.len())),
+                    .unwrap_or_else(|err| panic!("{} is the wrong length: {err}", model.textures.len())),
             };
 
             fs::write(
@@ -473,18 +483,14 @@ fn main() {
 
     process_figure!(
         "mario.data",
-        "data/mario",
-        "mario-Simplify.obj",
-        "mario-Simplify.mtl",
+        "data/mario2",
+        "mario-stand-0.obj",
+        "mario-stand-0.mtl",
         Mario,
         [
-            ["mario-Simplify-stand-0.obj"],
-            [
-                "mario-Simplify-run-0.obj",
-                "mario-Simplify.obj",
-                "mario-Simplify-run-1.obj"
-            ],
-            ["mario-Simplify-jump-0.obj"],
+            ["mario-stand-0.obj"],
+            ["mario-run-0.obj", "mario.obj", "mario-run-2.obj"],
+            ["mario-jump-0.obj"],
         ],
     );
 }

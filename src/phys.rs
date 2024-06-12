@@ -1,6 +1,6 @@
 use super::*;
 
-const POINTS: usize = 75;
+const POINTS: usize = 84;
 
 pub struct Player {
     // State
@@ -15,6 +15,7 @@ pub struct Player {
     pub ori: Vec3<Fp>,
     pub transform: Transform,
     pub points: [Vec3<Fp>; POINTS],
+    pub anim_time: Fp,
 }
 
 impl Player {
@@ -38,6 +39,7 @@ impl Player {
                 }
                 points
             },
+            anim_time: Fp::zero(),
         }
     }
 
@@ -126,11 +128,13 @@ impl Player {
 
         // Apply animation
         {
+            self.anim_time += dt;
+
             let figure = figure::load(FigureId::Mario);
             let (anim, frame) = if !self.on_ground {
                 (figure.anims[2], 0)
             } else if self.vel.magnitude_squared() > Fp::from_f32(0.1) {
-                (figure.anims[1], ((tick as i32 / 3) % 4 - 2).abs())
+                (figure.anims[1], (self.anim_time.shl(3).int() % 4 - 2).abs())
             } else {
                 (figure.anims[0], 0)
             };

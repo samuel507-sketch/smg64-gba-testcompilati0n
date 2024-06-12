@@ -145,11 +145,11 @@ pub mod stages {
 
     // stage!(Castle, 749, 868, 248, 9334);
     // stage!(Castle, 1029, 1370, 108, 11602);
-    stage!(Castle, 559, 852, 98, 8631);
+    stage!(Castle, 559, 854, 110, 8646);
     // stage!(Castle, 242, 304, 26, 1);
+    stage!(CastleInterior, 451, 682, 100, 3526);
     // stage!(BobombBattlefield, 571, 962, 122, 12685);
-    stage!(BobombBattlefield, 488, 805, 106, 10802);
-    stage!(CastleInterior, 451, 682, 88, 3526);
+    stage!(BobombBattlefield, 488, 805, 126, 10802);
 }
 
 pub struct Stage<'a> {
@@ -218,9 +218,9 @@ pub mod figures {
 
     figure!(
         Mario,
-        points = 450,
-        tris = 110,
-        texs = 52,
+        points = 504,
+        tris = 134,
+        texs = 34,
         anims = 3,
         keyframes = 5,
     );

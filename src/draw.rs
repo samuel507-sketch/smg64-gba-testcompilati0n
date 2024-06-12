@@ -617,8 +617,8 @@ impl Fb {
             // The shifts give us extra precision
             let stretch = unsafe {
                 Vec2::new(
-                    recip::<{ Self::HALF_W << 3 }>(p.z.shl(3).int().min(2047)),
-                    recip::<{ Self::HALF_H << 3 }>(p.z.shl(3).int().min(2047)),
+                    recip::<{ Self::HALF_W << 3 }>(p.z.shl(3).int() - 1),
+                    recip::<{ Self::HALF_H << 3 }>(p.z.shl(3).int() - 1),
                 )
             };
 
@@ -775,16 +775,16 @@ impl Fb {
                             }
                             (true, false, true) => {
                                 *clip_queue.get_unchecked_mut(idx) = Some(Tri::new(
+                                    intersect(Edge::new(tri.b, tri.a), &plane),
                                     tri.b,
                                     intersect(Edge::new(tri.b, tri.c), &plane),
-                                    intersect(Edge::new(tri.b, tri.a), &plane),
                                 ));
                             }
                             (true, true, false) => {
                                 *clip_queue.get_unchecked_mut(idx) = Some(Tri::new(
-                                    tri.c,
                                     intersect(Edge::new(tri.c, tri.a), &plane),
                                     intersect(Edge::new(tri.c, tri.b), &plane),
+                                    tri.c,
                                 ));
                             }
                             // One vertex clipped, triangle gets turned into two
@@ -870,7 +870,7 @@ where
         edge.a
     } else {
         let t = ((edge.a.pos - plane.pos).dot(plane.dir).conv()
-            * unsafe { recip::<64>(ba.int()).conv() })
+            * unsafe { recip::<{ 1 << 9 }>(ba.shl(3).int()).conv() })
         .shr(6);
         // let t = (edge.a.pos - plane.pos).dot(plane.dir).conv() / ba.conv();
         // let t = t.clamp(Fp::zero(), Fp::one());
@@ -919,14 +919,14 @@ where
                 intersect(Edge::new(self.a, self.c), plane),
             )),
             (true, false, true) => f(Tri::new(
+                intersect(Edge::new(self.b, self.a), plane),
                 self.b,
                 intersect(Edge::new(self.b, self.c), plane),
-                intersect(Edge::new(self.b, self.a), plane),
             )),
             (true, true, false) => f(Tri::new(
-                self.c,
                 intersect(Edge::new(self.c, self.a), plane),
                 intersect(Edge::new(self.c, self.b), plane),
+                self.c,
             )),
             // One vertex clipped, triangle gets turned into two
             (true, false, false) => {
