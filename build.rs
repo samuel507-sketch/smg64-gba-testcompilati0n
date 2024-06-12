@@ -351,7 +351,7 @@ impl ModelData {
 }
 
 fn main() {
-    let sun_dir = Vec3::new(0.4, 0.4, -1.0).normalized();
+    let sun_dir = Vec3::new(0.2, -0.4, -1.0).normalized();
 
     macro_rules! process_stage {
         ($processed:literal, $asset_dir:literal, $obj_fname:literal, $mtl_fname:literal, $ty:ident $(,)?) => {
@@ -361,17 +361,34 @@ fn main() {
 
             let model = $ty {
                 points: *<&[_; _]>::try_from(&model.points[..]).unwrap_or_else(|err| {
-                    panic!("{} is the wrong length: {err}", model.points.len())
+                    panic!(
+                        "{} is the wrong length for {}.points: {err}",
+                        model.points.len(),
+                        stringify!($ty)
+                    )
                 }),
                 tris: *<&[_; _]>::try_from(&model.tris[..]).unwrap_or_else(|err| {
-                    panic!("{} is the wrong length: {err}", model.tris.len())
+                    panic!(
+                        "{} is the wrong length for {}.tris: {err}",
+                        model.tris.len(),
+                        stringify!($ty)
+                    )
                 }),
                 axes: model.axes_to_arrays(),
                 textures: *<&[_; _]>::try_from(&model.textures[..]).unwrap_or_else(|err| {
-                    panic!("{} is the wrong length: {err}", model.textures.len())
+                    panic!(
+                        "{} is the wrong length for {}.textures: {err}",
+                        model.textures.len(),
+                        stringify!($ty)
+                    )
                 }),
-                grid_tris: *<&[_; _]>::try_from(&grid_tris[..])
-                    .unwrap_or_else(|err| panic!("{} is the wrong length: {err}", grid_tris.len())),
+                grid_tris: *<&[_; _]>::try_from(&grid_tris[..]).unwrap_or_else(|err| {
+                    panic!(
+                        "{} is the wrong length for {}.grid_tris: {err}",
+                        grid_tris.len(),
+                        stringify!($ty)
+                    )
+                }),
                 grid,
             };
 
@@ -404,16 +421,16 @@ fn main() {
 
             let model = $ty {
                 points: *<&[_; _]>::try_from(&model.points[..])
-                    .unwrap_or_else(|err| panic!("{} is the wrong length: {err}", model.points.len())),
+                    .unwrap_or_else(|err| panic!("{} is the wrong length for {}.points: {err}", model.points.len(), stringify!($ty))),
                 keyframes: *<&[_; _]>::try_from(&keyframes[..])
-                    .unwrap_or_else(|err| panic!("{} is the wrong length: {err}", keyframes.len())),
+                    .unwrap_or_else(|err| panic!("{} is the wrong length for {}.keyframes: {err}", keyframes.len(), stringify!($ty))),
                 anims: *<&[_; _]>::try_from(&anims[..])
-                    .unwrap_or_else(|err| panic!("{} is the wrong length: {err}", anims.len())),
+                    .unwrap_or_else(|err| panic!("{} is the wrong length for {}.anims: {err}", anims.len(), stringify!($ty))),
                 tris: *<&[_; _]>::try_from(&model.tris[..])
-                    .unwrap_or_else(|err| panic!("{} is the wrong length: {err}", model.tris.len())),
+                    .unwrap_or_else(|err| panic!("{} is the wrong length for {}.tris: {err}", model.tris.len(), stringify!($ty))),
                 axes: model.axes_to_arrays(),
                 textures: *<&[_; _]>::try_from(&model.textures[..])
-                    .unwrap_or_else(|err| panic!("{} is the wrong length: {err}", model.textures.len())),
+                    .unwrap_or_else(|err| panic!("{} is the wrong length for {}.textures: {err}", model.textures.len(), stringify!($ty))),
             };
 
             fs::write(
@@ -484,12 +501,12 @@ fn main() {
     process_figure!(
         "mario.data",
         "data/mario2",
-        "mario-stand-0.obj",
-        "mario-stand-0.mtl",
+        "mario.obj",
+        "mario.mtl",
         Mario,
         [
             ["mario-stand-0.obj"],
-            ["mario-run-0.obj", "mario.obj", "mario-run-2.obj"],
+            ["mario-run-0.obj", "mario-run-1.obj", "mario-run-2.obj"],
             ["mario-jump-0.obj"],
         ],
     );

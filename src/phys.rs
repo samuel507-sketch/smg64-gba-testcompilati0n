@@ -87,7 +87,7 @@ impl Player {
             .max();
 
         // Apply friction
-        let friction = if self.on_ground { 0.00001f32 } else { 0.2f32 };
+        let friction = if self.on_ground { 0.0005f32 } else { 0.2f32 };
         self.vel *= Vec2::broadcast(Fp::from_f32(friction.powf(dt.to_f32()))).with_z(Fp::one());
         // Apply gravity
         if !self.on_ground {
@@ -132,7 +132,8 @@ impl Player {
             offs: self.pos,
         };
 
-        self.anim_time += dt;
+        use vek::num_traits::Float;
+        self.anim_time += dt * self.vel.xy().magnitude_squared().sqrt() * Fp::from_f32(0.5);
 
         let figure = figure::load(FigureId::Mario);
         let (anim, frame) = if !self.on_ground {
@@ -145,8 +146,9 @@ impl Player {
         let point_range = figure.keyframes[anim.0 as usize + frame as usize];
         for i in 0..POINTS {
             let new_point = figure.points[point_range.0 as usize + i];
-            self.points[i] =
-                (self.points[i] * Fp::from_i32(1) + new_point.pos_fixed()) / Fp::from_i32(2);
+            self.points[i] = (self.points[i] * Fp::from_i32(1)
+                + new_point.pos_fixed() * Fp::from_i32(1))
+                / Fp::from_i32(2);
         }
     }
 
@@ -165,7 +167,7 @@ impl Player {
             let dir_y = (camera.ori.x.to_f32().sin(), -camera.ori.x.to_f32().cos());
 
             let force = if self.on_ground {
-                Fp::from_f32(30.0)
+                Fp::from_f32(20.0)
             } else {
                 Fp::from_f32(2.0)
             };
