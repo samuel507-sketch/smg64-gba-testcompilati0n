@@ -121,22 +121,20 @@ impl Player {
         }
 
         // Lerp orientation
-        if self.vel.xy().magnitude_squared() > Fp::from_f32(0.1) && self.on_ground {
+        if self.vel.xy().magnitude_squared() > Fp::from_f32(0.1) {
+            let lerp_rate = if self.on_ground {
+                Fp::<8>::from_f32(0.4)
+            } else {
+                Fp::<8>::from_f32(0.1)
+            };
+
             let tgt_ori = Fp::from_f32(self.vel.x.to_f32().atan2(self.vel.y.to_f32()));
             self.ori.x = if (tgt_ori - self.ori.x).abs() < Fp::from_f32(TAU * 0.5) {
-                Lerp::lerp_unclamped(self.ori.x, tgt_ori, Fp::<8>::from_f32(0.4))
+                Lerp::lerp_unclamped(self.ori.x, tgt_ori, lerp_rate)
             } else if tgt_ori > self.ori.x {
-                Lerp::lerp_unclamped(
-                    self.ori.x,
-                    tgt_ori - Fp::from_f32(TAU),
-                    Fp::<8>::from_f32(0.4),
-                )
+                Lerp::lerp_unclamped(self.ori.x, tgt_ori - Fp::from_f32(TAU), lerp_rate)
             } else {
-                Lerp::lerp_unclamped(
-                    self.ori.x,
-                    tgt_ori + Fp::from_f32(TAU),
-                    Fp::<8>::from_f32(0.4),
-                )
+                Lerp::lerp_unclamped(self.ori.x, tgt_ori + Fp::from_f32(TAU), lerp_rate)
             };
             if self.ori.x > Fp::from_f32(TAU) {
                 self.ori.x -= Fp::from_f32(TAU)
@@ -212,8 +210,8 @@ impl Player {
                 Fp::from_f32(20.0)
             } else {
                 match self.jump_kind {
-                    Some(JumpKind::Normal) => Fp::from_f32(6.0),
-                    Some(JumpKind::Long) => Fp::from_f32(10.0),
+                    Some(JumpKind::Normal) => Fp::from_f32(3.5),
+                    Some(JumpKind::Long) => Fp::from_f32(6.0),
                     None => Fp::from_f32(5.0),
                 }
             };
