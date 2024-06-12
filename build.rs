@@ -174,7 +174,7 @@ impl ModelData {
                     } else {
                         color_bits
                     },
-                    norm: norm.map(Fp::from_f32),
+                    norm: norm.map(|e| (e * 256.0) as i16),
                     min: Vec3::new(
                         pos(0).x.min(pos(1).x).min(pos(2).x),
                         pos(0).y.min(pos(1).y).min(pos(2).y),
@@ -238,7 +238,7 @@ impl ModelData {
 
         let is_infront = |a: &ModelTri, b: &ModelTri, axis: Vec3<f32>| {
             let base = points[b.a.point as usize].pos.as_::<f32>();
-            let norm = b.norm.map(|e| e.to_f32());
+            let norm = b.norm.map(|e| e as f32 / 256.0);
 
             [a.a, a.b, a.c].iter().all(|v| {
                 let p = points[v.point as usize].pos.as_::<f32>();

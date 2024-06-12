@@ -13,16 +13,16 @@ pub fn load(id: StageId) -> StageState {
 
     let data = match id {
         StageId::Castle => {
-            static DATA: Align<[u8; 323800]> =
+            static DATA: Align<[u8; 318674]> =
                 Align(*include_bytes!("../processed/castle_exterior.data"));
             bytemuck::from_bytes::<common::stages::Castle>(&DATA.0[..]).as_stage()
         }
         StageId::BobombBattlefield => {
-            static DATA: Align<[u8; 356924]> = Align(*include_bytes!("../processed/bob.data"));
+            static DATA: Align<[u8; 352094]> = Align(*include_bytes!("../processed/bob.data"));
             bytemuck::from_bytes::<common::stages::BobombBattlefield>(&DATA.0[..]).as_stage()
         }
         StageId::CastleInterior => {
-            static DATA: Align<[u8; 280048]> =
+            static DATA: Align<[u8; 275954]> =
                 Align(*include_bytes!("../processed/castle_interior.data"));
             bytemuck::from_bytes::<common::stages::CastleInterior>(&DATA.0[..]).as_stage()
         }
@@ -114,7 +114,7 @@ pub fn render(
         };
 
         // Cull the triangle if we're behind it or out of range
-        if (a - cam_output.camera.pos).dot(tri.norm) > Fp::zero()
+        if (a - cam_output.camera.pos).dot(tri.norm_fixed()) > Fp::zero()
             || !(in_range(a) || in_range(b) || in_range(c))
         {
             continue;

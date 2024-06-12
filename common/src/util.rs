@@ -83,6 +83,24 @@ pub unsafe fn store_slot0(p: *mut i32, a: i32, b: i32, c: i32) {
 }
 
 #[inline]
+pub unsafe fn store_i16_slot0(p: *mut i16, a: i16, b: i16, c: i16) {
+    // #[cfg(target(arch = "arm"))]
+    // {
+    //     core::arch::asm!(
+    //         "stmia {0}, {{r0, r1, r2}}",
+    //         in(reg) p, in("r0") a, in("r1") b, in("r2") c,
+    //         options(nostack, preserves_flags),
+    //     );
+    // }
+    // #[cfg(not(target(arch = "arm")))]
+    {
+        p.add(0).write(a);
+        p.add(1).write(b);
+        p.add(2).write(c);
+    }
+}
+
+#[inline]
 pub unsafe fn mla(mut sum: i32, x: i32, y: i32) -> i32 {
     #[cfg(target(arch = "arm"))]
     {

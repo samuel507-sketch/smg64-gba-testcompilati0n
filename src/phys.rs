@@ -57,7 +57,7 @@ impl Player {
             if let Some((snap_dist, old_snap_dist)) =
                 tri_snap_at(self.old_pos, self.pos, foot, mid, stage, tri)
             {
-                let is_floor = tri.norm.z > Fp::from_f32(0.75) && self.vel.z <= Fp::zero();
+                let is_floor = tri.norm_fixed().z > Fp::from_f32(0.75) && self.vel.z <= Fp::zero();
                 let snap_threshold = if is_floor {
                     Fp::from_f32(-0.15)
                 } else {
@@ -67,9 +67,9 @@ impl Player {
                 // Only push out of the triangle if we were in front of it previously and are now behind it
                 if snap_dist >= snap_threshold && old_snap_dist <= Fp::zero()
                     // Only push out of the triangle if we are moving into it
-                    && (is_floor || (self.pos - self.old_pos).dot(tri.norm) <= Fp::zero())
+                    && (is_floor || (self.pos - self.old_pos).dot(tri.norm_fixed()) <= Fp::zero())
                 {
-                    self.pos += tri.norm * snap_dist;
+                    self.pos += tri.norm_fixed() * snap_dist;
                     if is_floor {
                         self.vel.z = self.vel.z.max(Fp::zero());
                         self.on_ground = true;
@@ -120,30 +120,33 @@ impl Player {
             }
         }
 
+        self.animate(dt);
+    }
+
+    #[link_section = ".fast_text"]
+    #[inline(never)]
+    pub fn animate(&mut self, dt: Fp) {
         // Set up model transform
         self.transform = Transform {
             mat: vek::row_major::Mat3::identity().rotated_z(-self.ori.x),
             offs: self.pos,
         };
 
-        // Apply animation
-        {
-            self.anim_time += dt;
+        self.anim_time += dt;
 
-            let figure = figure::load(FigureId::Mario);
-            let (anim, frame) = if !self.on_ground {
-                (figure.anims[2], 0)
-            } else if self.vel.magnitude_squared() > Fp::from_f32(0.1) {
-                (figure.anims[1], (self.anim_time.shl(3).int() % 4 - 2).abs())
-            } else {
-                (figure.anims[0], 0)
-            };
-            let point_range = figure.keyframes[anim.0 as usize + frame as usize];
-            for i in 0..POINTS {
-                let new_point = figure.points[point_range.0 as usize + i];
-                self.points[i] =
-                    (self.points[i] * Fp::from_i32(1) + new_point.pos_fixed()) / Fp::from_i32(2);
-            }
+        let figure = figure::load(FigureId::Mario);
+        let (anim, frame) = if !self.on_ground {
+            (figure.anims[2], 0)
+        } else if self.vel.magnitude_squared() > Fp::from_f32(0.1) {
+            (figure.anims[1], (self.anim_time.shl(3).int() % 4 - 2).abs())
+        } else {
+            (figure.anims[0], 0)
+        };
+        let point_range = figure.keyframes[anim.0 as usize + frame as usize];
+        for i in 0..POINTS {
+            let new_point = figure.points[point_range.0 as usize + i];
+            self.points[i] =
+                (self.points[i] * Fp::from_i32(1) + new_point.pos_fixed()) / Fp::from_i32(2);
         }
     }
 
@@ -252,12 +255,12 @@ fn tri_snap_at(
         stage.points[tri.c.point as usize].pos_fixed(),
     );
 
-    let clip = (a - (p1 + Vec3::unit_z() * mid)).dot(tri.norm) + mid;
-    let old_clip = (a - (p0 + Vec3::unit_z() * mid)).dot(tri.norm);
+    let clip = (a - (p1 + Vec3::unit_z() * mid)).dot(tri.norm_fixed()) + mid;
+    let old_clip = (a - (p0 + Vec3::unit_z() * mid)).dot(tri.norm_fixed());
 
     // A collision can be triggered if either our current or previous position lies in the triangle frustum
-    if inside_tri(p0 + Vec3::unit_z() * foot, a, b, c, tri.norm)
-        || inside_tri(p1 + Vec3::unit_z() * foot, a, b, c, tri.norm)
+    if inside_tri(p0 + Vec3::unit_z() * foot, a, b, c, tri.norm_fixed())
+        || inside_tri(p1 + Vec3::unit_z() * foot, a, b, c, tri.norm_fixed())
     {
         Some((clip, old_clip))
     } else {
@@ -266,7 +269,6 @@ fn tri_snap_at(
 }
 
 #[link_section = ".fast_text"]
-#[inline(never)]
 pub fn inside_tri(p: Vec3<Fp>, a: Vec3<Fp>, b: Vec3<Fp>, c: Vec3<Fp>, norm: Vec3<Fp>) -> bool {
     norm.cross(a - c).dot(p - a) <= Fp::zero()
         && norm.cross(b - a).dot(p - b) <= Fp::zero()

@@ -55,11 +55,17 @@ pub struct ModelTri {
     pub b: ModelVert,
     pub c: ModelVert,
     pub color: u16,
-    pub norm: Vec3<Fp>,
+    pub norm: Vec3<i16>,
     pub min: Vec3<i16>,
     pub max: Vec3<i16>,
     pub tex_m0: u16,
     pub tex_m1: u16,
+}
+
+impl ModelTri {
+    pub fn norm_fixed(&self) -> Vec3<Fp> {
+        self.norm.map(|e| Fp::from_i32(e as i32).shr(8))
+    }
 }
 
 #[derive(Copy, Clone, Debug, bytemuck::Zeroable, bytemuck::Pod)]
