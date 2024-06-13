@@ -2,109 +2,30 @@ use super::*;
 
 use common::UV_BITS;
 
-pub struct TextureUsage {
-    last_frame: GbaCell<u32>,
-}
-
 #[derive(Copy, Clone)]
-pub struct TextureCacheEntry {
-    occupant: Option<usize>,
-    data: NonNull<[u16; Texture::DIM * Texture::DIM]>,
+#[repr(transparent)]
+pub struct Textures<'a> {
+    textures: *const Texture,
+    phantom: PhantomData<&'a ()>,
 }
 
-pub struct TextureCache {
-    textures: &'static [Texture],
-    usage: [TextureUsage; 512],
-    entries: [Option<TextureCacheEntry>; 4],
-}
-
-impl TextureCache {
-    const ENABLED: bool = false;
-
-    pub fn new(
-        textures: &'static [Texture],
-        buffers: [Option<NonNull<[u16; Texture::DIM * Texture::DIM]>>; 4],
-    ) -> Self {
+impl<'a> Textures<'a> {
+    pub fn new(textures: &'a [Texture]) -> Self {
         Self {
-            textures,
-            usage: [const {
-                TextureUsage {
-                    last_frame: GbaCell::new(0),
-                }
-            }; 512],
-            entries: buffers.map(|data| {
-                data.map(|data| TextureCacheEntry {
-                    occupant: None,
-                    data,
-                })
-            }),
-        }
-    }
-
-    pub fn refresh(&mut self) {
-        if Self::ENABLED {
-            if let Some(max_not_cached) = (0..self.textures.len())
-                .filter(|i| self.get_cached(*i).is_none())
-                .max_by_key(|i| self.usage[*i].last_frame.read())
-            {
-                let last_usage = self.usage[max_not_cached].last_frame.read();
-                // Find a slot for it
-                if let Some(entry) = self
-                    .entries
-                    .iter_mut()
-                    .filter_map(|e| e.as_mut())
-                    .min_by_key(|e| e.occupant.map_or(0, |o| self.usage[o].last_frame.read()))
-                {
-                    if entry
-                        .occupant
-                        .map_or(true, |o| self.usage[o].last_frame.read() < last_usage)
-                    {
-                        // logln!("Swap {max_not_cached}, it had a usage of {}!", last_usage);
-                        unsafe {
-                            gba::mem_fns::__aeabi_memcpy2(
-                                entry.data.as_ptr() as *mut _,
-                                self.textures[max_not_cached].texels.as_ptr(),
-                                Texture::DIM * Texture::DIM * core::mem::size_of::<u16>(),
-                            );
-                        }
-                        entry.occupant = Some(max_not_cached);
-                    }
-                }
-            }
-            self.usage.iter_mut().for_each(|u| {
-                *u = TextureUsage {
-                    last_frame: GbaCell::new(0),
-                }
-            });
+            textures: textures.as_ptr(),
+            phantom: PhantomData,
         }
     }
 
     #[inline]
-    pub fn get_cached(&self, tex: usize) -> Option<*const u16> {
-        self.entries
-            .iter()
-            .filter_map(|e| e.as_ref())
-            .find(|e| e.occupant == Some(tex))
-            .map(|e| e.data.as_ptr() as *const _)
-    }
-
-    #[inline]
-    pub fn get_entry(&self, tex: usize, usage: u32) -> *const u16 {
-        if Self::ENABLED {
-            index(&self.usage, tex)
-                .last_frame
-                .write(index(&self.usage, tex).last_frame.read() + usage);
-            self.get_cached(tex)
-                .unwrap_or_else(|| index(&self.textures, tex).texels.as_ptr())
-        } else {
-            index(&self.textures, tex).texels.as_ptr()
-        }
+    pub unsafe fn get_entry(&self, tex: usize) -> *const u16 {
+        unsafe { &*self.textures.add(tex) }.texels.as_ptr()
     }
 }
 
 pub trait Filler {
     type Selected;
-    fn select(&self, uv_dx: Vec2<Fp>, uv_dy: Vec2<Fp>, usage: u32) -> Self::Selected;
+    unsafe fn select(&self, uv_dx: Vec2<Fp>, uv_dy: Vec2<Fp>) -> Self::Selected;
     fn sample(selection: &mut Self::Selected, uv_idx_bytes: u32) -> Option<u16>;
 }
 
@@ -117,7 +38,7 @@ pub enum Fill<'a> {
 
 #[derive(Copy, Clone)]
 pub struct TextureFill<'a, const ALPHA: bool> {
-    pub cache: &'a TextureCache,
+    pub textures: Textures<'a>,
     pub m0: usize,
     pub m1: usize,
 }
@@ -125,9 +46,9 @@ pub struct TextureFill<'a, const ALPHA: bool> {
 impl<'a, const ALPHA: bool> Filler for TextureFill<'a, ALPHA> {
     type Selected = *const u16;
     #[inline]
-    fn select(&self, uv_dx: Vec2<Fp>, uv_dy: Vec2<Fp>, usage: u32) -> Self::Selected {
+    unsafe fn select(&self, uv_dx: Vec2<Fp>, uv_dy: Vec2<Fp>) -> Self::Selected {
         // Choose mipmap level based on the greatest possible change in UV per pixel
-        self.cache.get_entry(
+        self.textures.get_entry(
             if uv_dx
                 .map(Fp::abs)
                 .reduce_max()
@@ -138,7 +59,6 @@ impl<'a, const ALPHA: bool> Filler for TextureFill<'a, ALPHA> {
             } else {
                 self.m1
             },
-            usage,
         )
     }
     #[inline]
@@ -178,11 +98,11 @@ pub struct FlatFill(pub u16);
 impl Filler for FlatFill {
     type Selected = u16;
     #[inline]
-    fn select(&self, uv_dx: Vec2<Fp>, uv_dy: Vec2<Fp>, usage: u32) -> Self::Selected {
+    unsafe fn select(&self, _uv_dx: Vec2<Fp>, _uv_dy: Vec2<Fp>) -> Self::Selected {
         self.0 // | 0x8000
     }
     #[inline]
-    fn sample(selection: &mut Self::Selected, uv_idx_bytes: u32) -> Option<u16> {
+    fn sample(selection: &mut Self::Selected, _uv_idx_bytes: u32) -> Option<u16> {
         Some(*selection)
     }
 }
@@ -270,9 +190,6 @@ impl Fb {
         a: Vec2<i32>,
         b: Vec2<i32>,
         c: Vec2<i32>,
-        a_z: Fp,
-        b_z: Fp,
-        c_z: Fp,
         uv_a: Vec2<Fp<UV_BITS>>,
         uv_b: Vec2<Fp<UV_BITS>>,
         uv_c: Vec2<Fp<UV_BITS>>,
@@ -291,7 +208,6 @@ impl Fb {
         };
 
         let dab = a - b;
-        let dbc = b - c;
         let dac = a - c;
 
         let area = dac.y * dab.x - dac.x * dab.y;
@@ -300,13 +216,6 @@ impl Fb {
         if area <= 0 {
             return;
         }
-
-        let (dx_c, dy_c) = (dab.y, -dab.x);
-        let (dx_a, dy_a) = (dbc.y, -dbc.x);
-        let (dx_b, dy_b) = (-dac.y, dac.x);
-
-        // let z_dx = (a_z * (dx_a / area) + b_z * (dx_b / area) + c_z * (dx_c / area));
-        // let z_dy = (a_z * (dy_a / area) + b_z * (dy_b / area) + c_z * (dy_c / area));
 
         #[inline]
         #[track_caller]
@@ -319,14 +228,14 @@ impl Fb {
         }
 
         let mut x = (Fp::from_i32(b.x), Fp::from_i32(b.x));
-        let mut y = b.y;
+        let y = b.y;
         let mut dx = (
             delta(Fp::from_i32(b.x), Fp::from_i32(a.x), a.y - b.y),
             delta(Fp::from_i32(b.x), Fp::from_i32(c.x), c.y - b.y),
         );
 
-        let mut uv = (uv_b, uv_b);
-        let mut uv_row = (
+        let uv = (uv_b, uv_b);
+        let uv_row = (
             (uv_a - uv_b).map(|e| (e * recip_clamped::<64>(a.y - b.y)).shr(6)),
             (uv_c - uv_b).map(|e| (e * recip_clamped::<64>(c.y - b.y)).shr(6)),
         );
@@ -339,22 +248,8 @@ impl Fb {
             let uv_l = uv_b + uv_row.0 * Fp::from_i32(c.y - b.y);
             ((uv_c - uv_l) * recip_clamped::<64>(c.x - x_l.int())).map(|e| e.shr(6))
         };
-        let mut z = (b_z, b_z);
-        let mut z_row = (
-            (a_z - b_z) * recip_clamped::<1>(a.y - b.y).conv(),
-            (c_z - b_z) * recip_clamped::<1>(c.y - b.y).conv(),
-        );
-        let z_dx = if a.y < c.y {
-            let x_r = x.1 + dx.1 * (a.y - b.y);
-            let z_r = b_z + z_row.1 * Fp::from_i32(a.y - b.y);
-            (z_r - a_z) * recip_clamped::<1>(x_r.int() - a.x).conv()
-        } else {
-            let x_l = x.0 + dx.0 * (c.y - b.y);
-            let z_l = b_z + z_row.0 * Fp::from_i32(c.y - b.y);
-            (c_z - z_l) * recip_clamped::<1>(c.x - x_l.int()).conv()
-        };
 
-        let mut selection = fill.select(uv_dx, uv_dx /*uv_dy*/, area as u32);
+        let mut selection = fill.select(uv_dx, uv_dx /*uv_dy*/);
 
         let mut uv = (to_combined_uv(uv.0), to_combined_uv(uv.1));
         let uv_dx = to_combined_uv(uv_dx);
@@ -372,8 +267,6 @@ impl Fb {
             selection: &mut F::Selected,
             uv: &mut u32,
             uv_dx: u32,
-            z: &mut Fp,
-            z_dx: Fp,
             metrics: &Metrics,
         ) {
             // let old_px = ptr.read();
@@ -399,7 +292,6 @@ impl Fb {
 
             *uv = incr_by(*uv, uv_dx);
             // *uv = uv.wrapping_add(uv_dx);
-            *z += z_dx;
             *ptr = ptr.add(X_OFFSET);
 
             #[cfg(feature = "capture_frame")]
@@ -415,19 +307,15 @@ impl Fb {
             selection: &mut F::Selected,
             mut uv: u32,
             uv_dx: u32,
-            mut z: Fp,
-            z_dx: Fp,
             metrics: &Metrics,
         ) {
-            let mut bounds = (x_range.0.int(), x_range.1.int());
+            let bounds = (x_range.0.int(), x_range.1.int());
 
             let mut ptr = row_ptr.add(bounds.0 as usize * X_OFFSET);
             let ptr_end = row_ptr.add(bounds.1 as usize * X_OFFSET);
 
             while ptr < ptr_end {
-                fill_pixel::<F, X_OFFSET>(
-                    &mut ptr, selection, &mut uv, uv_dx, &mut z, z_dx, metrics,
-                );
+                fill_pixel::<F, X_OFFSET>(&mut ptr, selection, &mut uv, uv_dx, metrics);
             }
         }
 
@@ -439,16 +327,13 @@ impl Fb {
             const WIDTH: usize,
             const HEIGHT: usize,
         >(
-            mut row_ptr: &mut *mut u16,
+            row_ptr: &mut *mut u16,
             x: &mut (Fp, Fp),
             dx: (Fp, Fp),
             selection: &mut F::Selected,
             uv: &mut u32,
             uv_row: u32,
             uv_dx: u32,
-            z: &mut Fp,
-            z_row: Fp,
-            z_dx: Fp,
             row_end: *mut u16,
             metrics: &Metrics,
         ) {
@@ -459,14 +344,11 @@ impl Fb {
                     selection,
                     *uv,
                     uv_dx,
-                    *z,
-                    z_dx,
                     metrics,
                 );
                 x.0 += dx.0;
                 x.1 += dx.1;
                 *uv = uv.wrapping_add(uv_row);
-                *z += z_row;
                 // *y += 1;
                 *row_ptr = row_ptr.add(Y_OFFSET);
             }
@@ -484,9 +366,6 @@ impl Fb {
                 &mut uv.0,
                 uv_row.0,
                 uv_dx,
-                &mut z.0,
-                z_row.0,
-                z_dx,
                 self.0.add(a.y as usize * Y_OFFSET) as _,
                 metrics,
             );
@@ -502,9 +381,6 @@ impl Fb {
                 &mut uv.0,
                 uv_row.0,
                 uv_dx,
-                &mut z.0,
-                z_row.0,
-                z_dx,
                 self.0.add(c.y as usize * Y_OFFSET) as _,
                 metrics,
             );
@@ -517,9 +393,6 @@ impl Fb {
                 &mut uv.0,
                 uv_row.0,
                 uv_dx,
-                &mut z.0,
-                z_row.0,
-                z_dx,
                 self.0.add(c.y as usize * Y_OFFSET) as _,
                 metrics,
             );
@@ -534,9 +407,6 @@ impl Fb {
                 &mut uv.0,
                 uv_row.0,
                 uv_dx,
-                &mut z.0,
-                z_row.0,
-                z_dx,
                 self.0.add(a.y as usize * Y_OFFSET) as _,
                 metrics,
             );
@@ -553,17 +423,14 @@ impl Fb {
         a: Vec2<i32>,
         b: Vec2<i32>,
         c: Vec2<i32>,
-        a_z: Fp,
-        b_z: Fp,
-        c_z: Fp,
         uv_a: Vec2<Fp<UV_BITS>>,
         uv_b: Vec2<Fp<UV_BITS>>,
         uv_c: Vec2<Fp<UV_BITS>>,
         fill: F,
         metrics: &Metrics,
     ) {
-        let min = Vec2::<i32>::min(Vec2::min(a, b), c);
-        let max = Vec2::<i32>::max(Vec2::max(a, b), c);
+        // let min = Vec2::<i32>::min(Vec2::min(a, b), c);
+        // let max = Vec2::<i32>::max(Vec2::max(a, b), c);
 
         // Don't do extra work if the polygon is OOB
         // if min.x >= Fb::W as i32 || max.x <= 0 {
@@ -574,16 +441,13 @@ impl Fb {
         /*max.x - min.x > max.y - min.y*/
         {
             self.put_tri_axis::<_, 1, { Fb::STRIDE as usize }, { Fb::W }, { Fb::H }>(
-                a, b, c, a_z, b_z, c_z, uv_a, uv_b, uv_c, fill, metrics,
+                a, b, c, uv_a, uv_b, uv_c, fill, metrics,
             );
         } else {
             self.put_tri_axis::<_, { Fb::STRIDE as usize }, 1, { Fb::H }, { Fb::W }>(
                 a.yx(),
                 c.yx(),
                 b.yx(),
-                a_z,
-                c_z,
-                b_z,
                 uv_a,
                 uv_c,
                 uv_b,
@@ -601,13 +465,15 @@ impl Fb {
         a: Vec3<Fp>,
         b: Vec3<Fp>,
         c: Vec3<Fp>,
-        mut uv_a: Vec2<Fp<UV_BITS>>,
-        mut uv_b: Vec2<Fp<UV_BITS>>,
-        mut uv_c: Vec2<Fp<UV_BITS>>,
+        uv_a: Vec2<Fp<UV_BITS>>,
+        uv_b: Vec2<Fp<UV_BITS>>,
+        uv_c: Vec2<Fp<UV_BITS>>,
         fill: Fill,
         prng: u16,
         metrics: &Metrics,
     ) {
+        let _ = prng;
+
         let draw_start = metrics.draw_timer.start();
 
         metrics.polygons_subclips.count(1);
@@ -632,24 +498,18 @@ impl Fb {
             )
         };
 
-        let (a_z, b_z, c_z) = (a.z, b.z, c.z);
-
-        let mut a = to_px(a);
-        let mut b = to_px(b);
-        let mut c = to_px(c);
+        let a = to_px(a);
+        let b = to_px(b);
+        let c = to_px(c);
 
         unsafe {
             match fill {
-                Fill::Flat(flat) => {
-                    self.put_tri(a, b, c, a_z, b_z, c_z, uv_a, uv_b, uv_c, flat, metrics)
-                }
+                Fill::Flat(flat) => self.put_tri(a, b, c, uv_a, uv_b, uv_c, flat, metrics),
                 Fill::Texture(tex) => {
                     // self.put_tri(a, b, c, a_z, b_z, c_z, uv_a, uv_b, uv_c, FlatFill(prng), metrics)
-                    self.put_tri(a, b, c, a_z, b_z, c_z, uv_a, uv_b, uv_c, tex, metrics)
+                    self.put_tri(a, b, c, uv_a, uv_b, uv_c, tex, metrics)
                 }
-                Fill::TextureAlpha(tex) => {
-                    self.put_tri(a, b, c, a_z, b_z, c_z, uv_a, uv_b, uv_c, tex, metrics)
-                }
+                Fill::TextureAlpha(tex) => self.put_tri(a, b, c, uv_a, uv_b, uv_c, tex, metrics),
             }
         }
         metrics.draw_timer.stop(draw_start);
@@ -753,7 +613,7 @@ impl Fb {
         #[link_section = ".iwram"]
         static CLIP_QUEUE: GlobalState<[Option<Tri<Vec3<Fp>, Vec2<Fp<UV_BITS>>>>; 16]> =
             GlobalState::new([None; 16]);
-        let mut clip_queue = unsafe { CLIP_QUEUE.get_mut_unchecked() };
+        let clip_queue = unsafe { CLIP_QUEUE.get_mut_unchecked() };
 
         clip_queue[0] = Some(tri);
         let mut clip_len = 1;
@@ -889,73 +749,5 @@ impl<P, VA> Tri<P, VA> {
     #[inline]
     pub fn new(a: Vertex<P, VA>, b: Vertex<P, VA>, c: Vertex<P, VA>) -> Self {
         Self { a, b, c }
-    }
-}
-
-impl<VA> Tri<Vec3<Fp>, VA>
-where
-    VA: Lerp<Fp<12>, Output = VA> + Copy + fmt::Debug,
-{
-    #[link_section = ".fast_text"]
-    #[inline]
-    pub fn clip_side<F, G>(self, metrics: &Metrics, plane: &Plane, mut is_clip: G, mut f: F)
-    where
-        F: FnMut(Tri<Vec3<Fp>, VA>),
-        G: FnMut(Vec3<Fp>) -> bool,
-    {
-        match (
-            is_clip(self.a.pos),
-            is_clip(self.b.pos),
-            is_clip(self.c.pos),
-        ) {
-            // All clipped, skip
-            (true, true, true) => metrics.clipped_polygons.count(1),
-            // Non clipped, render as-is
-            (false, false, false) => f(self),
-            // Two vertices clipped, triangle dimensions get shrunk
-            (false, true, true) => f(Tri::new(
-                self.a,
-                intersect(Edge::new(self.a, self.b), plane),
-                intersect(Edge::new(self.a, self.c), plane),
-            )),
-            (true, false, true) => f(Tri::new(
-                intersect(Edge::new(self.b, self.a), plane),
-                self.b,
-                intersect(Edge::new(self.b, self.c), plane),
-            )),
-            (true, true, false) => f(Tri::new(
-                intersect(Edge::new(self.c, self.a), plane),
-                intersect(Edge::new(self.c, self.b), plane),
-                self.c,
-            )),
-            // One vertex clipped, triangle gets turned into two
-            (true, false, false) => {
-                let ba = intersect(Edge::new(self.b, self.a), plane);
-                f(Tri::new(ba, self.b, self.c));
-                f(Tri::new(
-                    ba,
-                    self.c,
-                    intersect(Edge::new(self.c, self.a), plane),
-                ));
-            }
-            (false, true, false) => {
-                let cb = intersect(Edge::new(self.c, self.b), plane);
-                f(Tri::new(cb, self.c, self.a));
-                f(Tri::new(
-                    cb,
-                    self.a,
-                    intersect(Edge::new(self.a, self.b), plane),
-                ));
-            }
-            (false, false, true) => {
-                let ac = intersect(Edge::new(self.a, self.c), plane);
-                f(Tri::new(ac, self.a, self.b));
-                f(Tri::new(
-                    ac,
-                    self.b,
-                    intersect(Edge::new(self.b, self.c), plane),
-                ));
-            }
-        }
     }
 }

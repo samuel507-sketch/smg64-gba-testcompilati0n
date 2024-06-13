@@ -21,7 +21,7 @@ mod util;
 
 use crate::{
     camera::{Camera, CameraOutput},
-    draw::{Fb, Fill, FlatFill, TextureCache, TextureFill},
+    draw::{Fb, Fill, FlatFill, TextureFill, Textures},
     figure::FigureId,
     phys::Player,
     stage::StageId,
@@ -33,13 +33,7 @@ use common::{
 };
 
 use core::{
-    cell::{Cell, UnsafeCell},
-    f32::consts::TAU,
-    fmt::{self, Write as _},
-    hint::black_box,
-    intrinsics::likely,
-    ops::{Range, RangeInclusive},
-    ptr::NonNull,
+    cell::UnsafeCell, f32::consts::TAU, fmt::Write as _, hint::black_box, marker::PhantomData,
 };
 use gba::prelude::*;
 use micromath::F32Ext;
@@ -61,12 +55,6 @@ macro_rules! logln {
         }
     };
 }
-
-static FRAME_OFFSET: GlobalState<(Vec2<Fp>, u16, Fp)> = GlobalState::new((
-    Vec2::new(Fp::zero(), Fp::zero()),
-    0,
-    Fp::from_f32(1000.0 / 16.0),
-));
 
 #[no_mangle]
 #[instruction_set(arm::a32)]
@@ -156,7 +144,6 @@ extern "C" fn main() -> ! {
         Fp::from_f32(-10.0),
         Fp::from_f32(4.0),
     ));
-    let mut old_cam_dir = None;
 
     let mut dt = Fp::from_f32(1.0 / 30.0); // Optimistic!
 
@@ -192,7 +179,7 @@ extern "C" fn main() -> ! {
         // Physics
         let phys_start = metrics.phys_timer.start();
         {
-            player.tick(tick, dt, &stage.data);
+            player.tick(dt, &stage.data);
 
             // Orient camera toward player
             camera.ori.x = Fp::from_f32(
@@ -237,8 +224,7 @@ extern "C" fn main() -> ! {
                 black_box(());
             }
 
-            stage::render(&stage.data, &stage.tex_cache, &cam_output, fb, &metrics);
-            stage.tex_cache.refresh();
+            stage::render(&stage.data, stage.textures, &cam_output, fb, &metrics);
 
             // player
             {
@@ -281,19 +267,6 @@ extern "C" fn main() -> ! {
                     .with_show_bg2(true),
             );
             BG2X.write(Fixed::<i32, 8>::from_raw(0));
-            /*
-            if let Some(old_cam_dir) = old_cam_dir {
-                // TODO: Actually unsafe, should be synced
-                unsafe {
-                    *FRAME_OFFSET.get_mut_unchecked() = (
-                        cam_output.to_screen.transform_dir(old_cam_dir).xy(),
-                        TIMER2_COUNT.read(),
-                        dt,
-                    );
-                }
-            }
-            */
-            old_cam_dir = Some(cam_output.dir);
         }
         metrics.render_timer.stop(render_start);
 

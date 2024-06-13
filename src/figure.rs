@@ -31,7 +31,7 @@ pub fn render(
 
     let transform = figure_transform.apply(&cam_output.to_screen);
 
-    let tex_cache = TextureCache::new(&figure.textures, [None; 4]);
+    let textures = Textures::new(&figure.textures);
 
     for e in axis {
         let tri = unsafe { &figure.tris.get_unchecked(e.tri_idx as usize) };
@@ -49,19 +49,17 @@ pub fn render(
 
         let (uv_a, uv_b, uv_c) = (tri.a.uv_fixed(), tri.c.uv_fixed(), tri.b.uv_fixed());
 
-        let draw_start = black_box(TIMER2_COUNT.read());
-
         const TEXTURE_MAPPING: bool = true;
         let fill = if TEXTURE_MAPPING {
             if tri.color & 0x8000 != 0 {
                 Fill::TextureAlpha(TextureFill {
-                    cache: &tex_cache,
+                    textures,
                     m0: tri.tex_m0 as usize,
                     m1: tri.tex_m1 as usize,
                 })
             } else {
                 Fill::Texture(TextureFill {
-                    cache: &tex_cache,
+                    textures,
                     m0: tri.tex_m0 as usize,
                     m1: tri.tex_m1 as usize,
                 })

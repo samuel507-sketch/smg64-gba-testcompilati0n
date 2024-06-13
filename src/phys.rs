@@ -13,8 +13,8 @@ pub struct Player {
     pub pos: Vec3<Fp>,
     pub vel: Vec3<Fp>,
     pub ori: Vec3<Fp>,
-    pub anim_time: Fp,
-    pub jump_kind: Option<JumpKind>,
+    anim_time: Fp,
+    jump_kind: Option<JumpKind>,
 
     // Output
     pub floor_z: Option<Fp>,
@@ -58,7 +58,7 @@ impl Player {
 
     #[link_section = ".fast_text"]
     #[inline(never)]
-    pub fn tick(&mut self, tick: usize, dt: Fp, stage: &Stage) {
+    pub fn tick(&mut self, dt: Fp, stage: &Stage) {
         self.pos += self.vel * dt;
 
         let foot = Fp::from_f32(0.025);
@@ -289,10 +289,6 @@ fn tri_snap_at(
         || p0.z.min(p1.z) + mid > tri_max.z + mid
     {
         return None;
-    }
-
-    fn edge(a: Vec2<Fp>, b: Vec2<Fp>, c: Vec2<Fp>) -> Fp {
-        (c.y - b.y) * (a.x - b.x) - (c.x - b.x) * (a.y - b.y)
     }
 
     let (a, b, c) = (

@@ -91,22 +91,16 @@ impl Frame {
         }
     }
 
-    pub unsafe fn put(&mut self, x: i32, y: i32, px: Color) {
-        self.base
-            .add(y as usize * Self::STRIDE + x as usize)
-            .write(px);
-    }
+    // pub unsafe fn put(&mut self, x: i32, y: i32, px: Color) {
+    //     self.base
+    //         .add(y as usize * Self::STRIDE + x as usize)
+    //         .write(px);
+    // }
 
     // #[link_section = ".iwram"]
     #[inline(never)]
     #[instruction_set(arm::a32)]
-    pub unsafe fn put_tri_scanline(
-        &mut self,
-        mut a: Vec2<Fp>,
-        mut b: Vec2<Fp>,
-        mut c: Vec2<Fp>,
-        color: Color,
-    ) {
+    pub unsafe fn put_tri_scanline(&mut self, a: Vec2<Fp>, b: Vec2<Fp>, c: Vec2<Fp>, color: Color) {
         // Order polygons so that the top is in the middle
         let min_y = a.y.min(b.y).min(c.y);
         let (a, b, c) = if min_y == a.y {
@@ -129,7 +123,7 @@ impl Frame {
 
         #[inline(always)]
         unsafe fn half(
-            mut span: (&mut Fp, &mut Fp),
+            span: (&mut Fp, &mut Fp),
             span_dx: (Fp, Fp),
             mut y: i32,
             end: i32,
@@ -268,9 +262,9 @@ impl Frame {
         let dy_b = dy(c, a);
         let dy_c = dy(a, b);
 
-        let dn_a = dy_a - dx_a * sz.x;
-        let dn_b = dy_b - dx_b * sz.x;
-        let dn_c = dy_c - dx_c * sz.x;
+        // let dn_a = dy_a - dx_a * sz.x;
+        // let dn_b = dy_b - dx_b * sz.x;
+        // let dn_c = dy_c - dx_c * sz.x;
 
         let mut y = min.y;
         while y <= max.y {

@@ -29,23 +29,13 @@ pub fn load(id: StageId) -> StageState {
     };
 
     StageState {
-        tex_cache: TextureCache::new(
-            data.textures,
-            [0, 1, 2, 3].map(|i| {
-                NonNull::new(unsafe {
-                    (0x0600_0000 as *mut u16)
-                        .add(Fb::STRIDE * Fb::H)
-                        .cast::<[u16; _]>()
-                        .add(i)
-                })
-            }),
-        ),
+        textures: Textures::new(data.textures),
         data,
     }
 }
 
 pub struct StageState {
-    pub tex_cache: TextureCache,
+    pub textures: Textures<'static>,
     pub data: Stage<'static>,
 }
 
@@ -56,12 +46,11 @@ const VIEW_DISTANCE: Option<i32> = None;
 #[inline(never)]
 pub fn render(
     stage: &Stage<'static>,
-    tex_cache: &TextureCache,
+    textures: Textures<'_>,
     cam_output: &CameraOutput,
     fb: Fb,
     metrics: &Metrics,
 ) {
-    use draw::Tri;
     let cull_start = metrics.cull_timer.start();
 
     let (axis, _, axis_test) = util::closest_axis(&stage.axes, cam_output);
@@ -203,13 +192,13 @@ pub fn render(
             let fill = if TEXTURE_MAPPING {
                 if tri.color & 0x8000 != 0 {
                     Fill::TextureAlpha(TextureFill {
-                        cache: tex_cache,
+                        textures,
                         m0: tri.tex_m0 as usize,
                         m1: tri.tex_m1 as usize,
                     })
                 } else {
                     Fill::Texture(TextureFill {
-                        cache: tex_cache,
+                        textures,
                         m0: tri.tex_m0 as usize,
                         m1: tri.tex_m1 as usize,
                     })

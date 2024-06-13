@@ -15,8 +15,6 @@ impl Camera {
     }
 
     pub fn to_output(&self) -> CameraOutput<'_> {
-        use vek::num_traits::Float;
-
         // Scaling factor that places everything nicely within clip space
         let scale = Fp::from_f32(4.0);
 
@@ -46,12 +44,6 @@ impl Camera {
                 offs: -self.pos * mat_inv,
             },
             dir: mat_inv * Vec3::unit_z(),
-            frustum: [
-                mat_inv * Vec3::new(-Fp::one(), Fp::zero(), Fp::one()), // Left
-                mat_inv * Vec3::new(Fp::one(), Fp::zero(), Fp::one()),  // Right
-                mat_inv * Vec3::new(Fp::zero(), -Fp::one(), Fp::one()), // Top
-                mat_inv * Vec3::new(Fp::zero(), Fp::one(), Fp::one()),  // Bottom
-            ],
         }
     }
 }
@@ -60,5 +52,4 @@ pub struct CameraOutput<'a> {
     pub camera: &'a Camera,
     pub to_screen: Transform,
     pub dir: Vec3<Fp>,
-    pub frustum: [Vec3<Fp>; 4],
 }
