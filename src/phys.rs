@@ -6,6 +6,7 @@ const POINTS: usize = 84;
 enum JumpKind {
     Normal,
     Long,
+    Dive,
 }
 
 pub struct Player {
@@ -106,6 +107,7 @@ impl Player {
             match self.jump_kind {
                 Some(JumpKind::Normal) => 0.2,
                 Some(JumpKind::Long) => 0.1,
+                Some(JumpKind::Dive) => 0.2,
                 None => 0.2,
             }
         };
@@ -152,7 +154,13 @@ impl Player {
     pub fn animate(&mut self, dt: Fp) {
         // Set up model transform
         self.transform = Transform {
-            mat: vek::row_major::Mat3::identity().rotated_z(-self.ori.x),
+            mat: vek::row_major::Mat3::identity()
+                .rotated_x(if self.jump_kind == Some(JumpKind::Dive) {
+                    self.vel.z * Fp::from_f32(0.1)
+                } else {
+                    Fp::zero()
+                })
+                .rotated_z(-self.ori.x),
             offs: self.pos,
         };
 
@@ -164,6 +172,7 @@ impl Player {
             match self.jump_kind {
                 Some(JumpKind::Normal) => (figure.anims[2], 0),
                 Some(JumpKind::Long) => (figure.anims[4], 0),
+                Some(JumpKind::Dive) => (figure.anims[5], 0),
                 None => (figure.anims[2], 0),
             }
         } else if self.crouching {
@@ -183,6 +192,7 @@ impl Player {
     }
 
     pub fn handle_input(&mut self, camera: &Camera, dt: Fp, keys: KeyInput, keys_change: KeyInput) {
+        // Jumping
         if keys_change.a() && self.on_ground {
             self.jump_kind =
                 if self.crouching && self.vel.xy().magnitude_squared() > Fp::from_f32(0.025) {
@@ -195,6 +205,15 @@ impl Player {
                 };
         } else if keys.a() && self.jump_kind == Some(JumpKind::Normal) && self.vel.z > Fp::zero() {
             self.vel.z += Fp::from_f32(6.0) * dt;
+        }
+
+        // Diving
+        if keys_change.l()
+            && (self.on_ground || self.jump_kind == Some(JumpKind::Normal))
+            && self.vel.xy().magnitude_squared() > Fp::from_f32(0.5)
+        {
+            self.jump_kind = Some(JumpKind::Dive);
+            self.vel = (self.vel.xy().normalized() * Fp::from_f32(7.5)).with_z(Fp::from_f32(2.5));
         }
 
         self.crouching = self.on_ground && keys.r();
@@ -212,6 +231,7 @@ impl Player {
                 match self.jump_kind {
                     Some(JumpKind::Normal) => Fp::from_f32(3.5),
                     Some(JumpKind::Long) => Fp::from_f32(6.0),
+                    Some(JumpKind::Dive) => Fp::from_f32(4.0),
                     None => Fp::from_f32(5.0),
                 }
             };
