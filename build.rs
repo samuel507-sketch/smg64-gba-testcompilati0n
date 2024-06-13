@@ -314,12 +314,13 @@ impl ModelData {
 
         for j in 0..64 {
             for i in 0..64 {
-                let border = 0.5;
+                let border = 0.75;
 
                 let grid_pos = |e: usize| e as f32;
                 let grid_cell = Aabr {
                     min: (Vec2::new(i, j).map(grid_pos) - 32.0) * Stage::GRID_SCALE as f32 - border,
-                    max: (Vec2::new(i, j).map(grid_pos) - 31.0) * Stage::GRID_SCALE as f32 + border,
+                    max: (Vec2::new(i + 1, j + 1).map(grid_pos) - 32.0) * Stage::GRID_SCALE as f32
+                        + border,
                 };
 
                 let tri_start = tri_ids.len();
