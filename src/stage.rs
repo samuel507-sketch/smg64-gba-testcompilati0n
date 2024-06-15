@@ -36,7 +36,6 @@ pub struct StageState {
     pub data: Stage<'static>,
 }
 
-const TEXTURE_MAPPING: bool = true;
 const VIEW_DISTANCE: Option<i32> = None;
 
 #[link_section = ".fast_text"]
@@ -46,6 +45,7 @@ pub fn render(
     textures: Textures<'_>,
     cam_output: &CameraOutput,
     fb: Fb,
+    config: &Config,
     metrics: &Metrics,
 ) {
     let cull_start = metrics.cull_timer.start();
@@ -186,7 +186,7 @@ pub fn render(
 
             let (uv_a, uv_b, uv_c) = (tri.a.uv_fixed(), tri.b.uv_fixed(), tri.c.uv_fixed());
 
-            let fill = if TEXTURE_MAPPING {
+            let fill = if config.stage_textures {
                 if tri.color & 0x8000 != 0 {
                     Fill::TextureAlpha(TextureFill {
                         textures,
@@ -206,9 +206,11 @@ pub fn render(
 
             let clip_mask = a_clip | b_clip | c_clip;
             if clip_mask == 0 {
-                fb.render_tri_clipped(a, b, c, uv_a, uv_b, uv_c, fill, tri_idx, metrics);
+                fb.render_tri_clipped(a, b, c, uv_a, uv_b, uv_c, fill, tri_idx, config, metrics);
             } else {
-                fb.render_tri(a, b, c, uv_a, uv_b, uv_c, clip_mask, fill, tri_idx, metrics);
+                fb.render_tri(
+                    a, b, c, uv_a, uv_b, uv_c, clip_mask, fill, tri_idx, config, metrics,
+                );
             }
         }
     }

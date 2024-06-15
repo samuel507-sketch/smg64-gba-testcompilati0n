@@ -392,6 +392,7 @@ fn closest_palette_idx(palette: &[Vec3<f32>], col: Vec3<f32>) -> u8 {
 
 fn generate_ui_data() {
     let ui_tiles = image::open("data/ui_tiles.png").unwrap().into_rgba8();
+    println!("cargo::rerun-if-changed=data/ui_tiles.png");
     let ui_tiles = &ui_tiles;
     let ui_tiles = (0..256)
         .flat_map(|tile_idx| {

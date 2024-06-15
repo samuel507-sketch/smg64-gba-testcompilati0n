@@ -40,6 +40,7 @@ pub fn render(
     figure_transform: &Transform,
     cam_output: &CameraOutput,
     fb: Fb,
+    config: &Config,
     metrics: &Metrics,
 ) {
     let (axis, _) = util::closest_axis_figure(&figure.axes, cam_output, &figure_transform);
@@ -64,8 +65,7 @@ pub fn render(
 
         let (uv_a, uv_b, uv_c) = (tri.a.uv_fixed(), tri.c.uv_fixed(), tri.b.uv_fixed());
 
-        const TEXTURE_MAPPING: bool = true;
-        let fill = if TEXTURE_MAPPING {
+        let fill = if config.figure_textures {
             if tri.color & 0x8000 != 0 {
                 Fill::TextureAlpha(TextureFill {
                     textures,
@@ -94,6 +94,7 @@ pub fn render(
                 uv_c,
                 fill,
                 e.tri_idx.wrapping_mul(137) as u16,
+                config,
                 metrics,
             );
         } else {
@@ -107,6 +108,7 @@ pub fn render(
                 clip_mask,
                 fill,
                 e.tri_idx.wrapping_mul(137) as u16,
+                config,
                 metrics,
             );
         }

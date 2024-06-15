@@ -149,7 +149,7 @@ pub struct Fb(*mut u16);
 
 impl Fb {
     pub const W: usize = 120;
-    pub const H: usize = 80;
+    // pub const H: usize = 80;
     // pub const W: usize = 160;
     // pub const H: usize = 128;
     pub const STRIDE: usize = 120;
@@ -157,7 +157,7 @@ impl Fb {
     pub const DOUBLE_TEXTURE_MAPPING: bool = false;
 
     pub const HALF_W: i32 = Self::W as i32 / 2;
-    pub const HALF_H: i32 = Self::H as i32 / 2;
+    // pub const HALF_H: i32 = Self::H as i32 / 2;
 
     pub fn new(ptr: *mut u16) -> Self {
         RUST_IRQ_HANDLER.write(Some(irq_handler));
@@ -165,7 +165,7 @@ impl Fb {
         Self(ptr)
     }
 
-    pub fn clear(&self, px: u8) {
+    pub fn clear(&self, px: u8, config: &Config) {
         unsafe {
             // (0..W * H).for_each(|i| self.0.add(i).write_volatile(px));
 
@@ -176,7 +176,7 @@ impl Fb {
             DMA3_SRC.write(core::ptr::addr_of!(DMA_SRC) as *const _);
             DMA3_COUNT.write(Self::W as u16 / 2);
 
-            for j in 0..Self::H {
+            for j in 0..config.screen_height {
                 DMA3_DEST.write(self.ptr_at(0, j) as *mut _);
                 DMA3_CONTROL.write(
                     DmaControl::new()
@@ -198,13 +198,7 @@ impl Fb {
     #[link_section = ".fast_text"]
     #[inline]
     #[instruction_set(arm::a32)]
-    unsafe fn put_tri_axis<
-        F: Filler,
-        const X_OFFSET: usize,
-        const Y_OFFSET: usize,
-        const WIDTH: usize,
-        const HEIGHT: usize,
-    >(
+    unsafe fn put_tri_axis<F: Filler, const X_OFFSET: usize, const Y_OFFSET: usize>(
         self,
         a: Vec2<i32>,
         b: Vec2<i32>,
@@ -331,7 +325,7 @@ impl Fb {
         }
 
         #[inline]
-        unsafe fn fill_scanline<F: Filler, const X_OFFSET: usize, const WIDTH: usize>(
+        unsafe fn fill_scanline<F: Filler, const X_OFFSET: usize>(
             row_ptr: *mut u16,
             x_range: (Fp, Fp),
             selection: &mut F::Selected,
@@ -351,13 +345,7 @@ impl Fb {
         }
 
         #[inline]
-        unsafe fn fill_half<
-            F: Filler,
-            const X_OFFSET: usize,
-            const Y_OFFSET: usize,
-            const WIDTH: usize,
-            const HEIGHT: usize,
-        >(
+        unsafe fn fill_half<F: Filler, const X_OFFSET: usize, const Y_OFFSET: usize>(
             row_ptr: &mut *mut u16,
             x: &mut (Fp, Fp),
             dx: (Fp, Fp),
@@ -370,7 +358,7 @@ impl Fb {
             metrics: &Metrics,
         ) {
             while *row_ptr < row_end {
-                fill_scanline::<F, X_OFFSET, WIDTH>(
+                fill_scanline::<F, X_OFFSET>(
                     *row_ptr,
                     x.clone(),
                     selection,
@@ -391,7 +379,7 @@ impl Fb {
 
         let mut row_ptr = self.0.add(y as usize * Y_OFFSET) as _;
         if a.y <= c.y {
-            fill_half::<F, X_OFFSET, Y_OFFSET, WIDTH, HEIGHT>(
+            fill_half::<F, X_OFFSET, Y_OFFSET>(
                 &mut row_ptr,
                 &mut x,
                 dx,
@@ -407,7 +395,7 @@ impl Fb {
             dx.0 = delta(Fp::from_i32(a.x), Fp::from_i32(c.x), c.y - a.y);
             uv_row.0 = to_combined_uv(uv_a.map2(uv_c, |uv_a, uv_c| delta(uv_a, uv_c, c.y - a.y)));
             uv = to_combined_uv(uv_a);
-            fill_half::<F, X_OFFSET, Y_OFFSET, WIDTH, HEIGHT>(
+            fill_half::<F, X_OFFSET, Y_OFFSET>(
                 &mut row_ptr,
                 &mut x,
                 dx,
@@ -420,7 +408,7 @@ impl Fb {
                 metrics,
             );
         } else {
-            fill_half::<F, X_OFFSET, Y_OFFSET, WIDTH, HEIGHT>(
+            fill_half::<F, X_OFFSET, Y_OFFSET>(
                 &mut row_ptr,
                 &mut x,
                 dx,
@@ -434,7 +422,7 @@ impl Fb {
             );
             x.1 = Fp::from_i32(c.x);
             dx.1 = delta(Fp::from_i32(c.x), Fp::from_i32(a.x), a.y - c.y);
-            fill_half::<F, X_OFFSET, Y_OFFSET, WIDTH, HEIGHT>(
+            fill_half::<F, X_OFFSET, Y_OFFSET>(
                 &mut row_ptr,
                 &mut x,
                 dx,
@@ -476,11 +464,11 @@ impl Fb {
         if true
         /*max.x - min.x > max.y - min.y*/
         {
-            self.put_tri_axis::<_, 1, { Fb::STRIDE as usize }, { Fb::W }, { Fb::H }>(
+            self.put_tri_axis::<_, 1, { Fb::STRIDE as usize }>(
                 a, b, c, uv_a, uv_b, uv_c, fill, metrics,
             );
         } else {
-            self.put_tri_axis::<_, { Fb::STRIDE as usize }, 1, { Fb::H }, { Fb::W }>(
+            self.put_tri_axis::<_, { Fb::STRIDE as usize }, 1>(
                 a.yx(),
                 c.yx(),
                 b.yx(),
@@ -506,6 +494,7 @@ impl Fb {
         uv_c: Vec2<Fp<UV_BITS>>,
         fill: Fill,
         prng: u16,
+        config: &Config,
         metrics: &Metrics,
     ) {
         let _ = prng;
@@ -514,23 +503,30 @@ impl Fb {
 
         metrics.polygons_subclips.count(1);
 
+        let half_h = config.screen_height as i32 / 2;
+
         let to_px = |p: Vec3<Fp>| {
             // SAFETY: We already clipped anything in front of the near plane
             // The shifts give us extra precision
             let stretch = unsafe {
                 Vec2::new(
                     recip::<{ Self::HALF_W << 3 }>(p.z.shl(3).int() - 1),
-                    recip::<{ Self::HALF_H << 3 }>(p.z.shl(3).int() - 1),
+                    recip::<
+                        {
+                            8/*Self::HALF_H*/ << 3
+                        },
+                    >(p.z.shl(3).int() - 1)
+                        * (half_h / 8),
                 )
             };
 
-            let p = (p.xy() * stretch).map2(Vec2::new(Fb::HALF_W, Fb::HALF_H), |e, half| {
+            let p = (p.xy() * stretch).map2(Vec2::new(Fb::HALF_W, half_h), |e, half| {
                 (e + Fp::from_f32(0.5)).int() + half
             });
 
             Vec2::min(
                 Vec2::max(Vec2::zero(), p),
-                Vec2::new(Fb::W as i32, Fb::H as i32),
+                Vec2::new(Fb::W as i32, config.screen_height as i32),
             )
         };
 
@@ -565,6 +561,7 @@ impl Fb {
         clip_mask: u8,
         fill: Fill,
         prng: u16,
+        config: &Config,
         metrics: &Metrics,
     ) {
         metrics.polygons_drawn.count(1);
@@ -746,7 +743,7 @@ impl Fb {
                 prng = prng.wrapping_add(13223);
                 self.render_tri_clipped(
                     tri.a.pos, tri.b.pos, tri.c.pos, tri.a.attr, tri.b.attr, tri.c.attr,
-                    /*Fill::Flat(FlatFill(prng))*/ fill, prng, metrics,
+                    /*Fill::Flat(FlatFill(prng))*/ fill, prng, config, metrics,
                 );
             }
         }

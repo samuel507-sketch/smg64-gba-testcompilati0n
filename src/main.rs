@@ -12,9 +12,11 @@
 #![no_main]
 
 mod camera;
+mod config;
 mod draw;
 mod figure;
 mod gfx;
+mod menu;
 mod phys;
 mod scene;
 mod stage;
@@ -23,12 +25,14 @@ mod util;
 
 use crate::{
     camera::{Camera, CameraOutput},
+    config::Config,
     draw::{color_constants, Fb, Fill, FlatFill, TextureFill, Textures},
     figure::FigureId,
+    menu::Menu,
     phys::Player,
     scene::Scene,
     stage::{StageId, StageState},
-    ui::Ui,
+    ui::{Text, Ui, UiElement},
     util::{index, Align, GlobalState, Metrics},
 };
 use common::{
@@ -37,7 +41,11 @@ use common::{
 };
 
 use core::{
-    cell::UnsafeCell, f32::consts::TAU, fmt::Write as _, hint::black_box, marker::PhantomData,
+    cell::UnsafeCell,
+    f32::consts::TAU,
+    fmt::{self, Write as _},
+    hint::black_box,
+    marker::PhantomData,
 };
 use gba::prelude::*;
 use micromath::F32Ext;
@@ -175,6 +183,8 @@ extern "C" fn main() -> ! {
     let scene = unsafe { Scene::global(current_stage) };
     // SAFETY: Only called once
     let ui = unsafe { Ui::global() };
+    let mut config = Config::default();
+    let mut menu: Option<Menu> = None;
 
     let mut last_keys = KEYINPUT.read();
 
@@ -184,29 +194,38 @@ extern "C" fn main() -> ! {
         let input_start = metrics.input_timer.start();
         {
             let keys = KEYINPUT.read();
-            // TODO: Make use of interrupt to catch change instead
+            // TODO: Make use of interrupt to catch change instead to avoid missing presses
             let keys_change = keys & !last_keys;
             last_keys = keys;
 
-            if keys_change.select() {
-                current_stage = match current_stage {
-                    StageId::BobombBattlefield => StageId::Castle,
-                    StageId::Castle => StageId::CastleInterior,
-                    StageId::CastleInterior => StageId::BobombBattlefield,
-                };
-                scene.change(current_stage);
-            }
+            if let Some(m) = &mut menu {
+                if !m.update(keys_change, &mut config, ui) {
+                    menu = None;
+                }
+            } else if keys_change.start() {
+                menu = Some(Menu::new())
+            } else {
+                if keys_change.select() {
+                    current_stage = match current_stage {
+                        StageId::BobombBattlefield => StageId::Castle,
+                        StageId::Castle => StageId::CastleInterior,
+                        StageId::CastleInterior => StageId::BobombBattlefield,
+                    };
+                    scene.change(current_stage);
+                }
 
-            // Handle input
-            scene
-                .player
-                .handle_input(&scene.camera, dt, keys, keys_change);
+                scene
+                    .player
+                    .handle_input(&scene.camera, dt, keys, keys_change);
+            }
         }
         metrics.input_timer.stop(input_start);
 
         // Physics
         let phys_start = metrics.phys_timer.start();
-        scene.tick(dt);
+        if menu.is_none() {
+            scene.tick(dt);
+        }
         metrics.phys_timer.stop(phys_start);
 
         // Rendering
@@ -216,7 +235,9 @@ extern "C" fn main() -> ! {
             flip = !flip;
 
             BG2PA.write(const { Fixed::<i16, 8>::from_raw((256.0 * Fb::W as f32 / 120.0) as i16) });
-            BG2PD.write(const { Fixed::<i16, 8>::from_raw((256.0 * Fb::H as f32 / 160.0) as i16) });
+            BG2PD.write(Fixed::<i16, 8>::from_raw(
+                (256 * config.screen_height / 160) as i16,
+            ));
 
             let frame_idx = if cfg!(feature = "capture_frame") {
                 (!flip) as usize
@@ -232,7 +253,7 @@ extern "C" fn main() -> ! {
                     .cast(),
             );
 
-            fb.clear(color_constants().sky);
+            fb.clear(color_constants().sky, &config);
 
             #[cfg(feature = "capture_frame")]
             for _ in 0..2000000 {
@@ -244,6 +265,7 @@ extern "C" fn main() -> ! {
                 scene.stage.textures,
                 &cam_output,
                 fb,
+                &config,
                 &metrics,
             );
 
@@ -265,6 +287,7 @@ extern "C" fn main() -> ! {
                         0,
                         Fill::Flat(FlatFill(color_constants().black as u16)),
                         color_constants().black as u16,
+                        &config,
                         &metrics,
                     );
                 }
@@ -276,6 +299,7 @@ extern "C" fn main() -> ! {
                     &scene.player.transform,
                     &cam_output,
                     fb,
+                    &config,
                     &metrics,
                 );
             }
@@ -294,6 +318,7 @@ extern "C" fn main() -> ! {
                             .with_offset(Vec3::unit_z() * Fp::from_i32(3)),
                         &cam_output,
                         fb,
+                        &config,
                         &metrics,
                     );
                 }
@@ -308,18 +333,26 @@ extern "C" fn main() -> ! {
                     .with_show_frame1(flip),
             );
             BG2X.write(Fixed::<i32, 8>::from_raw(0));
+
+            ui.update();
         }
         metrics.render_timer.stop(render_start);
 
         let frame_end = black_box(TIMER2_COUNT.read());
-        let fps =
-            Fp::from_i32(16_780_000 / 1024) / frame_end.saturating_sub(last_frame).max(1) as i32;
-        ui.update(fps);
+        if config.show_fps {
+            let fps = Fp::<12>::from_i32(16_780_000 / 1024)
+                / frame_end.saturating_sub(last_frame).max(1) as i32;
 
-        if tick % 8 == 0 {
-            logln!("fps = {:.2}", fps.to_f32());
+            let mut text = Text::<16>::new();
+            write!(&mut text, "FPS {:.2}", fps.to_f32()).unwrap();
+            text.as_elements(Vec2::new(10, 10))
+                .for_each(|e| ui.add_element(e));
+        }
+
+        if tick % 16 == 0 {
             metrics.display();
         }
+
         tick += 1;
         // Handling edge case where the cycle counter overflows
         if frame_end > last_frame {
