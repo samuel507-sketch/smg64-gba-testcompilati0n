@@ -31,7 +31,7 @@ impl Camera {
             // Account for aspect ratio and framebuffer orientation
             .scaled_3d(Vec3::new(
                 -Fp::one(),
-                -Fp::from_f32(Fb::W as f32 / Fb::H as f32),
+                -Fp::from_f32(/*Fb::W as f32*/ 120.0 / 80.0 /*Fb::H as f32*/),
                 Fp::one(),
             ));
         let mat_inv = mat.transposed();

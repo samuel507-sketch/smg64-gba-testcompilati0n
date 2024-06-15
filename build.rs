@@ -3,10 +3,10 @@
 extern crate std;
 
 use common::{
-    figures::Mario,
+    figures::{Goomba, Koopa, Mario, Toad},
     math::Fp,
     stages::{BobombBattlefield, Castle, CastleInterior},
-    AxisElem, ModelPoint, ModelTri, ModelVert, OrderedAxes, Stage, Texture,
+    AxisElem, ColorConstants, ModelPoint, ModelTri, ModelVert, OrderedAxes, Stage, Texture,
 };
 
 use gba::video::Color;
@@ -27,6 +27,7 @@ impl ModelData {
         mtl_fname: &str,
         shading: f32,
         sun_dir: Vec3<f32>,
+        palette: &[Vec3<f32>],
     ) -> Self {
         println!("cargo::rerun-if-changed={}/{}", asset_dir, obj_fname);
         println!("cargo::rerun-if-changed={}/{}", asset_dir, mtl_fname);
@@ -72,7 +73,7 @@ impl ModelData {
                 let intensity = Lerp::lerp(1.0, 0.5 + norm.dot(-sun_dir) * 0.5, shading);
                 const INTENSITY_LEVELS: u32 = 6;
                 let intensity_disc =
-                    (intensity * INTENSITY_LEVELS as f32 / shading.max(0.01)) as u32;
+                    (intensity * INTENSITY_LEVELS as f32 / shading.max(0.01)).round() as u32;
 
                 let mat = tri.material().map_or("", |m| m.name());
 
@@ -84,6 +85,7 @@ impl ModelData {
                         .filter_map(|l| l.strip_prefix("map_Kd ").or(l.strip_prefix("map_d ")))
                         .next()?;
                     let fname = format!("{}/{texture}", asset_dir);
+                    println!("cargo::rerun-if-changed={fname}");
                     println!("Attempting to open {fname:?}...");
                     let img = image::open(&fname).unwrap().into_rgba8();
 
@@ -106,6 +108,7 @@ impl ModelData {
                                 let mut col = Vec3::<f32>::zero();
                                 for l in -mip..mip + 1 {
                                     for k in -mip..mip + 1 {
+                                        // TODO: Take transparency into account here!
                                         col +=
                                             Vec4::<u8>::from(px_at(i as isize + k, j as isize + l))
                                                 .xyz()
@@ -113,20 +116,13 @@ impl ModelData {
                                                 / (mip * 2 + 1).pow(2) as f32;
                                     }
                                 }
-                                let col_conv = col.map(|e| {
-                                    ((e / 256.0 * intensity) * 32.0).clamp(0.0, 31.0) as u16
-                                });
-                                let color = Color::new()
-                                    .with_red(col_conv.x)
-                                    .with_green(col_conv.y)
-                                    .with_blue(col_conv.z);
                                 let transparent = px_at(i as isize, j as isize)[3] < 128;
                                 // Texture gets flipped vertically
                                 texels[(31 - j) * 32 + i] = if transparent {
                                     tex_transparent = true;
-                                    0 // Any bit pattern without the top bit set is transparent
+                                    0
                                 } else {
-                                    color.0 | 0x8000
+                                    closest_palette_idx(palette, col * intensity)
                                 };
                             }
                         }
@@ -140,7 +136,7 @@ impl ModelData {
                     let texture_m1_id = make_mipmap(1);
 
                     let (n, total) = img.pixels().fold((0, Vec3::zero()), |(n, total), px| {
-                        (n + 1, total + Vec4::<u8>::from(px.0).xyz().as_() / 255.0)
+                        (n + 1, total + Vec4::<u8>::from(px.0).xyz().as_())
                     });
                     let avg_color = total / n as f32;
 
@@ -150,7 +146,7 @@ impl ModelData {
                 let obj_color = if let Some((_, _, avg_color, _)) = tex {
                     *avg_color
                 } else {
-                    Vec3::one()
+                    Vec3::broadcast(255.0)
                 };
 
                 let vert = |i: usize| ModelVert {
@@ -161,18 +157,16 @@ impl ModelData {
                     ),
                 };
 
-                let color_bits = (obj_color * intensity)
-                    .map2(Vec3::iota(), |e, i: u16| ((e * 31.0) as u16) << (i * 5))
-                    .reduce_bitor();
+                let palette_idx = closest_palette_idx(palette, obj_color * intensity);
 
                 tris.push(ModelTri {
                     a: vert(0),
                     b: vert(1),
                     c: vert(2),
                     color: if tex.map_or(false, |e| e.3) {
-                        color_bits | 0x8000
+                        palette_idx as u16 | 0x8000
                     } else {
-                        color_bits
+                        palette_idx as u16
                     },
                     norm: norm.map(|e| (e * 256.0) as i16),
                     min: Vec3::new(
@@ -233,7 +227,7 @@ impl ModelData {
             let a = points[t.a.point as usize].pos.as_::<f32>();
             let b = points[t.b.point as usize].pos.as_::<f32>();
             let c = points[t.c.point as usize].pos.as_::<f32>();
-            (a.dot(axis) + b.dot(axis) + c.dot(axis)) as i32
+            a.dot(axis).max(b.dot(axis)).max(c.dot(axis)) as i32
         };
 
         let is_infront = |a: &ModelTri, b: &ModelTri, axis: Vec3<f32>| {
@@ -351,12 +345,154 @@ impl ModelData {
     }
 }
 
+use std::path::Path;
+fn find_colors(dir: impl AsRef<Path>, colors: &mut exoquant::Histogram) {
+    println!("Searching path {:?} for palette images...", dir.as_ref());
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let entry = entry.unwrap();
+        let entry_path = entry.path();
+
+        if entry.file_type().unwrap().is_dir() {
+            find_colors(&entry_path, colors);
+        } else if entry_path
+            .extension()
+            .map_or(false, |e| e.to_str() == Some("png"))
+        {
+            println!("Found image for palette generation: {entry_path:?}");
+            for (_, _, px) in image::open(&entry_path)
+                .unwrap_or_else(|e| panic!("Failed to open {entry_path:?}: {e}"))
+                .into_rgba8()
+                .enumerate_pixels()
+            {
+                // Light intensity variations
+                // TODO: Don't do this here, apply quantisation after lighting
+                for light in 0..=3 {
+                    colors.extend([exoquant::Color {
+                        r: (px.0[0] as f32 * (0.5 + light as f32 / 3.0 * 0.5)) as u8,
+                        g: (px.0[1] as f32 * (0.5 + light as f32 / 3.0 * 0.5)) as u8,
+                        b: (px.0[2] as f32 * (0.5 + light as f32 / 3.0 * 0.5)) as u8,
+                        a: (px.0[3] as f32 * (0.5 + light as f32 / 3.0 * 0.5)) as u8,
+                    }]);
+                }
+            }
+        }
+    }
+}
+
+fn closest_palette_idx(palette: &[Vec3<f32>], col: Vec3<f32>) -> u8 {
+    palette
+        .iter()
+        .enumerate()
+        // First index is transparent
+        .skip(1)
+        .min_by_key(|(_, c)| c.distance(col) as i32)
+        .unwrap()
+        .0 as u8
+}
+
+fn generate_ui_data() {
+    let ui_tiles = image::open("data/ui_tiles.png").unwrap().into_rgba8();
+    let ui_tiles = &ui_tiles;
+    let ui_tiles = (0..256)
+        .flat_map(|tile_idx| {
+            (0..64).map(move |px_idx| {
+                let x = (tile_idx % 16) * 8 + px_idx % 8;
+                let y = (tile_idx / 16) * 8 + px_idx / 8;
+                let px = ui_tiles.get_pixel(x, y);
+                exoquant::Color {
+                    r: px.0[0],
+                    g: px.0[1],
+                    b: px.0[2],
+                    a: px.0[3],
+                }
+            })
+        })
+        .collect::<Vec<_>>();
+
+    let (ui_palette, ui_tiles) = exoquant::convert_to_indexed(
+        &ui_tiles,
+        128, // Width
+        256, // Palette size
+        &exoquant::optimizer::KMeans,
+        &exoquant::ditherer::None,
+    );
+
+    let ui_tiles: [[u8; 128]; 128] = ui_tiles
+        .chunks(128)
+        .map(|e| e.try_into().unwrap())
+        .collect::<Vec<_>>()
+        .try_into()
+        .unwrap();
+    fs::write("processed/ui_tiles.data", bytemuck::bytes_of(&ui_tiles)).unwrap();
+
+    let ui_palette: [u16; 256] = ui_palette
+        .into_iter()
+        .map(|c| {
+            Color::new()
+                .with_red(c.r as u16 / 8)
+                .with_green(c.g as u16 / 8)
+                .with_blue(c.b as u16 / 8)
+                .0
+        })
+        .collect::<Vec<_>>()
+        .try_into()
+        .unwrap();
+    fs::write("processed/ui_palette.data", bytemuck::bytes_of(&ui_palette)).unwrap();
+}
+
 fn main() {
+    generate_ui_data();
+
+    let mut colors = exoquant::Histogram::new();
+    find_colors("data/", &mut colors);
+    find_colors("rom-data/", &mut colors);
+    let palette = exoquant::generate_palette(
+        &colors,
+        &exoquant::SimpleColorSpace::default(),
+        &exoquant::optimizer::KMeans,
+        256,
+    )
+    .into_iter()
+    .map(|c| Vec3::new(c.r as f32, c.g as f32, c.b as f32))
+    .collect::<Vec<_>>();
+
+    // let palette = image::open("data/palette.png").unwrap().into_rgb8();
+    // println!("cargo::rerun-if-changed=data/palette.png");
+    // let palette = (0..256)
+    //     .map(|i| Vec3::<u8>::from(palette.get_pixel(i, 0).0).map(|e| e as f32))
+    //     .collect::<Vec<_>>();
+    let palette_data: [u16; 256] = palette
+        .iter()
+        .map(|col| {
+            let col = col.map(|e| (e / 256.0 * 32.0 + 0.5).clamp(0.0, 31.0) as u16);
+            Color::new()
+                .with_red(col.x)
+                .with_green(col.y)
+                .with_blue(col.z)
+                .0
+        })
+        .chain(std::iter::repeat(0))
+        .take(256)
+        .collect::<Vec<_>>()
+        .try_into()
+        .unwrap();
+    fs::write("processed/palette.data", bytemuck::bytes_of(&palette_data)).unwrap();
+
+    fs::write(
+        "processed/color_constants.data",
+        bytemuck::bytes_of(&ColorConstants {
+            sky: closest_palette_idx(&palette, Vec3::new(0.5, 0.9, 1.0) * 256.0),
+            black: closest_palette_idx(&palette, Vec3::zero()),
+        }),
+    )
+    .unwrap();
+
     let sun_dir = Vec3::new(0.2, -0.4, -1.0).normalized();
 
     macro_rules! process_stage {
         ($processed:literal, $asset_dir:literal, $obj_fname:literal, $mtl_fname:literal, $ty:ident $(,)?) => {
-            let model = ModelData::generate($asset_dir, $obj_fname, $mtl_fname, 0.75, sun_dir);
+            let model =
+                ModelData::generate($asset_dir, $obj_fname, $mtl_fname, 0.75, sun_dir, &palette);
 
             let (grid_tris, grid) = model.generate_grid();
 
@@ -403,14 +539,14 @@ fn main() {
 
     macro_rules! process_figure {
         ($processed:literal, $asset_dir:literal, $obj_fname:literal, $mtl_fname:literal, $ty:ident, [$([$($anim_model:literal),* $(,)?]),* $(,)?] $(,)?) => {
-            let mut model = ModelData::generate($asset_dir, $obj_fname, $mtl_fname, 0.5, -Vec3::unit_z());
+            let mut model = ModelData::generate($asset_dir, $obj_fname, $mtl_fname, 0.5, -Vec3::unit_z(), &palette);
 
             let mut keyframes = Vec::new();
             let mut anims = Vec::new();
             $({
                 let anim_start = keyframes.len() as u32;
                 $({
-                    let mut anim = ModelData::generate($asset_dir, $anim_model, $mtl_fname, 0.5, -Vec3::unit_z());
+                    let mut anim = ModelData::generate($asset_dir, $anim_model, $mtl_fname, 0.5, -Vec3::unit_z(), &palette);
                     let keyframe_start = model.points.len() as u32;
                     model.points.append(&mut anim.points);
                     let keyframe_end = model.points.len() as u32;
@@ -513,5 +649,22 @@ fn main() {
             ["mario-longjump-0.obj"],
             ["mario-dive-0.obj"],
         ],
+    );
+    process_figure!(
+        "goomba.data",
+        "data/goomba",
+        "goomba.obj",
+        "goomba.mtl",
+        Goomba,
+        [],
+    );
+    process_figure!("toad.data", "data/toad", "toad.obj", "toad.mtl", Toad, [],);
+    process_figure!(
+        "koopa.data",
+        "data/koopa",
+        "koopa.obj",
+        "koopa.mtl",
+        Koopa,
+        [],
     );
 }

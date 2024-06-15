@@ -423,6 +423,11 @@ impl<const B: u32> Transform<B> {
         }
     }
 
+    pub fn with_offset(mut self, pos: Vec3<Fp<B>>) -> Self {
+        self.offs += pos;
+        self
+    }
+
     #[inline(always)]
     pub fn transform_with_clip_fast(&self, v: &Vec3<Fp<B>>, out: &mut (Vec3<Fp<B>>, u8)) {
         unsafe {

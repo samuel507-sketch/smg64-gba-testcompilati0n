@@ -1,12 +1,34 @@
 use super::*;
 
-use common::UV_BITS;
+use common::{ColorConstants, UV_BITS};
 
 #[derive(Copy, Clone)]
 #[repr(transparent)]
 pub struct Textures<'a> {
     textures: *const Texture,
     phantom: PhantomData<&'a ()>,
+}
+
+fn palette() -> &'static [Color; 256] {
+    static PALETTE: Align<[u8; 512]> = Align(*include_bytes!("../processed/palette.data"));
+    unsafe {
+        &*bytemuck::from_bytes::<[u16; 256]>(&PALETTE.0[..])
+            .as_ptr()
+            .cast()
+    }
+}
+
+pub fn init_palette() {
+    // Set up mode 4 palette
+    unsafe {
+        (*BG_PALETTE.as_slice_mut_ptr()).copy_from_slice(&palette()[..]);
+    }
+}
+
+pub fn color_constants() -> &'static ColorConstants {
+    static COLOUR_CONSTANTS: Align<[u8; 2]> =
+        Align(*include_bytes!("../processed/color_constants.data"));
+    bytemuck::from_bytes(&COLOUR_CONSTANTS.0[..])
 }
 
 impl<'a> Textures<'a> {
@@ -18,7 +40,7 @@ impl<'a> Textures<'a> {
     }
 
     #[inline]
-    pub unsafe fn get_entry(&self, tex: usize) -> *const u16 {
+    pub unsafe fn get_entry(&self, tex: usize) -> *const u8 {
         unsafe { &*self.textures.add(tex) }.texels.as_ptr()
     }
 }
@@ -26,7 +48,7 @@ impl<'a> Textures<'a> {
 pub trait Filler {
     type Selected;
     unsafe fn select(&self, uv_dx: Vec2<Fp>, uv_dy: Vec2<Fp>) -> Self::Selected;
-    fn sample(selection: &mut Self::Selected, uv_idx_bytes: u32) -> Option<u16>;
+    fn sample(selection: &mut Self::Selected, uv_idx_bytes: u32) -> Option<u8>;
 }
 
 #[derive(Copy, Clone)]
@@ -44,7 +66,7 @@ pub struct TextureFill<'a, const ALPHA: bool> {
 }
 
 impl<'a, const ALPHA: bool> Filler for TextureFill<'a, ALPHA> {
-    type Selected = *const u16;
+    type Selected = *const u8;
     #[inline]
     unsafe fn select(&self, uv_dx: Vec2<Fp>, uv_dy: Vec2<Fp>) -> Self::Selected {
         // Choose mipmap level based on the greatest possible change in UV per pixel
@@ -62,13 +84,13 @@ impl<'a, const ALPHA: bool> Filler for TextureFill<'a, ALPHA> {
         )
     }
     #[inline]
-    fn sample(selection: &mut Self::Selected, uv_idx_bytes: u32) -> Option<u16> {
+    fn sample(selection: &mut Self::Selected, uv_idx_bytes: u32) -> Option<u8> {
         #[inline]
-        unsafe fn load_offset(base: *const u16, mut val: i32) -> i32 {
+        unsafe fn load_offset(base: *const u8, mut val: u32) -> u32 {
             #[cfg(target(arch = "arm"))]
             {
                 core::arch::asm!(
-                    "ldrsh {val}, [{base}, {val}]",
+                    "ldrb {val}, [{base}, {val}]",
                     base = in(reg) base,
                     val = inlateout(reg) val,
                     options(pure, nostack, readonly, preserves_flags),
@@ -76,16 +98,16 @@ impl<'a, const ALPHA: bool> Filler for TextureFill<'a, ALPHA> {
             }
             #[cfg(not(target(arch = "arm")))]
             {
-                val = base.byte_add(offset).read();
+                val = base.byte_add(offset).read() as u32;
             }
             val
         }
 
         // assert!(uv_idx < Texture::DIM * Texture::DIM);
-        let texel = unsafe { load_offset(*selection, uv_idx_bytes as i32) };
-        if texel < 0 || !ALPHA {
+        let texel = unsafe { load_offset(*selection, uv_idx_bytes as u32) };
+        if texel > 0 || !ALPHA {
             // TODO: This is stupid, find another way to stop the compiler screwing codegen
-            Some(unsafe { core::mem::transmute::<_, u32>(texel) as u16 })
+            Some(unsafe { core::mem::transmute::<_, u32>(texel) as u8 })
         } else {
             None
         }
@@ -96,13 +118,13 @@ impl<'a, const ALPHA: bool> Filler for TextureFill<'a, ALPHA> {
 pub struct FlatFill(pub u16);
 
 impl Filler for FlatFill {
-    type Selected = u16;
+    type Selected = u8;
     #[inline]
     unsafe fn select(&self, _uv_dx: Vec2<Fp>, _uv_dy: Vec2<Fp>) -> Self::Selected {
-        self.0 // | 0x8000
+        self.0 as u8
     }
     #[inline]
-    fn sample(selection: &mut Self::Selected, _uv_idx_bytes: u32) -> Option<u16> {
+    fn sample(selection: &mut Self::Selected, _uv_idx_bytes: u32) -> Option<u8> {
         Some(*selection)
     }
 }
@@ -123,39 +145,36 @@ unsafe extern "C" fn irq_handler(irq: IrqBits) {
 }
 
 #[derive(Copy, Clone)]
-pub struct Fb(*mut Color);
+pub struct Fb(*mut u16);
 
 impl Fb {
     pub const W: usize = 120;
     pub const H: usize = 80;
     // pub const W: usize = 160;
     // pub const H: usize = 128;
-    pub const STRIDE: usize = 160;
-    pub const ROWS: usize = 128;
+    pub const STRIDE: usize = 120;
+    pub const ROWS: usize = 160;
+    pub const DOUBLE_TEXTURE_MAPPING: bool = false;
 
     pub const HALF_W: i32 = Self::W as i32 / 2;
     pub const HALF_H: i32 = Self::H as i32 / 2;
 
-    pub fn new(grid: VolGrid2d<Color, Safe, Safe, { Self::STRIDE }, { Self::ROWS }>) -> Self {
+    pub fn new(ptr: *mut u16) -> Self {
         RUST_IRQ_HANDLER.write(Some(irq_handler));
 
-        let ptr = unsafe {
-            VolGrid2d::<Color, Safe, Safe, { Self::STRIDE }, { Self::ROWS }>::new(grid.as_usize())
-                .into_block::<{ Self::STRIDE * Self::ROWS }>()
-                .as_mut_ptr()
-        };
         Self(ptr)
     }
 
-    pub fn clear(&self, px: Color) {
+    pub fn clear(&self, px: u8) {
         unsafe {
             // (0..W * H).for_each(|i| self.0.add(i).write_volatile(px));
 
-            static mut DMA_SRC: GbaCell<Color> = GbaCell::new(Color::WHITE);
-            DMA_SRC.write(px);
+            static mut DMA_SRC: GbaCell<u32> = GbaCell::new(0);
+            DMA_SRC.write(px as u32 | (px as u32) << 8 | (px as u32) << 16 | (px as u32) << 24);
+            // DMA_SRC.write(Color(0));
 
             DMA3_SRC.write(core::ptr::addr_of!(DMA_SRC) as *const _);
-            DMA3_COUNT.write(Self::W as u16);
+            DMA3_COUNT.write(Self::W as u16 / 2);
 
             for j in 0..Self::H {
                 DMA3_DEST.write(self.ptr_at(0, j) as *mut _);
@@ -163,7 +182,7 @@ impl Fb {
                     DmaControl::new()
                         .with_dest_addr_control(DestAddrControl::Increment)
                         .with_src_addr_control(SrcAddrControl::Fixed)
-                        .with_transfer_32bit(false)
+                        .with_transfer_32bit(true)
                         .with_start_time(DmaStartTime::Immediate)
                         .with_enabled(true),
                 );
@@ -172,7 +191,7 @@ impl Fb {
     }
 
     #[inline]
-    pub unsafe fn ptr_at(self, x: usize, y: usize) -> *mut Color {
+    pub unsafe fn ptr_at(self, x: usize, y: usize) -> *mut u16 {
         self.0.add(Self::STRIDE * y + x)
     }
 
@@ -234,7 +253,6 @@ impl Fb {
             delta(Fp::from_i32(b.x), Fp::from_i32(c.x), c.y - b.y),
         );
 
-        let uv = (uv_b, uv_b);
         let uv_row = (
             (uv_a - uv_b).map(|e| (e * recip_clamped::<64>(a.y - b.y)).shr(6)),
             (uv_c - uv_b).map(|e| (e * recip_clamped::<64>(c.y - b.y)).shr(6)),
@@ -251,7 +269,8 @@ impl Fb {
 
         let mut selection = fill.select(uv_dx, uv_dx /*uv_dy*/);
 
-        let mut uv = (to_combined_uv(uv.0), to_combined_uv(uv.1));
+        let mut uv = to_combined_uv(uv_b);
+        let uv_dx_half = to_combined_uv(uv_dx.map(|e| e / 2));
         let uv_dx = to_combined_uv(uv_dx);
         let mut uv_row = (to_combined_uv(uv_row.0), to_combined_uv(uv_row.1));
 
@@ -261,34 +280,45 @@ impl Fb {
             ((uv.x.to_raw() as u32 & 0x1FFF) << 19) | ((uv.y.to_raw() as u32 & 0x1FFF) << 5)
         }
 
+        #[inline(always)]
+        unsafe fn incr_by(mut a: u32, b: u32) -> u32 {
+            core::arch::asm!(
+                "add {a}, {a}, {b}",
+                a = inlateout(reg) a,
+                b = in(reg) b,
+                options(pure, nostack, nomem, preserves_flags),
+            );
+            a
+        }
+
         #[inline]
         unsafe fn fill_pixel<F: Filler, const X_OFFSET: usize>(
             ptr: &mut *mut u16,
             selection: &mut F::Selected,
             uv: &mut u32,
             uv_dx: u32,
+            uv_dx_half: u32,
             metrics: &Metrics,
         ) {
             // let old_px = ptr.read();
-            // if old_px & 0x8000 == 0 {
-            let uv_idx_bytes = (*uv | (*uv >> 13)).rotate_left(6) & 0x7FEu32;
-            if let Some(sample) = F::sample(selection, uv_idx_bytes) {
-                ptr.write(sample);
+            // if old_px == 0 {
+            let uv_idx_bytes = (*uv | (*uv >> 13)).rotate_left(5) & 0x3FFu32;
+
+            let uv1 = uv.wrapping_add(uv_dx_half);
+            let uv_idx_bytes1 = (uv1 | (uv1 >> 13)).rotate_left(5) & 0x3FFu32;
+
+            if let Some((p0, p1)) =
+                F::sample(selection, uv_idx_bytes).zip(F::sample(selection, uv_idx_bytes1))
+            {
+                if Fb::DOUBLE_TEXTURE_MAPPING {
+                    ptr.write(p0 as u16 | ((p1 as u16) << 8));
+                } else {
+                    ptr.cast::<u8>().write(p0);
+                }
             }
             metrics.pixels_drawn.count(1);
             // }
             metrics.pixels_tested.count(1);
-
-            #[inline(always)]
-            unsafe fn incr_by(mut a: u32, b: u32) -> u32 {
-                core::arch::asm!(
-                    "add {a}, {a}, {b}",
-                    a = inlateout(reg) a,
-                    b = in(reg) b,
-                    options(pure, nostack, nomem, preserves_flags),
-                );
-                a
-            }
 
             *uv = incr_by(*uv, uv_dx);
             // *uv = uv.wrapping_add(uv_dx);
@@ -307,6 +337,7 @@ impl Fb {
             selection: &mut F::Selected,
             mut uv: u32,
             uv_dx: u32,
+            uv_dx_half: u32,
             metrics: &Metrics,
         ) {
             let bounds = (x_range.0.int(), x_range.1.int());
@@ -315,7 +346,7 @@ impl Fb {
             let ptr_end = row_ptr.add(bounds.1 as usize * X_OFFSET);
 
             while ptr < ptr_end {
-                fill_pixel::<F, X_OFFSET>(&mut ptr, selection, &mut uv, uv_dx, metrics);
+                fill_pixel::<F, X_OFFSET>(&mut ptr, selection, &mut uv, uv_dx, uv_dx_half, metrics);
             }
         }
 
@@ -334,6 +365,7 @@ impl Fb {
             uv: &mut u32,
             uv_row: u32,
             uv_dx: u32,
+            uv_dx_half: u32,
             row_end: *mut u16,
             metrics: &Metrics,
         ) {
@@ -344,11 +376,12 @@ impl Fb {
                     selection,
                     *uv,
                     uv_dx,
+                    uv_dx_half,
                     metrics,
                 );
                 x.0 += dx.0;
                 x.1 += dx.1;
-                *uv = uv.wrapping_add(uv_row);
+                *uv = incr_by(*uv, uv_row);
                 // *y += 1;
                 *row_ptr = row_ptr.add(Y_OFFSET);
             }
@@ -357,30 +390,32 @@ impl Fb {
         let raster_start = metrics.raster_timer.start();
 
         let mut row_ptr = self.0.add(y as usize * Y_OFFSET) as _;
-        if a.y < c.y {
+        if a.y <= c.y {
             fill_half::<F, X_OFFSET, Y_OFFSET, WIDTH, HEIGHT>(
                 &mut row_ptr,
                 &mut x,
                 dx,
                 &mut selection,
-                &mut uv.0,
+                &mut uv,
                 uv_row.0,
                 uv_dx,
+                uv_dx_half,
                 self.0.add(a.y as usize * Y_OFFSET) as _,
                 metrics,
             );
             x.0 = Fp::from_i32(a.x);
             dx.0 = delta(Fp::from_i32(a.x), Fp::from_i32(c.x), c.y - a.y);
             uv_row.0 = to_combined_uv(uv_a.map2(uv_c, |uv_a, uv_c| delta(uv_a, uv_c, c.y - a.y)));
-            uv.0 = to_combined_uv(uv_a);
+            uv = to_combined_uv(uv_a);
             fill_half::<F, X_OFFSET, Y_OFFSET, WIDTH, HEIGHT>(
                 &mut row_ptr,
                 &mut x,
                 dx,
                 &mut selection,
-                &mut uv.0,
+                &mut uv,
                 uv_row.0,
                 uv_dx,
+                uv_dx_half,
                 self.0.add(c.y as usize * Y_OFFSET) as _,
                 metrics,
             );
@@ -390,23 +425,24 @@ impl Fb {
                 &mut x,
                 dx,
                 &mut selection,
-                &mut uv.0,
+                &mut uv,
                 uv_row.0,
                 uv_dx,
+                uv_dx_half,
                 self.0.add(c.y as usize * Y_OFFSET) as _,
                 metrics,
             );
             x.1 = Fp::from_i32(c.x);
             dx.1 = delta(Fp::from_i32(c.x), Fp::from_i32(a.x), a.y - c.y);
-            uv.1 = to_combined_uv(uv_c);
             fill_half::<F, X_OFFSET, Y_OFFSET, WIDTH, HEIGHT>(
                 &mut row_ptr,
                 &mut x,
                 dx,
                 &mut selection,
-                &mut uv.0,
+                &mut uv,
                 uv_row.0,
                 uv_dx,
+                uv_dx_half,
                 self.0.add(a.y as usize * Y_OFFSET) as _,
                 metrics,
             );

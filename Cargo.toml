@@ -36,6 +36,7 @@ wavefront = { git = "https://github.com/zesterer/wavefront.git", branch = "mtl-s
 vek.workspace = true
 image = "0.25.1"
 gba.workspace = true
+exoquant = "0.2"
 
 [workspace]
 members = ["common"]

@@ -54,12 +54,12 @@ pub struct ModelTri {
     pub a: ModelVert,
     pub b: ModelVert,
     pub c: ModelVert,
-    pub color: u16,
     pub norm: Vec3<i16>,
     pub min: Vec3<i16>,
     pub max: Vec3<i16>,
     pub tex_m0: u16,
     pub tex_m1: u16,
+    pub color: u16,
 }
 
 impl ModelTri {
@@ -79,12 +79,19 @@ pub struct AxisElem {
 #[derive(Copy, Clone, Debug, bytemuck::Zeroable, bytemuck::Pod)]
 #[repr(C)]
 pub struct Texture {
-    pub texels: [u16; Texture::DIM * Texture::DIM],
+    pub texels: [u8; Texture::DIM * Texture::DIM],
 }
 
 impl Texture {
     pub const DIM_L2: usize = 5;
     pub const DIM: usize = 1 << Self::DIM_L2;
+}
+
+#[derive(Copy, Clone, Debug, bytemuck::Zeroable, bytemuck::Pod)]
+#[repr(C)]
+pub struct ColorConstants {
+    pub sky: u8,
+    pub black: u8,
 }
 
 #[derive(Copy, Clone, Debug)]
@@ -151,11 +158,11 @@ pub mod stages {
 
     // stage!(Castle, 749, 868, 248, 9334);
     // stage!(Castle, 1029, 1370, 108, 11602);
-    stage!(Castle, 537, 829, 116, 9458);
+    stage!(Castle, 537, 829, 114, 9458);
     // stage!(Castle, 242, 304, 26, 1);
-    stage!(CastleInterior, 451, 682, 100, 4213);
+    stage!(CastleInterior, 252, 372, 64, 2637);
     // stage!(BobombBattlefield, 571, 962, 122, 12685);
-    stage!(BobombBattlefield, 488, 805, 128, 12602);
+    stage!(BobombBattlefield, 479, 791, 128, 12429);
 }
 
 pub struct Stage<'a> {
@@ -226,9 +233,33 @@ pub mod figures {
         Mario,
         points = 756,
         tris = 134,
-        texs = 32,
+        texs = 38,
         anims = 6,
         keyframes = 8,
+    );
+    figure!(
+        Goomba,
+        points = 25,
+        tris = 22,
+        texs = 8,
+        anims = 0,
+        keyframes = 0,
+    );
+    figure!(
+        Toad,
+        points = 56,
+        tris = 68,
+        texs = 22,
+        anims = 0,
+        keyframes = 0,
+    );
+    figure!(
+        Koopa,
+        points = 62,
+        tris = 80,
+        texs = 32,
+        anims = 0,
+        keyframes = 0,
     );
 }
 

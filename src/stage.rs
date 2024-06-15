@@ -8,21 +8,18 @@ pub enum StageId {
 }
 
 pub fn load(id: StageId) -> StageState {
-    #[repr(align(4))]
-    struct Align<T>(T);
-
     let data = match id {
         StageId::Castle => {
-            static DATA: Align<[u8; 330804]> =
+            static DATA: Align<[u8; 209972]> =
                 Align(*include_bytes!("../processed/castle_exterior.data"));
             bytemuck::from_bytes::<common::stages::Castle>(&DATA.0[..]).as_stage()
         }
         StageId::BobombBattlefield => {
-            static DATA: Align<[u8; 359790]> = Align(*include_bytes!("../processed/bob.data"));
+            static DATA: Align<[u8; 227394]> = Align(*include_bytes!("../processed/bob.data"));
             bytemuck::from_bytes::<common::stages::BobombBattlefield>(&DATA.0[..]).as_stage()
         }
         StageId::CastleInterior => {
-            static DATA: Align<[u8; 277328]> =
+            static DATA: Align<[u8; 113258]> =
                 Align(*include_bytes!("../processed/castle_interior.data"));
             bytemuck::from_bytes::<common::stages::CastleInterior>(&DATA.0[..]).as_stage()
         }
@@ -204,7 +201,7 @@ pub fn render(
                     })
                 }
             } else {
-                Fill::Flat(FlatFill(tri.color))
+                Fill::Flat(FlatFill(tri.color & 0xFF))
             };
 
             let clip_mask = a_clip | b_clip | c_clip;

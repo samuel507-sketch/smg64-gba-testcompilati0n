@@ -3,6 +3,9 @@ use super::*;
 #[derive(Copy, Clone)]
 pub enum FigureId {
     Mario,
+    Goomba,
+    Toad,
+    Koopa,
 }
 
 pub fn load(id: FigureId) -> Figure<'static> {
@@ -11,8 +14,20 @@ pub fn load(id: FigureId) -> Figure<'static> {
 
     match id {
         FigureId::Mario => {
-            static DATA: Align<[u8; 79028]> = Align(*include_bytes!("../processed/mario.data"));
+            static DATA: Align<[u8; 52404]> = Align(*include_bytes!("../processed/mario.data"));
             bytemuck::from_bytes::<common::figures::Mario>(&DATA.0[..]).as_figure()
+        }
+        FigureId::Goomba => {
+            static DATA: Align<[u8; 9796]> = Align(*include_bytes!("../processed/goomba.data"));
+            bytemuck::from_bytes::<common::figures::Goomba>(&DATA.0[..]).as_figure()
+        }
+        FigureId::Toad => {
+            static DATA: Align<[u8; 27352]> = Align(*include_bytes!("../processed/toad.data"));
+            bytemuck::from_bytes::<common::figures::Toad>(&DATA.0[..]).as_figure()
+        }
+        FigureId::Koopa => {
+            static DATA: Align<[u8; 38420]> = Align(*include_bytes!("../processed/koopa.data"));
+            bytemuck::from_bytes::<common::figures::Koopa>(&DATA.0[..]).as_figure()
         }
     }
 }
@@ -21,7 +36,7 @@ pub fn load(id: FigureId) -> Figure<'static> {
 #[inline(never)]
 pub fn render(
     figure: &Figure<'static>,
-    points: &[Vec3<Fp>],
+    get_point: impl Fn(usize) -> Vec3<Fp>,
     figure_transform: &Transform,
     cam_output: &CameraOutput,
     fb: Fb,
@@ -37,7 +52,7 @@ pub fn render(
         let tri = unsafe { &figure.tris.get_unchecked(e.tri_idx as usize) };
 
         let transform = |v: ModelVert| {
-            let mpos = *index(points, v.point as usize)
+            let mpos = get_point(v.point as usize)
                 // TODO: Don't hard-code scale
                 * Vec3::new(Fp::from_f32(0.075), Fp::from_f32(0.075), Fp::from_f32(0.07));
             metrics.points_transformed.count(1);

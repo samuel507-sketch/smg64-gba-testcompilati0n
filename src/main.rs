@@ -16,16 +16,20 @@ mod draw;
 mod figure;
 mod gfx;
 mod phys;
+mod scene;
 mod stage;
+mod ui;
 mod util;
 
 use crate::{
     camera::{Camera, CameraOutput},
-    draw::{Fb, Fill, FlatFill, TextureFill, Textures},
+    draw::{color_constants, Fb, Fill, FlatFill, TextureFill, Textures},
     figure::FigureId,
     phys::Player,
-    stage::StageId,
-    util::{index, GlobalState, Metrics},
+    scene::Scene,
+    stage::{StageId, StageState},
+    ui::Ui,
+    util::{index, Align, GlobalState, Metrics},
 };
 use common::{
     math::{recip, recip_clamped, Edge, Fp, Plane, Transform, Vertex},
@@ -56,15 +60,45 @@ macro_rules! logln {
     };
 }
 
+#[inline(never)]
+#[link_section = ".iwram"]
+fn memory_speedup() {
+    unsafe {
+        #[link_section = ".ewram"]
+        static EWRAM: GbaCell<u32> = GbaCell::new(0);
+
+        if (0..1024).all(|i| {
+            let val = 43u32.wrapping_mul(i);
+            EWRAM.get_ptr().write_volatile(val);
+            EWRAM.get_ptr().read_volatile() == val
+        }) {
+            logln!("Fast EWRAM detected, speeding up...");
+            (0x0400_0800 as *mut u32).write(0x0E000020);
+        } else {
+            logln!("Slow EWRAM detected, skipping speedup");
+        }
+
+        const UNIQUE: u32 = 0b11001100101010101111000011000011;
+        #[link_section = ".rodata"]
+        static ROM: u32 = UNIQUE;
+
+        if (0..1024).all(|i| (&ROM as *const u32).read_volatile() == UNIQUE) {
+            logln!("Fast ROM detected, speeding up...");
+            WAITCNT.write((WAITCNT.read() & 0b1111100000000000) | 0b0000011011011010);
+        } else {
+            logln!("Slow ROM detected, skipping speedup");
+        }
+    }
+}
+
 #[no_mangle]
 #[instruction_set(arm::a32)]
 extern "C" fn main() -> ! {
-    let mut metrics = Metrics::default();
+    memory_speedup();
 
     logln!("Starting...");
 
-    let mut current_stage = StageId::Castle;
-    let mut stage = stage::load(current_stage);
+    let mut metrics = Metrics::default();
 
     // Enable vblank
     DISPSTAT.write(DisplayStatus::new().with_irq_vblank(true));
@@ -78,15 +112,7 @@ extern "C" fn main() -> ! {
             .with_enabled(true),
     );
 
-    // Speed up cartridge memory
-    // TODO: Might not be portable
-    if true {
-        unsafe {
-            (0x0400_0800 as *mut u32).write(0x0E000020);
-            WAITCNT.write((WAITCNT.read() & 0b1111100000000000) | 0b0000011011011010);
-        }
-    }
-
+    /*
     if false {
         let mut i = 0i32;
         let mut last_frame = TIMER2_COUNT.read();
@@ -134,20 +160,21 @@ extern "C" fn main() -> ! {
             i += 1;
         }
     }
+    */
 
     let mut flip = true;
     let mut tick = 0;
     let mut last_frame = TIMER2_COUNT.read();
 
-    let mut camera = Camera::new(Vec3::new(
-        Fp::zero(),
-        Fp::from_f32(-10.0),
-        Fp::from_f32(4.0),
-    ));
+    draw::init_palette();
 
     let mut dt = Fp::from_f32(1.0 / 30.0); // Optimistic!
 
-    let mut player = Player::new();
+    let mut current_stage = StageId::Castle;
+    // SAFETY: Only called once
+    let scene = unsafe { Scene::global(current_stage) };
+    // SAFETY: Only called once
+    let ui = unsafe { Ui::global() };
 
     let mut last_keys = KEYINPUT.read();
 
@@ -167,47 +194,28 @@ extern "C" fn main() -> ! {
                     StageId::Castle => StageId::CastleInterior,
                     StageId::CastleInterior => StageId::BobombBattlefield,
                 };
-                stage = stage::load(current_stage);
-                player = Player::new();
+                scene.change(current_stage);
             }
 
             // Handle input
-            player.handle_input(&camera, dt, keys, keys_change);
+            scene
+                .player
+                .handle_input(&scene.camera, dt, keys, keys_change);
         }
         metrics.input_timer.stop(input_start);
 
         // Physics
         let phys_start = metrics.phys_timer.start();
-        {
-            player.tick(dt, &stage.data);
-
-            // Orient camera toward player
-            camera.ori.x = Fp::from_f32(
-                (camera.pos.x - player.pos.x)
-                    .to_f32()
-                    .atan2((player.pos.y - camera.pos.y).to_f32()),
-            );
-            let focus = player.pos.xy();
-            let dist_sq = (camera.pos.xy() - focus).magnitude_squared();
-            if dist_sq > Fp::from_f32(1.8.powi(2)) {
-                camera.pos = (focus + (camera.pos.xy() - focus).normalized() * Fp::from_f32(1.8))
-                    .with_z(camera.pos.z);
-            }
-            if dist_sq < Fp::from_f32(1.0.powi(2)) {
-                camera.pos = (focus + (camera.pos.xy() - focus).normalized() * Fp::from_f32(1.0))
-                    .with_z(camera.pos.z);
-            }
-            camera.pos.z = player.pos.z + Fp::from_f32(0.75) + dist_sq * Fp::from_f32(0.1);
-        }
+        scene.tick(dt);
         metrics.phys_timer.stop(phys_start);
 
         // Rendering
         let render_start = metrics.render_timer.start();
         {
-            let cam_output = camera.to_output();
+            let cam_output = scene.camera.to_output();
             flip = !flip;
 
-            BG2PA.write(const { Fixed::<i16, 8>::from_raw((256.0 * Fb::W as f32 / 240.0) as i16) });
+            BG2PA.write(const { Fixed::<i16, 8>::from_raw((256.0 * Fb::W as f32 / 120.0) as i16) });
             BG2PD.write(const { Fixed::<i16, 8>::from_raw((256.0 * Fb::H as f32 / 160.0) as i16) });
 
             let frame_idx = if cfg!(feature = "capture_frame") {
@@ -215,23 +223,36 @@ extern "C" fn main() -> ! {
             } else {
                 flip as usize
             };
-            let fb = Fb::new(VIDEO5_VRAM.get_frame(frame_idx).unwrap());
+            let fb = Fb::new(
+                VIDEO4_VRAM
+                    .get_frame(frame_idx)
+                    .unwrap()
+                    .into_block::<{ Fb::STRIDE * 160 }>()
+                    .as_mut_ptr()
+                    .cast(),
+            );
 
-            fb.clear(Color::CYAN);
+            fb.clear(color_constants().sky);
 
             #[cfg(feature = "capture_frame")]
             for _ in 0..2000000 {
                 black_box(());
             }
 
-            stage::render(&stage.data, stage.textures, &cam_output, fb, &metrics);
+            stage::render(
+                &scene.stage.data,
+                scene.stage.textures,
+                &cam_output,
+                fb,
+                &metrics,
+            );
 
             // player
             {
-                if let Some(floor_z) = player.floor_z {
+                if let Some(floor_z) = scene.player.floor_z {
                     let (shadow_pos, _) = cam_output.to_screen.transform_with_clip(Vec3 {
                         z: floor_z,
-                        ..player.pos
+                        ..scene.player.pos
                     });
                     fb.render_tri(
                         shadow_pos + Vec3::unit_y() * Fp::from_f32(0.5),
@@ -242,8 +263,8 @@ extern "C" fn main() -> ! {
                         Vec2::zero(), // TODO
                         // TODO: Generate clip mask
                         0,
-                        Fill::Flat(FlatFill(Color::BLACK.0)),
-                        Color::BLACK.0,
+                        Fill::Flat(FlatFill(color_constants().black as u16)),
+                        color_constants().black as u16,
                         &metrics,
                     );
                 }
@@ -251,30 +272,52 @@ extern "C" fn main() -> ! {
                 let player_figure = figure::load(FigureId::Mario);
                 figure::render(
                     &player_figure,
-                    &player.points,
-                    &player.transform,
+                    |idx| *index(&scene.player.points, idx),
+                    &scene.player.transform,
                     &cam_output,
                     fb,
                     &metrics,
                 );
             }
 
-            // Select mode 5, then flip the display buffer
+            if false {
+                for (i, id) in [FigureId::Goomba, FigureId::Toad, FigureId::Koopa]
+                    .into_iter()
+                    .enumerate()
+                {
+                    let figure = figure::load(id);
+                    figure::render(
+                        &figure,
+                        |idx| index(figure.points, idx).pos_fixed(),
+                        &Transform::identity()
+                            .with_offset(Vec3::unit_x() * Fp::from_i32(i as i32 * 1))
+                            .with_offset(Vec3::unit_z() * Fp::from_i32(3)),
+                        &cam_output,
+                        fb,
+                        &metrics,
+                    );
+                }
+            }
+
+            // Select graphics mode, then flip the display buffer
             DISPCNT.write(
                 DisplayControl::new()
-                    .with_video_mode(VideoMode::_5)
-                    .with_show_frame1(flip)
-                    .with_show_bg2(true),
+                    .with_video_mode(VideoMode::_4)
+                    .with_show_obj(true)
+                    .with_show_bg2(true)
+                    .with_show_frame1(flip),
             );
             BG2X.write(Fixed::<i32, 8>::from_raw(0));
         }
         metrics.render_timer.stop(render_start);
 
         let frame_end = black_box(TIMER2_COUNT.read());
+        let fps =
+            Fp::from_i32(16_780_000 / 1024) / frame_end.saturating_sub(last_frame).max(1) as i32;
+        ui.update(fps);
+
         if tick % 8 == 0 {
-            let fps =
-                (16_780_000 / 1024) as f32 / frame_end.saturating_sub(last_frame).max(1) as f32;
-            logln!("fps = {fps:.2}");
+            logln!("fps = {:.2}", fps.to_f32());
             metrics.display();
         }
         tick += 1;

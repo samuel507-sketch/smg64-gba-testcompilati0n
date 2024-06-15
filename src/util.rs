@@ -164,6 +164,9 @@ impl Metrics {
     }
 }
 
+#[repr(align(4))]
+pub struct Align<T>(pub T);
+
 /// A generic way to encapsulate a mutable buffer as global state.
 ///
 /// # Example
