@@ -72,38 +72,41 @@ macro_rules! logln {
 #[link_section = ".iwram"]
 fn memory_speedup() {
     const EWRAM_SPEEDUP: bool = false;
-    const ROM_SPEEDUP: bool = false;
+    const ROM_SPEEDUP: bool = true;
 
     unsafe {
-        #[link_section = ".ewram"]
-        static EWRAM: GbaCell<u32> = GbaCell::new(0);
+        if EWRAM_SPEEDUP {
+            #[link_section = ".ewram"]
+            static EWRAM: GbaCell<u32> = GbaCell::new(0);
 
-        const EWRAM_SWITCH: *mut u32 = 0x0400_0800 as *mut u32;
-        let old_ewram_cfg = EWRAM_SWITCH.read();
-        EWRAM_SWITCH.write(0x0E000020);
-        if (0..1024).all(|i| {
-            let val = 43u32.wrapping_mul(i);
-            EWRAM.get_ptr().write_volatile(val);
-            EWRAM.get_ptr().read_volatile() == val
-        }) && EWRAM_SPEEDUP
-        {
-            logln!("Fast EWRAM detected, speeding up...");
-        } else {
-            EWRAM_SWITCH.write(old_ewram_cfg);
-            logln!("Slow EWRAM detected, skipping speedup");
+            const EWRAM_SWITCH: *mut u32 = 0x0400_0800 as *mut u32;
+            let old_ewram_cfg = EWRAM_SWITCH.read();
+            EWRAM_SWITCH.write(0x0E000020);
+            if (0..1024).all(|i| {
+                let val = 43u32.wrapping_mul(i);
+                EWRAM.get_ptr().write_volatile(val);
+                EWRAM.get_ptr().read_volatile() == val
+            }) {
+                logln!("Fast EWRAM detected, speeding up...");
+            } else {
+                EWRAM_SWITCH.write(old_ewram_cfg);
+                logln!("Slow EWRAM detected, skipping speedup");
+            }
         }
 
-        const UNIQUE: u32 = 0b11001100101010101111000011000011;
-        #[link_section = ".rodata"]
-        static ROM: u32 = UNIQUE;
+        if ROM_SPEEDUP {
+            const UNIQUE: u32 = 0b11001100101010101111000011000011;
+            #[link_section = ".rodata"]
+            static ROM: u32 = UNIQUE;
 
-        let old_rom_cfg = WAITCNT.read();
-        WAITCNT.write((WAITCNT.read() & 0b1111100000000000) | 0b0000011011011010);
-        if (0..1024).all(|i| (&ROM as *const u32).read_volatile() == UNIQUE) && ROM_SPEEDUP {
-            logln!("Fast ROM detected, speeding up...");
-        } else {
-            WAITCNT.write(old_rom_cfg);
-            logln!("Slow ROM detected, skipping speedup");
+            let old_rom_cfg = WAITCNT.read();
+            WAITCNT.write((WAITCNT.read() & 0b1111100000000000) | 0b0000011011011010);
+            if (0..1024).all(|i| (&ROM as *const u32).read_volatile() == UNIQUE) {
+                logln!("Fast ROM detected, speeding up...");
+            } else {
+                WAITCNT.write(old_rom_cfg);
+                logln!("Slow ROM detected, skipping speedup");
+            }
         }
     }
 }

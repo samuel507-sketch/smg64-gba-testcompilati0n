@@ -673,6 +673,7 @@ fn main() {
             ["mario-crouch-0.obj"],
             ["mario-longjump-0.obj"],
             ["mario-dive-0.obj"],
+            ["mario-flip-0.obj"],
         ],
     );
     process_figure!(

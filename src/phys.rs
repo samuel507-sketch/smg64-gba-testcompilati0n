@@ -199,7 +199,9 @@ impl Player {
                     Fp::zero()
                 })
                 .rotated_y(if self.on_ground && self.action.is_none() {
-                    self.turn_rate.clamp(Fp::from_f32(-0.4), Fp::from_f32(0.4)) * Fp::from_f32(0.5)
+                    self.turn_rate
+                        .clamp(Fp::from_f32(-0.65), Fp::from_f32(0.65))
+                        * Fp::from_f32(0.5)
                 } else {
                     Fp::zero()
                 })
@@ -219,7 +221,7 @@ impl Player {
             Some(Action::Jump) => (figure.anims[2], 0),
             Some(Action::LongJump) => (figure.anims[4], 0),
             Some(Action::Dive) => (figure.anims[5], 0),
-            Some(Action::FlipJump) => (figure.anims[3], 0),
+            Some(Action::FlipJump) => (figure.anims[6], 0),
             Some(Action::BackFlip) => (figure.anims[5], 0),
             None if self.on_ground => {
                 if self.crouching {

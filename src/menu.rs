@@ -120,7 +120,7 @@ impl Menu {
                             Some(vd * 2 / 3)
                         }
                     } else {
-                        Some(32)
+                        Some(48)
                     };
                 }
                 _ => unreachable!(),
