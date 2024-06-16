@@ -121,10 +121,16 @@ impl<'a, const ALPHA: bool, const DOUBLE: bool> Filler for TextureFill<'a, ALPHA
 
         if tx0 > 0 || !ALPHA {
             if DOUBLE {
-                let tx1 = core::mem::transmute::<_, u32>(load_offset(
+                let mut tx1 = core::mem::transmute::<_, u32>(load_offset(
                     *selection,
                     half_uv_idx_bytes as u32,
                 )) as u8;
+
+                // Edge case: when the second texel is transparent, just reuse the first texel
+                if tx1 == 0 && ALPHA {
+                    tx1 = tx0;
+                }
+
                 px.write(tx0 as u16 | ((tx1 as u16) << 8));
             } else {
                 px.cast::<u8>().write(tx0);
