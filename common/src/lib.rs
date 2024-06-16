@@ -185,7 +185,9 @@ impl<'a> Stage<'a> {
     pub const GRID_SCALE: i32 = 2;
 
     pub fn tris_at(&self, pos: Vec2<Fp>) -> impl ExactSizeIterator<Item = &ModelTri> {
-        let pos = pos.map(|e| (e.int() / Self::GRID_SCALE + 32) as usize);
+        // TODO: Don't use a border. Instead, have this method accept an AABR
+        let pos = pos
+            .map(|e| ((e + Fp::from_i32(Self::GRID_SCALE * 32)).int() / Self::GRID_SCALE) as usize);
         let range = self.grid[pos.y][pos.x];
         self.grid_tris[range.0 as usize..range.1 as usize]
             .iter()

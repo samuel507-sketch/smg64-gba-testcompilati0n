@@ -67,17 +67,33 @@ pub fn render(
 
         let fill = if config.figure_textures {
             if tri.color & 0x8000 != 0 {
-                Fill::TextureAlpha(TextureFill {
-                    textures,
-                    m0: tri.tex_m0 as usize,
-                    m1: tri.tex_m1 as usize,
-                })
+                if config.double_hres {
+                    Fill::TextureAlphaDouble(TextureFill {
+                        textures,
+                        m0: tri.tex_m0 as usize,
+                        m1: tri.tex_m1 as usize,
+                    })
+                } else {
+                    Fill::TextureAlpha(TextureFill {
+                        textures,
+                        m0: tri.tex_m0 as usize,
+                        m1: tri.tex_m1 as usize,
+                    })
+                }
             } else {
-                Fill::Texture(TextureFill {
-                    textures,
-                    m0: tri.tex_m0 as usize,
-                    m1: tri.tex_m1 as usize,
-                })
+                if config.double_hres {
+                    Fill::TextureDouble(TextureFill {
+                        textures,
+                        m0: tri.tex_m0 as usize,
+                        m1: tri.tex_m1 as usize,
+                    })
+                } else {
+                    Fill::Texture(TextureFill {
+                        textures,
+                        m0: tri.tex_m0 as usize,
+                        m1: tri.tex_m1 as usize,
+                    })
+                }
             }
         } else {
             Fill::Flat(FlatFill(tri.color))

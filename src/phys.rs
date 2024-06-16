@@ -3,9 +3,9 @@ use super::*;
 const POINTS: usize = 84;
 
 #[derive(Copy, Clone, PartialEq)]
-enum JumpKind {
-    Normal,
-    Long,
+enum Action {
+    Jump,
+    LongJump,
     Dive,
 }
 
@@ -15,7 +15,7 @@ pub struct Player {
     pub vel: Vec3<Fp>,
     pub ori: Vec3<Fp>,
     anim_time: Fp,
-    jump_kind: Option<JumpKind>,
+    action: Option<Action>,
 
     // Output
     pub floor_z: Option<Fp>,
@@ -36,7 +36,7 @@ impl Player {
             vel: Vec3::zero(),
             ori: Vec3::zero(),
             anim_time: Fp::zero(),
-            jump_kind: None,
+            action: None,
 
             floor_z: None,
             on_ground: false,
@@ -67,11 +67,13 @@ impl Player {
 
         // Collide with surfaces
         self.on_ground = false;
+        let new_pos = self.pos;
         for tri in stage.tris_at(self.pos.xy()) {
             if let Some((snap_dist, old_snap_dist)) =
-                tri_snap_at(self.old_pos, self.pos, foot, mid, stage, tri)
+                tri_snap_at(self.old_pos, new_pos, foot, mid, stage, tri)
             {
                 let is_floor = tri.norm_fixed().z > Fp::from_f32(0.75) && self.vel.z <= Fp::zero();
+                let is_slope = tri.norm_fixed().z > Fp::from_f32(0.2) && self.vel.z <= Fp::zero();
                 let snap_threshold = if is_floor {
                     Fp::from_f32(-0.15)
                 } else {
@@ -81,12 +83,20 @@ impl Player {
                 // Only push out of the triangle if we were in front of it previously and are now behind it
                 if snap_dist >= snap_threshold && old_snap_dist <= Fp::zero()
                     // Only push out of the triangle if we are moving into it
-                    && (is_floor || (self.pos - self.old_pos).dot(tri.norm_fixed()) <= Fp::zero())
+                    && (is_floor || (new_pos - self.old_pos).dot(tri.norm_fixed()) <= Fp::zero())
                 {
                     self.pos += tri.norm_fixed() * snap_dist;
                     if is_floor {
                         self.vel.z = self.vel.z.max(Fp::zero());
                         self.on_ground = true;
+                    } else if is_slope {
+                        // TODO: Slide
+                        self.action = Some(Action::Dive);
+                    }
+
+                    if self.is_sliding() {
+                        self.vel +=
+                            tri.norm_fixed().xy().with_z(Fp::zero()) * Fp::from_f32(20.0) * dt;
                     }
                 }
             }
@@ -101,25 +111,31 @@ impl Player {
             .max();
 
         // Apply friction
-        let friction = if self.on_ground {
-            0.0005f32
-        } else {
-            match self.jump_kind {
-                Some(JumpKind::Normal) => 0.2,
-                Some(JumpKind::Long) => 0.1,
-                Some(JumpKind::Dive) => 0.2,
-                None => 0.2,
-            }
+        let friction = match self.action {
+            _ if !self.on_ground => 0.3,
+            Some(Action::Jump) => 0.2,
+            Some(Action::LongJump) => 0.1,
+            Some(Action::Dive) => 0.2,
+            None => 0.0005f32,
         };
         self.vel *= Vec2::broadcast(Fp::from_f32(friction.powf(dt.to_f32()))).with_z(Fp::one());
+        // To avoid precision issues, snap small velocities to zero
+        if self.vel.xy().magnitude_squared() < Fp::from_f32(0.025) {
+            self.vel = Vec2::zero().with_z(self.vel.z);
+        }
         // Apply gravity
         if !self.on_ground {
             self.vel.z = (self.vel.z - Fp::from_f32(12.0) * dt).max(Fp::from_f32(-10.0));
         }
 
-        // Reset jump
+        // Reset actions
         if self.on_ground {
-            self.jump_kind = None;
+            self.action = match self.action {
+                Some(Action::Jump) => None,
+                Some(Action::LongJump) => None,
+                Some(Action::Dive) if self.vel.magnitude_squared() < Fp::from_f32(0.1) => None,
+                action => action,
+            };
         }
 
         // Lerp orientation
@@ -149,13 +165,17 @@ impl Player {
         self.animate(dt);
     }
 
+    fn is_sliding(&self) -> bool {
+        matches!(self.action, Some(Action::Dive))
+    }
+
     #[link_section = ".fast_text"]
     #[inline(never)]
     pub fn animate(&mut self, dt: Fp) {
         // Set up model transform
         self.transform = Transform {
             mat: vek::row_major::Mat3::identity()
-                .rotated_x(if self.jump_kind == Some(JumpKind::Dive) {
+                .rotated_x(if self.action == Some(Action::Dive) {
                     self.vel.z * Fp::from_f32(0.1)
                 } else {
                     Fp::zero()
@@ -168,19 +188,20 @@ impl Player {
         self.anim_time += dt * self.vel.xy().magnitude_squared().sqrt() * Fp::from_f32(0.5);
 
         let figure = figure::load(FigureId::Mario);
-        let (anim, frame) = if !self.on_ground {
-            match self.jump_kind {
-                Some(JumpKind::Normal) => (figure.anims[2], 0),
-                Some(JumpKind::Long) => (figure.anims[4], 0),
-                Some(JumpKind::Dive) => (figure.anims[5], 0),
-                None => (figure.anims[2], 0),
+        let (anim, frame) = match self.action {
+            Some(Action::Jump) => (figure.anims[2], 0),
+            Some(Action::LongJump) => (figure.anims[4], 0),
+            Some(Action::Dive) => (figure.anims[5], 0),
+            None if self.on_ground => {
+                if self.crouching {
+                    (figure.anims[3], 0)
+                } else if self.vel.magnitude_squared() > Fp::from_f32(0.1) {
+                    (figure.anims[1], (self.anim_time.shl(3).int() % 4 - 2).abs())
+                } else {
+                    (figure.anims[0], 0)
+                }
             }
-        } else if self.crouching {
-            (figure.anims[3], 0)
-        } else if self.vel.magnitude_squared() > Fp::from_f32(0.1) {
-            (figure.anims[1], (self.anim_time.shl(3).int() % 4 - 2).abs())
-        } else {
-            (figure.anims[0], 0)
+            None => (figure.anims[2], 0),
         };
         let point_range = figure.keyframes[anim.0 as usize + frame as usize];
         for i in 0..POINTS {
@@ -194,26 +215,29 @@ impl Player {
     pub fn handle_input(&mut self, camera: &Camera, dt: Fp, keys: KeyInput, keys_change: KeyInput) {
         // Jumping
         if keys_change.a() && self.on_ground {
-            self.jump_kind =
+            self.action =
                 if self.crouching && self.vel.xy().magnitude_squared() > Fp::from_f32(0.025) {
                     self.vel =
                         (self.vel.xy().normalized() * Fp::from_f32(8.0)).with_z(Fp::from_f32(4.0));
-                    Some(JumpKind::Long)
+                    Some(Action::LongJump)
                 } else {
                     self.vel.z = Fp::from_f32(3.5);
-                    Some(JumpKind::Normal)
+                    Some(Action::Jump)
                 };
-        } else if keys.a() && self.jump_kind == Some(JumpKind::Normal) && self.vel.z > Fp::zero() {
+        } else if keys.a() && self.action == Some(Action::Jump) && self.vel.z > Fp::zero() {
             self.vel.z += Fp::from_f32(6.0) * dt;
         }
 
-        // Diving
-        if keys_change.l()
-            && (self.on_ground || matches!(self.jump_kind, None | Some(JumpKind::Normal)))
+        if keys_change.l() && matches!(self.action, Some(Action::Dive)) && self.on_ground {
+            // Cancel dive
+            self.action = None;
+        } else if keys_change.l()
+            && matches!(self.action, None | Some(Action::Jump))
             && self.vel.xy().magnitude_squared() > Fp::from_f32(0.5)
         {
-            self.jump_kind = Some(JumpKind::Dive);
-            self.vel = (self.vel.xy().normalized() * Fp::from_f32(7.5)).with_z(Fp::from_f32(2.5));
+            // Diving
+            self.action = Some(Action::Dive);
+            self.vel = (self.vel.xy().normalized() * Fp::from_f32(6.5)).with_z(Fp::from_f32(1.5));
         }
 
         self.crouching = self.on_ground && keys.r();
@@ -225,15 +249,13 @@ impl Player {
             );
             let dir_y = (camera.ori.x.to_f32().sin(), -camera.ori.x.to_f32().cos());
 
-            let force = if self.on_ground {
-                Fp::from_f32(20.0)
-            } else {
-                match self.jump_kind {
-                    Some(JumpKind::Normal) => Fp::from_f32(3.5),
-                    Some(JumpKind::Long) => Fp::from_f32(6.0),
-                    Some(JumpKind::Dive) => Fp::from_f32(4.0),
-                    None => Fp::from_f32(5.0),
-                }
+            let force = match self.action {
+                Some(Action::Jump) => Fp::from_f32(3.5),
+                Some(Action::LongJump) => Fp::from_f32(6.0),
+                Some(Action::Dive) if self.on_ground => Fp::from_f32(1.0),
+                Some(Action::Dive) => Fp::from_f32(4.0),
+                None if self.on_ground => Fp::from_f32(20.0),
+                None => Fp::from_f32(5.0),
             };
             let amount_x =
                 Fp::from_f32(keys.left() as i32 as f32 - keys.right() as i32 as f32) * force * dt;

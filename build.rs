@@ -313,9 +313,8 @@ impl ModelData {
 
                 let grid_pos = |e: usize| e as f32;
                 let grid_cell = Aabr {
-                    min: (Vec2::new(i, j).map(grid_pos) - 32.0) * Stage::GRID_SCALE as f32 - border,
-                    max: (Vec2::new(i + 1, j + 1).map(grid_pos) - 32.0) * Stage::GRID_SCALE as f32
-                        + border,
+                    min: (Vec2::new(i, j).map(grid_pos) - 32.0) * Stage::GRID_SCALE as f32,
+                    max: (Vec2::new(i + 1, j + 1).map(grid_pos) - 32.0) * Stage::GRID_SCALE as f32,
                 };
 
                 let tri_start = tri_ids.len();
@@ -326,12 +325,12 @@ impl ModelData {
                             Vec2::min(vert_pos(tri.a), vert_pos(tri.b)),
                             vert_pos(tri.c),
                         )
-                        .map(|e| e.to_f32()),
+                        .map(|e| e.to_f32() - border),
                         max: Vec2::<Fp>::max(
                             Vec2::max(vert_pos(tri.a), vert_pos(tri.b)),
                             vert_pos(tri.c),
                         )
-                        .map(|e| e.to_f32()),
+                        .map(|e| e.to_f32() + border),
                     });
                     if in_cell {
                         tri_ids.push(tri_idx as u16);

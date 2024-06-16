@@ -1,5 +1,7 @@
 use super::*;
 
+use core::cell::Cell;
+
 #[cfg(feature = "counters")]
 #[derive(Default)]
 pub struct Counter(Cell<usize>);
