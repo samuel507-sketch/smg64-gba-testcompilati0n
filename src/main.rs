@@ -75,14 +75,17 @@ fn memory_speedup() {
         #[link_section = ".ewram"]
         static EWRAM: GbaCell<u32> = GbaCell::new(0);
 
+        const EWRAM_SWITCH: *mut u32 = 0x0400_0800 as *mut u32;
+        let old_ewram_cfg = EWRAM_SWITCH.read();
+        EWRAM_SWITCH.write(0x0E000020);
         if (0..1024).all(|i| {
             let val = 43u32.wrapping_mul(i);
             EWRAM.get_ptr().write_volatile(val);
             EWRAM.get_ptr().read_volatile() == val
         }) {
             logln!("Fast EWRAM detected, speeding up...");
-            (0x0400_0800 as *mut u32).write(0x0E000020);
         } else {
+            EWRAM_SWITCH.write(old_ewram_cfg);
             logln!("Slow EWRAM detected, skipping speedup");
         }
 
@@ -90,10 +93,12 @@ fn memory_speedup() {
         #[link_section = ".rodata"]
         static ROM: u32 = UNIQUE;
 
+        let old_rom_cfg = WAITCNT.read();
+        WAITCNT.write((WAITCNT.read() & 0b1111100000000000) | 0b0000011011011010);
         if (0..1024).all(|i| (&ROM as *const u32).read_volatile() == UNIQUE) {
             logln!("Fast ROM detected, speeding up...");
-            WAITCNT.write((WAITCNT.read() & 0b1111100000000000) | 0b0000011011011010);
         } else {
+            WAITCNT.write(old_rom_cfg);
             logln!("Slow ROM detected, skipping speedup");
         }
     }
@@ -372,7 +377,8 @@ extern "C" fn main() -> ! {
             // Fixed-point requires left shift of 8
             // So, right shift of 24 - 8 - 10 = 16
             dt = (Fp::from_i32((frame_end - last_frame) as i32 >> 6) / Fp::from_i32(256))
-                .min(Fp::from_f32(1.0 / 8.0));
+                .min(Fp::from_f32(1.0 / 8.0))
+                * Fp::from_f32(config.game_speed);
         }
 
         last_frame = frame_end;

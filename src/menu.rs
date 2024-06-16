@@ -50,6 +50,7 @@ impl Menu {
                 Text::<24>::from_args(format_args!("Enable dual texturing"))
             },
             Text::<24>::from_args(format_args!("Resolution ({})", config.screen_height)),
+            Text::<24>::from_args(format_args!("Game speed ({}x)", config.game_speed)),
         ];
 
         let items = match self.menu {
@@ -59,7 +60,7 @@ impl Menu {
         };
 
         for (i, item) in items.iter().enumerate() {
-            let pos = Vec2::new(16, 32 + i as i16 * 12);
+            let pos = Vec2::new(16, 32 + i as i16 * 9);
             if i == self.current_idx {
                 ui.add_element(UiElement { pos, tile: b'>' });
             }
@@ -97,6 +98,13 @@ impl Menu {
                         config.screen_height = 80;
                     } else {
                         config.screen_height *= 2;
+                    }
+                }
+                (MENU_OPTIONS, 7) => {
+                    if config.game_speed <= 0.2 {
+                        config.game_speed = 4.0;
+                    } else {
+                        config.game_speed *= 0.5;
                     }
                 }
                 _ => unreachable!(),

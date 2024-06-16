@@ -72,8 +72,10 @@ impl Ui {
     }
 
     pub fn add_element(&mut self, element: UiElement) {
-        self.elements[self.element_count] = element;
-        self.element_count += 1;
+        if self.element_count < MAX_ELEMENTS {
+            self.elements[self.element_count] = element;
+            self.element_count += 1;
+        }
     }
 
     pub fn update(&mut self) {
@@ -135,7 +137,7 @@ impl<const N: usize> Text<N> {
             // Don't need to draw whitespace!
             if tile != b' ' {
                 Some(UiElement {
-                    pos: pos + Vec2::new(i as i16 * 8, 0),
+                    pos: pos + Vec2::new(i as i16 * 7, 0),
                     tile,
                 })
             } else {

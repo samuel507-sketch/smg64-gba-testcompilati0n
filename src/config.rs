@@ -7,6 +7,7 @@ pub struct Config {
     pub show_pos: bool,
     pub double_hres: bool,
     pub screen_height: usize,
+    pub game_speed: f32,
 }
 
 impl Default for Config {
@@ -18,6 +19,7 @@ impl Default for Config {
             show_pos: false,
             double_hres: false,
             screen_height: 80,
+            game_speed: 1.0,
         }
     }
 }
