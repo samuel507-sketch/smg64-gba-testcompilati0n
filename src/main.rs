@@ -5,7 +5,8 @@
     inline_const,
     cell_update,
     generic_arg_infer,
-    cfg_target_compact
+    cfg_target_compact,
+    let_chains
 )]
 #![allow(incomplete_features, internal_features)]
 #![no_std]

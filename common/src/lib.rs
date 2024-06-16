@@ -240,11 +240,11 @@ pub mod figures {
 
     figure!(
         Mario,
-        points = 840,
+        points = 1008,
         tris = 134,
         texs = 38,
-        anims = 7,
-        keyframes = 9,
+        anims = 9,
+        keyframes = 11,
     );
     figure!(
         Goomba,
