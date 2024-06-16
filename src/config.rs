@@ -8,6 +8,7 @@ pub struct Config {
     pub double_hres: bool,
     pub screen_height: usize,
     pub game_speed: f32,
+    pub view_distance: Option<i32>,
 }
 
 impl Default for Config {
@@ -20,6 +21,7 @@ impl Default for Config {
             double_hres: false,
             screen_height: 80,
             game_speed: 1.0,
+            view_distance: None,
         }
     }
 }

@@ -148,7 +148,7 @@ impl<const N: usize> Text<N> {
 
     #[track_caller]
     fn write_byte(&mut self, c: u8) {
-        self.1[self.0] = if (b' '..=b'~').contains(&c) { c } else { b'?' };
+        self.1[self.0] = c;
         self.0 += 1;
     }
 }

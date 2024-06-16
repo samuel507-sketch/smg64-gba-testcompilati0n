@@ -71,6 +71,9 @@ macro_rules! logln {
 #[inline(never)]
 #[link_section = ".iwram"]
 fn memory_speedup() {
+    const EWRAM_SPEEDUP: bool = false;
+    const ROM_SPEEDUP: bool = false;
+
     unsafe {
         #[link_section = ".ewram"]
         static EWRAM: GbaCell<u32> = GbaCell::new(0);
@@ -82,7 +85,8 @@ fn memory_speedup() {
             let val = 43u32.wrapping_mul(i);
             EWRAM.get_ptr().write_volatile(val);
             EWRAM.get_ptr().read_volatile() == val
-        }) {
+        }) && EWRAM_SPEEDUP
+        {
             logln!("Fast EWRAM detected, speeding up...");
         } else {
             EWRAM_SWITCH.write(old_ewram_cfg);
@@ -95,7 +99,7 @@ fn memory_speedup() {
 
         let old_rom_cfg = WAITCNT.read();
         WAITCNT.write((WAITCNT.read() & 0b1111100000000000) | 0b0000011011011010);
-        if (0..1024).all(|i| (&ROM as *const u32).read_volatile() == UNIQUE) {
+        if (0..1024).all(|i| (&ROM as *const u32).read_volatile() == UNIQUE) && ROM_SPEEDUP {
             logln!("Fast ROM detected, speeding up...");
         } else {
             WAITCNT.write(old_rom_cfg);

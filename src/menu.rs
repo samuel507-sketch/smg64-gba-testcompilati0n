@@ -25,32 +25,37 @@ impl Menu {
         let option_items = [
             Text::<24>::from_args(format_args!("Back")),
             if config.stage_textures {
-                Text::<24>::from_args(format_args!("Disable stage textures"))
+                Text::<24>::from_args(format_args!("\x1E Stage textures"))
             } else {
-                Text::<24>::from_args(format_args!("Enable stage textures"))
+                Text::<24>::from_args(format_args!("\x1D Stage textures"))
             },
             if config.figure_textures {
-                Text::<24>::from_args(format_args!("Disable figure textures"))
+                Text::<24>::from_args(format_args!("\x1E Figure textures"))
             } else {
-                Text::<24>::from_args(format_args!("Enable figure textures"))
+                Text::<24>::from_args(format_args!("\x1D Figure textures"))
             },
             if config.show_fps {
-                Text::<24>::from_args(format_args!("Hide FPS"))
+                Text::<24>::from_args(format_args!("\x1D FPS"))
             } else {
-                Text::<24>::from_args(format_args!("Show FPS"))
+                Text::<24>::from_args(format_args!("\x1E FPS"))
             },
             if config.show_pos {
-                Text::<24>::from_args(format_args!("Hide position"))
+                Text::<24>::from_args(format_args!("\x1D Position"))
             } else {
-                Text::<24>::from_args(format_args!("Show position"))
+                Text::<24>::from_args(format_args!("\x1E Position"))
             },
             if config.double_hres {
-                Text::<24>::from_args(format_args!("Disable dual texturing"))
+                Text::<24>::from_args(format_args!("\x1D Dual texturing"))
             } else {
-                Text::<24>::from_args(format_args!("Enable dual texturing"))
+                Text::<24>::from_args(format_args!("\x1E Dual texturing"))
             },
             Text::<24>::from_args(format_args!("Resolution ({})", config.screen_height)),
-            Text::<24>::from_args(format_args!("Game speed ({}x)", config.game_speed)),
+            Text::<24>::from_args(format_args!("Speed ({}x)", config.game_speed)),
+            if let Some(vd) = config.view_distance {
+                Text::<24>::from_args(format_args!("View distance ({})", vd))
+            } else {
+                Text::<24>::from_args(format_args!("View distance (uncapped)"))
+            },
         ];
 
         let items = match self.menu {
@@ -106,6 +111,17 @@ impl Menu {
                     } else {
                         config.game_speed *= 0.5;
                     }
+                }
+                (MENU_OPTIONS, 8) => {
+                    config.view_distance = if let Some(vd) = config.view_distance {
+                        if vd < 8 {
+                            None
+                        } else {
+                            Some(vd * 2 / 3)
+                        }
+                    } else {
+                        Some(32)
+                    };
                 }
                 _ => unreachable!(),
             }

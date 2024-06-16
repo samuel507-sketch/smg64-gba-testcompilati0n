@@ -41,8 +41,6 @@ pub struct StageState {
     pub data: Stage<'static>,
 }
 
-const VIEW_DISTANCE: Option<i32> = None;
-
 #[link_section = ".fast_text"]
 #[inline(never)]
 pub fn render(
@@ -98,17 +96,20 @@ pub fn render(
             index(&stage.points, tri.c.point as usize).pos_fixed(),
         );
 
-        let in_range = |p: Vec3<Fp>| {
-            VIEW_DISTANCE.map_or(true, |vd| {
-                p.xy().distance_squared(cam_output.camera.pos.xy()) < Fp::from_i32(vd.pow(2))
-            })
-        };
-
-        // Cull the triangle if we're behind it or out of range
-        if (a - cam_output.camera.pos).dot(tri.norm_fixed()) > Fp::zero()
-            || !(in_range(a) || in_range(b) || in_range(c))
-        {
+        // Cull the triangle if we're behind it
+        if (a - cam_output.camera.pos).dot(tri.norm_fixed()) > Fp::zero() {
             continue;
+        }
+
+        // Cull the triangle if we're out of range
+        if let Some(vd) = config.view_distance {
+            let in_range = |vd: i32, p: Vec3<Fp>| {
+                p.xy().distance_squared(cam_output.camera.pos.xy()) < Fp::from_i32(vd.pow(2))
+            };
+
+            if !(in_range(vd, a) || in_range(vd, b) || in_range(vd, c)) {
+                continue;
+            }
         }
 
         unsafe {
