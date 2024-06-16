@@ -209,7 +209,7 @@ impl Player {
 
         // Diving
         if keys_change.l()
-            && (self.on_ground || self.jump_kind == Some(JumpKind::Normal))
+            && (self.on_ground || matches!(self.jump_kind, None | Some(JumpKind::Normal)))
             && self.vel.xy().magnitude_squared() > Fp::from_f32(0.5)
         {
             self.jump_kind = Some(JumpKind::Dive);

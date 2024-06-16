@@ -5,7 +5,7 @@ extern crate std;
 use common::{
     figures::{Goomba, Koopa, Mario, Toad},
     math::Fp,
-    stages::{BobombBattlefield, Castle, CastleInterior},
+    stages::{BobombBattlefield, Castle, CastleInterior, CoolCoolMountain},
     AxisElem, ColorConstants, ModelPoint, ModelTri, ModelVert, OrderedAxes, Stage, Texture,
 };
 
@@ -106,14 +106,15 @@ impl ModelData {
                                 };
 
                                 let mut col = Vec3::<f32>::zero();
+                                let mut samples = 0;
                                 for l in -mip..mip + 1 {
                                     for k in -mip..mip + 1 {
                                         // TODO: Take transparency into account here!
-                                        col +=
-                                            Vec4::<u8>::from(px_at(i as isize + k, j as isize + l))
-                                                .xyz()
-                                                .as_()
-                                                / (mip * 2 + 1).pow(2) as f32;
+                                        let px = px_at(i as isize + k, j as isize + l);
+                                        if px[3] >= 128 {
+                                            col += Vec4::<u8>::from(px).xyz().as_();
+                                            samples += 1;
+                                        }
                                     }
                                 }
                                 let transparent = px_at(i as isize, j as isize)[3] < 128;
@@ -122,7 +123,7 @@ impl ModelData {
                                     tex_transparent = true;
                                     0
                                 } else {
-                                    closest_palette_idx(palette, col * intensity)
+                                    closest_palette_idx(palette, col / samples as f32 * intensity)
                                 };
                             }
                         }
@@ -491,7 +492,14 @@ fn main() {
     let sun_dir = Vec3::new(0.2, -0.4, -1.0).normalized();
 
     macro_rules! process_stage {
-        ($processed:literal, $asset_dir:literal, $obj_fname:literal, $mtl_fname:literal, $ty:ident $(,)?) => {
+        (
+            $processed:literal,
+            $asset_dir:literal,
+            $obj_fname:literal,
+            $mtl_fname:literal,
+            $ty:ident,
+            $start_pos:expr,
+            $start_dir:expr $(,)?) => {
             let model =
                 ModelData::generate($asset_dir, $obj_fname, $mtl_fname, 0.75, sun_dir, &palette);
 
@@ -528,6 +536,8 @@ fn main() {
                     )
                 }),
                 grid,
+                start_pos: $start_pos,
+                start_dir: $start_dir,
             };
 
             fs::write(
@@ -605,7 +615,9 @@ fn main() {
         "rom-data/castle_exterior",
         "castle_exterior.obj",
         "castle_exterior.mtl",
-        Castle
+        Castle,
+        Vec3::new(Fp::from_f32(4.14), Fp::from_f32(25.83), Fp::from_f32(1.0)),
+        -Vec3::unit_y(),
     );
     // process_stage!(
     //     "castle-interior.data",
@@ -620,6 +632,8 @@ fn main() {
         "castle_interior.obj",
         "castle_interior.mtl",
         CastleInterior,
+        Vec3::new(Fp::from_f32(3.55), Fp::from_f32(7.05), Fp::from_f32(0.0)),
+        -Vec3::unit_y(),
     );
     // process_stage!(
     //     "bobomb_battlefield.data",
@@ -634,6 +648,17 @@ fn main() {
         "bob.obj",
         "bob.mtl",
         BobombBattlefield,
+        Vec3::new(Fp::from_f32(18.93), Fp::from_f32(21.13), Fp::from_f32(0.25)),
+        -Vec3::unit_x(),
+    );
+    process_stage!(
+        "ccm.data",
+        "rom-data/ccm",
+        "ccm.obj",
+        "ccm.mtl",
+        CoolCoolMountain,
+        Vec3::new(Fp::from_f32(6.74), Fp::from_f32(-8.17), Fp::from_f32(9.77)),
+        -Vec3::unit_x(),
     );
 
     process_figure!(

@@ -5,23 +5,28 @@ pub enum StageId {
     Castle,
     BobombBattlefield,
     CastleInterior,
+    CoolCoolMountain,
 }
 
 pub fn load(id: StageId) -> StageState {
     let data = match id {
         StageId::Castle => {
-            static DATA: Align<[u8; 209972]> =
+            static DATA: Align<[u8; 209996]> =
                 Align(*include_bytes!("../processed/castle_exterior.data"));
             bytemuck::from_bytes::<common::stages::Castle>(&DATA.0[..]).as_stage()
         }
-        StageId::BobombBattlefield => {
-            static DATA: Align<[u8; 227394]> = Align(*include_bytes!("../processed/bob.data"));
-            bytemuck::from_bytes::<common::stages::BobombBattlefield>(&DATA.0[..]).as_stage()
-        }
         StageId::CastleInterior => {
-            static DATA: Align<[u8; 113258]> =
+            static DATA: Align<[u8; 113284]> =
                 Align(*include_bytes!("../processed/castle_interior.data"));
             bytemuck::from_bytes::<common::stages::CastleInterior>(&DATA.0[..]).as_stage()
+        }
+        StageId::BobombBattlefield => {
+            static DATA: Align<[u8; 227420]> = Align(*include_bytes!("../processed/bob.data"));
+            bytemuck::from_bytes::<common::stages::BobombBattlefield>(&DATA.0[..]).as_stage()
+        }
+        StageId::CoolCoolMountain => {
+            static DATA: Align<[u8; 211480]> = Align(*include_bytes!("../processed/ccm.data"));
+            bytemuck::from_bytes::<common::stages::CoolCoolMountain>(&DATA.0[..]).as_stage()
         }
     };
 
@@ -188,17 +193,33 @@ pub fn render(
 
             let fill = if config.stage_textures {
                 if tri.color & 0x8000 != 0 {
-                    Fill::TextureAlpha(TextureFill {
-                        textures,
-                        m0: tri.tex_m0 as usize,
-                        m1: tri.tex_m1 as usize,
-                    })
+                    if config.double_hres {
+                        Fill::TextureAlphaDouble(TextureFill {
+                            textures,
+                            m0: tri.tex_m0 as usize,
+                            m1: tri.tex_m1 as usize,
+                        })
+                    } else {
+                        Fill::TextureAlpha(TextureFill {
+                            textures,
+                            m0: tri.tex_m0 as usize,
+                            m1: tri.tex_m1 as usize,
+                        })
+                    }
                 } else {
-                    Fill::Texture(TextureFill {
-                        textures,
-                        m0: tri.tex_m0 as usize,
-                        m1: tri.tex_m1 as usize,
-                    })
+                    if config.double_hres {
+                        Fill::TextureDouble(TextureFill {
+                            textures,
+                            m0: tri.tex_m0 as usize,
+                            m1: tri.tex_m1 as usize,
+                        })
+                    } else {
+                        Fill::Texture(TextureFill {
+                            textures,
+                            m0: tri.tex_m0 as usize,
+                            m1: tri.tex_m1 as usize,
+                        })
+                    }
                 }
             } else {
                 Fill::Flat(FlatFill(tri.color & 0xFF))

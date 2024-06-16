@@ -207,9 +207,10 @@ extern "C" fn main() -> ! {
             } else {
                 if keys_change.select() {
                     current_stage = match current_stage {
-                        StageId::BobombBattlefield => StageId::Castle,
+                        StageId::CoolCoolMountain => StageId::Castle,
                         StageId::Castle => StageId::CastleInterior,
                         StageId::CastleInterior => StageId::BobombBattlefield,
+                        StageId::BobombBattlefield => StageId::CoolCoolMountain,
                     };
                     scene.change(current_stage);
                 }
@@ -339,14 +340,24 @@ extern "C" fn main() -> ! {
         metrics.render_timer.stop(render_start);
 
         let frame_end = black_box(TIMER2_COUNT.read());
+        let mut row = 0;
         if config.show_fps {
             let fps = Fp::<12>::from_i32(16_780_000 / 1024)
                 / frame_end.saturating_sub(last_frame).max(1) as i32;
 
             let mut text = Text::<16>::new();
             write!(&mut text, "FPS {:.2}", fps.to_f32()).unwrap();
-            text.as_elements(Vec2::new(10, 10))
+            text.as_elements(Vec2::new(10, 10 + row * 10))
                 .for_each(|e| ui.add_element(e));
+            row += 1;
+        }
+        if config.show_pos {
+            let mut text = Text::<32>::new();
+            let p = scene.player.pos.map(|e| e.to_f32());
+            write!(&mut text, "x: {:.2}, y: {:.2}, z: {:.2}", p.x, p.y, p.z).unwrap();
+            text.as_elements(Vec2::new(10, 10 + row * 10))
+                .for_each(|e| ui.add_element(e));
+            row += 1;
         }
 
         if tick % 16 == 0 {

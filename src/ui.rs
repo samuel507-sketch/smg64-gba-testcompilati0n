@@ -144,6 +144,7 @@ impl<const N: usize> Text<N> {
         })
     }
 
+    #[track_caller]
     fn write_byte(&mut self, c: u8) {
         self.1[self.0] = if (b' '..=b'~').contains(&c) { c } else { b'?' };
         self.0 += 1;
@@ -151,10 +152,12 @@ impl<const N: usize> Text<N> {
 }
 
 impl<const N: usize> fmt::Write for Text<N> {
+    #[track_caller]
     fn write_char(&mut self, c: char) -> Result<(), fmt::Error> {
         self.write_byte(c as u8);
         Ok(())
     }
+    #[track_caller]
     fn write_str(&mut self, s: &str) -> Result<(), fmt::Error> {
         for c in s.chars() {
             self.write_char(c)?;

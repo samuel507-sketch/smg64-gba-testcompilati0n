@@ -48,24 +48,31 @@ impl<'a> Textures<'a> {
 pub trait Filler {
     type Selected;
     unsafe fn select(&self, uv_dx: Vec2<Fp>, uv_dy: Vec2<Fp>) -> Self::Selected;
-    fn sample(selection: &mut Self::Selected, uv_idx_bytes: u32) -> Option<u8>;
+    unsafe fn write_pixel(
+        selection: &mut Self::Selected,
+        uv_idx_bytes: u32,
+        half_uv_idx_bytes: u32,
+        px: *mut u16,
+    );
 }
 
 #[derive(Copy, Clone)]
 pub enum Fill<'a> {
     Flat(FlatFill),
-    Texture(TextureFill<'a, false>),
-    TextureAlpha(TextureFill<'a, true>),
+    Texture(TextureFill<'a, false, false>),
+    TextureAlpha(TextureFill<'a, true, false>),
+    TextureDouble(TextureFill<'a, false, true>),
+    TextureAlphaDouble(TextureFill<'a, true, true>),
 }
 
 #[derive(Copy, Clone)]
-pub struct TextureFill<'a, const ALPHA: bool> {
+pub struct TextureFill<'a, const ALPHA: bool, const DOUBLE: bool> {
     pub textures: Textures<'a>,
     pub m0: usize,
     pub m1: usize,
 }
 
-impl<'a, const ALPHA: bool> Filler for TextureFill<'a, ALPHA> {
+impl<'a, const ALPHA: bool, const DOUBLE: bool> Filler for TextureFill<'a, ALPHA, DOUBLE> {
     type Selected = *const u8;
     #[inline]
     unsafe fn select(&self, uv_dx: Vec2<Fp>, uv_dy: Vec2<Fp>) -> Self::Selected {
@@ -84,7 +91,12 @@ impl<'a, const ALPHA: bool> Filler for TextureFill<'a, ALPHA> {
         )
     }
     #[inline]
-    fn sample(selection: &mut Self::Selected, uv_idx_bytes: u32) -> Option<u8> {
+    unsafe fn write_pixel(
+        selection: &mut Self::Selected,
+        uv_idx_bytes: u32,
+        half_uv_idx_bytes: u32,
+        px: *mut u16,
+    ) {
         #[inline]
         unsafe fn load_offset(base: *const u8, mut val: u32) -> u32 {
             #[cfg(target(arch = "arm"))]
@@ -103,13 +115,20 @@ impl<'a, const ALPHA: bool> Filler for TextureFill<'a, ALPHA> {
             val
         }
 
-        // assert!(uv_idx < Texture::DIM * Texture::DIM);
-        let texel = unsafe { load_offset(*selection, uv_idx_bytes as u32) };
-        if texel > 0 || !ALPHA {
-            // TODO: This is stupid, find another way to stop the compiler screwing codegen
-            Some(unsafe { core::mem::transmute::<_, u32>(texel) as u8 })
-        } else {
-            None
+        // TODO: This is stupid, find another way to stop the compiler screwing codegen
+        let tx0 =
+            core::mem::transmute::<_, u32>(load_offset(*selection, uv_idx_bytes as u32)) as u8;
+
+        if tx0 > 0 || !ALPHA {
+            if DOUBLE {
+                let tx1 = core::mem::transmute::<_, u32>(load_offset(
+                    *selection,
+                    half_uv_idx_bytes as u32,
+                )) as u8;
+                px.write(tx0 as u16 | ((tx1 as u16) << 8));
+            } else {
+                px.cast::<u8>().write(tx0);
+            }
         }
     }
 }
@@ -124,8 +143,13 @@ impl Filler for FlatFill {
         self.0 as u8
     }
     #[inline]
-    fn sample(selection: &mut Self::Selected, _uv_idx_bytes: u32) -> Option<u8> {
-        Some(*selection)
+    unsafe fn write_pixel(
+        selection: &mut Self::Selected,
+        _uv_idx_bytes: u32,
+        _half_uv_idx_bytes: u32,
+        px: *mut u16,
+    ) {
+        px.cast::<u8>().write(*selection);
     }
 }
 
@@ -301,15 +325,7 @@ impl Fb {
             let uv1 = uv.wrapping_add(uv_dx_half);
             let uv_idx_bytes1 = (uv1 | (uv1 >> 13)).rotate_left(5) & 0x3FFu32;
 
-            if let Some((p0, p1)) =
-                F::sample(selection, uv_idx_bytes).zip(F::sample(selection, uv_idx_bytes1))
-            {
-                if Fb::DOUBLE_TEXTURE_MAPPING {
-                    ptr.write(p0 as u16 | ((p1 as u16) << 8));
-                } else {
-                    ptr.cast::<u8>().write(p0);
-                }
-            }
+            F::write_pixel(selection, uv_idx_bytes, uv_idx_bytes1, *ptr);
             metrics.pixels_drawn.count(1);
             // }
             metrics.pixels_tested.count(1);
@@ -537,11 +553,12 @@ impl Fb {
         unsafe {
             match fill {
                 Fill::Flat(flat) => self.put_tri(a, b, c, uv_a, uv_b, uv_c, flat, metrics),
-                Fill::Texture(tex) => {
-                    // self.put_tri(a, b, c, a_z, b_z, c_z, uv_a, uv_b, uv_c, FlatFill(prng), metrics)
+                Fill::Texture(tex) => self.put_tri(a, b, c, uv_a, uv_b, uv_c, tex, metrics),
+                Fill::TextureAlpha(tex) => self.put_tri(a, b, c, uv_a, uv_b, uv_c, tex, metrics),
+                Fill::TextureDouble(tex) => self.put_tri(a, b, c, uv_a, uv_b, uv_c, tex, metrics),
+                Fill::TextureAlphaDouble(tex) => {
                     self.put_tri(a, b, c, uv_a, uv_b, uv_c, tex, metrics)
                 }
-                Fill::TextureAlpha(tex) => self.put_tri(a, b, c, uv_a, uv_b, uv_c, tex, metrics),
             }
         }
         metrics.draw_timer.stop(draw_start);

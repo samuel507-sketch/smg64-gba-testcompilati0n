@@ -136,6 +136,8 @@ pub mod stages {
                 // For each grid cell, a range of triangle IDs
                 pub grid_tris: [u16; $grid_tris],
                 pub grid: [[(u16, u16); 64]; 64],
+                pub start_pos: Vec3<Fp>,
+                pub start_dir: Vec3<Fp>,
             }
 
             unsafe impl bytemuck::Zeroable for $name {}
@@ -150,6 +152,8 @@ pub mod stages {
                         textures: &self.textures[..],
                         grid_tris: &self.grid_tris[..],
                         grid: &self.grid,
+                        start_pos: self.start_pos,
+                        start_dir: self.start_dir,
                     }
                 }
             }
@@ -163,6 +167,7 @@ pub mod stages {
     stage!(CastleInterior, 252, 372, 64, 2637);
     // stage!(BobombBattlefield, 571, 962, 122, 12685);
     stage!(BobombBattlefield, 479, 791, 128, 12429);
+    stage!(CoolCoolMountain, 503, 828, 110, 12382);
 }
 
 pub struct Stage<'a> {
@@ -172,6 +177,8 @@ pub struct Stage<'a> {
     pub textures: &'a [Texture],
     pub grid_tris: &'a [u16],
     pub grid: &'a [[(u16, u16); 64]; 64],
+    pub start_pos: Vec3<Fp>,
+    pub start_dir: Vec3<Fp>,
 }
 
 impl<'a> Stage<'a> {

@@ -39,6 +39,16 @@ impl Menu {
             } else {
                 Text::<24>::from_args(format_args!("Show FPS"))
             },
+            if config.show_pos {
+                Text::<24>::from_args(format_args!("Hide position"))
+            } else {
+                Text::<24>::from_args(format_args!("Show position"))
+            },
+            if config.double_hres {
+                Text::<24>::from_args(format_args!("Disable dual texturing"))
+            } else {
+                Text::<24>::from_args(format_args!("Enable dual texturing"))
+            },
             Text::<24>::from_args(format_args!("Resolution ({})", config.screen_height)),
         ];
 
@@ -80,7 +90,9 @@ impl Menu {
                 (MENU_OPTIONS, 1) => config.stage_textures ^= true,
                 (MENU_OPTIONS, 2) => config.figure_textures ^= true,
                 (MENU_OPTIONS, 3) => config.show_fps ^= true,
-                (MENU_OPTIONS, 4) => {
+                (MENU_OPTIONS, 4) => config.show_pos ^= true,
+                (MENU_OPTIONS, 5) => config.double_hres ^= true,
+                (MENU_OPTIONS, 6) => {
                     if config.screen_height >= 160 {
                         config.screen_height = 80;
                     } else {

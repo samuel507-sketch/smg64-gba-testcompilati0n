@@ -15,7 +15,7 @@ impl Scene {
         #[link_section = ".iwram"]
         static SCENE: GlobalState<Option<Scene>> = GlobalState::new(None);
 
-        SCENE.get_mut_unchecked().insert(Self {
+        let mut this = SCENE.get_mut_unchecked().insert(Self {
             camera: Camera::new(Vec3::new(
                 Fp::zero(),
                 Fp::from_f32(-10.0),
@@ -23,12 +23,24 @@ impl Scene {
             )),
             player: Player::new(),
             stage: stage::load(stage_id),
-        })
+        });
+        this.change(stage_id);
+        this
     }
 
     pub fn change(&mut self, stage_id: StageId) {
         self.player = Player::new();
         self.stage = stage::load(stage_id);
+        self.player.pos = self.stage.data.start_pos;
+        self.player.ori.x = Fp::from_f32(
+            self.stage
+                .data
+                .start_dir
+                .x
+                .to_f32()
+                .atan2(self.stage.data.start_dir.y.to_f32()),
+        );
+        self.camera.pos = self.player.pos - self.stage.data.start_dir;
     }
 
     pub fn tick(&mut self, dt: Fp) {
