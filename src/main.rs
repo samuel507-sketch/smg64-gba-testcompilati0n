@@ -367,7 +367,7 @@ extern "C" fn main() -> ! {
         if config.show_pos {
             let mut text = Text::<32>::new();
             let p = scene.player.pos.map(|e| e.to_f32());
-            write!(&mut text, "x: {:.2}, y: {:.2}, z: {:.2}", p.x, p.y, p.z).unwrap();
+            write!(&mut text, "x:{:.2} y:{:.2} z:{:.2}", p.x, p.y, p.z).unwrap();
             text.as_elements(Vec2::new(10, 10 + row * 10))
                 .for_each(|e| ui.add_element(e));
             row += 1;

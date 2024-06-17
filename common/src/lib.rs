@@ -162,12 +162,12 @@ pub mod stages {
 
     // stage!(Castle, 749, 868, 248, 9334);
     // stage!(Castle, 1029, 1370, 108, 11602);
-    stage!(Castle, 537, 829, 114, 9458);
+    stage!(Castle, 537, 829, 114, 5203);
     // stage!(Castle, 242, 304, 26, 1);
-    stage!(CastleInterior, 252, 372, 64, 2637);
+    stage!(CastleInterior, 252, 372, 64, 1567);
     // stage!(BobombBattlefield, 571, 962, 122, 12685);
-    stage!(BobombBattlefield, 479, 791, 128, 12429);
-    stage!(CoolCoolMountain, 503, 828, 110, 12382);
+    stage!(BobombBattlefield, 479, 791, 128, 7389);
+    stage!(CoolCoolMountain, 503, 828, 110, 6938);
 }
 
 pub struct Stage<'a> {
@@ -182,7 +182,7 @@ pub struct Stage<'a> {
 }
 
 impl<'a> Stage<'a> {
-    pub const GRID_SCALE: i32 = 2;
+    pub const GRID_SCALE: i32 = 3;
 
     pub fn tris_at(&self, pos: Vec2<Fp>) -> impl ExactSizeIterator<Item = &ModelTri> {
         // TODO: Don't use a border. Instead, have this method accept an AABR

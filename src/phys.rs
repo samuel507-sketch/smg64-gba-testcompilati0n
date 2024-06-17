@@ -149,36 +149,40 @@ impl Player {
         }
 
         // Lerp orientation
-        self.turn_rate = if self.vel.xy().magnitude_squared() > Fp::from_f32(0.1) {
-            let lerp_rate = if self.action == Some(Action::BackFlip) {
+        self.turn_rate = Lerp::lerp_unclamped(
+            self.turn_rate,
+            if self.vel.xy().magnitude_squared() > Fp::from_f32(0.1) {
+                let lerp_rate = if self.action == Some(Action::BackFlip) {
+                    Fp::zero()
+                } else if self.on_ground {
+                    Fp::<8>::from_f32(0.35)
+                } else {
+                    Fp::<8>::from_f32(0.1)
+                };
+
+                let tgt_ori = Fp::from_f32(self.vel.x.to_f32().atan2(self.vel.y.to_f32()));
+                let tgt_ori = if (tgt_ori - self.ori.x).abs() < Fp::from_f32(TAU * 0.5) {
+                    tgt_ori
+                } else if tgt_ori > self.ori.x {
+                    tgt_ori - Fp::from_f32(TAU)
+                } else {
+                    tgt_ori + Fp::from_f32(TAU)
+                };
+
+                self.ori.x = Lerp::lerp_unclamped(self.ori.x, tgt_ori, lerp_rate);
+                if self.ori.x > Fp::from_f32(TAU) {
+                    self.ori.x -= Fp::from_f32(TAU)
+                }
+                if self.ori.x < Fp::zero() {
+                    self.ori.x += Fp::from_f32(TAU)
+                }
+
+                tgt_ori - self.ori.x
+            } else {
                 Fp::zero()
-            } else if self.on_ground {
-                Fp::<8>::from_f32(0.4)
-            } else {
-                Fp::<8>::from_f32(0.1)
-            };
-
-            let tgt_ori = Fp::from_f32(self.vel.x.to_f32().atan2(self.vel.y.to_f32()));
-            let tgt_ori = if (tgt_ori - self.ori.x).abs() < Fp::from_f32(TAU * 0.5) {
-                tgt_ori
-            } else if tgt_ori > self.ori.x {
-                tgt_ori - Fp::from_f32(TAU)
-            } else {
-                tgt_ori + Fp::from_f32(TAU)
-            };
-
-            self.ori.x = Lerp::lerp_unclamped(self.ori.x, tgt_ori, lerp_rate);
-            if self.ori.x > Fp::from_f32(TAU) {
-                self.ori.x -= Fp::from_f32(TAU)
-            }
-            if self.ori.x < Fp::zero() {
-                self.ori.x += Fp::from_f32(TAU)
-            }
-
-            tgt_ori - self.ori.x
-        } else {
-            Fp::zero()
-        };
+            },
+            Fp::<8>::from_f32(0.5),
+        );
 
         self.animate(dt);
     }
@@ -196,9 +200,10 @@ impl Player {
                 .rotated_x(if self.action == Some(Action::Dive) {
                     self.vel.z * Fp::from_f32(0.1)
                 } else if self.action == Some(Action::FlipJump) {
-                    -Float::min(self.anim_time, Fp::from_f32(0.8)) * 9
+                    use vek::num_traits::Float;
+                    -Float::min(self.anim_time, Fp::from_f32(0.8)) * 10
                 } else if self.action == Some(Action::BackFlip) {
-                    self.anim_time * 14
+                    self.anim_time * 1
                 } else if self.action == Some(Action::Jump(2)) {
                     -self.anim_time * 8
                 } else
@@ -209,9 +214,7 @@ impl Player {
                     Fp::zero()
                 })
                 .rotated_y(if self.on_ground && self.action.is_none() {
-                    self.turn_rate
-                        .clamp(Fp::from_f32(-0.65), Fp::from_f32(0.65))
-                        * Fp::from_f32(0.5)
+                    self.turn_rate.clamp(Fp::from_f32(-0.4), Fp::from_f32(0.4)) * Fp::from_f32(0.5)
                 } else {
                     Fp::zero()
                 })
@@ -219,23 +222,33 @@ impl Player {
             offs: self.pos,
         };
 
-        use vek::num_traits::Float;
         self.anim_time += match self.action {
-            Some(Action::Jump(_)) => dt * Fp::from_f32(1.0),
-            Some(Action::BackFlip) => dt * Fp::from_f32(1.0),
-            Some(Action::FlipJump) => dt * Fp::from_f32(1.5),
-            _ => dt * self.vel.xy().magnitude_squared().sqrt() * Fp::from_f32(0.5),
+            Some(Action::Jump(2)) => {
+                dt * Fp::from_f32(9.0) / (Fp::from_f32(4.0) + self.vel.z * self.vel.z)
+            }
+            Some(Action::BackFlip) => {
+                let v = (self.vel.z + Fp::from_f32(4.0)).clamp(Fp::zero(), Fp::from_f32(5.0))
+                    * Fp::from_f32(0.69);
+                dt * v * v
+            }
+            Some(Action::Jump(_) | Action::FlipJump) => dt,
+            _ => {
+                use vek::num_traits::Float;
+                dt * self.vel.xy().magnitude_squared().sqrt() * Fp::from_f32(0.5)
+            }
         };
 
         let figure = figure::load(FigureId::Mario);
         let (anim, frame) = match self.action {
             Some(Action::Jump(0)) => (figure.anims[2], 0),
             Some(Action::Jump(1)) => (figure.anims[7], 0),
+            Some(Action::Jump(_)) if self.vel.z.abs() < Fp::from_f32(4.0) => (figure.anims[8], 0),
+            Some(Action::Jump(_)) => (figure.anims[7], 0),
             Some(Action::Jump(_)) => (figure.anims[8], 0),
             Some(Action::LongJump) => (figure.anims[4], 0),
             Some(Action::Dive) => (figure.anims[5], 0),
             Some(Action::FlipJump) => (figure.anims[6], 0),
-            Some(Action::BackFlip) => (figure.anims[5], 0),
+            Some(Action::BackFlip) => (figure.anims[8], 0),
             None if self.on_ground => {
                 if self.crouching {
                     (figure.anims[3], 0)
@@ -269,13 +282,14 @@ impl Player {
                     use vek::num_traits::Float;
 
                     self.vel = (Vec2::new(self.ori.x.sin(), self.ori.x.cos()) * Fp::from_f32(-1.5))
-                        .with_z(Fp::from_f32(7.0));
+                        .with_z(Fp::from_f32(8.0));
+                    self.anim_time = Fp::zero();
                     Some(Action::BackFlip)
                 }
             } else {
                 // Double and triple jumps
                 let jump_id = if let Some((id, timer)) = self.last_jump_timer
-                    && timer < Fp::from_f32(0.25)
+                    && timer < Fp::from_f32(0.4)
                 {
                     // Are we moving fast enough to triple jump?
                     if vel_xy_sq > Fp::from_f32(2.5) {
@@ -292,6 +306,7 @@ impl Player {
                     1 => 5.0,
                     _ => 7.5,
                 });
+                self.anim_time = Fp::zero();
                 Some(Action::Jump(jump_id))
             };
         } else if keys.a()
@@ -315,7 +330,7 @@ impl Player {
         {
             // Diving
             self.action = Some(Action::Dive);
-            self.vel = (self.vel.xy().normalized() * Fp::from_f32(6.5)).with_z(Fp::from_f32(1.5));
+            self.vel = (self.vel.xy().normalized() * Fp::from_f32(6.5)).with_z(Fp::from_f32(2.25));
         }
 
         self.crouching = self.on_ground && keys.r();

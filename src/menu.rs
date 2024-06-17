@@ -35,19 +35,19 @@ impl Menu {
                 Text::<24>::from_args(format_args!("\x1D Figure textures"))
             },
             if config.show_fps {
-                Text::<24>::from_args(format_args!("\x1D FPS"))
-            } else {
                 Text::<24>::from_args(format_args!("\x1E FPS"))
+            } else {
+                Text::<24>::from_args(format_args!("\x1D FPS"))
             },
             if config.show_pos {
-                Text::<24>::from_args(format_args!("\x1D Position"))
-            } else {
                 Text::<24>::from_args(format_args!("\x1E Position"))
+            } else {
+                Text::<24>::from_args(format_args!("\x1D Position"))
             },
             if config.double_hres {
-                Text::<24>::from_args(format_args!("\x1D Dual texturing"))
-            } else {
                 Text::<24>::from_args(format_args!("\x1E Dual texturing"))
+            } else {
+                Text::<24>::from_args(format_args!("\x1D Dual texturing"))
             },
             Text::<24>::from_args(format_args!("Resolution ({})", config.screen_height)),
             Text::<24>::from_args(format_args!("Speed ({}x)", config.game_speed)),
@@ -82,6 +82,19 @@ impl Menu {
         }
         self.current_idx = self.current_idx % items.len();
 
+        // Go back
+        if keys_change.b() {
+            match self.menu {
+                MENU_MAIN => return false,
+                MENU_OPTIONS => {
+                    self.current_idx = 0;
+                    self.menu = MENU_MAIN;
+                }
+                _ => unreachable!(),
+            }
+        }
+
+        // Select entry
         if keys_change.a() {
             match (self.menu, self.current_idx) {
                 (MENU_MAIN, 0) => return false,
