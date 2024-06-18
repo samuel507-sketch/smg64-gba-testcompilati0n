@@ -41,12 +41,37 @@ pub struct StageState {
     pub data: Stage<'static>,
 }
 
+pub struct FigureEntry<'a> {
+    pub figure: &'a Figure<'static>,
+    pub points: &'a [ModelPoint],
+    pub transform: &'a Transform,
+    pub next: u16,
+}
+
+impl<'a> FigureEntry<'a> {
+    pub fn new(
+        figure: &'a Figure<'static>,
+        points: &'a [ModelPoint],
+        transform: &'a Transform,
+    ) -> Self {
+        Self {
+            figure,
+            points,
+            transform,
+            next: BIN_END,
+        }
+    }
+}
+
+const BIN_END: u16 = 0xFFFF;
+
 #[link_section = ".fast_text"]
 #[inline(never)]
 pub fn render(
     stage: &Stage<'static>,
     textures: Textures<'_>,
     cam_output: &CameraOutput,
+    figures: &mut [FigureEntry],
     fb: Fb,
     config: &Config,
     metrics: &Metrics,
@@ -59,19 +84,19 @@ pub fn render(
         entries: [(Vec3<Fp>, u8); MAX_POINTS],
         // (triangle index, next_bin_idx)
         tris: [(u16, u16); MAX_TRIS],
-        sorted_bins: [u16; 1024],
+        sorted_bins: [(u16, u16); BIN_COUNT],
     }
 
     const MAX_POINTS: usize = 4096;
+    const BIN_COUNT: usize = 1024;
     const MAX_TRIS: usize = 1024;
-    const BIN_END: u16 = 0xFFFF;
     const IS_ACTIVE: u8 = 0;
     const IS_INACTIVE: u8 = 0xFF;
     #[link_section = ".ewram"]
     static POINTS: GlobalState<PointBuf> = GlobalState::new(PointBuf {
         entries: [(Vec3::new(Fp::zero(), Fp::zero(), Fp::zero()), 0); MAX_POINTS],
         tris: [(0, 0); MAX_TRIS],
-        sorted_bins: [BIN_END; 1024],
+        sorted_bins: [(BIN_END, BIN_END); BIN_COUNT],
     });
     let points = unsafe { POINTS.get_mut_unchecked() };
 
@@ -142,8 +167,13 @@ pub fn render(
     metrics.transform_timer.stop(transform_start);
 
     // Sort triangles into bins based on depth
+
+    let z_to_index = |z: Fp| (z.shl(2).int() as usize).clamp(0, BIN_COUNT);
+
     let sort_start = metrics.sort_timer.start();
-    points.sorted_bins.fill(BIN_END);
+    points.sorted_bins.fill((BIN_END, BIN_END));
+
+    // Sort stage triangles into depth bins
     for p in 0..max_tri {
         let tri_idx = index(&points.tris, p).0;
 
@@ -156,25 +186,69 @@ pub fn render(
         );
 
         // Assign a single depth to the triangle
-        let z = (a.max(b).max(c).shl(2).int() as usize).clamp(0, points.sorted_bins.len()) as usize;
+        let z = z_to_index(a.max(b).max(c));
 
         unsafe {
             match points.sorted_bins.get_unchecked_mut(z) {
-                s if *s == BIN_END => {
+                (s, _) if *s == BIN_END => {
                     *s = p as u16;
                     points.tris.get_unchecked_mut(p).1 = BIN_END;
                 }
-                next => {
+                (next, _) => {
                     points.tris.get_unchecked_mut(p).1 = *next as u16;
                     *next = p as u16;
                 }
             }
         }
     }
+
+    // Sort figures into depth bins
+    for i in 0..figures.len() {
+        let view_z = cam_output
+            .to_screen
+            .transform(figures[i].transform.transform(Vec3::zero()))
+            .z;
+        let z = z_to_index(view_z);
+
+        unsafe {
+            match points.sorted_bins.get_unchecked_mut(z) {
+                (_, s) if *s == BIN_END => {
+                    *s = i as u16;
+                    figures[i].next = BIN_END;
+                }
+                (_, next) => {
+                    figures[i].next = *next as u16;
+                    *next = i as u16;
+                }
+            }
+        }
+    }
     metrics.sort_timer.stop(sort_start);
 
-    for bin in points.sorted_bins.iter().rev() {
-        let mut next = *bin;
+    // let mut next_figure_z = figures.get(0).map(|f| f.z * 4);
+    // let mut figure_idx = 0;
+
+    // Iterate through bins
+    for (stage_bin, figure_bin) in points.sorted_bins.iter().rev() {
+        // Draw figures from bin
+        let mut next = *figure_bin;
+        while next != BIN_END {
+            let figure = index(&figures, next as usize);
+            next = figure.next;
+
+            figure::render(
+                figure.figure,
+                figure.points,
+                figure.transform,
+                cam_output,
+                fb,
+                config,
+                metrics,
+            );
+        }
+
+        // Draw stage triangles from bin
+        let mut next = *stage_bin;
         while next != BIN_END {
             let tri_idx;
             (tri_idx, next) = *index(&points.tris, next as usize);

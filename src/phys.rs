@@ -37,7 +37,7 @@ pub struct Player {
 
     // Animation
     pub transform: Transform,
-    pub points: [Vec3<Fp>; POINTS],
+    pub points: [ModelPoint; POINTS],
 }
 
 impl Player {
@@ -62,9 +62,11 @@ impl Player {
                 let figure = figure::load(FigureId::Mario);
                 let anim = figure.anims[0];
                 let point_range = figure.keyframes[anim.0 as usize];
-                let mut points = [Vec3::zero(); POINTS];
+                let mut points = [ModelPoint::from_fixed(Vec3::zero()); POINTS];
                 for i in 0..POINTS {
-                    points[i] = figure.points[point_range.0 as usize + i].pos_fixed();
+                    points[i] = ModelPoint::from_fixed(
+                        figure.points[point_range.0 as usize + i].pos_fixed(),
+                    );
                 }
                 points
             },
@@ -245,7 +247,12 @@ impl Player {
                 } else {
                     Fp::zero()
                 })
-                .rotated_z(-self.ori.x),
+                .rotated_z(-self.ori.x)
+                .scaled_3d(Vec3::new(
+                    Fp::from_f32(0.075),
+                    Fp::from_f32(0.075),
+                    Fp::from_f32(0.07),
+                )),
             offs: self.pos,
         };
 
@@ -290,9 +297,11 @@ impl Player {
         let point_range = figure.keyframes[anim.0 as usize + frame as usize];
         for i in 0..POINTS {
             let new_point = figure.points[point_range.0 as usize + i];
-            self.points[i] = (self.points[i] * Fp::from_i32(1)
-                + new_point.pos_fixed() * Fp::from_i32(1))
-                / Fp::from_i32(2);
+            self.points[i] = ModelPoint::from_fixed(
+                (self.points[i].pos_fixed() * Fp::from_i32(1)
+                    + new_point.pos_fixed() * Fp::from_i32(1))
+                    / Fp::from_i32(2),
+            );
         }
     }
 

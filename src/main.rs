@@ -38,7 +38,7 @@ use crate::{
 };
 use common::{
     math::{recip, recip_clamped, Edge, Fp, Plane, Transform, Vertex},
-    AxisElem, Figure, ModelTri, ModelVert, OrderedAxes, Stage, Texture,
+    AxisElem, Figure, ModelPoint, ModelTri, ModelVert, OrderedAxes, Stage, Texture,
 };
 
 use core::{
@@ -274,10 +274,30 @@ extern "C" fn main() -> ! {
                 black_box(());
             }
 
+            let player_figure = &figure::load(FigureId::Mario);
+            // let goomba_figure = &figure::load(FigureId::Goomba);
+            // let goomba_transform = Transform::identity()
+            //     .with_offset(Vec3::unit_x() * Fp::from_i32(0))
+            //     .with_offset(Vec3::unit_z() * Fp::from_i32(3))
+            //     .with_scale(Vec3::new(Fp::from_f32(0.075), Fp::from_f32(0.075), Fp::from_f32(0.07)));
+            let mut figures = [
+                stage::FigureEntry::new(
+                    player_figure,
+                    &scene.player.points,
+                    &scene.player.transform,
+                ),
+                // stage::FigureEntry::new(
+                //     goomba_figure,
+                //     &goomba_figure.points,
+                //     &goomba_transform,
+                // ),
+            ];
+
             stage::render(
                 &scene.stage.data,
                 scene.stage.textures,
                 &cam_output,
+                &mut figures,
                 fb,
                 &config,
                 &metrics,
@@ -286,10 +306,9 @@ extern "C" fn main() -> ! {
             // player
             {
                 if let Some(floor_z) = scene.player.floor_z {
-                    let (shadow_pos, _) = cam_output.to_screen.transform_with_clip(Vec3 {
-                        z: floor_z,
-                        ..scene.player.pos
-                    });
+                    let shadow_pos = cam_output
+                        .to_screen
+                        .transform(scene.player.pos.xy().with_z(floor_z));
                     fb.render_tri(
                         shadow_pos + Vec3::unit_y() * Fp::from_f32(0.5),
                         shadow_pos - Vec3::unit_x() * Fp::from_f32(0.65),
@@ -305,17 +324,6 @@ extern "C" fn main() -> ! {
                         &metrics,
                     );
                 }
-
-                let player_figure = figure::load(FigureId::Mario);
-                figure::render(
-                    &player_figure,
-                    |idx| *index(&scene.player.points, idx),
-                    &scene.player.transform,
-                    &cam_output,
-                    fb,
-                    &config,
-                    &metrics,
-                );
             }
 
             if false {
@@ -326,10 +334,15 @@ extern "C" fn main() -> ! {
                     let figure = figure::load(id);
                     figure::render(
                         &figure,
-                        |idx| index(figure.points, idx).pos_fixed(),
+                        &figure.points,
                         &Transform::identity()
                             .with_offset(Vec3::unit_x() * Fp::from_i32(i as i32 * 1))
-                            .with_offset(Vec3::unit_z() * Fp::from_i32(3)),
+                            .with_offset(Vec3::unit_z() * Fp::from_i32(3))
+                            .with_scale(Vec3::new(
+                                Fp::from_f32(0.075),
+                                Fp::from_f32(0.075),
+                                Fp::from_f32(0.07),
+                            )),
                         &cam_output,
                         fb,
                         &config,

@@ -663,8 +663,10 @@ fn main() {
     process_figure!(
         "mario.data",
         "data/mario2",
-        "mario.obj",
-        "mario.mtl",
+        // "mario.obj",
+        // "mario.mtl",
+        "mario-stand-0.obj",
+        "mario-stand-0.mtl",
         Mario,
         [
             ["mario-stand-0.obj"],

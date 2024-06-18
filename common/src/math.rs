@@ -428,6 +428,11 @@ impl<const B: u32> Transform<B> {
         self
     }
 
+    pub fn with_scale(mut self, pos: Vec3<Fp<B>>) -> Self {
+        self.mat = self.mat.scaled_3d(pos);
+        self
+    }
+
     #[inline(always)]
     pub fn transform_with_clip_fast(&self, v: &Vec3<Fp<B>>, out: &mut (Vec3<Fp<B>>, u8)) {
         unsafe {
@@ -460,8 +465,8 @@ impl<const B: u32> Transform<B> {
     }
 
     #[inline]
-    pub fn transform_with_clip(&self, v: Vec3<Fp<B>>) -> (Vec3<Fp<B>>, u8) {
-        let pos = Vec3::new(
+    pub fn transform(&self, v: Vec3<Fp<B>>) -> Vec3<Fp<B>> {
+        Vec3::new(
             self.offs.x
                 + self.mat.rows.x.x * v.x
                 + self.mat.rows.x.y * v.y
@@ -474,7 +479,12 @@ impl<const B: u32> Transform<B> {
                 + self.mat.rows.z.x * v.x
                 + self.mat.rows.z.y * v.y
                 + self.mat.rows.z.z * v.z,
-        );
+        )
+    }
+
+    #[inline]
+    pub fn transform_with_clip(&self, v: Vec3<Fp<B>>) -> (Vec3<Fp<B>>, u8) {
+        let pos = self.transform(v);
         // Generate clip code
         let mut code = 0;
         if -pos.x > pos.z {

@@ -36,7 +36,7 @@ pub fn load(id: FigureId) -> Figure<'static> {
 #[inline(never)]
 pub fn render(
     figure: &Figure<'static>,
-    get_point: impl Fn(usize) -> Vec3<Fp>,
+    figure_points: &[ModelPoint],
     figure_transform: &Transform,
     cam_output: &CameraOutput,
     fb: Fb,
@@ -49,19 +49,35 @@ pub fn render(
 
     let textures = Textures::new(&figure.textures);
 
+    struct PointBuf {
+        entries: [(Vec3<Fp>, u8); MAX_POINTS],
+    }
+
+    const MAX_POINTS: usize = 128;
+    #[link_section = ".ewram"]
+    static POINTS: GlobalState<PointBuf> = GlobalState::new(PointBuf {
+        entries: [(Vec3::new(Fp::zero(), Fp::zero(), Fp::zero()), 0); MAX_POINTS],
+    });
+    let points = unsafe { POINTS.get_mut_unchecked() };
+
+    // Transform vertices to screen space
+    let transform_start = metrics.transform_timer.start();
+    for point_idx in 0..figure_points.len() {
+        // Transform vertices to screen space, compute clip code
+        let pos = index(&figure_points, point_idx).pos_fixed();
+        unsafe {
+            transform.transform_with_clip_fast(&pos, points.entries.get_unchecked_mut(point_idx));
+        }
+        metrics.points_transformed.count(1);
+    }
+    metrics.transform_timer.stop(transform_start);
+
     for e in axis {
         let tri = unsafe { &figure.tris.get_unchecked(e.tri_idx as usize) };
 
-        let transform = |v: ModelVert| {
-            let mpos = get_point(v.point as usize)
-                // TODO: Don't hard-code scale
-                * Vec3::new(Fp::from_f32(0.075), Fp::from_f32(0.075), Fp::from_f32(0.07));
-            metrics.points_transformed.count(1);
-            transform.transform_with_clip(mpos)
-        };
-
-        let ((a, a_clip), (b, b_clip), (c, c_clip)) =
-            (transform(tri.a), transform(tri.c), transform(tri.b));
+        let (a, a_clip) = *index(&points.entries, tri.a.point as usize);
+        let (b, b_clip) = *index(&points.entries, tri.c.point as usize);
+        let (c, c_clip) = *index(&points.entries, tri.b.point as usize);
 
         let (uv_a, uv_b, uv_c) = (tri.a.uv_fixed(), tri.c.uv_fixed(), tri.b.uv_fixed());
 
@@ -99,33 +115,14 @@ pub fn render(
             Fill::Flat(FlatFill(tri.color))
         };
 
+        let prng = e.tri_idx;
+
         let clip_mask = a_clip | b_clip | c_clip;
         if clip_mask == 0 {
-            fb.render_tri_clipped(
-                a,
-                b,
-                c,
-                uv_a,
-                uv_b,
-                uv_c,
-                fill,
-                e.tri_idx.wrapping_mul(137) as u16,
-                config,
-                metrics,
-            );
+            fb.render_tri_clipped(a, b, c, uv_a, uv_b, uv_c, fill, prng, config, metrics);
         } else {
             fb.render_tri(
-                a,
-                b,
-                c,
-                uv_a,
-                uv_b,
-                uv_c,
-                clip_mask,
-                fill,
-                e.tri_idx.wrapping_mul(137) as u16,
-                config,
-                metrics,
+                a, b, c, uv_a, uv_b, uv_c, clip_mask, fill, prng, config, metrics,
             );
         }
     }

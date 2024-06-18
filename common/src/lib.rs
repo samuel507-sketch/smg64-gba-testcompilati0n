@@ -27,7 +27,14 @@ pub struct ModelPoint {
 impl ModelPoint {
     #[inline]
     pub fn pos_fixed(&self) -> Vec3<Fp> {
-        self.pos.map(|e| Fp::from_i32(e as i32) / Fp::from_i32(256))
+        self.pos.map(|e| Fp::from_raw(e as i32))
+    }
+
+    #[inline]
+    pub fn from_fixed(p: Vec3<Fp>) -> Self {
+        Self {
+            pos: p.map(|e| e.to_raw() as i16),
+        }
     }
 }
 
