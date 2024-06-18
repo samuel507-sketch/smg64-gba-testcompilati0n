@@ -43,6 +43,8 @@ impl Scene {
         self.camera.pos = self.player.pos - self.stage.data.start_dir;
     }
 
+    #[link_section = ".fast_text"]
+    #[inline(never)]
     pub fn tick(&mut self, dt: Fp) {
         self.player.tick(dt, &self.stage.data);
 
@@ -63,27 +65,31 @@ impl Scene {
                 .atan2(dist_sq.to_f32().sqrt()),
         );
         self.camera.ori.y =
-            Lerp::lerp_unclamped(self.camera.ori.y, tgt_pitch, Fp::<8>::from_f32(0.05))
-                .clamp(tgt_pitch - Fp::from_f32(0.5), tgt_pitch + Fp::from_f32(0.1));
+            Lerp::lerp_unclamped(self.camera.ori.y, tgt_pitch, Fp::<8>::from_f32(0.05)); //.clamp(tgt_pitch - Fp::from_f32(0.5), tgt_pitch + Fp::from_f32(0.1));
 
-        if dist_sq > Fp::from_f32(1.8.powi(2)) {
+        let dist_range = 1.0..1.5;
+        if dist_sq > Fp::from_f32(dist_range.end.powi(2)) {
             self.camera.pos = (focus
-                + (self.camera.pos.xy() - focus).normalized() * Fp::from_f32(1.8))
+                + (self.camera.pos.xy() - focus).normalized() * Fp::from_f32(dist_range.end))
             .with_z(self.camera.pos.z);
         }
-        if dist_sq < Fp::from_f32(1.0.powi(2)) {
+        if dist_sq < Fp::from_f32(dist_range.start.powi(2)) {
             self.camera.pos = (focus
-                + (self.camera.pos.xy() - focus).normalized() * Fp::from_f32(1.0))
+                + (self.camera.pos.xy() - focus).normalized() * Fp::from_f32(dist_range.start))
             .with_z(self.camera.pos.z);
         }
-        let z_lerp = if self.player.on_ground { 0.1 } else { 0.04 };
-        self.camera.pos.z = {
-            let tgt_z = focus_z + Fp::from_f32(0.5) + dist_sq * Fp::from_f32(0.05);
-            Lerp::lerp_unclamped(
-                self.camera.pos.z,
-                tgt_z,
-                Fp::<8>::from_f32(1.0.powf(dt.to_f32()) * z_lerp),
-            )
+        let tgt_z = self.player.pos.z + Fp::from_f32(0.75) + dist_sq * Fp::from_f32(0.05);
+        let z_lerp = if self.player.on_ground || self.camera.pos.z > tgt_z {
+            0.1
+        } else {
+            0.0
         };
+        self.camera.pos.z = tgt_z; /*{
+                                       Lerp::lerp_unclamped(
+                                           self.camera.pos.z,
+                                           tgt_z,
+                                           Fp::<8>::from_f32(1.0.powf(dt.to_f32()) * z_lerp),
+                                       )
+                                   };*/
     }
 }

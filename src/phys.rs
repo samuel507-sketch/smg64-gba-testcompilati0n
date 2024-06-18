@@ -11,6 +11,14 @@ enum Action {
     BackFlip,
 }
 
+#[derive(Copy, Clone)]
+enum Barrier {
+    Floor,
+    Slope,
+    Wall,
+    Ceiling,
+}
+
 pub struct Player {
     // State
     pub pos: Vec3<Fp>,
@@ -78,31 +86,50 @@ impl Player {
             if let Some((snap_dist, old_snap_dist)) =
                 tri_snap_at(self.old_pos, new_pos, foot, mid, stage, tri)
             {
-                let is_floor = tri.norm_fixed().z > Fp::from_f32(0.75) && self.vel.z <= Fp::zero();
-                let is_slope = tri.norm_fixed().z > Fp::from_f32(0.2) && self.vel.z <= Fp::zero();
-                let snap_threshold = if is_floor {
-                    Fp::from_f32(-0.15)
+                let norm = tri.norm_fixed();
+
+                const WALL_THRESHOLD: f32 = 0.2;
+                let (barrier, min_snap) = if norm.z > Fp::from_f32(0.8) {
+                    // Unlike other barriers, the player can 'snap' to a floor that a little way below them, to prevent
+                    // repeated falling when walking down slopes.
+                    // TODO: Find a dt-independent solution to this instead
+                    (
+                        Barrier::Floor,
+                        if self.vel.z <= Fp::zero() {
+                            Fp::from_f32(-0.15)
+                        } else {
+                            Fp::zero()
+                        },
+                    )
+                } else if norm.z > Fp::from_f32(WALL_THRESHOLD) {
+                    (Barrier::Slope, Fp::zero())
+                } else if norm.z > Fp::from_f32(-WALL_THRESHOLD) {
+                    (Barrier::Wall, Fp::zero())
                 } else {
-                    Fp::zero()
+                    (Barrier::Ceiling, Fp::zero())
                 };
 
                 // Only push out of the triangle if we were in front of it previously and are now behind it
-                if snap_dist >= snap_threshold && old_snap_dist <= Fp::zero()
+                if snap_dist >= min_snap && old_snap_dist <= Fp::zero()
                     // Only push out of the triangle if we are moving into it
-                    && (is_floor || (new_pos - self.old_pos).dot(tri.norm_fixed()) <= Fp::zero())
+                    && (matches!(barrier, Barrier::Floor) || (new_pos - self.old_pos).dot(norm) <= Fp::zero())
                 {
-                    self.pos += tri.norm_fixed() * snap_dist;
-                    if is_floor {
-                        self.vel.z = self.vel.z.max(Fp::zero());
-                        self.on_ground = true;
-                    } else if is_slope {
-                        // TODO: Slide
-                        self.action = Some(Action::Dive);
-                    }
-
-                    if self.is_sliding() {
-                        self.vel +=
-                            tri.norm_fixed().xy().with_z(Fp::zero()) * Fp::from_f32(20.0) * dt;
+                    self.pos += norm * snap_dist;
+                    match barrier {
+                        // Floors arrest vertical velocity but maintain horizontal velocity
+                        Barrier::Floor => {
+                            self.vel.z = self.vel.z.max(Fp::zero());
+                            self.on_ground = true;
+                        }
+                        // Slopes cause the player to slide
+                        Barrier::Slope => {
+                            // TODO: Add dedicated sliding action
+                            self.action = Some(Action::Dive);
+                            self.vel += norm.xy().with_z(Fp::zero()) * Fp::from_f32(20.0) * dt;
+                        }
+                        // Walls and ceilings simply arrest velocity in the direction of the barrier
+                        // TODO: Wall jumping
+                        Barrier::Wall | Barrier::Ceiling => self.vel -= norm * norm.dot(self.vel),
                     }
                 }
             }
@@ -274,7 +301,7 @@ impl Player {
         // Jumping
         if keys_change.a() && self.on_ground && self.action.is_none() {
             self.action = if self.crouching {
-                if vel_xy_sq > Fp::from_f32(0.025) {
+                if vel_xy_sq > Fp::from_f32(0.1) {
                     self.vel =
                         (self.vel.xy().normalized() * Fp::from_f32(8.0)).with_z(Fp::from_f32(5.0));
                     Some(Action::LongJump)
