@@ -82,6 +82,7 @@ impl Player {
         let mid = Fp::from_f32(0.2);
 
         // Collide with surfaces
+        let was_on_ground = self.on_ground;
         self.on_ground = false;
         let new_pos = self.pos;
         for tri in stage.tris_at(self.pos.xy()) {
@@ -97,7 +98,7 @@ impl Player {
                     // TODO: Find a dt-independent solution to this instead
                     (
                         Barrier::Floor,
-                        if self.vel.z <= Fp::zero() {
+                        if was_on_ground && self.vel.z <= Fp::zero() {
                             Fp::from_f32(-0.15)
                         } else {
                             Fp::zero()
@@ -158,7 +159,7 @@ impl Player {
         }
         // Apply gravity
         if !self.on_ground {
-            self.vel.z = (self.vel.z - Fp::from_f32(15.0) * dt).max(Fp::from_f32(-10.0));
+            self.vel.z = (self.vel.z - Fp::from_f32(12.0) * dt).max(Fp::from_f32(-10.0));
         }
 
         // Reset actions
@@ -232,9 +233,10 @@ impl Player {
                     use vek::num_traits::Float;
                     -Float::min(self.anim_time, Fp::from_f32(0.8)) * 10
                 } else if self.action == Some(Action::BackFlip) {
-                    self.anim_time * 1
+                    self.anim_time
                 } else if self.action == Some(Action::Jump(2)) {
-                    -self.anim_time * 8
+                    let half_tau = Fp::from_f32(TAU * 0.5);
+                    (self.vel.z * Fp::from_f32(1.0)).clamp(-half_tau, half_tau) + half_tau
                 } else
                 /*if self.on_ground && self.action.is_none() {
                     -self.vel.magnitude_squared() * Fp::from_f32(0.05)
@@ -258,11 +260,12 @@ impl Player {
 
         self.anim_time += match self.action {
             Some(Action::Jump(2)) => {
-                dt * Fp::from_f32(9.0) / (Fp::from_f32(4.0) + self.vel.z * self.vel.z)
+                // dt * Fp::from_f32(10.0) * (Fp::from_f32(3.0) - self.vel.z.abs()).clamp(Fp::zero(), Fp::from_f32(1.0))
+                Fp::zero()
             }
             Some(Action::BackFlip) => {
                 let v = (self.vel.z + Fp::from_f32(4.0)).clamp(Fp::zero(), Fp::from_f32(5.0))
-                    * Fp::from_f32(0.69);
+                    * Fp::from_f32(0.675);
                 dt * v * v
             }
             Some(Action::Jump(_) | Action::FlipJump) => dt,
@@ -276,12 +279,12 @@ impl Player {
         let (anim, frame) = match self.action {
             Some(Action::Jump(0)) => (figure.anims[2], 0),
             Some(Action::Jump(1)) => (figure.anims[7], 0),
-            Some(Action::Jump(_)) if self.vel.z.abs() < Fp::from_f32(4.0) => (figure.anims[8], 0),
-            Some(Action::Jump(_)) => (figure.anims[7], 0),
+            Some(Action::Jump(_)) if self.vel.z.abs() < Fp::from_f32(1.5) => (figure.anims[6], 0),
             Some(Action::Jump(_)) => (figure.anims[8], 0),
             Some(Action::LongJump) => (figure.anims[4], 0),
             Some(Action::Dive) => (figure.anims[5], 0),
             Some(Action::FlipJump) => (figure.anims[6], 0),
+            Some(Action::BackFlip) if self.vel.z > Fp::from_f32(2.0) => (figure.anims[6], 0),
             Some(Action::BackFlip) => (figure.anims[8], 0),
             None if self.on_ground => {
                 if self.crouching {
@@ -306,19 +309,21 @@ impl Player {
     }
 
     pub fn handle_input(&mut self, camera: &Camera, dt: Fp, keys: KeyInput, keys_change: KeyInput) {
+        const JUMP_FACTOR: f32 = 1.0;
+
         let vel_xy_sq = self.vel.xy().magnitude_squared();
         // Jumping
         if keys_change.a() && self.on_ground && self.action.is_none() {
             self.action = if self.crouching {
                 if vel_xy_sq > Fp::from_f32(0.1) {
                     self.vel =
-                        (self.vel.xy().normalized() * Fp::from_f32(8.0)).with_z(Fp::from_f32(5.0));
+                        (self.vel.xy().normalized() * Fp::from_f32(8.0)).with_z(Fp::from_f32(3.5));
                     Some(Action::LongJump)
                 } else {
                     use vek::num_traits::Float;
 
                     self.vel = (Vec2::new(self.ori.x.sin(), self.ori.x.cos()) * Fp::from_f32(-1.5))
-                        .with_z(Fp::from_f32(8.0));
+                        .with_z(Fp::from_f32(6.5));
                     self.anim_time = Fp::zero();
                     Some(Action::BackFlip)
                 }
@@ -338,9 +343,9 @@ impl Player {
                     0
                 };
                 self.vel.z = Fp::from_f32(match jump_id {
-                    0 => 4.5,
-                    1 => 5.0,
-                    _ => 7.5,
+                    0 => 3.25,
+                    1 => 4.0,
+                    _ => 5.5,
                 });
                 self.anim_time = Fp::zero();
                 Some(Action::Jump(jump_id))
@@ -359,14 +364,14 @@ impl Player {
             // Cancel dive
             self.action = Some(Action::FlipJump);
             self.anim_time = Fp::zero();
-            self.vel.z = Fp::from_f32(4.5);
+            self.vel.z = Fp::from_f32(3.0);
         } else if keys_change.l()
             && matches!(self.action, None | Some(Action::Jump(_)))
             && vel_xy_sq > Fp::from_f32(0.5)
         {
             // Diving
             self.action = Some(Action::Dive);
-            self.vel = (self.vel.xy().normalized() * Fp::from_f32(6.5)).with_z(Fp::from_f32(2.25));
+            self.vel = (self.vel.xy().normalized() * Fp::from_f32(6.5)).with_z(Fp::from_f32(2.5));
         }
 
         self.crouching = self.on_ground && keys.r();

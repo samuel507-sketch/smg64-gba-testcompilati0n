@@ -11,21 +11,21 @@ pub enum StageId {
 pub fn load(id: StageId) -> StageState {
     let data = match id {
         StageId::Castle => {
-            static DATA: Align<[u8; 201488]> =
+            static DATA: Align<[u8; 267024]> =
                 Align(*include_bytes!("../processed/castle_exterior.data"));
             bytemuck::from_bytes::<common::stages::Castle>(&DATA.0[..]).as_stage()
         }
         StageId::CastleInterior => {
-            static DATA: Align<[u8; 111144]> =
+            static DATA: Align<[u8; 176680]> =
                 Align(*include_bytes!("../processed/castle_interior.data"));
             bytemuck::from_bytes::<common::stages::CastleInterior>(&DATA.0[..]).as_stage()
         }
         StageId::BobombBattlefield => {
-            static DATA: Align<[u8; 217340]> = Align(*include_bytes!("../processed/bob.data"));
+            static DATA: Align<[u8; 282876]> = Align(*include_bytes!("../processed/bob.data"));
             bytemuck::from_bytes::<common::stages::BobombBattlefield>(&DATA.0[..]).as_stage()
         }
         StageId::CoolCoolMountain => {
-            static DATA: Align<[u8; 200592]> = Align(*include_bytes!("../processed/ccm.data"));
+            static DATA: Align<[u8; 266128]> = Align(*include_bytes!("../processed/ccm.data"));
             bytemuck::from_bytes::<common::stages::CoolCoolMountain>(&DATA.0[..]).as_stage()
         }
     };
@@ -206,7 +206,7 @@ pub fn render(
     for i in 0..figures.len() {
         let view_z = cam_output
             .to_screen
-            .transform(figures[i].transform.transform(Vec3::zero()))
+            .transform(index(figures, i).transform.transform(Vec3::zero()))
             .z;
         let z = z_to_index(view_z);
 
@@ -214,10 +214,10 @@ pub fn render(
             match points.sorted_bins.get_unchecked_mut(z) {
                 (_, s) if *s == BIN_END => {
                     *s = i as u16;
-                    figures[i].next = BIN_END;
+                    figures.get_unchecked_mut(i).next = BIN_END;
                 }
                 (_, next) => {
-                    figures[i].next = *next as u16;
+                    figures.get_unchecked_mut(i).next = *next as u16;
                     *next = i as u16;
                 }
             }

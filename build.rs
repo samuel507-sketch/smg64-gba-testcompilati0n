@@ -6,7 +6,8 @@ use common::{
     figures::{Goomba, Koopa, Mario, Toad},
     math::Fp,
     stages::{BobombBattlefield, Castle, CastleInterior, CoolCoolMountain},
-    AxisElem, ColorConstants, ModelPoint, ModelTri, ModelVert, OrderedAxes, Stage, Texture,
+    AxisElem, Background, ColorConstants, ModelPoint, ModelTri, ModelVert, OrderedAxes, Stage,
+    Texture,
 };
 
 use gba::video::Color;
@@ -390,6 +391,25 @@ fn closest_palette_idx(palette: &[Vec3<f32>], col: Vec3<f32>) -> u8 {
         .0 as u8
 }
 
+fn generate_background(path: impl AsRef<Path>, palette: &[Vec3<f32>]) -> Background {
+    let img = image::open(path).unwrap().into_rgb8();
+    assert_eq!(
+        img.dimensions(),
+        (Background::DIM as u32, Background::DIM as u32)
+    );
+
+    let mut bg = Background {
+        texels: [0; Background::DIM * Background::DIM],
+    };
+
+    for i in 0..Background::DIM.pow(2) {
+        let px = img.get_pixel((i % Background::DIM) as u32, (i / Background::DIM) as u32);
+        bg.texels[i] = closest_palette_idx(palette, Vec3::<u8>::from(px.0).map(|e| e as f32));
+    }
+
+    bg
+}
+
 fn generate_ui_data() {
     let ui_tiles = image::open("data/ui_tiles.png").unwrap().into_rgba8();
     println!("cargo::rerun-if-changed=data/ui_tiles.png");
@@ -496,6 +516,7 @@ fn main() {
             $asset_dir:literal,
             $obj_fname:literal,
             $mtl_fname:literal,
+            $bg_fname:literal,
             $ty:ident,
             $start_pos:expr,
             $start_dir:expr $(,)?) => {
@@ -537,6 +558,7 @@ fn main() {
                 grid,
                 start_pos: $start_pos,
                 start_dir: $start_dir,
+                background: generate_background($bg_fname, &palette),
             };
 
             fs::write(
@@ -614,6 +636,7 @@ fn main() {
         "rom-data/castle_exterior",
         "castle_exterior.obj",
         "castle_exterior.mtl",
+        "rom-data/castle_exterior/sky.png",
         Castle,
         Vec3::new(Fp::from_f32(4.14), Fp::from_f32(25.83), Fp::from_f32(1.0)),
         -Vec3::unit_y(),
@@ -630,6 +653,7 @@ fn main() {
         "rom-data/castle_interior",
         "castle_interior.obj",
         "castle_interior.mtl",
+        "rom-data/castle_exterior/sky.png",
         CastleInterior,
         Vec3::new(Fp::from_f32(3.55), Fp::from_f32(7.05), Fp::from_f32(0.0)),
         -Vec3::unit_y(),
@@ -646,6 +670,7 @@ fn main() {
         "rom-data/bob",
         "bob.obj",
         "bob.mtl",
+        "rom-data/castle_exterior/sky.png",
         BobombBattlefield,
         Vec3::new(Fp::from_f32(18.93), Fp::from_f32(21.13), Fp::from_f32(0.25)),
         -Vec3::unit_x(),
@@ -655,6 +680,7 @@ fn main() {
         "rom-data/ccm",
         "ccm.obj",
         "ccm.mtl",
+        "rom-data/castle_exterior/sky.png",
         CoolCoolMountain,
         Vec3::new(Fp::from_f32(6.74), Fp::from_f32(-8.17), Fp::from_f32(9.77)),
         -Vec3::unit_x(),

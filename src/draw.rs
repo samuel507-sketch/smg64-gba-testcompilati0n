@@ -220,6 +220,41 @@ impl Fb {
         }
     }
 
+    pub fn apply_background(self, background: &Background, offset: Vec2<Fp>, config: &Config) {
+        unsafe {
+            let scale = Fp::from_i32((Fb::ROWS / config.screen_height) as i32);
+            for row in 0..config.screen_height {
+                let offset = Vec2::new(
+                    (offset.x * Fp::from_f32(-4.0 / TAU) * Fp::from_i32(Background::DIM as i32))
+                        .int(),
+                    (offset.y * Fp::from_i32(-120)
+                        + Fp::from_i32(row as i32 - config.screen_height as i32 / 2) * scale)
+                        .int()
+                        + Background::DIM as i32 / 2,
+                );
+
+                let src = (background.texels.as_ptr() as *const u8)
+                    .add(offset.x.rem_euclid(Background::DIM as i32) as usize)
+                    .add(offset.y.clamp(0, Background::DIM as i32 - 2) as usize * Background::DIM);
+                let src = src
+                    .add(src.align_offset(core::mem::size_of::<u16>()))
+                    .cast::<u16>();
+
+                DMA3_SRC.write(src as _);
+                DMA3_COUNT.write(Self::W as u16);
+
+                DMA3_DEST.write(self.ptr_at(0, row) as *mut _);
+                DMA3_CONTROL.write(
+                    DmaControl::new()
+                        .with_dest_addr_control(DestAddrControl::Increment)
+                        .with_src_addr_control(SrcAddrControl::Increment)
+                        .with_start_time(DmaStartTime::Immediate)
+                        .with_enabled(true),
+                );
+            }
+        }
+    }
+
     #[inline]
     pub unsafe fn ptr_at(self, x: usize, y: usize) -> *mut u16 {
         self.0.add(Self::STRIDE * y + x)

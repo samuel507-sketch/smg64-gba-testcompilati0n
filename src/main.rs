@@ -38,7 +38,7 @@ use crate::{
 };
 use common::{
     math::{recip, recip_clamped, Edge, Fp, Plane, Transform, Vertex},
-    AxisElem, Figure, ModelPoint, ModelTri, ModelVert, OrderedAxes, Stage, Texture,
+    AxisElem, Background, Figure, ModelPoint, ModelTri, ModelVert, OrderedAxes, Stage, Texture,
 };
 
 use core::{
@@ -267,7 +267,8 @@ extern "C" fn main() -> ! {
                     .cast(),
             );
 
-            fb.clear(color_constants().sky, &config);
+            // fb.clear(color_constants().sky, &config);
+            fb.apply_background(&scene.stage.data.background, scene.camera.ori.xy(), &config);
 
             #[cfg(feature = "capture_frame")]
             for _ in 0..2000000 {
@@ -275,11 +276,16 @@ extern "C" fn main() -> ! {
             }
 
             let player_figure = &figure::load(FigureId::Mario);
-            // let goomba_figure = &figure::load(FigureId::Goomba);
-            // let goomba_transform = Transform::identity()
-            //     .with_offset(Vec3::unit_x() * Fp::from_i32(0))
-            //     .with_offset(Vec3::unit_z() * Fp::from_i32(3))
-            //     .with_scale(Vec3::new(Fp::from_f32(0.075), Fp::from_f32(0.075), Fp::from_f32(0.07)));
+            let goomba_figure = &figure::load(FigureId::Goomba);
+            let goomba_transform = scene
+                .player
+                .transform
+                .with_offset(Vec3::unit_x() * Fp::from_f32(0.5))
+                .with_scale(Vec3::new(
+                    Fp::from_f32(0.5),
+                    Fp::from_f32(0.5),
+                    Fp::from_f32(0.5),
+                ));
             let mut figures = [
                 stage::FigureEntry::new(
                     player_figure,

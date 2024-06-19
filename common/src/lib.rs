@@ -83,6 +83,26 @@ pub struct AxisElem {
     pub axis_test: i16,
 }
 
+#[derive(Copy, Clone, Debug)]
+#[repr(C)]
+pub struct Background {
+    pub texels: [u8; Background::DIM * Background::DIM],
+}
+
+unsafe impl bytemuck::Zeroable for Background {
+    fn zeroed() -> Self {
+        Self {
+            texels: [0; Background::DIM * Background::DIM],
+        }
+    }
+}
+unsafe impl bytemuck::Pod for Background {}
+
+impl Background {
+    pub const DIM_L2: usize = 8;
+    pub const DIM: usize = 1 << Self::DIM_L2;
+}
+
 #[derive(Copy, Clone, Debug, bytemuck::Zeroable, bytemuck::Pod)]
 #[repr(C)]
 pub struct Texture {
@@ -145,6 +165,7 @@ pub mod stages {
                 pub grid: [[(u16, u16); 64]; 64],
                 pub start_pos: Vec3<Fp>,
                 pub start_dir: Vec3<Fp>,
+                pub background: Background,
             }
 
             unsafe impl bytemuck::Zeroable for $name {}
@@ -161,6 +182,7 @@ pub mod stages {
                         grid: &self.grid,
                         start_pos: self.start_pos,
                         start_dir: self.start_dir,
+                        background: &self.background,
                     }
                 }
             }
@@ -186,6 +208,7 @@ pub struct Stage<'a> {
     pub grid: &'a [[(u16, u16); 64]; 64],
     pub start_pos: Vec3<Fp>,
     pub start_dir: Vec3<Fp>,
+    pub background: &'a Background,
 }
 
 impl<'a> Stage<'a> {

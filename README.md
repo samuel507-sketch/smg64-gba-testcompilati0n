@@ -11,7 +11,7 @@
     - [x] Build-time mesh processing
     - [x] Build-time flat colour derivation
     - [x] Support for stage switching
-    - [-] Acceleration structure
+    - [x] Acceleration structure
     - [-] Render sky texture (DMA?)
 - [-] Camera
     - [x] Vertex matrix transform
@@ -22,17 +22,17 @@
     - [x] Basic camera-relative movement
     - [x] Gravity
     - [x] Basic collisions (push out of nearest surface)
-    - [-] More complex movement
-    - [-] Pre-render sprites for each limb
-    - [-] Animations
+    - [x] More complex movement
+    - [x] Pre-render sprites for each limb
+    - [x] Animations
 - [-] Gameplay
-    - [-] Scene changes
+    - [x] Scene changes
 - [-] Debugging
-    - [-] Build-time metrics switch
-    - [-] Metric: pixel tests
-    - [-] Metric: pixel draws
-    - [-] Metric: vertex transforms
-    - [-] Metric: polygon draws
+    - [x] Build-time metrics switch
+    - [x] Metric: pixel tests
+    - [x] Metric: pixel draws
+    - [x] Metric: vertex transforms
+    - [x] Metric: polygon draws
 
 ## Asset preparation
 
