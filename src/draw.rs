@@ -249,6 +249,7 @@ impl Fb {
                         .with_dest_addr_control(DestAddrControl::Increment)
                         .with_src_addr_control(SrcAddrControl::Increment)
                         .with_start_time(DmaStartTime::Immediate)
+                        .with_transfer_32bit(false)
                         .with_enabled(true),
                 );
             }

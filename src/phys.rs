@@ -233,10 +233,11 @@ impl Player {
                     use vek::num_traits::Float;
                     -Float::min(self.anim_time, Fp::from_f32(0.8)) * 10
                 } else if self.action == Some(Action::BackFlip) {
-                    self.anim_time
+                    let tau = Fp::from_f32(TAU);
+                    (Fp::from_f32(2.5) - self.vel.z).clamp(-tau, tau) + tau
                 } else if self.action == Some(Action::Jump(2)) {
                     let half_tau = Fp::from_f32(TAU * 0.5);
-                    (self.vel.z * Fp::from_f32(1.0)).clamp(-half_tau, half_tau) + half_tau
+                    self.vel.z.clamp(-half_tau, half_tau) + half_tau
                 } else
                 /*if self.on_ground && self.action.is_none() {
                     -self.vel.magnitude_squared() * Fp::from_f32(0.05)
@@ -259,15 +260,7 @@ impl Player {
         };
 
         self.anim_time += match self.action {
-            Some(Action::Jump(2)) => {
-                // dt * Fp::from_f32(10.0) * (Fp::from_f32(3.0) - self.vel.z.abs()).clamp(Fp::zero(), Fp::from_f32(1.0))
-                Fp::zero()
-            }
-            Some(Action::BackFlip) => {
-                let v = (self.vel.z + Fp::from_f32(4.0)).clamp(Fp::zero(), Fp::from_f32(5.0))
-                    * Fp::from_f32(0.675);
-                dt * v * v
-            }
+            Some(Action::Jump(2) | Action::BackFlip) => Fp::zero(),
             Some(Action::Jump(_) | Action::FlipJump) => dt,
             _ => {
                 use vek::num_traits::Float;
@@ -279,7 +272,7 @@ impl Player {
         let (anim, frame) = match self.action {
             Some(Action::Jump(0)) => (figure.anims[2], 0),
             Some(Action::Jump(1)) => (figure.anims[7], 0),
-            Some(Action::Jump(_)) if self.vel.z.abs() < Fp::from_f32(1.5) => (figure.anims[6], 0),
+            Some(Action::Jump(_)) if self.vel.z.abs() < Fp::from_f32(2.5) => (figure.anims[6], 0),
             Some(Action::Jump(_)) => (figure.anims[8], 0),
             Some(Action::LongJump) => (figure.anims[4], 0),
             Some(Action::Dive) => (figure.anims[5], 0),

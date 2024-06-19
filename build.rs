@@ -28,7 +28,7 @@ impl ModelData {
         mtl_fname: &str,
         shading: f32,
         sun_dir: Vec3<f32>,
-        palette: &[Vec3<f32>],
+        palette: &[exoquant::Color],
     ) -> Self {
         println!("cargo::rerun-if-changed={}/{}", asset_dir, obj_fname);
         println!("cargo::rerun-if-changed={}/{}", asset_dir, mtl_fname);
@@ -380,18 +380,18 @@ fn find_colors(dir: impl AsRef<Path>, colors: &mut exoquant::Histogram) {
     }
 }
 
-fn closest_palette_idx(palette: &[Vec3<f32>], col: Vec3<f32>) -> u8 {
+fn closest_palette_idx(palette: &[exoquant::Color], col: Vec3<f32>) -> u8 {
     palette
         .iter()
         .enumerate()
         // First index is transparent
         .skip(1)
-        .min_by_key(|(_, c)| c.distance(col) as i32)
+        .min_by_key(|(_, c)| Vec3::new(c.r, c.g, c.b).map(|e| e as f32).distance(col) as i32)
         .unwrap()
         .0 as u8
 }
 
-fn generate_background(path: impl AsRef<Path>, palette: &[Vec3<f32>]) -> Background {
+fn generate_background(path: impl AsRef<Path>, palette: &[exoquant::Color]) -> Background {
     let img = image::open(path).unwrap().into_rgb8();
     assert_eq!(
         img.dimensions(),
@@ -402,9 +402,26 @@ fn generate_background(path: impl AsRef<Path>, palette: &[Vec3<f32>]) -> Backgro
         texels: [0; Background::DIM * Background::DIM],
     };
 
+    let img = exoquant::Remapper::new(
+        palette,
+        &exoquant::SimpleColorSpace::default(),
+        &exoquant::ditherer::None, //FloydSteinberg::new(),
+    )
+    .remap(
+        &img.enumerate_pixels()
+            .map(|(_, _, c)| exoquant::Color {
+                r: c.0[0],
+                g: c.0[1],
+                b: c.0[2],
+                a: 255,
+            })
+            .collect::<Vec<_>>(),
+        Background::DIM,
+    );
+
     for i in 0..Background::DIM.pow(2) {
-        let px = img.get_pixel((i % Background::DIM) as u32, (i / Background::DIM) as u32);
-        bg.texels[i] = closest_palette_idx(palette, Vec3::<u8>::from(px.0).map(|e| e as f32));
+        // let px = img.get_pixel((i % Background::DIM) as u32, (i / Background::DIM) as u32);
+        bg.texels[i] = img[i]; //closest_palette_idx(palette, Vec3::<u8>::from(px.0).map(|e| e as f32));
     }
 
     bg
@@ -474,7 +491,7 @@ fn main() {
         256,
     )
     .into_iter()
-    .map(|c| Vec3::new(c.r as f32, c.g as f32, c.b as f32))
+    // .map(|c| Vec3::new(c.r as f32, c.g as f32, c.b as f32))
     .collect::<Vec<_>>();
 
     // let palette = image::open("data/palette.png").unwrap().into_rgb8();
@@ -485,7 +502,8 @@ fn main() {
     let palette_data: [u16; 256] = palette
         .iter()
         .map(|col| {
-            let col = col.map(|e| (e / 256.0 * 32.0 + 0.5).clamp(0.0, 31.0) as u16);
+            let col = Vec3::new(col.r, col.g, col.b)
+                .map(|e| (e as f32 / 256.0 * 32.0 + 0.5).clamp(0.0, 31.0) as u16);
             Color::new()
                 .with_red(col.x)
                 .with_green(col.y)
