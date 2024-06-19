@@ -291,11 +291,16 @@ extern "C" fn main() -> ! {
                     player_figure,
                     &scene.player.points,
                     &scene.player.transform,
+                    scene
+                        .player
+                        .floor_z
+                        .map(|z| scene.player.pos.xy().with_z(z)),
                 ),
                 // stage::FigureEntry::new(
                 //     goomba_figure,
                 //     &goomba_figure.points,
                 //     &goomba_transform,
+                //     None,
                 // ),
             ];
 
@@ -308,29 +313,6 @@ extern "C" fn main() -> ! {
                 &config,
                 &metrics,
             );
-
-            // player
-            {
-                if let Some(floor_z) = scene.player.floor_z {
-                    let shadow_pos = cam_output
-                        .to_screen
-                        .transform(scene.player.pos.xy().with_z(floor_z));
-                    fb.render_tri(
-                        shadow_pos + Vec3::unit_y() * Fp::from_f32(0.5),
-                        shadow_pos - Vec3::unit_x() * Fp::from_f32(0.65),
-                        shadow_pos + Vec3::unit_x() * Fp::from_f32(0.65),
-                        Vec2::zero(), // TODO
-                        Vec2::zero(), // TODO
-                        Vec2::zero(), // TODO
-                        // TODO: Generate clip mask
-                        0,
-                        Fill::Flat(FlatFill(color_constants().black as u16)),
-                        color_constants().black as u16,
-                        &config,
-                        &metrics,
-                    );
-                }
-            }
 
             if false {
                 for (i, id) in [FigureId::Goomba, FigureId::Toad, FigureId::Koopa]

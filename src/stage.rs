@@ -45,6 +45,7 @@ pub struct FigureEntry<'a> {
     pub figure: &'a Figure<'static>,
     pub points: &'a [ModelPoint],
     pub transform: &'a Transform,
+    pub shadow: Option<Vec3<Fp>>,
     pub next: u16,
 }
 
@@ -53,11 +54,13 @@ impl<'a> FigureEntry<'a> {
         figure: &'a Figure<'static>,
         points: &'a [ModelPoint],
         transform: &'a Transform,
+        shadow: Option<Vec3<Fp>>,
     ) -> Self {
         Self {
             figure,
             points,
             transform,
+            shadow,
             next: BIN_END,
         }
     }
@@ -235,6 +238,24 @@ pub fn render(
         while next != BIN_END {
             let figure = index(&figures, next as usize);
             next = figure.next;
+
+            if let Some(shadow) = figure.shadow {
+                let shadow_scr = cam_output.to_screen.transform(shadow);
+                fb.render_tri(
+                    shadow_scr + Vec3::unit_y() * Fp::from_f32(0.7),
+                    shadow_scr - Vec3::unit_x() * Fp::from_f32(0.7),
+                    shadow_scr + Vec3::unit_x() * Fp::from_f32(0.7),
+                    Vec2::zero(), // TODO
+                    Vec2::zero(), // TODO
+                    Vec2::zero(), // TODO
+                    // TODO: Generate clip mask
+                    0,
+                    Fill::Flat(FlatFill(color_constants().black as u16)),
+                    color_constants().black as u16,
+                    &config,
+                    &metrics,
+                );
+            }
 
             figure::render(
                 figure.figure,

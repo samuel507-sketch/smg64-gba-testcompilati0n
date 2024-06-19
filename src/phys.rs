@@ -323,7 +323,7 @@ impl Player {
                     use vek::num_traits::Float;
 
                     self.vel = (Vec2::new(self.ori.x.sin(), self.ori.x.cos()) * Fp::from_f32(-1.5))
-                        .with_z(Fp::from_f32(6.5));
+                        .with_z(Fp::from_f32(7.0));
                     self.anim_time = Fp::zero();
                     Some(Action::BackFlip)
                 }
@@ -343,9 +343,9 @@ impl Player {
                     0
                 };
                 self.vel.z = Fp::from_f32(match jump_id {
-                    0 => 3.25,
-                    1 => 4.0,
-                    _ => 5.5,
+                    0 => 3.75,
+                    1 => 4.25,
+                    _ => 6.0,
                 });
                 self.anim_time = Fp::zero();
                 Some(Action::Jump(jump_id))
@@ -354,7 +354,7 @@ impl Player {
             && matches!(self.action, Some(Action::Jump(_)))
             && self.vel.z > Fp::zero()
         {
-            self.vel.z += Fp::from_f32(6.0) * dt;
+            self.vel.z += Fp::from_f32(4.5) * dt;
         }
 
         if (keys_change.l() || keys_change.a())
