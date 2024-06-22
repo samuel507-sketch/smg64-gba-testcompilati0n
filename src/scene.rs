@@ -84,7 +84,7 @@ impl Scene {
                     tgt_pitch + Fp::from_f32(0.25),
                 );
 
-        let dist_range = 1.0..1.75;
+        let dist_range = 1.0..1.6;
         if dist_sq > Fp::from_f32(dist_range.end.powi(2)) {
             self.camera.pos = (focus
                 + (self.camera.pos.xy() - focus).normalized() * Fp::from_f32(dist_range.end))

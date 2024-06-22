@@ -256,7 +256,11 @@ impl<const B: u32> vek::num_traits::Float for Fp<B> {
     }
     #[inline]
     fn signum(self) -> Self {
-        todo!()
+        if self >= Fp::zero() {
+            self
+        } else {
+            -self
+        }
     }
     #[inline]
     fn is_sign_positive(self) -> bool {

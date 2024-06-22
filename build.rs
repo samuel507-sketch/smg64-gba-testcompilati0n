@@ -589,14 +589,14 @@ fn main() {
 
     macro_rules! process_figure {
         ($processed:literal, $asset_dir:literal, $obj_fname:literal, $mtl_fname:literal, $ty:ident, [$([$($anim_model:literal),* $(,)?]),* $(,)?] $(,)?) => {
-            let mut model = ModelData::generate($asset_dir, $obj_fname, $mtl_fname, 0.5, -Vec3::unit_z(), &palette);
+            let mut model = ModelData::generate($asset_dir, $obj_fname, $mtl_fname, 0.35, Vec3::unit_z(), &palette);
 
             let mut keyframes = Vec::new();
             let mut anims = Vec::new();
             $({
                 let anim_start = keyframes.len() as u32;
                 $({
-                    let mut anim = ModelData::generate($asset_dir, $anim_model, $mtl_fname, 0.5, -Vec3::unit_z(), &palette);
+                    let mut anim = ModelData::generate($asset_dir, $anim_model, $mtl_fname, 0.35, Vec3::unit_z(), &palette);
                     let keyframe_start = model.points.len() as u32;
                     model.points.append(&mut anim.points);
                     let keyframe_end = model.points.len() as u32;
@@ -706,22 +706,32 @@ fn main() {
 
     process_figure!(
         "mario.data",
-        "data/mario2",
-        // "mario.obj",
-        // "mario.mtl",
-        "mario-stand-0.obj",
-        "mario-stand-0.mtl",
+        // "data/mario2",
+        "data/mario3",
+        // "mario-stand-0.obj",
+        // "mario-stand-0.mtl",
+        "mario.obj",
+        "mario.mtl",
         Mario,
         [
-            ["mario-stand-0.obj"],
-            ["mario-run-0.obj", "mario-run-1.obj", "mario-run-2.obj"],
-            ["mario-jump-0.obj"],
-            ["mario-crouch-0.obj"],
-            ["mario-longjump-0.obj"],
-            ["mario-dive-0.obj"],
-            ["mario-flip-0.obj"],
-            ["mario-double_jump-0.obj"],
-            ["mario-triple_jump-0.obj"],
+            // ["mario-stand-0.obj"],
+            // ["mario-run-0.obj", "mario-run-1.obj", "mario-run-2.obj"],
+            // ["mario-jump-0.obj"],
+            // ["mario-crouch-0.obj"],
+            // ["mario-longjump-0.obj"],
+            // ["mario-dive-0.obj"],
+            // ["mario-flip-0.obj"],
+            // ["mario-double_jump-0.obj"],
+            // ["mario-triple_jump-0.obj"],
+            ["mario0002.obj"],
+            ["mario0003.obj", "mario0004.obj", "mario0005.obj"],
+            ["mario0006.obj"],
+            ["mario0008.obj"],
+            ["mario0009.obj"],
+            ["mario0007.obj"],
+            ["mario0010.obj"],
+            ["mario0011.obj"],
+            ["mario0012.obj"],
         ],
     );
     process_figure!(

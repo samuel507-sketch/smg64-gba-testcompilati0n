@@ -1,6 +1,6 @@
 use super::*;
 
-const POINTS: usize = 84;
+const POINTS: usize = 73;
 
 #[derive(Copy, Clone, PartialEq)]
 enum Action {
@@ -63,11 +63,11 @@ impl Player {
                 let anim = figure.anims[0];
                 let point_range = figure.keyframes[anim.0 as usize];
                 let mut points = [ModelPoint::from_fixed(Vec3::zero()); POINTS];
-                for i in 0..POINTS {
-                    points[i] = ModelPoint::from_fixed(
-                        figure.points[point_range.0 as usize + i].pos_fixed(),
-                    );
-                }
+                // for i in 0..POINTS {
+                //     points[i] = ModelPoint::from_fixed(
+                //         figure.points[point_range.0 as usize + i].pos_fixed(),
+                //     );
+                // }
                 points
             },
         }
@@ -185,9 +185,9 @@ impl Player {
                 let lerp_rate = if self.action == Some(Action::BackFlip) {
                     Fp::zero()
                 } else if self.on_ground {
-                    Fp::<8>::from_f32(0.35)
+                    Fp::<8>::from_f32(0.85)
                 } else {
-                    Fp::<8>::from_f32(0.1)
+                    Fp::<8>::from_f32(0.3)
                 };
 
                 let tgt_ori = Fp::from_f32(self.vel.x.to_f32().atan2(self.vel.y.to_f32()));
@@ -199,7 +199,11 @@ impl Player {
                     tgt_ori + Fp::from_f32(TAU)
                 };
 
-                self.ori.x = Lerp::lerp_unclamped(self.ori.x, tgt_ori, lerp_rate);
+                self.ori.x = Lerp::lerp_unclamped(
+                    self.ori.x,
+                    tgt_ori,
+                    lerp_rate / (Fp::from_f32(1.0) + (tgt_ori - self.ori.x).abs()),
+                );
                 if self.ori.x > Fp::from_f32(TAU) {
                     self.ori.x -= Fp::from_f32(TAU)
                 }
@@ -230,23 +234,21 @@ impl Player {
                 .rotated_x(if self.action == Some(Action::Dive) {
                     self.vel.z * Fp::from_f32(0.1)
                 } else if self.action == Some(Action::FlipJump) {
-                    use vek::num_traits::Float;
-                    -Float::min(self.anim_time, Fp::from_f32(0.8)) * 10
+                    let half_tau = Fp::from_f32(TAU * 0.5);
+                    self.vel.z.clamp(-half_tau, half_tau) + half_tau
                 } else if self.action == Some(Action::BackFlip) {
                     let tau = Fp::from_f32(TAU);
                     (Fp::from_f32(2.5) - self.vel.z).clamp(-tau, tau) + tau
                 } else if self.action == Some(Action::Jump(2)) {
                     let half_tau = Fp::from_f32(TAU * 0.5);
                     self.vel.z.clamp(-half_tau, half_tau) + half_tau
-                } else
-                /*if self.on_ground && self.action.is_none() {
-                    -self.vel.magnitude_squared() * Fp::from_f32(0.05)
-                } else*/
-                {
+                } else if self.on_ground && self.action.is_none() {
+                    Fp::zero() //-self.vel.magnitude_squared() * Fp::from_f32(0.025)
+                } else {
                     Fp::zero()
                 })
                 .rotated_y(if self.on_ground && self.action.is_none() {
-                    self.turn_rate.clamp(Fp::from_f32(-0.4), Fp::from_f32(0.4)) * Fp::from_f32(0.5)
+                    self.turn_rate.clamp(Fp::from_f32(-0.4), Fp::from_f32(0.4)) * Fp::from_f32(0.75)
                 } else {
                     Fp::zero()
                 })
@@ -254,7 +256,7 @@ impl Player {
                 .scaled_3d(Vec3::new(
                     Fp::from_f32(0.075),
                     Fp::from_f32(0.075),
-                    Fp::from_f32(0.07),
+                    Fp::from_f32(0.075),
                 )),
             offs: self.pos,
         };
@@ -272,7 +274,8 @@ impl Player {
         let (anim, frame) = match self.action {
             Some(Action::Jump(0)) => (figure.anims[2], 0),
             Some(Action::Jump(1)) => (figure.anims[7], 0),
-            Some(Action::Jump(_)) if self.vel.z.abs() < Fp::from_f32(2.5) => (figure.anims[6], 0),
+            Some(Action::Jump(_)) if self.vel.z > Fp::from_f32(2.5) => (figure.anims[7], 0),
+            Some(Action::Jump(_)) if self.vel.z > Fp::from_f32(-2.5) => (figure.anims[6], 0),
             Some(Action::Jump(_)) => (figure.anims[8], 0),
             Some(Action::LongJump) => (figure.anims[4], 0),
             Some(Action::Dive) => (figure.anims[5], 0),
@@ -283,7 +286,11 @@ impl Player {
                 if self.crouching {
                     (figure.anims[3], 0)
                 } else if self.vel.magnitude_squared() > Fp::from_f32(0.1) {
-                    (figure.anims[1], (self.anim_time.shl(3).int() % 4 - 2).abs())
+                    // (figure.anims[1], self.anim_time.shl(3).int() % 4)
+                    (
+                        figure.anims[1],
+                        ((self.anim_time * Fp::from_f32(6.0)).int() % 4 - 2).abs(),
+                    )
                 } else {
                     (figure.anims[0], 0)
                 }
@@ -294,9 +301,8 @@ impl Player {
         for i in 0..POINTS {
             let new_point = figure.points[point_range.0 as usize + i];
             self.points[i] = ModelPoint::from_fixed(
-                (self.points[i].pos_fixed() * Fp::from_i32(1)
-                    + new_point.pos_fixed() * Fp::from_i32(1))
-                    / Fp::from_i32(2),
+                self.points[i].pos_fixed()
+                    + (new_point.pos_fixed() - self.points[i].pos_fixed()) * Fp::from_f32(0.5),
             );
         }
     }
@@ -310,7 +316,7 @@ impl Player {
             self.action = if self.crouching {
                 if vel_xy_sq > Fp::from_f32(0.1) {
                     self.vel =
-                        (self.vel.xy().normalized() * Fp::from_f32(8.0)).with_z(Fp::from_f32(3.5));
+                        (self.vel.xy().normalized() * Fp::from_f32(8.0)).with_z(Fp::from_f32(3.0));
                     Some(Action::LongJump)
                 } else {
                     use vek::num_traits::Float;

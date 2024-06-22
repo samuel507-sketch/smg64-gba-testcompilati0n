@@ -270,9 +270,12 @@ pub mod figures {
 
     figure!(
         Mario,
-        points = 1008,
-        tris = 134,
-        texs = 38,
+        // points = 1008,
+        // tris = 134,
+        points = 876,
+        tris = 135,
+        // texs = 38,
+        texs = 58,
         anims = 9,
         keyframes = 11,
     );
@@ -280,7 +283,7 @@ pub mod figures {
         Goomba,
         points = 25,
         tris = 22,
-        texs = 8,
+        texs = 10,
         anims = 0,
         keyframes = 0,
     );
@@ -296,7 +299,7 @@ pub mod figures {
         Koopa,
         points = 62,
         tris = 80,
-        texs = 32,
+        texs = 28,
         anims = 0,
         keyframes = 0,
     );
