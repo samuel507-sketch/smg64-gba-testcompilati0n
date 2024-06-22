@@ -229,7 +229,8 @@ impl ModelData {
             let a = points[t.a.point as usize].pos.as_::<f32>();
             let b = points[t.b.point as usize].pos.as_::<f32>();
             let c = points[t.c.point as usize].pos.as_::<f32>();
-            a.dot(axis).max(b.dot(axis)).max(c.dot(axis)) as i32
+            // a.dot(axis).max(b.dot(axis)).max(c.dot(axis)) as i32
+            (a.dot(axis) + b.dot(axis) + c.dot(axis)) as i32
         };
 
         let is_infront = |a: &ModelTri, b: &ModelTri, axis: Vec3<f32>| {
@@ -706,32 +707,21 @@ fn main() {
 
     process_figure!(
         "mario.data",
-        // "data/mario2",
         "data/mario3",
-        // "mario-stand-0.obj",
-        // "mario-stand-0.mtl",
         "mario.obj",
         "mario.mtl",
         Mario,
         [
-            // ["mario-stand-0.obj"],
-            // ["mario-run-0.obj", "mario-run-1.obj", "mario-run-2.obj"],
-            // ["mario-jump-0.obj"],
-            // ["mario-crouch-0.obj"],
-            // ["mario-longjump-0.obj"],
-            // ["mario-dive-0.obj"],
-            // ["mario-flip-0.obj"],
-            // ["mario-double_jump-0.obj"],
-            // ["mario-triple_jump-0.obj"],
-            ["mario0002.obj"],
-            ["mario0003.obj", "mario0004.obj", "mario0005.obj"],
-            ["mario0006.obj"],
-            ["mario0008.obj"],
-            ["mario0009.obj"],
-            ["mario0007.obj"],
-            ["mario0010.obj"],
-            ["mario0011.obj"],
-            ["mario0012.obj"],
+            ["mario0002.obj"],                                   // Stand
+            ["mario0003.obj", "mario0004.obj", "mario0005.obj"], // Run
+            ["mario0006.obj"],                                   // Jump
+            ["mario0008.obj"],                                   // Crouch
+            ["mario0009.obj"],                                   // Long jump
+            ["mario0007.obj"],                                   // Dive
+            ["mario0010.obj"],                                   // Flip
+            ["mario0011.obj"],                                   // Double jump
+            ["mario0012.obj"],                                   // Triple jump fall
+            ["mario0013.obj"],                                   // Wall slide
         ],
     );
     process_figure!(

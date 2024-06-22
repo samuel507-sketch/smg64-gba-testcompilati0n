@@ -9,6 +9,7 @@ enum Action {
     Dive,
     FlipJump,
     BackFlip,
+    WallSlide,
 }
 
 #[derive(Copy, Clone)]
@@ -30,8 +31,11 @@ pub struct Player {
 
     // Output
     pub floor_z: Option<Fp>,
+    // TODO: Unify into `on_barrier: Option<Barrier>`
     pub on_ground: bool,
+    pub on_wall: Option<Vec3<Fp>>,
     pub old_pos: Vec3<Fp>,
+    pub move_dir: Option<Vec2<Fp>>,
     pub crouching: bool,
     pub turn_rate: Fp,
 
@@ -53,7 +57,9 @@ impl Player {
 
             floor_z: None,
             on_ground: false,
+            on_wall: None,
             old_pos: pos,
+            move_dir: None,
             crouching: false,
             turn_rate: Fp::zero(),
 
@@ -84,6 +90,7 @@ impl Player {
         // Collide with surfaces
         let was_on_ground = self.on_ground;
         self.on_ground = false;
+        self.on_wall = None;
         let new_pos = self.pos;
         for tri in stage.tris_at(self.pos.xy()) {
             if let Some((snap_dist, old_snap_dist)) =
@@ -131,8 +138,16 @@ impl Player {
                             self.vel += norm.xy().with_z(Fp::zero()) * Fp::from_f32(20.0) * dt;
                         }
                         // Walls and ceilings simply arrest velocity in the direction of the barrier
-                        // TODO: Wall jumping
-                        Barrier::Wall | Barrier::Ceiling => self.vel -= norm * norm.dot(self.vel),
+                        Barrier::Wall => {
+                            if self
+                                .move_dir
+                                .map_or(false, |md| md.dot(norm.xy()) < Fp::zero())
+                            {
+                                self.on_wall = Some(norm);
+                            }
+                            self.vel -= norm * norm.dot(self.vel);
+                        }
+                        Barrier::Ceiling => {}
                     }
                 }
             }
@@ -148,40 +163,78 @@ impl Player {
 
         // Apply friction
         let friction = match self.action {
-            _ if !self.on_ground => 0.3,
+            _ if !self.on_ground && self.on_wall.is_none() => 0.3,
             Some(Action::Dive) => 0.1,
             _ => 0.0005f32,
         };
-        self.vel *= Vec2::broadcast(Fp::from_f32(friction.powf(dt.to_f32()))).with_z(Fp::one());
+        self.vel *= if self.action == Some(Action::WallSlide) {
+            Vec3::broadcast(Fp::from_f32(friction.powf(dt.to_f32())))
+        } else {
+            Vec2::broadcast(Fp::from_f32(friction.powf(dt.to_f32()))).with_z(Fp::one())
+        };
         // To avoid precision issues, snap small velocities to zero
         if self.vel.xy().magnitude_squared() < Fp::from_f32(0.025) {
             self.vel = Vec2::zero().with_z(self.vel.z);
         }
+
         // Apply gravity
         if !self.on_ground {
-            self.vel.z = (self.vel.z - Fp::from_f32(12.0) * dt).max(Fp::from_f32(-10.0));
+            let (grav, terminal_vel) = (Fp::from_f32(12.0), Fp::from_f32(-10.0));
+            self.vel.z = (self.vel.z - grav * dt).max(terminal_vel);
         }
 
         // Reset actions
+
         if self.on_ground {
             self.last_jump_timer = match self.action {
                 Some(Action::Jump(i)) => Some((i, Fp::zero())),
                 Some(_) => None,
                 None => self.last_jump_timer.map(|(id, t)| (id, t + dt)),
             };
+        }
 
-            self.action = match self.action {
-                Some(Action::Jump(_) | Action::FlipJump | Action::BackFlip) => None,
-                Some(Action::LongJump) => None,
-                Some(Action::Dive) if self.vel.magnitude_squared() < Fp::from_f32(0.1) => None,
-                action => action,
-            };
+        self.action = match self.action {
+            Some(Action::Jump(_) | Action::FlipJump | Action::BackFlip | Action::LongJump)
+                if self.on_ground =>
+            {
+                None
+            }
+            Some(Action::Dive)
+                if self.on_ground && self.vel.magnitude_squared() < Fp::from_f32(0.1) =>
+            {
+                None
+            }
+            Some(Action::WallSlide)
+                if self.on_ground || self.on_wall.is_none() || self.vel.z >= Fp::zero() =>
+            {
+                None
+            }
+            action => action,
+        };
+
+        // Apply wall sliding
+        if !self.on_ground
+            && self.on_wall.is_some()
+            && self.vel.z < Fp::from_f32(-0.5)
+            && matches!(
+                self.action,
+                None | Some(Action::Jump(_) | Action::BackFlip | Action::LongJump)
+            )
+        {
+            self.action = Some(Action::WallSlide);
         }
 
         // Lerp orientation
         self.turn_rate = Lerp::lerp_unclamped(
             self.turn_rate,
-            if self.vel.xy().magnitude_squared() > Fp::from_f32(0.1) {
+            if let Some(wall_norm) = self.on_wall
+                && self.action == Some(Action::WallSlide)
+            {
+                self.ori.x = Fp::from_f32(wall_norm.x.to_f32().atan2(wall_norm.y.to_f32()));
+                Fp::zero()
+            } else if self.vel.xy().magnitude_squared() > Fp::from_f32(0.1)
+            /*&& self.on_ground*/
+            {
                 let lerp_rate = if self.action == Some(Action::BackFlip) {
                     Fp::zero()
                 } else if self.on_ground {
@@ -282,6 +335,7 @@ impl Player {
             Some(Action::FlipJump) => (figure.anims[6], 0),
             Some(Action::BackFlip) if self.vel.z > Fp::from_f32(2.0) => (figure.anims[6], 0),
             Some(Action::BackFlip) => (figure.anims[8], 0),
+            Some(Action::WallSlide) => (figure.anims[9], 0),
             None if self.on_ground => {
                 if self.crouching {
                     (figure.anims[3], 0)
@@ -356,6 +410,16 @@ impl Player {
             self.vel.z += Fp::from_f32(4.5) * dt;
         }
 
+        // Wall jumping
+        if let Some(wall_norm) = self.on_wall
+            && keys_change.a()
+            && self.action == Some(Action::WallSlide)
+        {
+            self.vel += wall_norm.normalized() * Fp::from_f32(4.0);
+            self.vel.z = Fp::from_f32(4.0);
+            self.action = Some(Action::Jump(0));
+        }
+
         if (keys_change.l() || keys_change.a())
             && self.on_ground
             && matches!(self.action, Some(Action::Dive))
@@ -375,6 +439,7 @@ impl Player {
 
         self.crouching = self.on_ground && keys.r();
 
+        self.move_dir = None;
         if (keys.up() || keys.down() || keys.left() || keys.right()) && !self.crouching {
             let dir_x = (
                 (camera.ori.x.to_f32() - TAU * 0.25).sin(),
@@ -387,19 +452,19 @@ impl Player {
                 Some(Action::LongJump) => Fp::from_f32(6.0),
                 Some(Action::Dive) if self.on_ground => Fp::from_f32(1.0),
                 Some(Action::Dive) => Fp::from_f32(4.0),
+                Some(Action::WallSlide) => Fp::from_f32(10.0),
                 None if self.on_ground => Fp::from_f32(20.0),
                 None => Fp::from_f32(5.0),
             };
-            let amount_x =
-                Fp::from_f32(keys.left() as i32 as f32 - keys.right() as i32 as f32) * force * dt;
-            let amount_y =
-                Fp::from_f32(keys.down() as i32 as f32 - keys.up() as i32 as f32) * force * dt;
-            let offset = Vec3::new(
+            let amount_x = Fp::from_f32(keys.left() as i32 as f32 - keys.right() as i32 as f32);
+            let amount_y = Fp::from_f32(keys.down() as i32 as f32 - keys.up() as i32 as f32);
+
+            let move_dir = Vec2::new(
                 Fp::from_f32(dir_y.0) * amount_y + Fp::from_f32(dir_x.0) * amount_x,
                 Fp::from_f32(dir_y.1) * amount_y + Fp::from_f32(dir_x.1) * amount_x,
-                Fp::zero(),
             );
-            self.vel += offset;
+            self.move_dir = Some(move_dir);
+            self.vel += (move_dir * force * dt).with_z(Fp::zero());
         }
     }
 }
