@@ -30,6 +30,8 @@ unsafe impl Send for Ui {}
 unsafe impl Sync for Ui {}
 impl Ui {
     /// SAFETY: Must only be called once.
+    #[inline(never)]
+    #[instruction_set(arm::t32)]
     pub unsafe fn global() -> &'static mut Self {
         // Set up palette
         unsafe {

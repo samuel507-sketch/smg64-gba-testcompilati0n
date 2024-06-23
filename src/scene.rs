@@ -14,6 +14,8 @@ unsafe impl Sync for Scene {}
 
 impl Scene {
     /// SAFETY: Must only be called once.
+    #[inline(never)]
+    #[instruction_set(arm::t32)]
     pub unsafe fn global(stage_id: StageId) -> &'static mut Self {
         #[link_section = ".ewram"]
         static SCENE: GlobalState<Option<Scene>> = GlobalState::new(None);
@@ -40,6 +42,8 @@ impl Scene {
         this
     }
 
+    #[inline(never)]
+    #[instruction_set(arm::t32)]
     pub fn change(&mut self, stage_id: StageId) {
         *self.player = Player::new();
         self.stage = stage::load(stage_id);
