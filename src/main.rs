@@ -238,7 +238,7 @@ extern "C" fn main() -> ! {
         // Physics
         let phys_start = metrics.phys_timer.start();
         if menu.is_none() {
-            scene.tick(dt);
+            scene.tick(dt, &config);
         }
         metrics.phys_timer.stop(phys_start);
 
@@ -275,7 +275,7 @@ extern "C" fn main() -> ! {
                 black_box(());
             }
 
-            let player_figure = &figure::load(FigureId::Mario);
+            let player_figure = &figure::load(config.player_figure);
             let goomba_figure = &figure::load(FigureId::Goomba);
             let goomba_transform = scene
                 .player

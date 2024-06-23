@@ -3,7 +3,7 @@
 extern crate std;
 
 use common::{
-    figures::{Goomba, Koopa, Mario, Toad},
+    figures::{Goomba, Koopa, Larry, Mario, Toad},
     math::Fp,
     stages::{BobombBattlefield, Castle, CastleInterior, CoolCoolMountain},
     AxisElem, Background, ColorConstants, ModelPoint, ModelTri, ModelVert, OrderedAxes, Stage,
@@ -721,10 +721,31 @@ fn main() {
     process_figure!(
         "mario.data",
         "data/mario3",
-        // "data/larry",
         "mario0001.obj",
         "mario0001.mtl",
         Mario,
+        [
+            ["mario0002.obj"],                                   // Stand
+            ["mario0003.obj", "mario0004.obj", "mario0005.obj"], // Run
+            ["mario0006.obj"],                                   // Jump
+            ["mario0008.obj"],                                   // Crouch
+            ["mario0009.obj"],                                   // Long jump
+            ["mario0007.obj"],                                   // Dive
+            ["mario0010.obj"],                                   // Flip
+            ["mario0011.obj"],                                   // Double jump
+            ["mario0012.obj"],                                   // Triple jump fall
+            ["mario0013.obj"],                                   // Wall slide
+            ["mario0014.obj"],                                   // Fall
+            ["mario0015.obj"],                                   // Ground pound
+            ["mario0016.obj"],                                   // Turn
+        ],
+    );
+    process_figure!(
+        "larry.data",
+        "data/larry",
+        "mario0001.obj",
+        "mario0001.mtl",
+        Larry,
         [
             ["mario0002.obj"],                                   // Stand
             ["mario0003.obj", "mario0004.obj", "mario0005.obj"], // Run

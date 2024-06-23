@@ -6,6 +6,7 @@ pub enum FigureId {
     Goomba,
     Toad,
     Koopa,
+    Larry,
 }
 
 pub fn load(id: FigureId) -> Figure<'static> {
@@ -28,6 +29,10 @@ pub fn load(id: FigureId) -> Figure<'static> {
         FigureId::Koopa => {
             static DATA: Align<[u8; 34324]> = Align(*include_bytes!("../processed/koopa.data"));
             bytemuck::from_bytes::<common::figures::Koopa>(&DATA.0[..]).as_figure()
+        }
+        FigureId::Larry => {
+            static DATA: Align<[u8; 39972]> = Align(*include_bytes!("../processed/larry.data"));
+            bytemuck::from_bytes::<common::figures::Larry>(&DATA.0[..]).as_figure()
         }
     }
 }

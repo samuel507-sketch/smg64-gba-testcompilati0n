@@ -1,6 +1,6 @@
 use super::*;
 
-const POINTS: usize = 73;
+const MAX_POINTS: usize = 90;
 
 #[derive(Copy, Clone, PartialEq)]
 enum Action {
@@ -42,7 +42,7 @@ pub struct Player {
 
     // Animation
     pub transform: Transform,
-    pub points: [ModelPoint; POINTS],
+    pub points: [ModelPoint; MAX_POINTS],
 }
 
 impl Player {
@@ -65,24 +65,13 @@ impl Player {
             turn_rate: Fp::zero(),
 
             transform: Transform::identity(),
-            points: {
-                let figure = figure::load(FigureId::Mario);
-                let anim = figure.anims[0];
-                let point_range = figure.keyframes[anim.0 as usize];
-                let mut points = [ModelPoint::from_fixed(Vec3::zero()); POINTS];
-                // for i in 0..POINTS {
-                //     points[i] = ModelPoint::from_fixed(
-                //         figure.points[point_range.0 as usize + i].pos_fixed(),
-                //     );
-                // }
-                points
-            },
+            points: [ModelPoint::from_fixed(Vec3::zero()); MAX_POINTS],
         }
     }
 
     #[link_section = ".fast_text"]
     #[inline(never)]
-    pub fn tick(&mut self, dt: Fp, stage: &Stage) {
+    pub fn tick(&mut self, dt: Fp, stage: &Stage, config: &Config) {
         self.pos += self.vel * dt;
 
         let foot = Fp::from_f32(0.025);
@@ -129,8 +118,10 @@ impl Player {
                     match barrier {
                         // Floors arrest vertical velocity but maintain horizontal velocity
                         Barrier::Floor => {
-                            self.vel.z = self.vel.z.max(Fp::zero());
-                            self.on_ground = true;
+                            if self.vel.z <= Fp::zero() {
+                                self.vel.z = Fp::zero();
+                                self.on_ground = true;
+                            }
                         }
                         // Slopes cause the player to slide
                         Barrier::Slope => {
@@ -276,7 +267,7 @@ impl Player {
             Fp::<8>::from_f32(0.5),
         );
 
-        self.animate(dt);
+        self.animate(dt, config);
     }
 
     fn is_sliding(&self) -> bool {
@@ -285,7 +276,7 @@ impl Player {
 
     #[link_section = ".fast_text"]
     #[inline(never)]
-    pub fn animate(&mut self, dt: Fp) {
+    pub fn animate(&mut self, dt: Fp, config: &Config) {
         // Set up model transform
         self.transform = Transform {
             mat: vek::row_major::Mat3::identity()
@@ -328,7 +319,7 @@ impl Player {
             }
         };
 
-        let figure = figure::load(FigureId::Mario);
+        let figure = figure::load(config.player_figure);
         let (anim, frame) = match self.action {
             Some(Action::Jump(0)) => (figure.anims[2], 0),
             Some(Action::Jump(1)) => (figure.anims[7], 0),
@@ -366,7 +357,7 @@ impl Player {
         };
         let blend = Fp::from_f32(0.000001f32.powf(dt.to_f32()));
         let point_range = figure.keyframes[anim.0 as usize + frame as usize];
-        for i in 0..POINTS {
+        for i in 0..figure.points.len() / (figure.keyframes.len() + 1) {
             let new_point = figure.points[point_range.0 as usize + i];
             self.points[i] = ModelPoint::from_fixed(
                 new_point.pos_fixed()

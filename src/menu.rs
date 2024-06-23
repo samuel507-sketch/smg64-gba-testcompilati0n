@@ -140,6 +140,13 @@ impl Menu {
             }
         }
 
+        if keys_change.select() {
+            config.player_figure = match config.player_figure {
+                FigureId::Mario => FigureId::Larry,
+                _ => FigureId::Mario,
+            };
+        }
+
         !keys_change.start()
     }
 }

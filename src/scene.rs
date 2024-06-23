@@ -57,8 +57,8 @@ impl Scene {
 
     #[link_section = ".fast_text"]
     #[inline(never)]
-    pub fn tick(&mut self, dt: Fp) {
-        self.player.tick(dt, &self.stage.data);
+    pub fn tick(&mut self, dt: Fp, config: &Config) {
+        self.player.tick(dt, &self.stage.data, config);
 
         let focus = self.player.pos.xy(); // + self.player.vel.xy() * Fp::from_f32(0.1);
         let focus_z = self.player.pos.z + Fp::from_f32(0.4);
