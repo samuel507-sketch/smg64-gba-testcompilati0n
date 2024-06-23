@@ -6,6 +6,7 @@ const POINTS: usize = 73;
 enum Action {
     Jump(u8),
     LongJump,
+    WallJump,
     Dive,
     FlipJump,
     BackFlip,
@@ -141,7 +142,7 @@ impl Player {
                         Barrier::Wall => {
                             if self
                                 .move_dir
-                                .map_or(false, |md| md.dot(norm.xy()) < Fp::zero())
+                                .map_or(false, |md| md.dot(-norm.xy()) > Fp::from_f32(0.3))
                             {
                                 self.on_wall = Some(norm);
                             }
@@ -194,11 +195,13 @@ impl Player {
         }
 
         self.action = match self.action {
-            Some(Action::Jump(_) | Action::FlipJump | Action::BackFlip | Action::LongJump)
-                if self.on_ground =>
-            {
-                None
-            }
+            Some(
+                Action::Jump(_)
+                | Action::FlipJump
+                | Action::BackFlip
+                | Action::LongJump
+                | Action::WallJump,
+            ) if self.on_ground => None,
             Some(Action::Dive)
                 if self.on_ground && self.vel.magnitude_squared() < Fp::from_f32(0.1) =>
             {
@@ -218,7 +221,9 @@ impl Player {
             && self.vel.z < Fp::from_f32(-0.5)
             && matches!(
                 self.action,
-                None | Some(Action::Jump(_) | Action::BackFlip | Action::LongJump)
+                None | Some(
+                    Action::Jump(_) | Action::BackFlip | Action::LongJump | Action::WallJump
+                )
             )
         {
             self.action = Some(Action::WallSlide);
@@ -319,7 +324,7 @@ impl Player {
             Some(Action::Jump(_) | Action::FlipJump) => dt,
             _ => {
                 use vek::num_traits::Float;
-                dt * self.vel.xy().magnitude_squared().sqrt() * Fp::from_f32(0.5)
+                dt * self.vel.xy().magnitude_squared().sqrt() * Fp::from_f32(0.55)
             }
         };
 
@@ -331,6 +336,7 @@ impl Player {
             Some(Action::Jump(_)) if self.vel.z > Fp::from_f32(-2.5) => (figure.anims[6], 0),
             Some(Action::Jump(_)) => (figure.anims[8], 0),
             Some(Action::LongJump) => (figure.anims[4], 0),
+            Some(Action::WallJump) => (figure.anims[10], 0),
             Some(Action::Dive) => (figure.anims[5], 0),
             Some(Action::FlipJump) => (figure.anims[6], 0),
             Some(Action::BackFlip) if self.vel.z > Fp::from_f32(2.0) => (figure.anims[6], 0),
@@ -340,23 +346,31 @@ impl Player {
                 if self.crouching {
                     (figure.anims[3], 0)
                 } else if self.vel.magnitude_squared() > Fp::from_f32(0.1) {
-                    // (figure.anims[1], self.anim_time.shl(3).int() % 4)
-                    (
-                        figure.anims[1],
-                        ((self.anim_time * Fp::from_f32(6.0)).int() % 4 - 2).abs(),
-                    )
+                    if self
+                        .move_dir
+                        .map_or(false, |md| md.dot(self.vel.xy()) < Fp::zero())
+                        && false
+                    {
+                        (figure.anims[12], 0)
+                    } else {
+                        (
+                            figure.anims[1],
+                            ((self.anim_time * Fp::from_f32(6.0)).int() % 4 - 2).abs(),
+                        )
+                    }
                 } else {
                     (figure.anims[0], 0)
                 }
             }
-            None => (figure.anims[2], 0),
+            None => (figure.anims[10], 0),
         };
+        let blend = Fp::from_f32(0.000001f32.powf(dt.to_f32()));
         let point_range = figure.keyframes[anim.0 as usize + frame as usize];
         for i in 0..POINTS {
             let new_point = figure.points[point_range.0 as usize + i];
             self.points[i] = ModelPoint::from_fixed(
-                self.points[i].pos_fixed()
-                    + (new_point.pos_fixed() - self.points[i].pos_fixed()) * Fp::from_f32(0.5),
+                new_point.pos_fixed()
+                    + (self.points[i].pos_fixed() - new_point.pos_fixed()) * blend,
             );
         }
     }
@@ -415,9 +429,9 @@ impl Player {
             && keys_change.a()
             && self.action == Some(Action::WallSlide)
         {
-            self.vel += wall_norm.normalized() * Fp::from_f32(4.0);
-            self.vel.z = Fp::from_f32(4.0);
-            self.action = Some(Action::Jump(0));
+            self.vel += wall_norm.normalized() * Fp::from_f32(5.0);
+            self.vel.z = Fp::from_f32(5.0);
+            self.action = Some(Action::WallJump);
         }
 
         if (keys_change.l() || keys_change.a())
@@ -429,12 +443,12 @@ impl Player {
             self.anim_time = Fp::zero();
             self.vel.z = Fp::from_f32(3.0);
         } else if keys_change.l()
-            && matches!(self.action, None | Some(Action::Jump(_)))
+            && matches!(self.action, None | Some(Action::Jump(_) | Action::WallJump))
             && vel_xy_sq > Fp::from_f32(0.5)
         {
             // Diving
             self.action = Some(Action::Dive);
-            self.vel = (self.vel.xy().normalized() * Fp::from_f32(6.5)).with_z(Fp::from_f32(2.5));
+            self.vel = (self.vel.xy().normalized() * Fp::from_f32(6.5)).with_z(Fp::from_f32(3.25));
         }
 
         self.crouching = self.on_ground && keys.r();
@@ -450,6 +464,7 @@ impl Player {
             let force = match self.action {
                 Some(Action::Jump(_) | Action::FlipJump | Action::BackFlip) => Fp::from_f32(3.5),
                 Some(Action::LongJump) => Fp::from_f32(6.0),
+                Some(Action::WallJump) => Fp::from_f32(2.0),
                 Some(Action::Dive) if self.on_ground => Fp::from_f32(1.0),
                 Some(Action::Dive) => Fp::from_f32(4.0),
                 Some(Action::WallSlide) => Fp::from_f32(10.0),

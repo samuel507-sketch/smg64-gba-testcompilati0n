@@ -191,12 +191,12 @@ pub mod stages {
 
     // stage!(Castle, 749, 868, 248, 9334);
     // stage!(Castle, 1029, 1370, 108, 11602);
-    stage!(Castle, 537, 829, 114, 5203);
+    stage!(Castle, 537, 933, 114, 5532);
     // stage!(Castle, 242, 304, 26, 1);
-    stage!(CastleInterior, 252, 372, 64, 1567);
+    stage!(CastleInterior, 252, 405, 64, 1667);
     // stage!(BobombBattlefield, 571, 962, 122, 12685);
-    stage!(BobombBattlefield, 479, 791, 128, 7389);
-    stage!(CoolCoolMountain, 503, 828, 110, 6938);
+    stage!(BobombBattlefield, 479, 843, 128, 7774);
+    stage!(CoolCoolMountain, 503, 882, 110, 7318);
 }
 
 pub struct Stage<'a> {
@@ -270,19 +270,19 @@ pub mod figures {
 
     figure!(
         Mario,
-        // points = 1008,
-        // tris = 134,
-        points = 949,
+        points = 1168,
+        // points = 1440, // Larry
         tris = 135,
-        // texs = 38,
-        texs = 58,
-        anims = 10,
-        keyframes = 12,
+        // tris = 161, // Larry
+        texs = 56,
+        // texs = 20, // Larry
+        anims = 13,
+        keyframes = 15,
     );
     figure!(
         Goomba,
         points = 25,
-        tris = 22,
+        tris = 26,
         texs = 10,
         anims = 0,
         keyframes = 0,

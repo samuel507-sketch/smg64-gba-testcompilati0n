@@ -161,7 +161,7 @@ impl ModelData {
 
                 let palette_idx = closest_palette_idx(palette, obj_color * intensity);
 
-                tris.push(ModelTri {
+                let tri = ModelTri {
                     a: vert(0),
                     b: vert(1),
                     c: vert(2),
@@ -183,7 +183,20 @@ impl ModelData {
                     ),
                     tex_m0: tex.map_or(0, |e| e.0) as u16,
                     tex_m1: tex.map_or(0, |e| e.1) as u16,
-                });
+                };
+
+                tris.push(tri);
+
+                // If the triangle is transparent, duplicate it but reversed so it's visible from both sides
+                if tex.map_or(false, |e| e.3) {
+                    tris.push(ModelTri {
+                        a: tri.a,
+                        b: tri.c,
+                        c: tri.b,
+                        norm: -tri.norm,
+                        ..tri
+                    });
+                }
             }
         }
 
@@ -370,10 +383,10 @@ fn find_colors(dir: impl AsRef<Path>, colors: &mut exoquant::Histogram) {
                 // TODO: Don't do this here, apply quantisation after lighting
                 for light in 0..=3 {
                     colors.extend([exoquant::Color {
-                        r: (px.0[0] as f32 * (0.5 + light as f32 / 3.0 * 0.5)) as u8,
-                        g: (px.0[1] as f32 * (0.5 + light as f32 / 3.0 * 0.5)) as u8,
-                        b: (px.0[2] as f32 * (0.5 + light as f32 / 3.0 * 0.5)) as u8,
-                        a: (px.0[3] as f32 * (0.5 + light as f32 / 3.0 * 0.5)) as u8,
+                        r: (px.0[0] as f32 * (0.6 + light as f32 / 3.0 * 0.4)) as u8,
+                        g: (px.0[1] as f32 * (0.6 + light as f32 / 3.0 * 0.4)) as u8,
+                        b: (px.0[2] as f32 * (0.6 + light as f32 / 3.0 * 0.4)) as u8,
+                        a: (px.0[3] as f32 * (0.6 + light as f32 / 3.0 * 0.4)) as u8,
                     }]);
                 }
             }
@@ -540,7 +553,7 @@ fn main() {
             $start_pos:expr,
             $start_dir:expr $(,)?) => {
             let model =
-                ModelData::generate($asset_dir, $obj_fname, $mtl_fname, 0.75, sun_dir, &palette);
+                ModelData::generate($asset_dir, $obj_fname, $mtl_fname, 0.6, sun_dir, &palette);
 
             let (grid_tris, grid) = model.generate_grid();
 
@@ -699,7 +712,7 @@ fn main() {
         "rom-data/ccm",
         "ccm.obj",
         "ccm.mtl",
-        "rom-data/castle_exterior/sky.png",
+        "rom-data/ccm/sky.png",
         CoolCoolMountain,
         Vec3::new(Fp::from_f32(6.74), Fp::from_f32(-8.17), Fp::from_f32(9.77)),
         -Vec3::unit_x(),
@@ -708,8 +721,9 @@ fn main() {
     process_figure!(
         "mario.data",
         "data/mario3",
-        "mario.obj",
-        "mario.mtl",
+        // "data/larry",
+        "mario0001.obj",
+        "mario0001.mtl",
         Mario,
         [
             ["mario0002.obj"],                                   // Stand
@@ -722,6 +736,9 @@ fn main() {
             ["mario0011.obj"],                                   // Double jump
             ["mario0012.obj"],                                   // Triple jump fall
             ["mario0013.obj"],                                   // Wall slide
+            ["mario0014.obj"],                                   // Fall
+            ["mario0015.obj"],                                   // Ground pound
+            ["mario0016.obj"],                                   // Turn
         ],
     );
     process_figure!(
