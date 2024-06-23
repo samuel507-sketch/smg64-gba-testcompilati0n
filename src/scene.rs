@@ -61,7 +61,7 @@ impl Scene {
         self.player.tick(dt, &self.stage.data);
 
         let focus = self.player.pos.xy(); // + self.player.vel.xy() * Fp::from_f32(0.1);
-        let focus_z = self.player.pos.z + Fp::from_f32(0.5);
+        let focus_z = self.player.pos.z + Fp::from_f32(0.4);
 
         // Orient camera toward player
         self.camera.ori.x = Fp::from_f32(
@@ -84,7 +84,7 @@ impl Scene {
                     tgt_pitch + Fp::from_f32(0.25),
                 );
 
-        let dist_range = 1.0..1.6;
+        let dist_range = 0.8..1.3;
         if dist_sq > Fp::from_f32(dist_range.end.powi(2)) {
             self.camera.pos = (focus
                 + (self.camera.pos.xy() - focus).normalized() * Fp::from_f32(dist_range.end))

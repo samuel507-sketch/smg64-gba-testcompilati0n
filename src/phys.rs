@@ -312,9 +312,9 @@ impl Player {
                 })
                 .rotated_z(-self.ori.x)
                 .scaled_3d(Vec3::new(
-                    Fp::from_f32(0.075),
-                    Fp::from_f32(0.075),
-                    Fp::from_f32(0.075),
+                    Fp::from_f32(0.065),
+                    Fp::from_f32(0.065),
+                    Fp::from_f32(0.065),
                 )),
             offs: self.pos,
         };
@@ -384,13 +384,13 @@ impl Player {
             self.action = if self.crouching {
                 if vel_xy_sq > Fp::from_f32(0.1) {
                     self.vel =
-                        (self.vel.xy().normalized() * Fp::from_f32(8.0)).with_z(Fp::from_f32(3.0));
+                        (self.vel.xy().normalized() * Fp::from_f32(8.0)).with_z(Fp::from_f32(2.5));
                     Some(Action::LongJump)
                 } else {
                     use vek::num_traits::Float;
 
                     self.vel = (Vec2::new(self.ori.x.sin(), self.ori.x.cos()) * Fp::from_f32(-1.5))
-                        .with_z(Fp::from_f32(7.0));
+                        .with_z(Fp::from_f32(6.5));
                     self.anim_time = Fp::zero();
                     Some(Action::BackFlip)
                 }
@@ -410,9 +410,9 @@ impl Player {
                     0
                 };
                 self.vel.z = Fp::from_f32(match jump_id {
-                    0 => 3.75,
-                    1 => 4.25,
-                    _ => 6.0,
+                    0 => 3.5,
+                    1 => 4.0,
+                    _ => 5.5,
                 });
                 self.anim_time = Fp::zero();
                 Some(Action::Jump(jump_id))
