@@ -70,6 +70,7 @@ impl Player {
     }
 
     #[link_section = ".fast_text"]
+    #[instruction_set(arm::t32)]
     #[inline(never)]
     pub fn tick(&mut self, dt: Fp, stage: &Stage, config: &Config) {
         self.pos += self.vel * dt;
@@ -239,7 +240,13 @@ impl Player {
                     Fp::<8>::from_f32(0.3)
                 };
 
-                let tgt_ori = Fp::from_f32(self.vel.x.to_f32().atan2(self.vel.y.to_f32()));
+                let tgt_ori = if self.action.is_none() {
+                    self.move_dir.map_or(self.ori.x, |md| {
+                        Fp::from_f32(md.x.to_f32().atan2(md.y.to_f32()))
+                    })
+                } else {
+                    Fp::from_f32(self.vel.x.to_f32().atan2(self.vel.y.to_f32()))
+                };
                 let tgt_ori = if (tgt_ori - self.ori.x).abs() < Fp::from_f32(TAU * 0.5) {
                     tgt_ori
                 } else if tgt_ori > self.ori.x {
@@ -322,6 +329,7 @@ impl Player {
         let figure = figure::load(config.player_figure);
         let (anim, frame) = match self.action {
             Some(Action::Jump(0)) => (figure.anims[2], 0),
+            Some(Action::Jump(1)) if self.vel.z < Fp::zero() => (figure.anims[10], 0),
             Some(Action::Jump(1)) => (figure.anims[7], 0),
             Some(Action::Jump(_)) if self.vel.z > Fp::from_f32(2.5) => (figure.anims[7], 0),
             Some(Action::Jump(_)) if self.vel.z > Fp::from_f32(-2.5) => (figure.anims[6], 0),
@@ -507,7 +515,7 @@ fn tri_z_at(p: Vec2<Fp>, stage: &Stage, tri: &ModelTri) -> Option<Fp> {
     if edge_a <= Fp::zero() || edge_b <= Fp::zero() || edge_c <= Fp::zero() {
         return None;
     }
-    let div = Fp::from_i32(256) / area; //unsafe { recip::<256>(area.to_raw() / 64) };
+    let div = Fp::from_i32(256) / area.max(Fp::from_f32(0.01)); //unsafe { recip::<256>(area.to_raw() / 64) };
     let wa = edge_a * div / Fp::from_i32(256);
     let wb = edge_b * div / Fp::from_i32(256);
     let wc = edge_c * div / Fp::from_i32(256);

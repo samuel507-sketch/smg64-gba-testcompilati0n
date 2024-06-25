@@ -67,6 +67,8 @@ impl Scene {
         let focus = self.player.pos.xy(); // + self.player.vel.xy() * Fp::from_f32(0.1);
         let focus_z = self.player.pos.z + Fp::from_f32(0.4);
 
+        self.camera.pos += self.player.vel.xy().with_z(Fp::zero()) * dt * Fp::from_f32(0.5);
+
         // Orient camera toward player
         self.camera.ori.x = Fp::from_f32(
             (self.camera.pos.x - focus.x)

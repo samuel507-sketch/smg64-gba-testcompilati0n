@@ -122,8 +122,8 @@ extern "C" fn main() -> ! {
     let mut metrics = Metrics::default();
 
     // Enable vblank
-    DISPSTAT.write(DisplayStatus::new().with_irq_vblank(true));
-    IE.write(IrqBits::new().with_vblank(true));
+    DISPSTAT.write(DisplayStatus::new().with_irq_vblank(false));
+    IE.write(IrqBits::new().with_vblank(false));
     IME.write(true);
 
     // Enable clock

@@ -286,10 +286,7 @@ impl Fb {
             (b, c, a, uv_b, uv_c, uv_a)
         };
 
-        let dab = a - b;
-        let dac = a - c;
-
-        let area = dac.y * dab.x - dac.x * dab.y;
+        let area = (a.y - c.y) * (a.x - b.x) - (a.x - c.x) * (a.y - b.y);
 
         // Backface culling
         if area <= 0 {
@@ -303,36 +300,42 @@ impl Fb {
             T: core::ops::Sub<Output = T>,
             T: core::ops::Mul<Fp, Output = T>,
         {
-            (end - start) * recip_clamped::<1>(span.max(1))
+            (end - start) * recip::<1>(span)
         }
 
+        // Calculate scanline position deltas
+
         let mut x = (Fp::from_i32(b.x), Fp::from_i32(b.x));
-        let y = b.y;
         let mut dx = (
-            delta(Fp::from_i32(b.x), Fp::from_i32(a.x), a.y - b.y),
-            delta(Fp::from_i32(b.x), Fp::from_i32(c.x), c.y - b.y),
+            delta(x.0, Fp::from_i32(a.x), a.y - b.y),
+            delta(x.1, Fp::from_i32(c.x), c.y - b.y),
         );
 
-        let uv_row = (
-            (uv_a - uv_b).map(|e| (e * recip_clamped::<64>(a.y - b.y)).shr(6)),
-            (uv_c - uv_b).map(|e| (e * recip_clamped::<64>(c.y - b.y)).shr(6)),
-        );
-        let uv_dx = if a.y < c.y {
-            let x_r = x.1 + dx.1 * (a.y - b.y);
-            let uv_r = uv_b + uv_row.1 * Fp::from_i32(a.y - b.y);
-            ((uv_r - uv_a) * recip_clamped::<64>(x_r.int() - a.x)).map(|e| e.shr(6))
-        } else {
-            let x_l = x.0 + dx.0 * (c.y - b.y);
-            let uv_l = uv_b + uv_row.0 * Fp::from_i32(c.y - b.y);
-            ((uv_c - uv_l) * recip_clamped::<64>(c.x - x_l.int())).map(|e| e.shr(6))
+        // Calculate texture deltas
+
+        let uv_row = delta(uv_b, uv_a, a.y - b.y);
+        let (uv_dx, uv_dy) = {
+            let (dx_c, dy_c) = (a.y - b.y, b.x - a.x);
+            let (dx_a, dy_a) = (b.y - c.y, c.x - b.x);
+            let (dx_b, dy_b) = (c.y - a.y, a.x - c.x);
+
+            let div_inv = recip::<{ 1 << 6 >> 2 }>((area >> 2).min(2047));
+            (
+                (uv_a.map(|e| e * dx_a) + uv_b.map(|e| e * dx_b) + uv_c.map(|e| e * dx_c))
+                    .map(|e| (e * div_inv).shr(6)),
+                (uv_a.map(|e| e * dy_a) + uv_b.map(|e| e * dy_b) + uv_c.map(|e| e * dy_c))
+                    .map(|e| (e * div_inv).shr(6)),
+            )
         };
 
-        let mut selection = fill.select(uv_dx, uv_dx /*uv_dy*/);
+        // Select the texture mipmap
+        let mut selection = fill.select(uv_dx, uv_dy);
 
+        // Flatten the texture deltas into a single register
         let mut uv = to_combined_uv(uv_b);
+        let mut uv_row = to_combined_uv(uv_row);
         let uv_dx_half = to_combined_uv(uv_dx.map(|e| e / 2));
         let uv_dx = to_combined_uv(uv_dx);
-        let mut uv_row = (to_combined_uv(uv_row.0), to_combined_uv(uv_row.1));
 
         // Places a 0.0-1.0 UV in a 32x32 texture to the top bits so that adding always wraps
         #[inline]
@@ -353,28 +356,23 @@ impl Fb {
 
         #[inline]
         unsafe fn fill_pixel<F: Filler, const X_OFFSET: usize>(
-            ptr: &mut *mut u16,
+            ptr: *mut u16,
             selection: &mut F::Selected,
-            uv: &mut u32,
-            uv_dx: u32,
+            uv: u32,
             uv_dx_half: u32,
             metrics: &Metrics,
         ) {
             // let old_px = ptr.read();
             // if old_px == 0 {
-            let uv_idx_bytes = (*uv | (*uv >> 13)).rotate_left(5) & 0x3FFu32;
+            let uv_idx_bytes = (uv | (uv >> 13)).rotate_left(5) & 0x3FFu32;
 
             let uv1 = uv.wrapping_add(uv_dx_half);
             let uv_idx_bytes1 = (uv1 | (uv1 >> 13)).rotate_left(5) & 0x3FFu32;
 
-            F::write_pixel(selection, uv_idx_bytes, uv_idx_bytes1, *ptr);
+            F::write_pixel(selection, uv_idx_bytes, uv_idx_bytes1, ptr);
             metrics.pixels_drawn.count(1);
             // }
             metrics.pixels_tested.count(1);
-
-            *uv = incr_by(*uv, uv_dx);
-            // *uv = uv.wrapping_add(uv_dx);
-            *ptr = ptr.add(X_OFFSET);
 
             #[cfg(feature = "capture_frame")]
             for _ in 0..20000 {
@@ -398,7 +396,11 @@ impl Fb {
             let ptr_end = row_ptr.add(bounds.1 as usize * X_OFFSET);
 
             while ptr < ptr_end {
-                fill_pixel::<F, X_OFFSET>(&mut ptr, selection, &mut uv, uv_dx, uv_dx_half, metrics);
+                fill_pixel::<F, X_OFFSET>(ptr, selection, uv, uv_dx_half, metrics);
+
+                uv = incr_by(uv, uv_dx);
+                // uv = uv.wrapping_add(uv_dx);
+                ptr = ptr.add(X_OFFSET);
             }
         }
 
@@ -428,14 +430,13 @@ impl Fb {
                 x.0 += dx.0;
                 x.1 += dx.1;
                 *uv = incr_by(*uv, uv_row);
-                // *y += 1;
                 *row_ptr = row_ptr.add(Y_OFFSET);
             }
         }
 
         let raster_start = metrics.raster_timer.start();
 
-        let mut row_ptr = self.0.add(y as usize * Y_OFFSET) as _;
+        let mut row_ptr = self.0.add(b.y as usize * Y_OFFSET) as _;
         if a.y <= c.y {
             fill_half::<F, X_OFFSET, Y_OFFSET>(
                 &mut row_ptr,
@@ -443,7 +444,7 @@ impl Fb {
                 dx,
                 &mut selection,
                 &mut uv,
-                uv_row.0,
+                uv_row,
                 uv_dx,
                 uv_dx_half,
                 self.0.add(a.y as usize * Y_OFFSET) as _,
@@ -451,7 +452,7 @@ impl Fb {
             );
             x.0 = Fp::from_i32(a.x);
             dx.0 = delta(Fp::from_i32(a.x), Fp::from_i32(c.x), c.y - a.y);
-            uv_row.0 = to_combined_uv(uv_a.map2(uv_c, |uv_a, uv_c| delta(uv_a, uv_c, c.y - a.y)));
+            uv_row = to_combined_uv(delta(uv_a, uv_c, c.y - a.y));
             uv = to_combined_uv(uv_a);
             fill_half::<F, X_OFFSET, Y_OFFSET>(
                 &mut row_ptr,
@@ -459,7 +460,7 @@ impl Fb {
                 dx,
                 &mut selection,
                 &mut uv,
-                uv_row.0,
+                uv_row,
                 uv_dx,
                 uv_dx_half,
                 self.0.add(c.y as usize * Y_OFFSET) as _,
@@ -472,7 +473,7 @@ impl Fb {
                 dx,
                 &mut selection,
                 &mut uv,
-                uv_row.0,
+                uv_row,
                 uv_dx,
                 uv_dx_half,
                 self.0.add(c.y as usize * Y_OFFSET) as _,
@@ -486,7 +487,7 @@ impl Fb {
                 dx,
                 &mut selection,
                 &mut uv,
-                uv_row.0,
+                uv_row,
                 uv_dx,
                 uv_dx_half,
                 self.0.add(a.y as usize * Y_OFFSET) as _,
@@ -568,22 +569,20 @@ impl Fb {
             // The shifts give us extra precision
             let stretch = unsafe {
                 Vec2::new(
-                    recip::<{ Self::HALF_W << 3 }>(p.z.shl(3).int() - 1),
-                    recip::<
-                        {
-                            8/*Self::HALF_H*/ << 3
-                        },
-                    >(p.z.shl(3).int() - 1)
-                        * (half_h / 8),
+                    recip::<{ Self::HALF_W << 3 }>(p.z.shl(3).int()),
+                    recip::<{ 8 << 3 }>(p.z.shl(3).int()) * (half_h / 8),
                 )
             };
 
-            let p = (p.xy() * stretch).map2(Vec2::new(Fb::HALF_W, half_h), |e, half| {
-                (e + Fp::from_f32(0.5)).int() + half
-            });
+            let offset = Vec2::new(
+                const { Fp::from_f32(Fb::HALF_W as f32 + 0.5) },
+                Fp::from_i32(half_h),
+            );
 
-            Vec2::min(
-                Vec2::max(Vec2::zero(), p),
+            let p = (p.xy() * stretch).map2(offset, |e, offset| (e + offset).int());
+
+            p.clamped(
+                Vec2::zero(),
                 Vec2::new(Fb::W as i32, config.screen_height as i32),
             )
         };
