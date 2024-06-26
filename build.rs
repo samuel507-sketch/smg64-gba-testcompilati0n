@@ -5,7 +5,7 @@ extern crate std;
 use common::{
     figures::{Goomba, Koopa, Larry, Mario, Toad},
     math::Fp,
-    stages::{BobombBattlefield, Castle, CastleInterior, CoolCoolMountain},
+    stages::{BobombBattlefield, Castle, CastleInterior, CoolCoolMountain, LarryStage},
     AxisElem, Background, ColorConstants, ModelPoint, ModelTri, ModelVert, OrderedAxes, Stage,
     Texture,
 };
@@ -84,7 +84,9 @@ impl ModelData {
                         .lines()
                         .skip_while(|l| !l.contains(mat))
                         .filter_map(|l| l.strip_prefix("map_Kd ").or(l.strip_prefix("map_d ")))
-                        .next()?;
+                        .next()?
+                        .replace("\\", "/");
+                    let texture = texture.trim_start_matches("/");
                     let fname = format!("{}/{texture}", asset_dir);
                     println!("cargo::rerun-if-changed={fname}");
                     println!("Attempting to open {fname:?}...");
@@ -642,6 +644,16 @@ fn main() {
         };
     }
 
+    process_stage!(
+        "LarryStage.data",
+        "data/LarryStage",
+        "LarryStage.obj",
+        "LarryStage.mtl",
+        "rom-data/ccm/sky.png",
+        LarryStage,
+        Vec3::new(Fp::from_f32(0.99), Fp::from_f32(0.0), Fp::from_f32(0.0)),
+        -Vec3::unit_x(),
+    );
     // process_stage!(
     //     "castle.data",
     //     "rom-data/castle",
@@ -743,23 +755,23 @@ fn main() {
     process_figure!(
         "larry.data",
         "data/larry",
-        "mario0001.obj",
-        "mario0001.mtl",
+        "larry0001.obj",
+        "larry0001.mtl",
         Larry,
         [
-            ["mario0002.obj"],                                   // Stand
-            ["mario0003.obj", "mario0004.obj", "mario0005.obj"], // Run
-            ["mario0006.obj"],                                   // Jump
-            ["mario0008.obj"],                                   // Crouch
-            ["mario0009.obj"],                                   // Long jump
-            ["mario0007.obj"],                                   // Dive
-            ["mario0010.obj"],                                   // Flip
-            ["mario0011.obj"],                                   // Double jump
-            ["mario0012.obj"],                                   // Triple jump fall
-            ["mario0013.obj"],                                   // Wall slide
-            ["mario0014.obj"],                                   // Fall
-            ["mario0015.obj"],                                   // Ground pound
-            ["mario0016.obj"],                                   // Turn
+            ["larry0002.obj"],                                   // Stand
+            ["larry0003.obj", "larry0004.obj", "larry0005.obj"], // Run
+            ["larry0006.obj"],                                   // Jump
+            ["larry0008.obj"],                                   // Crouch
+            ["larry0009.obj"],                                   // Long jump
+            ["larry0007.obj"],                                   // Dive
+            ["larry0010.obj"],                                   // Flip
+            ["larry0011.obj"],                                   // Double jump
+            ["larry0012.obj"],                                   // Triple jump fall
+            ["larry0013.obj"],                                   // Wall slide
+            ["larry0014.obj"],                                   // Fall
+            ["larry0015.obj"],                                   // Ground pound
+            ["larry0016.obj"],                                   // Turn
         ],
     );
     process_figure!(

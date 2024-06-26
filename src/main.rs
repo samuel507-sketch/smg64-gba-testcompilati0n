@@ -220,10 +220,11 @@ extern "C" fn main() -> ! {
             } else {
                 if keys_change.select() {
                     current_stage = match current_stage {
-                        StageId::CoolCoolMountain => StageId::Castle,
                         StageId::Castle => StageId::CastleInterior,
                         StageId::CastleInterior => StageId::BobombBattlefield,
                         StageId::BobombBattlefield => StageId::CoolCoolMountain,
+                        StageId::CoolCoolMountain => StageId::LarryStage,
+                        StageId::LarryStage => StageId::Castle,
                     };
                     scene.change(current_stage);
                 }

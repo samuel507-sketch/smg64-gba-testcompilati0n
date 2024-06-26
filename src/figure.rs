@@ -31,7 +31,7 @@ pub fn load(id: FigureId) -> Figure<'static> {
             bytemuck::from_bytes::<common::figures::Koopa>(&DATA.0[..]).as_figure()
         }
         FigureId::Larry => {
-            static DATA: Align<[u8; 39972]> = Align(*include_bytes!("../processed/larry.data"));
+            static DATA: Align<[u8; 39316]> = Align(*include_bytes!("../processed/larry.data"));
             bytemuck::from_bytes::<common::figures::Larry>(&DATA.0[..]).as_figure()
         }
     }

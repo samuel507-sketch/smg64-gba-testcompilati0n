@@ -6,6 +6,7 @@ pub enum StageId {
     BobombBattlefield,
     CastleInterior,
     CoolCoolMountain,
+    LarryStage,
 }
 
 pub fn load(id: StageId) -> StageState {
@@ -27,6 +28,11 @@ pub fn load(id: StageId) -> StageState {
         StageId::CoolCoolMountain => {
             static DATA: Align<[u8; 298068]> = Align(*include_bytes!("../processed/ccm.data"));
             bytemuck::from_bytes::<common::stages::CoolCoolMountain>(&DATA.0[..]).as_stage()
+        }
+        StageId::LarryStage => {
+            static DATA: Align<[u8; 150344]> =
+                Align(*include_bytes!("../processed/LarryStage.data"));
+            bytemuck::from_bytes::<common::stages::LarryStage>(&DATA.0[..]).as_stage()
         }
     };
 
