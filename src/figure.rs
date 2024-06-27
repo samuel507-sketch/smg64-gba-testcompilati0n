@@ -93,12 +93,14 @@ pub fn render(
                         textures,
                         m0: tri.tex_m0 as usize,
                         m1: tri.tex_m1 as usize,
+                        color: tri.color,
                     })
                 } else {
                     Fill::TextureAlpha(TextureFill {
                         textures,
                         m0: tri.tex_m0 as usize,
                         m1: tri.tex_m1 as usize,
+                        color: tri.color,
                     })
                 }
             } else {
@@ -107,17 +109,33 @@ pub fn render(
                         textures,
                         m0: tri.tex_m0 as usize,
                         m1: tri.tex_m1 as usize,
+                        color: tri.color,
                     })
                 } else {
                     Fill::Texture(TextureFill {
                         textures,
                         m0: tri.tex_m0 as usize,
                         m1: tri.tex_m1 as usize,
+                        color: tri.color,
                     })
                 }
             }
         } else {
-            Fill::Flat(FlatFill(tri.color))
+            if tri.color & 0x8000 != 0 {
+                Fill::FlatAlpha(TextureFill {
+                    textures,
+                    m0: tri.tex_m0 as usize,
+                    m1: tri.tex_m1 as usize,
+                    color: tri.color,
+                })
+            } else {
+                Fill::Flat(TextureFill {
+                    textures,
+                    m0: tri.tex_m0 as usize,
+                    m1: tri.tex_m1 as usize,
+                    color: tri.color,
+                })
+            }
         };
 
         let prng = e.tri_idx;

@@ -58,26 +58,30 @@ pub trait Filler {
 
 #[derive(Copy, Clone)]
 pub enum Fill<'a> {
-    Flat(FlatFill),
-    Texture(TextureFill<'a, false, false>),
-    TextureAlpha(TextureFill<'a, true, false>),
-    TextureDouble(TextureFill<'a, false, true>),
-    TextureAlphaDouble(TextureFill<'a, true, true>),
+    Flat(TextureFill<'a, false, false, true>),
+    FlatAlpha(TextureFill<'a, true, false, true>),
+    Texture(TextureFill<'a, false, false, false>),
+    TextureAlpha(TextureFill<'a, true, false, false>),
+    TextureDouble(TextureFill<'a, false, true, false>),
+    TextureAlphaDouble(TextureFill<'a, true, true, false>),
 }
 
 #[derive(Copy, Clone)]
-pub struct TextureFill<'a, const ALPHA: bool, const DOUBLE: bool> {
+pub struct TextureFill<'a, const ALPHA: bool, const DOUBLE: bool, const FLAT: bool> {
     pub textures: Textures<'a>,
     pub m0: usize,
     pub m1: usize,
+    pub color: u16,
 }
 
-impl<'a, const ALPHA: bool, const DOUBLE: bool> Filler for TextureFill<'a, ALPHA, DOUBLE> {
-    type Selected = *const u8;
+impl<'a, const ALPHA: bool, const DOUBLE: bool, const FLAT: bool> Filler
+    for TextureFill<'a, ALPHA, DOUBLE, FLAT>
+{
+    type Selected = (*const u8, u8);
     #[inline]
     unsafe fn select(&self, uv_dx: Vec2<Fp>, uv_dy: Vec2<Fp>) -> Self::Selected {
         // Choose mipmap level based on the greatest possible change in UV per pixel
-        self.textures.get_entry(
+        let tex = self.textures.get_entry(
             if uv_dx
                 .map(Fp::abs)
                 .reduce_max()
@@ -88,11 +92,13 @@ impl<'a, const ALPHA: bool, const DOUBLE: bool> Filler for TextureFill<'a, ALPHA
             } else {
                 self.m1
             },
-        )
+        );
+
+        (tex, self.color as u8)
     }
     #[inline]
     unsafe fn write_pixel(
-        selection: &mut Self::Selected,
+        (tex, color): &mut Self::Selected,
         uv_idx_bytes: u32,
         half_uv_idx_bytes: u32,
         px: *mut u16,
@@ -116,15 +122,15 @@ impl<'a, const ALPHA: bool, const DOUBLE: bool> Filler for TextureFill<'a, ALPHA
         }
 
         // TODO: This is stupid, find another way to stop the compiler screwing codegen
-        let tx0 =
-            core::mem::transmute::<_, u32>(load_offset(*selection, uv_idx_bytes as u32)) as u8;
+        let tx0 = core::mem::transmute::<_, u32>(load_offset(*tex, uv_idx_bytes as u32)) as u8;
 
         if tx0 > 0 || !ALPHA {
-            if DOUBLE {
-                let mut tx1 = core::mem::transmute::<_, u32>(load_offset(
-                    *selection,
-                    half_uv_idx_bytes as u32,
-                )) as u8;
+            if FLAT {
+                px.cast::<u8>().write(*color);
+            } else if DOUBLE {
+                let mut tx1 =
+                    core::mem::transmute::<_, u32>(load_offset(*tex, half_uv_idx_bytes as u32))
+                        as u8;
 
                 // Edge case: when the second texel is transparent, just reuse the first texel
                 if tx1 == 0 && ALPHA {
@@ -594,6 +600,7 @@ impl Fb {
         unsafe {
             match fill {
                 Fill::Flat(flat) => self.put_tri(a, b, c, uv_a, uv_b, uv_c, flat, metrics),
+                Fill::FlatAlpha(flat) => self.put_tri(a, b, c, uv_a, uv_b, uv_c, flat, metrics),
                 Fill::Texture(tex) => self.put_tri(a, b, c, uv_a, uv_b, uv_c, tex, metrics),
                 Fill::TextureAlpha(tex) => self.put_tri(a, b, c, uv_a, uv_b, uv_c, tex, metrics),
                 Fill::TextureDouble(tex) => self.put_tri(a, b, c, uv_a, uv_b, uv_c, tex, metrics),

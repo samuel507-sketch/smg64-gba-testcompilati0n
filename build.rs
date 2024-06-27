@@ -147,6 +147,24 @@ impl ModelData {
                     Some((texture_m0_id, texture_m1_id, avg_color, tex_transparent))
                 });
 
+                // Find the most common colour
+                let flat_color = if let Some(tex) = tex.map(|t| t.0) {
+                    let mut palette_count = [0; 256];
+                    // Don't include transparents
+                    for texel in textures[tex].texels {
+                        palette_count[texel as usize] += 1;
+                    }
+                    palette_count
+                        .iter()
+                        .enumerate()
+                        .skip(1)
+                        .max_by_key(|(_, count)| *count)
+                        .unwrap()
+                        .0
+                } else {
+                    0
+                };
+
                 let obj_color = if let Some((_, _, avg_color, _)) = tex {
                     *avg_color
                 } else {
@@ -161,7 +179,8 @@ impl ModelData {
                     ),
                 };
 
-                let palette_idx = closest_palette_idx(palette, obj_color * intensity);
+                // let palette_idx = closest_palette_idx(palette, obj_color * intensity);
+                let palette_idx = flat_color;
 
                 let tri = ModelTri {
                     a: vert(0),
@@ -605,9 +624,12 @@ fn main() {
 
     macro_rules! process_figure {
         ($processed:literal, $asset_dir:literal, $obj_fname:literal, $mtl_fname:literal, $ty:ident, [$([$($anim_model:literal),* $(,)?]),* $(,)?] $(,)?) => {
+            #[allow(unused_mut)]
             let mut model = ModelData::generate($asset_dir, $obj_fname, $mtl_fname, 0.35, Vec3::unit_z(), &palette);
 
+            #[allow(unused_mut)]
             let mut keyframes = Vec::new();
+            #[allow(unused_mut)]
             let mut anims = Vec::new();
             $({
                 let anim_start = keyframes.len() as u32;

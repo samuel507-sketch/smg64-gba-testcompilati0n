@@ -256,7 +256,12 @@ pub fn render(
                     Vec2::zero(), // TODO
                     // TODO: Generate clip mask
                     0,
-                    Fill::Flat(FlatFill(color_constants().black as u16)),
+                    Fill::Flat(TextureFill {
+                        textures,
+                        m0: 0,
+                        m1: 0,
+                        color: color_constants().black as u16,
+                    }),
                     color_constants().black as u16,
                     &config,
                     &metrics,
@@ -300,12 +305,14 @@ pub fn render(
                             textures,
                             m0: tri.tex_m0 as usize,
                             m1: tri.tex_m1 as usize,
+                            color: tri.color & 0xFF,
                         })
                     } else {
                         Fill::TextureAlpha(TextureFill {
                             textures,
                             m0: tri.tex_m0 as usize,
                             m1: tri.tex_m1 as usize,
+                            color: tri.color & 0xFF,
                         })
                     }
                 } else {
@@ -314,17 +321,33 @@ pub fn render(
                             textures,
                             m0: tri.tex_m0 as usize,
                             m1: tri.tex_m1 as usize,
+                            color: tri.color & 0xFF,
                         })
                     } else {
                         Fill::Texture(TextureFill {
                             textures,
                             m0: tri.tex_m0 as usize,
                             m1: tri.tex_m1 as usize,
+                            color: tri.color & 0xFF,
                         })
                     }
                 }
             } else {
-                Fill::Flat(FlatFill(tri.color & 0xFF))
+                if tri.color & 0x8000 != 0 {
+                    Fill::FlatAlpha(TextureFill {
+                        textures,
+                        m0: tri.tex_m0 as usize,
+                        m1: tri.tex_m1 as usize,
+                        color: tri.color & 0xFF,
+                    })
+                } else {
+                    Fill::Flat(TextureFill {
+                        textures,
+                        m0: tri.tex_m0 as usize,
+                        m1: tri.tex_m1 as usize,
+                        color: tri.color & 0xFF,
+                    })
+                }
             };
 
             let clip_mask = a_clip | b_clip | c_clip;
