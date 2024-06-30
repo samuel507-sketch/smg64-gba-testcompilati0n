@@ -114,6 +114,20 @@ impl Scene {
                     goto: Some(goto),
                     ..Default::default()
                 });
+
+                let goto = Goto {
+                    stage: StageId::BobombBattlefield,
+                    pos: Vec3::new(18.92, 21.13, 0.24).map(Fp::from_f32),
+                    cam_rpos: Vec3::one(),
+                };
+                self.doors.push(Door {
+                    pos: Vec3::new(11.68, -3.27, 0.78).map(Fp::from_f32),
+                    flip: true,
+                    regen_transform: true,
+                    ori: Fp::from_f32(TAU * 0.25),
+                    goto: Some(goto),
+                    ..Default::default()
+                });
             }
             _ => {}
         }
@@ -143,11 +157,15 @@ impl Scene {
             {
                 door.open_timer = Some(Fp::zero());
                 self.player.action = Some(phys::Action::OpenDoor(Fp::zero(), door.goto));
-                self.player.ori =
-                    Vec3::new(door.ori + Fp::from_f32(TAU * 0.5), Fp::zero(), Fp::zero());
+                let flip = if door.flip { -Fp::one() } else { Fp::one() };
+                self.player.ori = Vec3::new(
+                    (door.ori + Fp::from_f32(TAU * 0.5)) * flip,
+                    Fp::zero(),
+                    Fp::zero(),
+                );
                 self.player.pos = door.transform.transform(Vec3::new(
-                    Fp::from_f32(-3.0),
-                    Fp::from_f32(5.0),
+                    Fp::from_f32(-5.0),
+                    Fp::from_f32(10.0),
                     Fp::zero(),
                 ));
                 break;
@@ -155,7 +173,19 @@ impl Scene {
         }
 
         for door in &mut self.doors {
+            if let Some(open_timer) = &mut door.open_timer {
+                *open_timer = *open_timer + dt;
+                door.regen_transform = true;
+            }
+
             if door.regen_transform {
+                let flip = if door.flip { Fp::one() } else { -Fp::one() };
+                let open_angle = if let Some(open_timer) = door.open_timer {
+                    flip * vek::num_traits::Float::sqrt(open_timer * Fp::from_f32(3.5))
+                        .min(Fp::from_f32(TAU) / 4)
+                } else {
+                    Fp::zero()
+                };
                 door.transform = Transform::identity()
                     .with_offset(door.pos)
                     .with_scale(Vec3::new(
@@ -163,18 +193,9 @@ impl Scene {
                         Fp::one(),
                         Fp::one(),
                     ))
-                    .with_rotation_z(door.ori)
+                    .with_rotation_z(door.ori + open_angle)
                     .with_scale(Vec3::broadcast(Fp::from_f32(0.065)));
                 door.regen_transform = false;
-            }
-
-            if let Some(open_timer) = &mut door.open_timer {
-                *open_timer = *open_timer + dt;
-                let flip = if door.flip { -Fp::one() } else { Fp::one() };
-                door.ori = flip
-                    * vek::num_traits::Float::sqrt(*open_timer * Fp::from_f32(3.5))
-                        .min(Fp::from_f32(TAU) / 4);
-                door.regen_transform = true;
             }
         }
 
