@@ -41,6 +41,7 @@ use common::{
     AxisElem, Background, Figure, ModelPoint, ModelTri, ModelVert, OrderedAxes, Stage, Texture,
 };
 
+use arrayvec::ArrayVec;
 use core::{
     cell::UnsafeCell,
     f32::consts::TAU,
@@ -127,11 +128,17 @@ extern "C" fn main() -> ! {
     IME.write(true);
 
     // Enable clock
-    TIMER2_CONTROL.write(
-        TimerControl::new()
-            .with_scale(TimerScale::_1024)
-            .with_enabled(true),
-    );
+    let reset_timer = || {
+        TIMER2_RELOAD.write(0);
+        TIMER2_CONTROL.write(TimerControl::new().with_enabled(false));
+        TIMER2_CONTROL.write(
+            TimerControl::new()
+                .with_scale(TimerScale::_1024)
+                .with_enabled(true),
+        )
+    };
+
+    reset_timer();
 
     /*
     if false {
@@ -185,15 +192,13 @@ extern "C" fn main() -> ! {
 
     let mut flip = true;
     let mut tick = 0;
-    let mut last_frame = TIMER2_COUNT.read();
 
     draw::init_palette();
 
     let mut dt = Fp::from_f32(1.0 / 30.0); // Optimistic!
 
-    let mut current_stage = StageId::Castle;
     // SAFETY: Only called once
-    let scene = unsafe { Scene::global(current_stage) };
+    let scene = unsafe { Scene::global(StageId::Castle) };
     // SAFETY: Only called once
     let ui = unsafe { Ui::global() };
     let mut config = Config::default();
@@ -219,19 +224,16 @@ extern "C" fn main() -> ! {
                 menu = Some(Menu::new())
             } else {
                 if keys_change.select() {
-                    current_stage = match current_stage {
+                    scene.change(match scene.stage_id {
                         StageId::Castle => StageId::CastleInterior,
                         StageId::CastleInterior => StageId::BobombBattlefield,
                         StageId::BobombBattlefield => StageId::CoolCoolMountain,
                         StageId::CoolCoolMountain => StageId::LarryStage,
                         StageId::LarryStage => StageId::Castle,
-                    };
-                    scene.change(current_stage);
+                    });
                 }
 
-                scene
-                    .player
-                    .handle_input(&scene.camera, dt, keys, keys_change);
+                scene.handle_input(dt, keys, keys_change);
             }
         }
         metrics.input_timer.stop(input_start);
@@ -276,40 +278,39 @@ extern "C" fn main() -> ! {
                 black_box(());
             }
 
-            let player_figure = &figure::load(config.player_figure);
-            let goomba_figure = &figure::load(FigureId::Goomba);
-            let goomba_transform = scene
-                .player
-                .transform
-                .with_offset(Vec3::unit_x() * Fp::from_f32(0.5))
-                .with_scale(Vec3::new(
-                    Fp::from_f32(0.5),
-                    Fp::from_f32(0.5),
-                    Fp::from_f32(0.5),
+            let player_figure = figure::load(config.player_figure);
+            let door_figure = figure::load(FigureId::Door);
+
+            let mut entries = ArrayVec::<_, 8>::new();
+
+            // Render player
+            entries.push(stage::FigureEntry::new(
+                &player_figure,
+                &scene.player.points,
+                &scene.player.transform,
+                scene.player.pos,
+                scene
+                    .player
+                    .floor_z
+                    .map(|z| scene.player.pos.xy().with_z(z)),
+            ));
+
+            // Render doors
+            for door in &scene.doors {
+                entries.push(stage::FigureEntry::new(
+                    &door_figure,
+                    &door_figure.points,
+                    &door.transform,
+                    door.pos,
+                    None,
                 ));
-            let mut figures = [
-                stage::FigureEntry::new(
-                    player_figure,
-                    &scene.player.points,
-                    &scene.player.transform,
-                    scene
-                        .player
-                        .floor_z
-                        .map(|z| scene.player.pos.xy().with_z(z)),
-                ),
-                // stage::FigureEntry::new(
-                //     goomba_figure,
-                //     &goomba_figure.points,
-                //     &goomba_transform,
-                //     None,
-                // ),
-            ];
+            }
 
             stage::render(
                 &scene.stage.data,
                 scene.stage.textures,
                 &cam_output,
-                &mut figures,
+                &mut entries,
                 fb,
                 &config,
                 &metrics,
@@ -355,10 +356,11 @@ extern "C" fn main() -> ! {
         metrics.render_timer.stop(render_start);
 
         let frame_end = black_box(TIMER2_COUNT.read());
+        reset_timer();
+
         let mut row = 0;
         if config.show_fps {
-            let fps = Fp::<12>::from_i32(16_780_000 / 1024)
-                / frame_end.saturating_sub(last_frame).max(1) as i32;
+            let fps = Fp::<12>::from_i32(16_780_000 / 1024) / frame_end.max(1) as i32;
 
             let mut text = Text::<16>::new();
             write!(&mut text, "FPS {:.2}", fps.to_f32()).unwrap();
@@ -379,18 +381,13 @@ extern "C" fn main() -> ! {
             metrics.display();
         }
 
-        tick += 1;
-        // Handling edge case where the cycle counter overflows
-        if frame_end > last_frame {
-            // 16MHz = (1 << 24)
-            // Cycle counter is in units of 1024 = (1 << 10)
-            // Fixed-point requires left shift of 8
-            // So, right shift of 24 - 8 - 10 = 16
-            dt = (Fp::from_i32((frame_end - last_frame) as i32 >> 6) / Fp::from_i32(256))
-                .min(Fp::from_f32(1.0 / 8.0))
-                * Fp::from_f32(config.game_speed);
-        }
+        // 16MHz = (1 << 24)
+        // Cycle counter is in units of 1024 = (1 << 10)
+        // Fixed-point requires left shift of 8
+        // So, right shift of 24 - 8 - 10 = 16
+        dt = (Fp::from_i32(frame_end as i32 >> 6) / Fp::from_i32(256)).min(Fp::from_f32(1.0 / 8.0))
+            * Fp::from_f32(config.game_speed);
 
-        last_frame = frame_end;
+        tick += 1;
     }
 }

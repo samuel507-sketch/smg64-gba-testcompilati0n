@@ -1,4 +1,5 @@
 use super::*;
+use phys::Goto;
 
 const MAX_ENTITIES: usize = 64;
 
@@ -6,7 +7,9 @@ pub struct Scene {
     pub camera: &'static mut Camera,
     pub player: &'static mut Player,
     pub stage: StageState,
+    pub stage_id: StageId,
     pub entities: [EntityKind; MAX_ENTITIES],
+    pub doors: ArrayVec<Door, 16>,
 }
 
 unsafe impl Send for Scene {}
@@ -36,7 +39,9 @@ impl Scene {
             camera,
             player,
             stage: stage::load(stage_id),
+            stage_id,
             entities: [EntityKind::None; MAX_ENTITIES],
+            doors: ArrayVec::new(),
         });
         this.change(stage_id);
         this
@@ -45,6 +50,8 @@ impl Scene {
     #[inline(never)]
     #[instruction_set(arm::t32)]
     pub fn change(&mut self, stage_id: StageId) {
+        self.stage_id = stage_id;
+
         *self.player = Player::new();
         self.stage = stage::load(stage_id);
         self.player.pos = self.stage.data.start_pos;
@@ -57,12 +64,135 @@ impl Scene {
                 .atan2(self.stage.data.start_dir.y.to_f32()),
         );
         self.camera.pos = self.player.pos - self.stage.data.start_dir;
+
+        // Reset data structures
+        self.doors.clear();
+
+        match stage_id {
+            StageId::Castle => {
+                let goto = Goto {
+                    stage: StageId::CastleInterior,
+                    pos: Vec3::new(3.77, 7.35, 0.0).map(Fp::from_f32),
+                    cam_rpos: Vec3::one(),
+                };
+                let pos = Vec3::new(0.58, -4.1, 3.06).map(Fp::from_f32);
+                self.doors.push(Door {
+                    pos,
+                    regen_transform: true,
+                    goto: Some(goto),
+                    ..Default::default()
+                });
+                let pos = Vec3::new(-0.57, -4.1, 3.06).map(Fp::from_f32);
+                self.doors.push(Door {
+                    pos,
+                    flip: true,
+                    regen_transform: true,
+                    goto: Some(goto),
+                    ..Default::default()
+                });
+            }
+            StageId::CastleInterior => {
+                let goto = Goto {
+                    stage: StageId::Castle,
+                    pos: Vec3::new(0.0, -3.41, 3.1).map(Fp::from_f32),
+                    cam_rpos: Vec3::one(),
+                };
+                let pos = Vec3::new(4.44, 8.2, 0.0).map(Fp::from_f32);
+                self.doors.push(Door {
+                    pos,
+                    flip: true,
+                    regen_transform: true,
+                    ori: Fp::from_f32(TAU * 0.5),
+                    goto: Some(goto),
+                    ..Default::default()
+                });
+                let pos = Vec3::new(3.32, 8.2, 0.0).map(Fp::from_f32);
+                self.doors.push(Door {
+                    pos,
+                    regen_transform: true,
+                    ori: Fp::from_f32(TAU * 0.5),
+                    goto: Some(goto),
+                    ..Default::default()
+                });
+            }
+            _ => {}
+        }
     }
 
-    #[link_section = ".fast_text"]
-    #[inline(never)]
+    pub fn handle_input(&mut self, dt: Fp, keys: KeyInput, keys_change: KeyInput) {
+        use vek::num_traits::Float;
+        if keys_change.b() {
+            self.camera.pos = (self.player.pos.xy()
+                + Vec2::new(self.player.ori.x.sin(), self.player.ori.x.cos()) * Fp::from_f32(-1.0))
+            .with_z(self.camera.pos.z);
+        }
+
+        self.player
+            .handle_input(&self.camera, dt, keys, keys_change);
+    }
+
     pub fn tick(&mut self, dt: Fp, config: &Config) {
         self.player.tick(dt, &self.stage.data, config);
+
+        self.tick_camera(dt, config);
+
+        for door in &mut self.doors {
+            if door.pos.distance_squared(self.player.pos) < Fp::from_f32(0.75.powi(2))
+                && self.player.on_ground
+                && self.player.action.is_none()
+            {
+                door.open_timer = Some(Fp::zero());
+                self.player.action = Some(phys::Action::OpenDoor(Fp::zero(), door.goto));
+                self.player.ori =
+                    Vec3::new(door.ori + Fp::from_f32(TAU * 0.5), Fp::zero(), Fp::zero());
+                self.player.pos = door.transform.transform(Vec3::new(
+                    Fp::from_f32(-3.0),
+                    Fp::from_f32(5.0),
+                    Fp::zero(),
+                ));
+                break;
+            }
+        }
+
+        for door in &mut self.doors {
+            if door.regen_transform {
+                door.transform = Transform::identity()
+                    .with_offset(door.pos)
+                    .with_scale(Vec3::new(
+                        if door.flip { -Fp::one() } else { Fp::one() },
+                        Fp::one(),
+                        Fp::one(),
+                    ))
+                    .with_rotation_z(door.ori)
+                    .with_scale(Vec3::broadcast(Fp::from_f32(0.065)));
+                door.regen_transform = false;
+            }
+
+            if let Some(open_timer) = &mut door.open_timer {
+                *open_timer = *open_timer + dt;
+                let flip = if door.flip { -Fp::one() } else { Fp::one() };
+                door.ori = flip
+                    * vek::num_traits::Float::sqrt(*open_timer * Fp::from_f32(3.5))
+                        .min(Fp::from_f32(TAU) / 4);
+                door.regen_transform = true;
+            }
+        }
+
+        if let Some(phys::Action::OpenDoor(tick, goto)) = self.player.action {
+            if tick > Fp::from_f32(1.8) {
+                if let Some(goto) = goto {
+                    self.change(goto.stage);
+                    self.player.pos = goto.pos;
+                    self.camera.pos = goto.pos + goto.cam_rpos;
+                } else {
+                    self.player.action = None;
+                }
+            }
+        }
+    }
+
+    fn tick_camera(&mut self, dt: Fp, config: &Config) {
+        let dt_pow = 1.0.powf(dt.to_f32());
 
         let focus = self.player.pos.xy(); // + self.player.vel.xy() * Fp::from_f32(0.1);
         let focus_z = self.player.pos.z + Fp::from_f32(0.4);
@@ -83,12 +213,15 @@ impl Scene {
                 .atan2(dist_sq.to_f32().sqrt()),
         );
         let pitch_lerp = if self.player.on_ground { 0.1 } else { 0.05 };
-        self.camera.ori.y =
-            Lerp::lerp_unclamped(self.camera.ori.y, tgt_pitch, Fp::<8>::from_f32(pitch_lerp))
-                .clamp(
-                    tgt_pitch - Fp::from_f32(0.5),
-                    tgt_pitch + Fp::from_f32(0.25),
-                );
+        self.camera.ori.y = Lerp::lerp_unclamped(
+            self.camera.ori.y,
+            tgt_pitch,
+            Fp::<8>::from_f32(dt_pow * pitch_lerp),
+        )
+        .clamp(
+            tgt_pitch - Fp::from_f32(0.5),
+            tgt_pitch + Fp::from_f32(0.25),
+        );
 
         let dist_range = 0.8..1.3;
         if dist_sq > Fp::from_f32(dist_range.end.powi(2)) {
@@ -107,14 +240,8 @@ impl Scene {
         } else {
             0.025
         };
-        self.camera.pos.z = {
-            Lerp::lerp_unclamped(
-                self.camera.pos.z,
-                tgt_z,
-                Fp::<8>::from_f32(1.0.powf(dt.to_f32()) * z_lerp),
-            )
-        };
-        // self.camera.pos.z = tgt_z;
+        self.camera.pos.z =
+            { Lerp::lerp_unclamped(self.camera.pos.z, tgt_z, Fp::<8>::from_f32(dt_pow * z_lerp)) };
     }
 }
 
@@ -127,4 +254,15 @@ pub enum EntityKind {
 #[derive(Copy, Clone)]
 pub struct Coin {
     pos: Vec3<Fp>,
+}
+
+#[derive(Default)]
+pub struct Door {
+    pub pos: Vec3<Fp>,
+    pub ori: Fp,
+    pub regen_transform: bool,
+    pub transform: Transform,
+    pub flip: bool,
+    pub goto: Option<Goto>,
+    pub open_timer: Option<Fp>,
 }

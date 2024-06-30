@@ -7,6 +7,7 @@ pub enum FigureId {
     Toad,
     Koopa,
     Larry,
+    Door,
 }
 
 pub fn load(id: FigureId) -> Figure<'static> {
@@ -15,7 +16,7 @@ pub fn load(id: FigureId) -> Figure<'static> {
 
     match id {
         FigureId::Mario => {
-            static DATA: Align<[u8; 75308]> = Align(*include_bytes!("../processed/mario.data"));
+            static DATA: Align<[u8; 76196]> = Align(*include_bytes!("../processed/mario.data"));
             bytemuck::from_bytes::<common::figures::Mario>(&DATA.0[..]).as_figure()
         }
         FigureId::Goomba => {
@@ -33,6 +34,10 @@ pub fn load(id: FigureId) -> Figure<'static> {
         FigureId::Larry => {
             static DATA: Align<[u8; 39316]> = Align(*include_bytes!("../processed/larry.data"));
             bytemuck::from_bytes::<common::figures::Larry>(&DATA.0[..]).as_figure()
+        }
+        FigureId::Door => {
+            static DATA: Align<[u8; 15604]> = Align(*include_bytes!("../processed/door.data"));
+            bytemuck::from_bytes::<common::figures::Door>(&DATA.0[..]).as_figure()
         }
     }
 }
@@ -65,17 +70,21 @@ pub fn render(
     });
     let points = unsafe { POINTS.get_mut_unchecked() };
 
-    // Transform vertices to screen space
-    let transform_start = metrics.transform_timer.start();
-    for point_idx in 0..figure_points.len() {
-        // Transform vertices to screen space, compute clip code
-        let pos = index(&figure_points, point_idx).pos_fixed();
-        unsafe {
-            transform.transform_with_clip_fast(&pos, points.entries.get_unchecked_mut(point_idx));
+    // Transform
+    {
+        let transform_start = metrics.transform_timer.start();
+
+        for point_idx in 0..figure_points.len() {
+            // Transform vertices to screen space, compute clip code
+            let pos = index(&figure_points, point_idx).pos_fixed();
+            unsafe {
+                transform
+                    .transform_with_clip_fast(&pos, points.entries.get_unchecked_mut(point_idx));
+            }
+            metrics.points_transformed.count(1);
         }
-        metrics.points_transformed.count(1);
+        metrics.transform_timer.stop(transform_start);
     }
-    metrics.transform_timer.stop(transform_start);
 
     for e in axis {
         let tri = unsafe { &figure.tris.get_unchecked(e.tri_idx as usize) };
@@ -83,6 +92,11 @@ pub fn render(
         let (a, a_clip) = *index(&points.entries, tri.a.point as usize);
         let (b, b_clip) = *index(&points.entries, tri.c.point as usize);
         let (c, c_clip) = *index(&points.entries, tri.b.point as usize);
+
+        // If at least one of the clipping planes obscures all of the points, skip the triangle
+        if a_clip & b_clip & c_clip != 0 {
+            continue;
+        }
 
         let (uv_a, uv_b, uv_c) = (tri.a.uv_fixed(), tri.c.uv_fixed(), tri.b.uv_fixed());
 

@@ -419,7 +419,7 @@ impl<const B: u32, const C: u32> vek::Lerp<Fp<C>> for Fp<B> {
     }
 }
 
-#[derive(Copy, Clone)]
+#[derive(Copy, Clone, Default)]
 pub struct Transform<const B: u32 = 8> {
     pub mat: vek::row_major::Mat3<Fp<B>>,
     pub offs: Vec3<Fp<B>>,
@@ -441,6 +441,11 @@ impl<const B: u32> Transform<B> {
 
     pub fn with_scale(mut self, pos: Vec3<Fp<B>>) -> Self {
         self.mat = self.mat.scaled_3d(pos);
+        self
+    }
+
+    pub fn with_rotation_z(mut self, rot: Fp<B>) -> Self {
+        self.mat = self.mat.rotated_z(rot);
         self
     }
 

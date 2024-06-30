@@ -15,6 +15,7 @@ bytemuck.workspace = true
 gba = { workspace = true, features = ["on_gba"] }
 micromath.workspace = true
 vek.workspace = true
+arrayvec = { version = "0.7.4", default-features = false }
 
 [profile.dev]
 opt-level = 2

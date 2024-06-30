@@ -895,6 +895,7 @@ dependencies = [
 name = "sm64-gba"
 version = "0.1.0"
 dependencies = [
+ "arrayvec",
  "bytemuck",
  "exoquant",
  "gba",

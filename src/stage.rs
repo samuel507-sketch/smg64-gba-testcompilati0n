@@ -1,6 +1,6 @@
 use super::*;
 
-#[derive(Copy, Clone)]
+#[derive(Copy, Clone, PartialEq)]
 pub enum StageId {
     Castle,
     BobombBattlefield,
@@ -51,6 +51,7 @@ pub struct FigureEntry<'a> {
     pub figure: &'a Figure<'static>,
     pub points: &'a [ModelPoint],
     pub transform: &'a Transform,
+    pub pos: Vec3<Fp>,
     pub shadow: Option<Vec3<Fp>>,
     pub next: u16,
 }
@@ -60,12 +61,14 @@ impl<'a> FigureEntry<'a> {
         figure: &'a Figure<'static>,
         points: &'a [ModelPoint],
         transform: &'a Transform,
+        pos: Vec3<Fp>,
         shadow: Option<Vec3<Fp>>,
     ) -> Self {
         Self {
             figure,
             points,
             transform,
+            pos,
             shadow,
             next: BIN_END,
         }
@@ -85,8 +88,6 @@ pub fn render(
     config: &Config,
     metrics: &Metrics,
 ) {
-    let cull_start = metrics.cull_timer.start();
-
     let (axis, _, axis_test) = util::closest_axis(&stage.axes, cam_output);
 
     struct PointBuf {
@@ -115,6 +116,8 @@ pub fn render(
         .for_each(|e| e.1 = IS_INACTIVE);
 
     // Mark vertices according to visibility
+    let cull_start = metrics.cull_timer.start();
+
     let mut max_point = 0;
     let mut max_tri = 0;
     for e in axis {
@@ -213,11 +216,15 @@ pub fn render(
 
     // Sort figures into depth bins
     for i in 0..figures.len() {
-        let view_z = cam_output
+        let (view_pos, clip) = cam_output
             .to_screen
-            .transform(index(figures, i).transform.transform(Vec3::zero()))
-            .z;
-        let z = z_to_index(view_z);
+            .transform_with_clip(index(figures, i).pos);
+        // Skip figures outside of the view frustum
+        // TODO: Take figure size into account!
+        if clip != 0 {
+            continue;
+        }
+        let z = z_to_index(view_pos.z);
 
         unsafe {
             match points.sorted_bins.get_unchecked_mut(z) {
