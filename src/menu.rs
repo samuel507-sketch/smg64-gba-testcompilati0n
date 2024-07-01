@@ -67,7 +67,11 @@ impl Menu {
         for (i, item) in items.iter().enumerate() {
             let pos = Vec2::new(16, 32 + i as i16 * 9);
             if i == self.current_idx {
-                ui.add_element(UiElement { pos, tile: b'>' });
+                ui.add_element(UiElement {
+                    pos,
+                    tile: b'>',
+                    size: ui::ElementSize::_8x8,
+                });
             }
             for e in item.as_elements(pos + Vec2::new(16, 0)) {
                 ui.add_element(e);

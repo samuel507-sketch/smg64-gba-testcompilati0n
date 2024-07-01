@@ -78,6 +78,7 @@ impl<'a> FigureEntry<'a> {
 const BIN_END: u16 = 0xFFFF;
 
 #[link_section = ".fast_text"]
+#[optimize(size)]
 #[inline(never)]
 pub fn render(
     stage: &Stage<'static>,
@@ -118,7 +119,6 @@ pub fn render(
     // Mark vertices according to visibility
     let cull_start = metrics.cull_timer.start();
 
-    let mut max_point = 0;
     let mut max_tri = 0;
     for e in axis {
         if Fp::from_i32(e.axis_test as i32) / Fp::from_i32(256) < axis_test {
@@ -135,6 +135,7 @@ pub fn render(
 
         // Cull the triangle if we're behind it
         if (a - cam_output.camera.pos).dot(tri.norm_fixed()) > Fp::zero() {
+            metrics.backface_culls.count(1);
             continue;
         }
 
@@ -157,14 +158,14 @@ pub fn render(
             points.tris.get_unchecked_mut(max_tri).0 = e.tri_idx;
             max_tri += 1;
         }
-
-        max_point = max_point.max(tri.a.point.max(tri.b.point).max(tri.c.point) as usize);
     }
     metrics.cull_timer.stop(cull_start);
 
+    metrics.input_points.count(stage.points.len());
+
     // Transform vertices to screen space
     let transform_start = metrics.transform_timer.start();
-    for point_idx in 0..max_point + 1 {
+    for point_idx in 0..stage.points.len() {
         // Transform vertices to screen space, compute clip code
         if index(&points.entries, point_idx).1 == IS_ACTIVE {
             let pos = index(&stage.points, point_idx).pos_fixed();

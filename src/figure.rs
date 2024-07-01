@@ -8,6 +8,7 @@ pub enum FigureId {
     Koopa,
     Larry,
     Door,
+    Star,
 }
 
 pub fn load(id: FigureId) -> Figure<'static> {
@@ -16,7 +17,7 @@ pub fn load(id: FigureId) -> Figure<'static> {
 
     match id {
         FigureId::Mario => {
-            static DATA: Align<[u8; 76644]> = Align(*include_bytes!("../processed/mario.data"));
+            static DATA: Align<[u8; 77092]> = Align(*include_bytes!("../processed/mario.data"));
             bytemuck::from_bytes::<common::figures::Mario>(&DATA.0[..]).as_figure()
         }
         FigureId::Goomba => {
@@ -39,11 +40,15 @@ pub fn load(id: FigureId) -> Figure<'static> {
             static DATA: Align<[u8; 15604]> = Align(*include_bytes!("../processed/door.data"));
             bytemuck::from_bytes::<common::figures::Door>(&DATA.0[..]).as_figure()
         }
+        FigureId::Star => {
+            static DATA: Align<[u8; 17776]> = Align(*include_bytes!("../processed/star.data"));
+            bytemuck::from_bytes::<common::figures::Star>(&DATA.0[..]).as_figure()
+        }
     }
 }
 
 #[link_section = ".fast_text"]
-#[inline(never)]
+#[optimize(size)]
 pub fn render(
     figure: &Figure<'static>,
     figure_points: &[ModelPoint],
@@ -69,6 +74,8 @@ pub fn render(
         entries: [(Vec3::new(Fp::zero(), Fp::zero(), Fp::zero()), 0); MAX_POINTS],
     });
     let points = unsafe { POINTS.get_mut_unchecked() };
+
+    metrics.input_points.count(figure.points.len());
 
     // Transform
     {

@@ -6,7 +6,8 @@
     cell_update,
     generic_arg_infer,
     cfg_target_compact,
-    let_chains
+    let_chains,
+    optimize_attribute
 )]
 #![allow(incomplete_features, internal_features)]
 #![no_std]
@@ -280,6 +281,7 @@ extern "C" fn main() -> ! {
 
             let player_figure = figure::load(config.player_figure);
             let door_figure = figure::load(FigureId::Door);
+            let star_figure = figure::load(FigureId::Star);
 
             let mut entries = ArrayVec::<_, 8>::new();
 
@@ -302,6 +304,17 @@ extern "C" fn main() -> ! {
                     &door_figure.points,
                     &door.transform,
                     door.pos,
+                    None,
+                ));
+            }
+
+            // Render stars
+            for star in &scene.stars {
+                entries.push(stage::FigureEntry::new(
+                    &star_figure,
+                    &star_figure.points,
+                    &star.transform,
+                    star.pos,
                     None,
                 ));
             }
@@ -358,7 +371,7 @@ extern "C" fn main() -> ! {
         let frame_end = black_box(TIMER2_COUNT.read());
         reset_timer();
 
-        for e in UiElement::healthbar(scene.player.health, Vec2::new(216, 12)) {
+        for e in UiElement::healthbar(scene.player.health, Vec2::new(200, 8)) {
             ui.add_element(e);
         }
 

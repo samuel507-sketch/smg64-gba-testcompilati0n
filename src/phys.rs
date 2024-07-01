@@ -13,6 +13,7 @@ pub struct Goto {
 pub enum GotoKind {
     Death,
     Door,
+    Star,
 }
 
 #[derive(Copy, Clone, PartialEq)]
@@ -25,6 +26,7 @@ pub enum Action {
     BackFlip,
     WallSlide,
     GroundPound(Fp),
+    // Replace with `Forced`
     Goto(Fp, GotoKind, Option<Goto>),
 }
 
@@ -88,8 +90,8 @@ impl Player {
         }
     }
 
-    #[link_section = ".fast_text"]
-    #[instruction_set(arm::t32)]
+    // #[link_section = ".fast_text"]
+    #[optimize(size)]
     #[inline(never)]
     pub fn tick(&mut self, dt: Fp, stage: &Stage, config: &Config) {
         if !matches!(self.action, Some(Action::GroundPound(tick)) if tick < GROUND_POUND_FREEZE) {
@@ -313,6 +315,7 @@ impl Player {
     }
 
     #[link_section = ".fast_text"]
+    #[optimize(size)]
     #[inline(never)]
     pub fn animate(&mut self, dt: Fp, config: &Config) {
         // Set up model transform
@@ -394,6 +397,7 @@ impl Player {
             }
             Some(Action::Goto(tick, GotoKind::Door, _)) => (figure.anims[1], 1),
             Some(Action::Goto(tick, GotoKind::Death, _)) => (figure.anims[14], 0),
+            Some(Action::Goto(tick, GotoKind::Star, _)) => (figure.anims[15], 0),
             None if self.on_ground => {
                 if self.crouching {
                     (figure.anims[3], 0)
@@ -427,8 +431,11 @@ impl Player {
         }
     }
 
+    // #[link_section = ".fast_text"]
+    #[optimize(size)]
+    #[inline(never)]
     pub fn handle_input(&mut self, camera: &Camera, dt: Fp, keys: KeyInput, keys_change: KeyInput) {
-        if let Some(Action::Goto(tick, _, _)) = self.action {
+        if let Some(Action::Goto(tick, GotoKind::Door, _)) = self.action {
             if tick > Fp::from_f32(0.8) {
                 use vek::num_traits::Float;
                 self.vel = Vec2::new(self.ori.x.sin(), self.ori.x.cos()).with_z(Fp::zero());

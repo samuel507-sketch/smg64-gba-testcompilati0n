@@ -92,8 +92,11 @@ pub struct Metrics {
     pub pixels_drawn: Counter,
     pub polygons_drawn: Counter,
     pub polygons_subclips: Counter,
+    pub input_points: Counter,
     pub points_transformed: Counter,
     pub clipped_polygons: Counter,
+    pub backface_culls: Counter,
+    pub late_backface_culls: Counter,
     pub input_timer: Timer,
     pub phys_timer: Timer,
     pub render_timer: Timer,
@@ -111,8 +114,11 @@ impl Metrics {
         self.pixels_drawn.reset();
         self.polygons_drawn.reset();
         self.polygons_subclips.reset();
+        self.input_points.reset();
         self.points_transformed.reset();
         self.clipped_polygons.reset();
+        self.backface_culls.reset();
+        self.late_backface_culls.reset();
         self.input_timer.reset();
         self.phys_timer.reset();
         self.render_timer.reset();
@@ -131,8 +137,11 @@ impl Metrics {
             logln!("pixels_drawn: {}", self.pixels_drawn.0.get());
             logln!("polygons_drawn: {}", self.polygons_drawn.0.get());
             logln!("polygons_subclips: {}", self.polygons_subclips.0.get());
+            logln!("input_points: {}", self.input_points.0.get());
             logln!("points_transformed: {}", self.points_transformed.0.get());
             logln!("clipped_polygons: {}", self.clipped_polygons.0.get());
+            logln!("backface_culls: {}", self.backface_culls.0.get());
+            logln!("late_backface_culls: {}", self.late_backface_culls.0.get());
         }
 
         #[cfg(feature = "timers")]

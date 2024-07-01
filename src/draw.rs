@@ -296,6 +296,7 @@ impl Fb {
 
         // Backface culling
         if area <= 0 {
+            metrics.late_backface_culls.count(1);
             return;
         }
 
@@ -547,7 +548,8 @@ impl Fb {
     }
 
     #[link_section = ".fast_text"]
-    #[inline]
+    #[optimize(speed)]
+    #[inline(never)]
     #[instruction_set(arm::a32)]
     pub fn render_tri_clipped(
         self,
@@ -575,8 +577,8 @@ impl Fb {
             // The shifts give us extra precision
             let stretch = unsafe {
                 Vec2::new(
-                    recip::<{ Self::HALF_W << 3 }>(p.z.shl(3).int()),
-                    recip::<{ 8 << 3 }>(p.z.shl(3).int()) * (half_h / 8),
+                    recip::<{ Self::HALF_W << 8 }>(p.z.shl(3).int()),
+                    recip::<{ 8 << 8 }>(p.z.shl(3).int()) * (half_h / 8),
                 )
             };
 
@@ -585,7 +587,9 @@ impl Fb {
                 Fp::from_i32(half_h),
             );
 
-            let p = (p.xy() * stretch).map2(offset, |e, offset| (e + offset).int());
+            let p = (p.xy() * stretch)
+                .map(|e| e.shr(5))
+                .map2(offset, |e, offset| (e + offset).int());
 
             p.clamped(
                 Vec2::zero(),
@@ -598,6 +602,7 @@ impl Fb {
         let c = to_px(c);
 
         unsafe {
+            // self.put_tri(a, b, c, uv_a, uv_b, uv_c, FlatFill(prng), metrics);
             match fill {
                 Fill::Flat(flat) => self.put_tri(a, b, c, uv_a, uv_b, uv_c, flat, metrics),
                 Fill::FlatAlpha(flat) => self.put_tri(a, b, c, uv_a, uv_b, uv_c, flat, metrics),

@@ -10,6 +10,7 @@ pub struct Scene {
     pub stage_id: StageId,
     pub entities: [EntityKind; MAX_ENTITIES],
     pub doors: ArrayVec<Door, 16>,
+    pub stars: ArrayVec<Star, 8>,
 }
 
 unsafe impl Send for Scene {}
@@ -42,6 +43,7 @@ impl Scene {
             stage_id,
             entities: [EntityKind::None; MAX_ENTITIES],
             doors: ArrayVec::new(),
+            stars: ArrayVec::new(),
         });
         this.change(stage_id);
         this
@@ -69,6 +71,7 @@ impl Scene {
 
         // Reset data structures
         self.doors.clear();
+        self.stars.clear();
 
         match stage_id {
             StageId::Castle => {
@@ -145,6 +148,21 @@ impl Scene {
                     ..Default::default()
                 });
             }
+            StageId::BobombBattlefield => {
+                self.stars.push(Star {
+                    pos: Vec3::new(
+                        Fp::from_f32(-11.60),
+                        Fp::from_f32(-18.0),
+                        Fp::from_f32(17.0),
+                    ),
+                    goto: Some(Goto {
+                        stage: StageId::CastleInterior,
+                        pos: Vec3::new(Fp::from_f32(11.0), Fp::from_f32(-2.84), Fp::from_f32(0.8)),
+                        cam_rpos: Vec3::one(),
+                    }),
+                    ..Default::default()
+                });
+            }
             _ => {}
         }
     }
@@ -192,6 +210,28 @@ impl Scene {
             }
         }
 
+        for star in &mut self.stars {
+            if star
+                .pos
+                .distance_squared(self.player.pos + Vec3::unit_z() * Fp::from_f32(0.75))
+                < Fp::from_f32(0.6.powi(2))
+                && !matches!(self.player.action, Some(phys::Action::Goto(_, _, _)))
+            {
+                self.player.action = Some(phys::Action::Goto(
+                    Fp::zero(),
+                    phys::GotoKind::Star,
+                    star.goto,
+                ));
+                self.player.ori = Vec3::new(
+                    -self.camera.ori.x + Fp::from_f32(TAU * 0.5),
+                    Fp::zero(),
+                    Fp::zero(),
+                );
+                self.player.vel *= Vec2::zero().with_z(Fp::one());
+                break;
+            }
+        }
+
         for door in &mut self.doors {
             if let Some(open_timer) = &mut door.open_timer {
                 *open_timer = *open_timer + dt;
@@ -219,11 +259,21 @@ impl Scene {
             }
         }
 
+        for star in &mut self.stars {
+            star.ori += dt * Fp::from_i32(4);
+
+            star.transform = Transform::identity()
+                .with_offset(star.pos)
+                .with_rotation_z(star.ori)
+                .with_scale(Vec3::broadcast(Fp::from_f32(0.065)));
+        }
+
         if let Some(phys::Action::Goto(tick, _, goto)) = self.player.action {
             if tick > Fp::from_f32(1.8) {
                 if let Some(goto) = goto {
                     self.change(goto.stage);
                     self.player.pos = goto.pos;
+                    self.player.old_pos = self.player.pos;
                     self.camera.pos = goto.pos + goto.cam_rpos;
                 } else {
                     self.player.action = None;
@@ -320,4 +370,12 @@ pub struct Door {
     pub flip: bool,
     pub goto: Option<Goto>,
     pub open_timer: Option<Fp>,
+}
+
+#[derive(Default)]
+pub struct Star {
+    pub pos: Vec3<Fp>,
+    pub ori: Fp,
+    pub transform: Transform,
+    pub goto: Option<Goto>,
 }

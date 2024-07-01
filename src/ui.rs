@@ -15,28 +15,36 @@ const BG_W: usize = 16;
 const BG_H: usize = 10;
 
 #[derive(Default, Copy, Clone)]
+pub enum ElementSize {
+    #[default]
+    _8x8,
+    _16x16,
+    _64x64,
+}
+
+#[derive(Default, Copy, Clone)]
 pub struct UiElement {
     pub pos: Vec2<i16>,
     pub tile: u8,
+    pub size: ElementSize,
 }
 
 impl UiElement {
-    pub fn healthbar(health: u8, pos: Vec2<i16>) -> [Self; 4] {
+    pub fn healthbar(health: u8, pos: Vec2<i16>) -> [Self; 2] {
         let base = 146;
 
         [
-            Vec2::new(0, 0),
-            Vec2::new(1, 0),
-            Vec2::new(0, 1),
-            Vec2::new(1, 1),
+            UiElement {
+                pos: pos + Vec2::new(8, 14),
+                tile: (base + (8 - health as i16) * 2 + if health <= 1 { 16 } else { 0 }) as u8,
+                size: ElementSize::_16x16,
+            },
+            UiElement {
+                pos: pos,
+                tile: 204,
+                size: ElementSize::_64x64,
+            },
         ]
-        .map(|offs| UiElement {
-            pos: pos + offs * 8,
-            tile: (base
-                + (8 - health as i16) * 2
-                + if health <= 1 { 16 } else { 0 }
-                + (offs * Vec2::new(1, 16)).sum()) as u8,
-        })
     }
 }
 
@@ -112,11 +120,16 @@ impl Ui {
                     .with_bpp8(true)
                     .with_y(elem.pos.y as u16)
                     .with_style(ObjDisplayStyle::Affine)
-                    .with_mode(ObjEffectMode::SemiTransparent),
+                    .with_mode(ObjEffectMode::SemiTransparent)
+                    .with_shape(ObjShape::Square),
                 ObjAttr1::new()
                     .with_x(elem.pos.x as u16)
                     .with_affine_index(0)
-                    .with_size(0),
+                    .with_size(match elem.size {
+                        ElementSize::_8x8 => 0,
+                        ElementSize::_16x16 => 1,
+                        ElementSize::_64x64 => 2,
+                    }),
                 ObjAttr2::new()
                     .with_tile_id(OBJ_TILE_START as u16 + elem.tile as u16 * 2)
                     .with_priority(0),
@@ -161,6 +174,7 @@ impl<const N: usize> Text<N> {
                 Some(UiElement {
                     pos: pos + Vec2::new(i as i16 * 7, 0),
                     tile,
+                    size: ElementSize::_8x8,
                 })
             } else {
                 None
