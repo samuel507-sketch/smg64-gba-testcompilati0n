@@ -20,6 +20,26 @@ pub struct UiElement {
     pub tile: u8,
 }
 
+impl UiElement {
+    pub fn healthbar(health: u8, pos: Vec2<i16>) -> [Self; 4] {
+        let base = 146;
+
+        [
+            Vec2::new(0, 0),
+            Vec2::new(1, 0),
+            Vec2::new(0, 1),
+            Vec2::new(1, 1),
+        ]
+        .map(|offs| UiElement {
+            pos: pos + offs * 8,
+            tile: (base
+                + (8 - health as i16) * 2
+                + if health <= 1 { 16 } else { 0 }
+                + (offs * Vec2::new(1, 16)).sum()) as u8,
+        })
+    }
+}
+
 pub struct Ui {
     elements: [UiElement; MAX_ELEMENTS],
     element_count: usize,

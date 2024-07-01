@@ -358,6 +358,10 @@ extern "C" fn main() -> ! {
         let frame_end = black_box(TIMER2_COUNT.read());
         reset_timer();
 
+        for e in UiElement::healthbar(scene.player.health, Vec2::new(216, 12)) {
+            ui.add_element(e);
+        }
+
         let mut row = 0;
         if config.show_fps {
             let fps = Fp::<12>::from_i32(16_780_000 / 1024) / frame_end.max(1) as i32;

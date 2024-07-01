@@ -27,8 +27,8 @@ impl Scene {
         static CAMERA: GlobalState<Option<Camera>> = GlobalState::new(None);
         let camera = CAMERA.get_mut_unchecked().insert(Camera::new(Vec3::new(
             Fp::zero(),
-            Fp::from_f32(-10.0),
-            Fp::from_f32(4.0),
+            Fp::zero(),
+            Fp::zero(),
         )));
 
         #[link_section = ".iwram"]
@@ -53,6 +53,8 @@ impl Scene {
         self.stage_id = stage_id;
 
         *self.player = Player::new();
+        *self.camera = Camera::new(Vec3::new(Fp::zero(), Fp::zero(), Fp::zero()));
+
         self.stage = stage::load(stage_id);
         self.player.pos = self.stage.data.start_pos;
         self.player.ori.x = Fp::from_f32(
@@ -128,6 +130,20 @@ impl Scene {
                     goto: Some(goto),
                     ..Default::default()
                 });
+
+                let goto = Goto {
+                    stage: StageId::CoolCoolMountain,
+                    pos: Vec3::new(6.74, -8.17, 9.77).map(Fp::from_f32),
+                    cam_rpos: Vec3::one(),
+                };
+                self.doors.push(Door {
+                    pos: Vec3::new(8.48, -3.9, 0.0).map(Fp::from_f32),
+                    flip: true,
+                    regen_transform: true,
+                    ori: Fp::from_f32(TAU * 0.0),
+                    goto: Some(goto),
+                    ..Default::default()
+                });
             }
             _ => {}
         }
@@ -156,7 +172,11 @@ impl Scene {
                 && self.player.action.is_none()
             {
                 door.open_timer = Some(Fp::zero());
-                self.player.action = Some(phys::Action::OpenDoor(Fp::zero(), door.goto));
+                self.player.action = Some(phys::Action::Goto(
+                    Fp::zero(),
+                    phys::GotoKind::Door,
+                    door.goto,
+                ));
                 let flip = if door.flip { -Fp::one() } else { Fp::one() };
                 self.player.ori = Vec3::new(
                     (door.ori + Fp::from_f32(TAU * 0.5)) * flip,
@@ -199,7 +219,7 @@ impl Scene {
             }
         }
 
-        if let Some(phys::Action::OpenDoor(tick, goto)) = self.player.action {
+        if let Some(phys::Action::Goto(tick, _, goto)) = self.player.action {
             if tick > Fp::from_f32(1.8) {
                 if let Some(goto) = goto {
                     self.change(goto.stage);
@@ -209,6 +229,20 @@ impl Scene {
                     self.player.action = None;
                 }
             }
+        }
+
+        if (self.player.health == 0 || self.player.pos.z < Fp::from_f32(-20.0))
+            && !matches!(self.player.action, Some(phys::Action::Goto(_, _, _)))
+        {
+            self.player.action = Some(phys::Action::Goto(
+                Fp::zero(),
+                phys::GotoKind::Death,
+                Some(Goto {
+                    stage: StageId::CastleInterior,
+                    pos: Vec3::new(3.77, 7.35, 0.0).map(Fp::from_f32),
+                    cam_rpos: Vec3::one(),
+                }),
+            ));
         }
     }
 

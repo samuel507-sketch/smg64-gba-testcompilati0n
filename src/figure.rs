@@ -16,7 +16,7 @@ pub fn load(id: FigureId) -> Figure<'static> {
 
     match id {
         FigureId::Mario => {
-            static DATA: Align<[u8; 76196]> = Align(*include_bytes!("../processed/mario.data"));
+            static DATA: Align<[u8; 76644]> = Align(*include_bytes!("../processed/mario.data"));
             bytemuck::from_bytes::<common::figures::Mario>(&DATA.0[..]).as_figure()
         }
         FigureId::Goomba => {

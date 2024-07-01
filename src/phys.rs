@@ -10,6 +10,12 @@ pub struct Goto {
 }
 
 #[derive(Copy, Clone, PartialEq)]
+pub enum GotoKind {
+    Death,
+    Door,
+}
+
+#[derive(Copy, Clone, PartialEq)]
 pub enum Action {
     Jump(u8),
     LongJump,
@@ -19,7 +25,7 @@ pub enum Action {
     BackFlip,
     WallSlide,
     GroundPound(Fp),
-    OpenDoor(Fp, Option<Goto>),
+    Goto(Fp, GotoKind, Option<Goto>),
 }
 
 const GROUND_POUND_FREEZE: Fp = Fp::from_f32(0.45);
@@ -40,6 +46,7 @@ pub struct Player {
     pub action: Option<Action>,
     anim_time: Fp,
     last_jump_timer: Option<(u8, Fp)>,
+    pub health: u8,
 
     // Output
     pub floor_z: Option<Fp>,
@@ -66,6 +73,7 @@ impl Player {
             action: None,
             anim_time: Fp::zero(),
             last_jump_timer: None,
+            health: 8,
 
             floor_z: None,
             on_ground: false,
@@ -87,6 +95,8 @@ impl Player {
         if !matches!(self.action, Some(Action::GroundPound(tick)) if tick < GROUND_POUND_FREEZE) {
             self.pos += self.vel * dt;
         }
+
+        let (grav, terminal_vel) = (Fp::from_f32(12.0), Fp::from_f32(-10.0));
 
         let foot = Fp::from_f32(0.025);
         let mid = Fp::from_f32(0.2);
@@ -133,6 +143,9 @@ impl Player {
                         // Floors arrest vertical velocity but maintain horizontal velocity
                         Barrier::Floor => {
                             if self.vel.z <= Fp::zero() {
+                                if self.vel.z <= terminal_vel {
+                                    self.health = self.health.saturating_sub(1);
+                                }
                                 self.vel.z = Fp::zero();
                                 self.on_ground = true;
                             }
@@ -186,7 +199,6 @@ impl Player {
 
         // Apply gravity
         if !self.on_ground {
-            let (grav, terminal_vel) = (Fp::from_f32(12.0), Fp::from_f32(-10.0));
             self.vel.z = (self.vel.z - grav * dt).max(terminal_vel);
         }
 
@@ -220,7 +232,7 @@ impl Player {
             }
             Some(Action::GroundPound(_)) if self.on_ground => None,
             Some(Action::GroundPound(tick)) => Some(Action::GroundPound(tick + dt)),
-            Some(Action::OpenDoor(tick, goto)) => Some(Action::OpenDoor(tick + dt, goto)),
+            Some(Action::Goto(tick, kind, goto)) => Some(Action::Goto(tick + dt, kind, goto)),
             action => action,
         };
 
@@ -241,7 +253,7 @@ impl Player {
         // Lerp orientation
         self.turn_rate = Lerp::lerp_unclamped(
             self.turn_rate,
-            if matches!(self.action, Some(Action::OpenDoor(_, _))) {
+            if matches!(self.action, Some(Action::Goto(_, _, _))) {
                 Fp::zero()
             } else if let Some(wall_norm) = self.on_wall
                 && self.action == Some(Action::WallSlide)
@@ -365,12 +377,23 @@ impl Player {
             Some(Action::WallSlide) => (figure.anims[9], 0),
             Some(Action::GroundPound(tick)) if tick < GROUND_POUND_FREEZE => (figure.anims[6], 0),
             Some(Action::GroundPound(_)) => (figure.anims[11], 0),
-            Some(Action::OpenDoor(tick, _)) if tick < Fp::from_f32(0.3) => (figure.anims[13], 0),
-            Some(Action::OpenDoor(tick, _)) if tick < Fp::from_f32(0.8) => (figure.anims[13], 1),
-            Some(Action::OpenDoor(tick, _)) if tick < Fp::from_f32(1.2) => (figure.anims[1], 0),
-            Some(Action::OpenDoor(tick, _)) if tick < Fp::from_f32(1.35) => (figure.anims[1], 1),
-            Some(Action::OpenDoor(tick, _)) if tick < Fp::from_f32(1.5) => (figure.anims[1], 2),
-            Some(Action::OpenDoor(tick, _)) => (figure.anims[1], 1),
+            Some(Action::Goto(tick, GotoKind::Door, _)) if tick < Fp::from_f32(0.3) => {
+                (figure.anims[13], 0)
+            }
+            Some(Action::Goto(tick, GotoKind::Door, _)) if tick < Fp::from_f32(0.8) => {
+                (figure.anims[13], 1)
+            }
+            Some(Action::Goto(tick, GotoKind::Door, _)) if tick < Fp::from_f32(1.2) => {
+                (figure.anims[1], 0)
+            }
+            Some(Action::Goto(tick, GotoKind::Door, _)) if tick < Fp::from_f32(1.35) => {
+                (figure.anims[1], 1)
+            }
+            Some(Action::Goto(tick, GotoKind::Door, _)) if tick < Fp::from_f32(1.5) => {
+                (figure.anims[1], 2)
+            }
+            Some(Action::Goto(tick, GotoKind::Door, _)) => (figure.anims[1], 1),
+            Some(Action::Goto(tick, GotoKind::Death, _)) => (figure.anims[14], 0),
             None if self.on_ground => {
                 if self.crouching {
                     (figure.anims[3], 0)
@@ -405,7 +428,7 @@ impl Player {
     }
 
     pub fn handle_input(&mut self, camera: &Camera, dt: Fp, keys: KeyInput, keys_change: KeyInput) {
-        if let Some(Action::OpenDoor(tick, _)) = self.action {
+        if let Some(Action::Goto(tick, _, _)) = self.action {
             if tick > Fp::from_f32(0.8) {
                 use vek::num_traits::Float;
                 self.vel = Vec2::new(self.ori.x.sin(), self.ori.x.cos()).with_z(Fp::zero());
@@ -517,7 +540,7 @@ impl Player {
                 Some(Action::Dive) => Fp::from_f32(4.0),
                 Some(Action::WallSlide) => Fp::from_f32(10.0),
                 Some(Action::GroundPound(_)) => Fp::zero(),
-                Some(Action::OpenDoor(_, _)) => Fp::zero(),
+                Some(Action::Goto(_, _, _)) => Fp::zero(),
                 None if self.on_ground => Fp::from_f32(20.0),
                 None => Fp::from_f32(5.0),
             };

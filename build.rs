@@ -773,6 +773,7 @@ fn main() {
             ["mario0015.obj"],                                   // Ground pound
             ["mario0016.obj"],                                   // Turn
             ["mario0017.obj", "mario0018.obj"],                  // Open door
+            ["mario0019.obj"],                                   // Dead
         ],
     );
     process_figure!(
