@@ -35,7 +35,7 @@ impl UiElement {
 
         [
             UiElement {
-                pos: pos + Vec2::new(8, 14),
+                pos: pos + Vec2::new(8, 13),
                 tile: (base + (8 - health as i16) * 2 + if health <= 1 { 16 } else { 0 }) as u8,
                 size: ElementSize::_16x16,
             },

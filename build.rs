@@ -5,7 +5,9 @@ extern crate std;
 use common::{
     figures::{Door, Goomba, Koopa, Larry, Mario, Star, Toad},
     math::Fp,
-    stages::{BobombBattlefield, Castle, CastleInterior, CoolCoolMountain, LarryStage},
+    stages::{
+        BobombBattlefield, Castle, CastleInterior, CoolCoolMountain, JollyRogerBay, LarryStage,
+    },
     AxisElem, Background, ColorConstants, ModelPoint, ModelTri, ModelVert, OrderedAxes, Stage,
     Texture,
 };
@@ -667,6 +669,16 @@ fn main() {
     }
 
     process_stage!(
+        "jrb.data",
+        "rom-data/jrb",
+        "jrb.obj",
+        "jrb.mtl",
+        "rom-data/ccm/sky.png",
+        JollyRogerBay,
+        Vec3::new(Fp::from_f32(23.35), Fp::from_f32(2.0), Fp::from_f32(4.35)),
+        -Vec3::unit_x(),
+    );
+    process_stage!(
         "LarryStage.data",
         "data/LarryStage",
         "LarryStage.obj",
@@ -774,7 +786,12 @@ fn main() {
             ["mario0016.obj"],                                   // Turn
             ["mario0017.obj", "mario0018.obj"],                  // Open door
             ["mario0019.obj"],                                   // Dead
-            ["mario0020.obj"],                                   // Got star
+            [
+                "mario0022.obj",
+                "mario0021.obj",
+                "mario0023.obj",
+                "mario0020.obj"
+            ], // Got star
         ],
     );
     process_figure!(
@@ -797,6 +814,9 @@ fn main() {
             ["larry0014.obj"],                                   // Fall
             ["larry0015.obj"],                                   // Ground pound
             ["larry0016.obj"],                                   // Turn
+            ["larry0017.obj", "larry0018.obj"],                  // Open door
+            ["larry0019.obj"],                                   // Dead
+            ["larry0020.obj"],                                   // Got star
         ],
     );
     process_figure!(

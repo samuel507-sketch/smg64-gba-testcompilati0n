@@ -229,7 +229,8 @@ extern "C" fn main() -> ! {
                         StageId::Castle => StageId::CastleInterior,
                         StageId::CastleInterior => StageId::BobombBattlefield,
                         StageId::BobombBattlefield => StageId::CoolCoolMountain,
-                        StageId::CoolCoolMountain => StageId::LarryStage,
+                        StageId::CoolCoolMountain => StageId::JollyRogerBay,
+                        StageId::JollyRogerBay => StageId::LarryStage,
                         StageId::LarryStage => StageId::Castle,
                     });
                 }

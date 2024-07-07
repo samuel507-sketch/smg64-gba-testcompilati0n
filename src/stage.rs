@@ -6,6 +6,7 @@ pub enum StageId {
     BobombBattlefield,
     CastleInterior,
     CoolCoolMountain,
+    JollyRogerBay,
     LarryStage,
 }
 
@@ -28,6 +29,10 @@ pub fn load(id: StageId) -> StageState {
         StageId::CoolCoolMountain => {
             static DATA: Align<[u8; 298068]> = Align(*include_bytes!("../processed/ccm.data"));
             bytemuck::from_bytes::<common::stages::CoolCoolMountain>(&DATA.0[..]).as_stage()
+        }
+        StageId::JollyRogerBay => {
+            static DATA: Align<[u8; 231352]> = Align(*include_bytes!("../processed/jrb.data"));
+            bytemuck::from_bytes::<common::stages::JollyRogerBay>(&DATA.0[..]).as_stage()
         }
         StageId::LarryStage => {
             static DATA: Align<[u8; 150344]> =
@@ -127,13 +132,8 @@ pub fn render(
 
         let tri = unsafe { &stage.tris.get_unchecked(e.tri_idx as usize) };
 
-        let (a, b, c) = (
-            index(&stage.points, tri.a.point as usize).pos_fixed(),
-            index(&stage.points, tri.b.point as usize).pos_fixed(),
-            index(&stage.points, tri.c.point as usize).pos_fixed(),
-        );
-
         // Cull the triangle if we're behind it
+        let a = index(&stage.points, tri.a.point as usize).pos_fixed();
         if (a - cam_output.camera.pos).dot(tri.norm_fixed()) > Fp::zero() {
             metrics.backface_culls.count(1);
             continue;
@@ -141,6 +141,11 @@ pub fn render(
 
         // Cull the triangle if we're out of range
         if let Some(vd) = config.view_distance {
+            let (b, c) = (
+                index(&stage.points, tri.b.point as usize).pos_fixed(),
+                index(&stage.points, tri.c.point as usize).pos_fixed(),
+            );
+
             let in_range = |vd: i32, p: Vec3<Fp>| {
                 p.xy().distance_squared(cam_output.camera.pos.xy()) < Fp::from_i32(vd.pow(2))
             };
@@ -246,6 +251,7 @@ pub fn render(
     // let mut figure_idx = 0;
 
     // Iterate through bins
+    let mut tri_fetch_start = metrics.tri_fetch_timer.start();
     for (stage_bin, figure_bin) in points.sorted_bins.iter().rev() {
         // Draw figures from bin
         let mut next = *figure_bin;
@@ -276,6 +282,7 @@ pub fn render(
                 );
             }
 
+            metrics.tri_fetch_timer.stop(tri_fetch_start);
             figure::render(
                 figure.figure,
                 figure.points,
@@ -285,6 +292,7 @@ pub fn render(
                 config,
                 metrics,
             );
+            tri_fetch_start = metrics.tri_fetch_timer.start();
         }
 
         // Draw stage triangles from bin
@@ -306,6 +314,7 @@ pub fn render(
 
             let (uv_a, uv_b, uv_c) = (tri.a.uv_fixed(), tri.b.uv_fixed(), tri.c.uv_fixed());
 
+            // TODO: Precompute `TextureFill` data here, just point to it!
             let fill = if config.stage_textures {
                 if tri.color & 0x8000 != 0 {
                     if config.double_hres {
@@ -368,4 +377,5 @@ pub fn render(
             }
         }
     }
+    metrics.tri_fetch_timer.stop(tri_fetch_start);
 }

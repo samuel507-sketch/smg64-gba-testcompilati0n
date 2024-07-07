@@ -17,7 +17,7 @@ pub fn load(id: FigureId) -> Figure<'static> {
 
     match id {
         FigureId::Mario => {
-            static DATA: Align<[u8; 77092]> = Align(*include_bytes!("../processed/mario.data"));
+            static DATA: Align<[u8; 78412]> = Align(*include_bytes!("../processed/mario.data"));
             bytemuck::from_bytes::<common::figures::Mario>(&DATA.0[..]).as_figure()
         }
         FigureId::Goomba => {
@@ -33,7 +33,7 @@ pub fn load(id: FigureId) -> Figure<'static> {
             bytemuck::from_bytes::<common::figures::Koopa>(&DATA.0[..]).as_figure()
         }
         FigureId::Larry => {
-            static DATA: Align<[u8; 39316]> = Align(*include_bytes!("../processed/larry.data"));
+            static DATA: Align<[u8; 37420]> = Align(*include_bytes!("../processed/larry.data"));
             bytemuck::from_bytes::<common::figures::Larry>(&DATA.0[..]).as_figure()
         }
         FigureId::Door => {
@@ -93,6 +93,7 @@ pub fn render(
         metrics.transform_timer.stop(transform_start);
     }
 
+    let tri_fetch_start = metrics.tri_fetch_timer.start();
     for e in axis {
         let tri = unsafe { &figure.tris.get_unchecked(e.tri_idx as usize) };
 
@@ -170,4 +171,5 @@ pub fn render(
             );
         }
     }
+    metrics.tri_fetch_timer.stop(tri_fetch_start);
 }

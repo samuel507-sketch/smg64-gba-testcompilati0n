@@ -147,6 +147,15 @@ impl Scene {
                     goto: Some(goto),
                     ..Default::default()
                 });
+                self.stars.push(Star {
+                    pos: Vec3::new(Fp::from_f32(0.60), Fp::from_f32(0.0), Fp::from_f32(1.0)),
+                    goto: Some(Goto {
+                        stage: StageId::CastleInterior,
+                        pos: Vec3::new(Fp::from_f32(11.0), Fp::from_f32(-2.84), Fp::from_f32(0.8)),
+                        cam_rpos: Vec3::one(),
+                    }),
+                    ..Default::default()
+                });
             }
             StageId::BobombBattlefield => {
                 self.stars.push(Star {
@@ -222,6 +231,7 @@ impl Scene {
                     phys::GotoKind::Star,
                     star.goto,
                 ));
+                self.player.anim_time = Fp::zero();
                 self.player.ori = Vec3::new(
                     -self.camera.ori.x + Fp::from_f32(TAU * 0.5),
                     Fp::zero(),
@@ -328,7 +338,7 @@ impl Scene {
             tgt_pitch + Fp::from_f32(0.25),
         );
 
-        let dist_range = 0.8..1.3;
+        let dist_range = 0.8..1.25;
         if dist_sq > Fp::from_f32(dist_range.end.powi(2)) {
             self.camera.pos = (focus
                 + (self.camera.pos.xy() - focus).normalized() * Fp::from_f32(dist_range.end))

@@ -197,6 +197,7 @@ pub mod stages {
     // stage!(BobombBattlefield, 571, 962, 122, 12685);
     stage!(BobombBattlefield, 479, 843, 128, 7774);
     stage!(CoolCoolMountain, 618, 1044, 124, 8267);
+    stage!(JollyRogerBay, 377, 762, 82, 6443);
     stage!(LarryStage, 209, 278, 44, 1871);
 }
 
@@ -271,19 +272,19 @@ pub mod figures {
 
     figure!(
         Mario,
-        points = 1440,
+        points = 1656,
         tris = 133,
         texs = 58,
         anims = 16,
-        keyframes = 19,
+        keyframes = 22,
     );
     figure!(
         Larry,
-        points = 1408, // Larry
-        tris = 154,    // Larry
-        texs = 20,     // Larry
-        anims = 13,
-        keyframes = 15,
+        points = 1600, // Larry
+        tris = 138,    // Larry
+        texs = 18,     // Larry
+        anims = 16,
+        keyframes = 19,
     );
     figure!(
         Goomba,

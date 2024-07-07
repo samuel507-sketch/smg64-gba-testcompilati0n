@@ -46,7 +46,7 @@ pub struct Player {
     pub vel: Vec3<Fp>,
     pub ori: Vec3<Fp>,
     pub action: Option<Action>,
-    anim_time: Fp,
+    pub anim_time: Fp,
     last_jump_timer: Option<(u8, Fp)>,
     pub health: u8,
 
@@ -345,7 +345,14 @@ impl Player {
                 } else {
                     Fp::zero()
                 })
-                .rotated_z(-self.ori.x)
+                .rotated_z(
+                    if let Some(Action::Goto(tick, GotoKind::Star, _)) = self.action {
+                        let tau = Fp::from_f32(TAU);
+                        -self.ori.x + (tick * Fp::from_f32(12.0)).clamp(Fp::zero(), tau)
+                    } else {
+                        -self.ori.x
+                    },
+                )
                 .scaled_3d(Vec3::new(
                     Fp::from_f32(0.065),
                     Fp::from_f32(0.065),
@@ -397,7 +404,9 @@ impl Player {
             }
             Some(Action::Goto(tick, GotoKind::Door, _)) => (figure.anims[1], 1),
             Some(Action::Goto(tick, GotoKind::Death, _)) => (figure.anims[14], 0),
-            Some(Action::Goto(tick, GotoKind::Star, _)) => (figure.anims[15], 0),
+            Some(Action::Goto(tick, GotoKind::Star, _)) => {
+                (figure.anims[15], (tick * Fp::from_f32(3.5)).int().min(3))
+            }
             None if self.on_ground => {
                 if self.crouching {
                     (figure.anims[3], 0)

@@ -62,7 +62,13 @@ impl Timer {
     #[cfg(feature = "timers")]
     #[inline(always)]
     pub fn start(&self) -> TimerMark {
+        unsafe {
+            core::arch::asm!("");
+        }
         let mark = TimerMark(TIMER2_COUNT.read());
+        unsafe {
+            core::arch::asm!("");
+        }
         black_box(());
         mark
     }
@@ -71,7 +77,13 @@ impl Timer {
     #[inline(always)]
     pub fn stop(&self, start: TimerMark) {
         black_box(());
+        unsafe {
+            core::arch::asm!("");
+        }
         let d = TIMER2_COUNT.read().saturating_sub(start.0) as u32;
+        unsafe {
+            core::arch::asm!("");
+        }
         self.0.update(|t| t + d);
     }
 
@@ -103,6 +115,7 @@ pub struct Metrics {
     pub cull_timer: Timer,
     pub transform_timer: Timer,
     pub sort_timer: Timer,
+    pub tri_fetch_timer: Timer,
     pub clip_timer: Timer,
     pub draw_timer: Timer,
     pub raster_timer: Timer,
@@ -125,6 +138,7 @@ impl Metrics {
         self.cull_timer.reset();
         self.transform_timer.reset();
         self.sort_timer.reset();
+        self.tri_fetch_timer.reset();
         self.clip_timer.reset();
         self.draw_timer.reset();
         self.raster_timer.reset();
@@ -165,6 +179,10 @@ impl Metrics {
                 ms_between(self.transform_timer.0.get() as u16)
             );
             logln!("sort_timer: {}", ms_between(self.sort_timer.0.get() as u16));
+            logln!(
+                "tri_fetch_timer: {}",
+                ms_between(self.tri_fetch_timer.0.get() as u16)
+            );
             logln!("clip_timer: {}", ms_between(self.clip_timer.0.get() as u16));
             logln!("draw_timer: {}", ms_between(self.draw_timer.0.get() as u16));
             logln!(
