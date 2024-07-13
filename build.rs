@@ -816,7 +816,12 @@ fn main() {
             ["larry0016.obj"],                                   // Turn
             ["larry0017.obj", "larry0018.obj"],                  // Open door
             ["larry0019.obj"],                                   // Dead
-            ["larry0020.obj"],                                   // Got star
+            [
+                "larry0022.obj",
+                "larry0021.obj",
+                "larry0023.obj",
+                "larry0020.obj"
+            ], // Got star
         ],
     );
     process_figure!(
