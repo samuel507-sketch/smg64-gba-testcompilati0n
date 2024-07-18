@@ -280,11 +280,11 @@ pub mod figures {
     );
     figure!(
         Larry,
-        points = 1600, // Larry
-        tris = 138,    // Larry
-        texs = 18,     // Larry
+        points = 1863, // Larry
+        tris = 142,    // Larry
+        texs = 20,     // Larry
         anims = 16,
-        keyframes = 19,
+        keyframes = 22,
     );
     figure!(
         Goomba,
