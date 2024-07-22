@@ -147,8 +147,23 @@ impl Scene {
                     goto: Some(goto),
                     ..Default::default()
                 });
+
+                let goto = Goto {
+                    stage: StageId::JollyRogerBay,
+                    pos: Vec3::new(23.35, 2.0, 4.35).map(Fp::from_f32),
+                    cam_rpos: Vec3::one(),
+                };
+                self.doors.push(Door {
+                    pos: Vec3::new(-3.9, -0.6, 0.78).map(Fp::from_f32),
+                    flip: true,
+                    regen_transform: true,
+                    ori: Fp::from_f32(TAU * -0.25),
+                    goto: Some(goto),
+                    ..Default::default()
+                });
+
                 self.stars.push(Star {
-                    pos: Vec3::new(Fp::from_f32(0.60), Fp::from_f32(0.0), Fp::from_f32(1.0)),
+                    pos: Vec3::new(Fp::from_f32(0.60), Fp::from_f32(0.0), Fp::from_f32(0.65)),
                     goto: Some(Goto {
                         stage: StageId::CastleInterior,
                         pos: Vec3::new(Fp::from_f32(11.0), Fp::from_f32(-2.84), Fp::from_f32(0.8)),

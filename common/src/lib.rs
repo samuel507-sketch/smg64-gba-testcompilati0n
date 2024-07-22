@@ -191,11 +191,11 @@ pub mod stages {
 
     // stage!(Castle, 749, 868, 248, 9334);
     // stage!(Castle, 1029, 1370, 108, 11602);
-    stage!(Castle, 537, 933, 114, 5532);
+    stage!(Castle, 492, 861, 110, 5269);
     // stage!(Castle, 242, 304, 26, 1);
     stage!(CastleInterior, 252, 405, 64, 1667);
     // stage!(BobombBattlefield, 571, 962, 122, 12685);
-    stage!(BobombBattlefield, 479, 843, 128, 7774);
+    stage!(BobombBattlefield, 465, 834, 128, 7672);
     stage!(CoolCoolMountain, 618, 1044, 124, 8267);
     stage!(JollyRogerBay, 377, 762, 82, 6443);
     stage!(LarryStage, 209, 278, 44, 1871);
@@ -274,15 +274,31 @@ pub mod figures {
         Mario,
         points = 1656,
         tris = 133,
-        texs = 58,
+        texs = 56,
         anims = 16,
         keyframes = 22,
     );
     figure!(
         Larry,
-        points = 1863, // Larry
-        tris = 142,    // Larry
-        texs = 20,     // Larry
+        points = 1863,
+        tris = 142,
+        texs = 20,
+        anims = 16,
+        keyframes = 22,
+    );
+    figure!(
+        Yoshi,
+        points = 2185,
+        tris = 154,
+        texs = 18,
+        anims = 16,
+        keyframes = 22,
+    );
+    figure!(
+        Peach,
+        points = 2645,
+        tris = 184,
+        texs = 34,
         anims = 16,
         keyframes = 22,
     );

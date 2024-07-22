@@ -9,6 +9,8 @@ pub enum FigureId {
     Larry,
     Door,
     Star,
+    Yoshi,
+    Peach,
 }
 
 pub fn load(id: FigureId) -> Figure<'static> {
@@ -17,7 +19,7 @@ pub fn load(id: FigureId) -> Figure<'static> {
 
     match id {
         FigureId::Mario => {
-            static DATA: Align<[u8; 78412]> = Align(*include_bytes!("../processed/mario.data"));
+            static DATA: Align<[u8; 76364]> = Align(*include_bytes!("../processed/mario.data"));
             bytemuck::from_bytes::<common::figures::Mario>(&DATA.0[..]).as_figure()
         }
         FigureId::Goomba => {
@@ -43,6 +45,14 @@ pub fn load(id: FigureId) -> Figure<'static> {
         FigureId::Star => {
             static DATA: Align<[u8; 17776]> = Align(*include_bytes!("../processed/star.data"));
             bytemuck::from_bytes::<common::figures::Star>(&DATA.0[..]).as_figure()
+        }
+        FigureId::Yoshi => {
+            static DATA: Align<[u8; 42012]> = Align(*include_bytes!("../processed/yoshi.data"));
+            bytemuck::from_bytes::<common::figures::Yoshi>(&DATA.0[..]).as_figure()
+        }
+        FigureId::Peach => {
+            static DATA: Align<[u8; 63136]> = Align(*include_bytes!("../processed/peach.data"));
+            bytemuck::from_bytes::<common::figures::Peach>(&DATA.0[..]).as_figure()
         }
     }
 }
@@ -93,7 +103,7 @@ pub fn render(
         metrics.transform_timer.stop(transform_start);
     }
 
-    let tri_fetch_start = metrics.tri_fetch_timer.start();
+    let mut tri_fetch_start = metrics.tri_fetch_timer.start();
     for e in axis {
         let tri = unsafe { &figure.tris.get_unchecked(e.tri_idx as usize) };
 
@@ -163,6 +173,7 @@ pub fn render(
         let prng = e.tri_idx;
 
         let clip_mask = a_clip | b_clip | c_clip;
+        metrics.tri_fetch_timer.stop(tri_fetch_start);
         if clip_mask == 0 {
             fb.render_tri_clipped(a, b, c, uv_a, uv_b, uv_c, fill, prng, config, metrics);
         } else {
@@ -170,6 +181,7 @@ pub fn render(
                 a, b, c, uv_a, uv_b, uv_c, clip_mask, fill, prng, config, metrics,
             );
         }
+        tri_fetch_start = metrics.tri_fetch_timer.start();
     }
     metrics.tri_fetch_timer.stop(tri_fetch_start);
 }

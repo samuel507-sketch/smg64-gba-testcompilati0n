@@ -3,7 +3,7 @@
 extern crate std;
 
 use common::{
-    figures::{Door, Goomba, Koopa, Larry, Mario, Star, Toad},
+    figures::{Door, Goomba, Koopa, Larry, Mario, Peach, Star, Toad, Yoshi},
     math::Fp,
     stages::{
         BobombBattlefield, Castle, CastleInterior, CoolCoolMountain, JollyRogerBay, LarryStage,
@@ -763,7 +763,6 @@ fn main() {
         Vec3::new(Fp::from_f32(6.74), Fp::from_f32(-8.17), Fp::from_f32(9.77)),
         -Vec3::unit_x(),
     );
-
     process_figure!(
         "mario.data",
         "data/mario3",
@@ -791,6 +790,66 @@ fn main() {
                 "mario0021.obj",
                 "mario0023.obj",
                 "mario0020.obj"
+            ], // Got star
+        ],
+    );
+    process_figure!(
+        "yoshi.data",
+        "data/yoshi",
+        "yoshi0001.obj",
+        "yoshi0001.mtl",
+        Yoshi,
+        [
+            ["yoshi0002.obj"],                                   // Stand
+            ["yoshi0003.obj", "yoshi0004.obj", "yoshi0005.obj"], // Run
+            ["yoshi0006.obj"],                                   // Jump
+            ["yoshi0008.obj"],                                   // Crouch
+            ["yoshi0009.obj"],                                   // Long jump
+            ["yoshi0007.obj"],                                   // Dive
+            ["yoshi0010.obj"],                                   // Flip
+            ["yoshi0011.obj"],                                   // Double jump
+            ["yoshi0012.obj"],                                   // Triple jump fall
+            ["yoshi0013.obj"],                                   // Wall slide
+            ["yoshi0014.obj"],                                   // Fall
+            ["yoshi0015.obj"],                                   // Ground pound
+            ["yoshi0016.obj"],                                   // Turn
+            ["yoshi0017.obj", "yoshi0018.obj"],                  // Open door
+            ["yoshi0019.obj"],                                   // Dead
+            [
+                "yoshi0022.obj",
+                "yoshi0021.obj",
+                "yoshi0023.obj",
+                "yoshi0020.obj"
+            ], // Got star
+        ],
+    );
+    process_figure!(
+        "peach.data",
+        "data/peach",
+        "peach0001.obj",
+        "peach0001.mtl",
+        Peach,
+        [
+            ["peach0002.obj"],                                   // Stand
+            ["peach0003.obj", "peach0004.obj", "peach0005.obj"], // Run
+            ["peach0006.obj"],                                   // Jump
+            ["peach0008.obj"],                                   // Crouch
+            ["peach0009.obj"],                                   // Long jump
+            ["peach0007.obj"],                                   // Dive
+            ["peach0010.obj"],                                   // Flip
+            ["peach0011.obj"],                                   // Double jump
+            ["peach0012.obj"],                                   // Triple jump fall
+            ["peach0013.obj"],                                   // Wall slide
+            ["peach0014.obj"],                                   // Fall
+            ["peach0015.obj"],                                   // Ground pound
+            ["peach0016.obj"],                                   // Turn
+            ["peach0017.obj", "peach0018.obj"],                  // Open door
+            ["peach0019.obj"],                                   // Dead
+            [
+                "peach0022.obj",
+                "peach0021.obj",
+                "peach0023.obj",
+                "peach0020.obj"
             ], // Got star
         ],
     );

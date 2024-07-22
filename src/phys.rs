@@ -1,6 +1,6 @@
 use super::*;
 
-const MAX_POINTS: usize = 90;
+const MAX_POINTS: usize = 115;
 
 #[derive(Copy, Clone, PartialEq)]
 pub struct Goto {
@@ -262,13 +262,12 @@ impl Player {
             {
                 self.ori.x = Fp::from_f32(wall_norm.x.to_f32().atan2(wall_norm.y.to_f32()));
                 Fp::zero()
-            } else if self.vel.xy().magnitude_squared() > Fp::from_f32(0.1)
-            /*&& self.on_ground*/
-            {
+            } else if self.vel.xy().magnitude_squared() > Fp::from_f32(0.1) {
                 let lerp_rate = if self.action == Some(Action::BackFlip) {
                     Fp::zero()
                 } else if self.on_ground {
-                    Fp::<8>::from_f32(0.85)
+                    (Fp::<8>::from_f32(0.8) - self.vel.xy().magnitude().shr(3))
+                        .clamp(Fp::zero(), Fp::one())
                 } else {
                     Fp::<8>::from_f32(0.3)
                 };
@@ -300,11 +299,15 @@ impl Player {
                     self.ori.x += Fp::from_f32(TAU)
                 }
 
-                tgt_ori - self.ori.x
+                if self.on_ground {
+                    tgt_ori - self.ori.x
+                } else {
+                    Fp::zero()
+                }
             } else {
                 Fp::zero()
             },
-            Fp::<8>::from_f32(0.5),
+            Fp::<8>::from_f32(0.35),
         );
 
         self.animate(dt, config);
@@ -336,15 +339,20 @@ impl Player {
                     let tau = Fp::from_f32(TAU);
                     -(tick * Fp::from_f32(20.0)).min(tau)
                 } else if self.on_ground && self.action.is_none() {
-                    Fp::zero() //-self.vel.magnitude_squared() * Fp::from_f32(0.025)
+                    // Fp::zero()
+                    -self.vel.magnitude_squared() * Fp::from_f32(0.02)
                 } else {
                     Fp::zero()
                 })
-                .rotated_y(if self.on_ground && self.action.is_none() {
-                    self.turn_rate.clamp(Fp::from_f32(-0.4), Fp::from_f32(0.4)) * Fp::from_f32(0.75)
-                } else {
-                    Fp::zero()
-                })
+                .rotated_y(
+                    if
+                    /*self.on_ground && self.action.is_none()*/
+                    true {
+                        self.turn_rate.clamp(Fp::from_f32(-0.3), Fp::from_f32(0.3))
+                    } else {
+                        Fp::zero()
+                    },
+                )
                 .rotated_z(
                     if let Some(Action::Goto(tick, GotoKind::Star, _)) = self.action {
                         let tau = Fp::from_f32(TAU);
@@ -540,6 +548,7 @@ impl Player {
 
         self.crouching = self.on_ground && keys.r();
 
+        let old_move_dir = self.move_dir;
         self.move_dir = None;
         if (keys.up() || keys.down() || keys.left() || keys.right()) && !self.crouching {
             let dir_x = (
@@ -558,7 +567,7 @@ impl Player {
                 Some(Action::GroundPound(_)) => Fp::zero(),
                 Some(Action::Goto(_, _, _)) => Fp::zero(),
                 None if self.on_ground => Fp::from_f32(20.0),
-                None => Fp::from_f32(5.0),
+                None => Fp::from_f32(10.0),
             };
             let amount_x = Fp::from_f32(keys.left() as i32 as f32 - keys.right() as i32 as f32);
             let amount_y = Fp::from_f32(keys.down() as i32 as f32 - keys.up() as i32 as f32);
@@ -568,7 +577,11 @@ impl Player {
                 Fp::from_f32(dir_y.1) * amount_y + Fp::from_f32(dir_x.1) * amount_x,
             );
             self.move_dir = Some(move_dir);
-            self.vel += (move_dir * force * dt).with_z(Fp::zero());
+            // Average past two ticks to improve d-pad controls, like SM64 DS. TODO: bad idea?
+            let motion_dir = old_move_dir
+                .map(|md| (md + move_dir) / Fp::from_i32(2))
+                .unwrap_or(move_dir);
+            self.vel += (motion_dir * force * dt).with_z(Fp::zero());
         }
     }
 }

@@ -13,7 +13,7 @@ pub enum StageId {
 pub fn load(id: StageId) -> StageState {
     let data = match id {
         StageId::Castle => {
-            static DATA: Align<[u8; 274544]> =
+            static DATA: Align<[u8; 264900]> =
                 Align(*include_bytes!("../processed/castle_exterior.data"));
             bytemuck::from_bytes::<common::stages::Castle>(&DATA.0[..]).as_stage()
         }
@@ -23,7 +23,7 @@ pub fn load(id: StageId) -> StageState {
             bytemuck::from_bytes::<common::stages::CastleInterior>(&DATA.0[..]).as_stage()
         }
         StageId::BobombBattlefield => {
-            static DATA: Align<[u8; 287076]> = Align(*include_bytes!("../processed/bob.data"));
+            static DATA: Align<[u8; 286196]> = Align(*include_bytes!("../processed/bob.data"));
             bytemuck::from_bytes::<common::stages::BobombBattlefield>(&DATA.0[..]).as_stage()
         }
         StageId::CoolCoolMountain => {
@@ -368,6 +368,7 @@ pub fn render(
             };
 
             let clip_mask = a_clip | b_clip | c_clip;
+            metrics.tri_fetch_timer.stop(tri_fetch_start);
             if clip_mask == 0 {
                 fb.render_tri_clipped(a, b, c, uv_a, uv_b, uv_c, fill, tri_idx, config, metrics);
             } else {
@@ -375,6 +376,7 @@ pub fn render(
                     a, b, c, uv_a, uv_b, uv_c, clip_mask, fill, tri_idx, config, metrics,
                 );
             }
+            tri_fetch_start = metrics.tri_fetch_timer.start();
         }
     }
     metrics.tri_fetch_timer.stop(tri_fetch_start);
