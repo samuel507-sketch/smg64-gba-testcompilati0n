@@ -5,6 +5,7 @@ extern crate std;
 use common::{
     figures::{Door, Goomba, Koopa, Larry, Mario, Peach, Star, Toad, Yoshi},
     math::Fp,
+    sounds::BobBg,
     stages::{
         BobombBattlefield, Castle, CastleInterior, CoolCoolMountain, JollyRogerBay, LarryStage,
     },
@@ -559,6 +560,26 @@ fn main() {
         bytemuck::bytes_of(&ColorConstants {
             sky: closest_palette_idx(&palette, Vec3::new(0.5, 0.9, 1.0) * 256.0),
             black: closest_palette_idx(&palette, Vec3::zero()),
+        }),
+    )
+    .unwrap();
+
+    // SOUND
+    let mut reader = hound::WavReader::open("data/background.wav").unwrap();
+    println!("cargo::rerun-if-changed=data/background.wav");
+    fs::write(
+        format!("processed/{}", "sound_background.data"),
+        bytemuck::bytes_of(&BobBg {
+            samples: {
+                let mut samples = [0; 544274];
+                let iter = reader.samples();
+                assert_eq!(iter.len(), samples.len());
+                for (i, s) in iter.enumerate().take(samples.len()) {
+                    samples[i] = s.unwrap();
+                }
+                samples
+            },
+            freq: Fp::from_i32(8_000),
         }),
     )
     .unwrap();

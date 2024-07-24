@@ -13,6 +13,7 @@
 #![no_std]
 #![no_main]
 
+mod audio;
 mod camera;
 mod config;
 mod draw;
@@ -39,7 +40,8 @@ use crate::{
 };
 use common::{
     math::{recip, recip_clamped, Edge, Fp, Plane, Transform, Vertex},
-    AxisElem, Background, Figure, ModelPoint, ModelTri, ModelVert, OrderedAxes, Stage, Texture,
+    AxisElem, Background, Figure, ModelPoint, ModelTri, ModelVert, OrderedAxes, Sound, Stage,
+    Texture,
 };
 
 use arrayvec::ArrayVec;
@@ -123,9 +125,9 @@ extern "C" fn main() -> ! {
 
     let mut metrics = Metrics::default();
 
-    // Enable vblank
-    DISPSTAT.write(DisplayStatus::new().with_irq_vblank(false));
-    IE.write(IrqBits::new().with_vblank(false));
+    // Enable interrupts
+    DISPSTAT.write(DisplayStatus::new().with_irq_vblank(true));
+    IE.write(IrqBits::new().with_vblank(true));
     IME.write(true);
 
     // Enable clock
@@ -191,6 +193,8 @@ extern "C" fn main() -> ! {
     }
     */
 
+    audio::init();
+
     let mut flip = true;
     let mut tick = 0;
 
@@ -206,6 +210,8 @@ extern "C" fn main() -> ! {
     let mut menu: Option<Menu> = None;
 
     let mut last_keys = KEYINPUT.read();
+
+    RUST_IRQ_HANDLER.write(Some(irq_handler));
 
     loop {
         metrics.new_frame();
@@ -407,5 +413,11 @@ extern "C" fn main() -> ! {
             * Fp::from_f32(config.game_speed);
 
         tick += 1;
+    }
+}
+
+unsafe extern "C" fn irq_handler(irq: IrqBits) {
+    if irq.vblank() {
+        audio::vblank_tick();
     }
 }

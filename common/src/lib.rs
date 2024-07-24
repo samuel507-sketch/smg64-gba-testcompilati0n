@@ -354,3 +354,37 @@ pub struct Figure<'a> {
     pub axes: OrderedAxes<&'a [AxisElem]>,
     pub textures: &'a [Texture],
 }
+
+pub mod sounds {
+    use super::*;
+
+    macro_rules! sounds {
+        ($name:ident, $samples:expr) => {
+            #[derive(Copy, Clone, Debug)]
+            #[repr(C)]
+            pub struct $name {
+                pub samples: [i8; $samples],
+                pub freq: Fp,
+            }
+
+            unsafe impl bytemuck::Zeroable for $name {}
+            unsafe impl bytemuck::Pod for $name {}
+
+            impl $name {
+                pub fn as_sound(&self) -> Sound<'_> {
+                    Sound {
+                        samples: &self.samples[..],
+                        freq: self.freq,
+                    }
+                }
+            }
+        };
+    }
+
+    sounds!(BobBg, 544274);
+}
+
+pub struct Sound<'a> {
+    pub samples: &'a [i8],
+    pub freq: Fp,
+}

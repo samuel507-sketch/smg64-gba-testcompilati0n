@@ -165,21 +165,6 @@ impl Filler for FlatFill {
     }
 }
 
-unsafe extern "C" fn irq_handler(irq: IrqBits) {
-    if irq.vblank() {
-        /*
-        let (offset, from, dt) = *FRAME_OFFSET.get_unchecked();
-
-        let time_since = TIMER2_COUNT.read().saturating_sub(from);
-        let diff = Fp::from_f32((time_since.max(1) as u64 * 1024 * 1024 / (16_780_000)) as f32).shr(10);
-        let frac = diff / dt;
-
-        BG2X.write(Fixed::<i32, 8>::from_raw((-offset.x * frac * Fp::from_f32(3.5)).to_raw()));
-        BG2Y.write(Fixed::<i32, 8>::from_raw((-offset.y * frac * Fp::from_f32(2.5)).to_raw()));
-        */
-    }
-}
-
 #[derive(Copy, Clone)]
 pub struct Fb(*mut u16);
 
@@ -196,8 +181,6 @@ impl Fb {
     // pub const HALF_H: i32 = Self::H as i32 / 2;
 
     pub fn new(ptr: *mut u16) -> Self {
-        RUST_IRQ_HANDLER.write(Some(irq_handler));
-
         Self(ptr)
     }
 
@@ -245,6 +228,14 @@ impl Fb {
                 let src = src
                     .add(src.align_offset(core::mem::size_of::<u16>()))
                     .cast::<u16>();
+
+                // let mut src = src;
+                // let mut dst = self.ptr_at(0, row);
+                // for i in 0..Self::W {
+                //     dst.write(src.read());
+                //     src = src.add(1);
+                //     dst = dst.add(1);
+                // }
 
                 DMA3_SRC.write(src as _);
                 DMA3_COUNT.write(Self::W as u16);

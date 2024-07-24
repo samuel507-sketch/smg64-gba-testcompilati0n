@@ -39,6 +39,7 @@ vek.workspace = true
 image = "0.25.1"
 gba.workspace = true
 exoquant = "0.2"
+hound = "3.5"
 
 [workspace]
 members = ["common"]
