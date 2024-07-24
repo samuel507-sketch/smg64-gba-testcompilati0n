@@ -263,15 +263,6 @@ impl Player {
                 self.ori.x = Fp::from_f32(wall_norm.x.to_f32().atan2(wall_norm.y.to_f32()));
                 Fp::zero()
             } else if self.vel.xy().magnitude_squared() > Fp::from_f32(0.1) {
-                let lerp_rate = if self.action == Some(Action::BackFlip) {
-                    Fp::zero()
-                } else if self.on_ground {
-                    (Fp::<8>::from_f32(0.8) - self.vel.xy().magnitude().shr(3))
-                        .clamp(Fp::zero(), Fp::one())
-                } else {
-                    Fp::<8>::from_f32(0.3)
-                };
-
                 let tgt_ori = if self.action.is_none() {
                     self.move_dir.map_or(self.ori.x, |md| {
                         Fp::from_f32(md.x.to_f32().atan2(md.y.to_f32()))
@@ -287,6 +278,16 @@ impl Player {
                     tgt_ori + Fp::from_f32(TAU)
                 };
 
+                let lerp_rate = if self.action == Some(Action::BackFlip) {
+                    Fp::zero()
+                } else if self.on_ground {
+                    (Fp::from_f32(-0.5) + (tgt_ori - self.ori.x).abs() * Fp::from_f32(1.0))
+                        // (Fp::<8>::from_f32(2.0) - self.vel.xy().magnitude().shr(3))
+                        .clamp(Fp::from_f32(0.25), Fp::one())
+                } else {
+                    Fp::<8>::from_f32(0.3)
+                };
+
                 self.ori.x = Lerp::lerp_unclamped(
                     self.ori.x,
                     tgt_ori,
@@ -300,14 +301,14 @@ impl Player {
                 }
 
                 if self.on_ground {
-                    tgt_ori - self.ori.x
+                    (tgt_ori - self.ori.x) * Fp::from_f32(0.5)
                 } else {
                     Fp::zero()
                 }
             } else {
                 Fp::zero()
             },
-            Fp::<8>::from_f32(0.35),
+            Fp::<8>::from_f32(0.3),
         );
 
         self.animate(dt, config);
@@ -428,7 +429,7 @@ impl Player {
                     } else {
                         (
                             figure.anims[1],
-                            ((self.anim_time * Fp::from_f32(6.0)).int() % 4 - 2).abs(),
+                            ((self.anim_time * Fp::from_f32(7.0)).int() % 4 - 2).abs(),
                         )
                     }
                 } else {
@@ -577,11 +578,7 @@ impl Player {
                 Fp::from_f32(dir_y.1) * amount_y + Fp::from_f32(dir_x.1) * amount_x,
             );
             self.move_dir = Some(move_dir);
-            // Average past two ticks to improve d-pad controls, like SM64 DS. TODO: bad idea?
-            let motion_dir = old_move_dir
-                .map(|md| (md + move_dir) / Fp::from_i32(2))
-                .unwrap_or(move_dir);
-            self.vel += (motion_dir * force * dt).with_z(Fp::zero());
+            self.vel += (move_dir * force * dt).with_z(Fp::zero());
         }
     }
 }
