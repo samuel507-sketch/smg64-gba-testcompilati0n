@@ -27,6 +27,7 @@ mod ui;
 mod util;
 
 use crate::{
+    audio::{Audio, SoundId},
     camera::{Camera, CameraOutput},
     config::Config,
     draw::{color_constants, Fb, Fill, FlatFill, TextureFill, Textures},

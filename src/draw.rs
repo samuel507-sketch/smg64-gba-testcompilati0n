@@ -317,12 +317,13 @@ impl Fb {
             let (dx_a, dy_a) = (b.y - c.y, c.x - b.x);
             let (dx_b, dy_b) = (c.y - a.y, a.x - c.x);
 
-            let div_inv = recip::<{ 1 << 6 >> 2 }>((area >> 2).min(2047));
+            let div_inv = recip::<{ 1 << 6 >> 2 }>((area >> 2).max(1));
+            let dx_a_inv = div_inv * dx_a;
+            let dx_b_inv = div_inv * dx_b;
+            let dx_c_inv = div_inv * dx_c;
             (
-                (uv_a.map(|e| e * dx_a) + uv_b.map(|e| e * dx_b) + uv_c.map(|e| e * dx_c))
-                    .map(|e| (e * div_inv).shr(6)),
-                (uv_a.map(|e| e * dy_a) + uv_b.map(|e| e * dy_b) + uv_c.map(|e| e * dy_c))
-                    .map(|e| (e * div_inv).shr(6)),
+                (uv_a * dx_a_inv + uv_b * dx_b_inv + uv_c * dx_c_inv).map(|e| e.shr(6)),
+                (uv_a * dx_a_inv + uv_b * dx_b_inv + uv_c * dx_c_inv).map(|e| e.shr(6)),
             )
         };
 

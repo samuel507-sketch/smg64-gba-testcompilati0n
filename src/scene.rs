@@ -73,7 +73,7 @@ impl Scene {
         self.doors.clear();
         self.stars.clear();
 
-        match stage_id {
+        let bg_music = match stage_id {
             StageId::Castle => {
                 let goto = Goto {
                     stage: StageId::CastleInterior,
@@ -95,6 +95,8 @@ impl Scene {
                     goto: Some(goto),
                     ..Default::default()
                 });
+
+                None
             }
             StageId::CastleInterior => {
                 let goto = Goto {
@@ -171,6 +173,8 @@ impl Scene {
                     }),
                     ..Default::default()
                 });
+
+                Some(SoundId::CastleBg)
             }
             StageId::BobombBattlefield => {
                 self.stars.push(Star {
@@ -186,9 +190,13 @@ impl Scene {
                     }),
                     ..Default::default()
                 });
+
+                Some(SoundId::BobBg)
             }
-            _ => {}
-        }
+            _ => None,
+        };
+
+        unsafe { Audio::global().set_bg(bg_music) }
     }
 
     pub fn handle_input(&mut self, dt: Fp, keys: KeyInput, keys_change: KeyInput) {

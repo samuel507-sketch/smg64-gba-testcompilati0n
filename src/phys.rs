@@ -47,6 +47,7 @@ pub struct Player {
     pub ori: Vec3<Fp>,
     pub action: Option<Action>,
     pub anim_time: Fp,
+    pub time_since_footstep: Fp,
     last_jump_timer: Option<(u8, Fp)>,
     pub health: u8,
 
@@ -74,6 +75,7 @@ impl Player {
             ori: Vec3::zero(),
             action: None,
             anim_time: Fp::zero(),
+            time_since_footstep: Fp::zero(),
             last_jump_timer: None,
             health: 8,
 
@@ -370,7 +372,7 @@ impl Player {
             offs: self.pos,
         };
 
-        self.anim_time += match self.action {
+        let anim_dt = match self.action {
             Some(Action::Jump(2) | Action::BackFlip) => Fp::zero(),
             Some(Action::Jump(_) | Action::FlipJump) => dt,
             _ => {
@@ -378,6 +380,8 @@ impl Player {
                 dt * self.vel.xy().magnitude_squared().sqrt() * Fp::from_f32(0.55)
             }
         };
+        self.anim_time += anim_dt;
+        self.time_since_footstep += anim_dt;
 
         let figure = figure::load(config.player_figure);
         let (anim, frame) = match self.action {
@@ -427,6 +431,13 @@ impl Player {
                     {
                         (figure.anims[12], 0)
                     } else {
+                        if self.time_since_footstep > Fp::from_f32(0.27) {
+                            unsafe {
+                                Audio::global().play_sfx(SoundId::MarioStepGrass);
+                            }
+                            self.time_since_footstep = Fp::zero();
+                        }
+
                         (
                             figure.anims[1],
                             ((self.anim_time * Fp::from_f32(7.0)).int() % 4 - 2).abs(),
@@ -470,6 +481,9 @@ impl Player {
                 if vel_xy_sq > Fp::from_f32(0.1) {
                     self.vel =
                         (self.vel.xy().normalized() * Fp::from_f32(8.0)).with_z(Fp::from_f32(2.5));
+                    unsafe {
+                        Audio::global().play_sfx(SoundId::MarioYahoo);
+                    }
                     Some(Action::LongJump)
                 } else {
                     use vek::num_traits::Float;
@@ -477,6 +491,9 @@ impl Player {
                     self.vel = (Vec2::new(self.ori.x.sin(), self.ori.x.cos()) * Fp::from_f32(-1.5))
                         .with_z(Fp::from_f32(6.5));
                     self.anim_time = Fp::zero();
+                    unsafe {
+                        Audio::global().play_sfx(SoundId::MarioWah);
+                    }
                     Some(Action::BackFlip)
                 }
             } else {
@@ -494,12 +511,18 @@ impl Player {
                     self.last_jump_timer = None;
                     0
                 };
-                self.vel.z = Fp::from_f32(match jump_id {
-                    0 => 3.5,
-                    1 => 4.0,
-                    _ => 5.5,
-                });
+                let (z_vel, sound_id) = match jump_id {
+                    0 => (3.5, SoundId::MarioWah),
+                    1 => (4.0, SoundId::MarioYah),
+                    _ => (5.5, SoundId::MarioYahoo),
+                };
+                self.vel.z = Fp::from_f32(z_vel);
                 self.anim_time = Fp::zero();
+
+                unsafe {
+                    Audio::global().play_sfx(sound_id);
+                }
+
                 Some(Action::Jump(jump_id))
             };
         } else if keys.a()
@@ -516,6 +539,9 @@ impl Player {
         {
             self.vel += wall_norm.normalized() * Fp::from_f32(5.0);
             self.vel.z = Fp::from_f32(5.0);
+            unsafe {
+                Audio::global().play_sfx(SoundId::MarioWah);
+            }
             self.action = Some(Action::WallJump);
         }
 
@@ -534,6 +560,10 @@ impl Player {
             // Diving
             self.action = Some(Action::Dive);
             self.vel = (self.vel.xy().normalized() * Fp::from_f32(6.5)).with_z(Fp::from_f32(3.25));
+
+            unsafe {
+                Audio::global().play_sfx(SoundId::MarioHooHoo);
+            }
         }
 
         if keys_change.r()
@@ -576,7 +606,8 @@ impl Player {
             let move_dir = Vec2::new(
                 Fp::from_f32(dir_y.0) * amount_y + Fp::from_f32(dir_x.0) * amount_x,
                 Fp::from_f32(dir_y.1) * amount_y + Fp::from_f32(dir_x.1) * amount_x,
-            );
+            )
+            .normalized();
             self.move_dir = Some(move_dir);
             self.vel += (move_dir * force * dt).with_z(Fp::zero());
         }

@@ -371,6 +371,13 @@ pub mod sounds {
             unsafe impl bytemuck::Pod for $name {}
 
             impl $name {
+                pub fn empty() -> Self {
+                    Self {
+                        samples: [0; $samples],
+                        freq: Fp::zero(),
+                    }
+                }
+
                 pub fn as_sound(&self) -> Sound<'_> {
                     Sound {
                         samples: &self.samples[..],
@@ -382,6 +389,12 @@ pub mod sounds {
     }
 
     sounds!(BobBg, 544274);
+    sounds!(CastleBg, 474309);
+    sounds!(MarioYah, 1960);
+    sounds!(MarioWah, 2392);
+    sounds!(MarioYahoo, 7576);
+    sounds!(MarioHooHoo, 4976);
+    sounds!(MarioStepGrass, 608);
 }
 
 pub struct Sound<'a> {

@@ -5,7 +5,7 @@ extern crate std;
 use common::{
     figures::{Door, Goomba, Koopa, Larry, Mario, Peach, Star, Toad, Yoshi},
     math::Fp,
-    sounds::BobBg,
+    sounds::{BobBg, CastleBg, MarioHooHoo, MarioStepGrass, MarioWah, MarioYah, MarioYahoo},
     stages::{
         BobombBattlefield, Castle, CastleInterior, CoolCoolMountain, JollyRogerBay, LarryStage,
     },
@@ -565,24 +565,45 @@ fn main() {
     .unwrap();
 
     // SOUND
-    let mut reader = hound::WavReader::open("data/background.wav").unwrap();
-    println!("cargo::rerun-if-changed=data/background.wav");
-    fs::write(
-        format!("processed/{}", "sound_background.data"),
-        bytemuck::bytes_of(&BobBg {
-            samples: {
-                let mut samples = [0; 544274];
-                let iter = reader.samples();
-                assert_eq!(iter.len(), samples.len());
-                for (i, s) in iter.enumerate().take(samples.len()) {
-                    samples[i] = s.unwrap();
-                }
-                samples
-            },
-            freq: Fp::from_i32(8_000),
-        }),
-    )
-    .unwrap();
+    macro_rules! process_sound {
+        ($ty:ident, $processed:literal, $wav_fname:literal) => {
+            let mut reader = hound::WavReader::open($wav_fname).unwrap();
+            println!("cargo::rerun-if-changed={}", $wav_fname);
+
+            let mut sound = $ty::empty();
+
+            let iter = reader.samples();
+            assert_eq!(
+                iter.len(),
+                sound.samples.len(),
+                "Number of samples for {} in .wav and in asset do not match",
+                stringify!($ty)
+            );
+            for (i, s) in iter.enumerate() {
+                sound.samples[i] = s.unwrap();
+            }
+
+            sound.freq = Fp::from_i32(reader.spec().sample_rate as i32);
+
+            fs::write(
+                format!("processed/{}", $processed),
+                bytemuck::bytes_of(&sound),
+            )
+            .unwrap();
+        };
+    }
+
+    process_sound!(BobBg, "bob_bg.data", "data/music/bob.wav");
+    process_sound!(CastleBg, "castle_bg.data", "data/music/castle.wav");
+    process_sound!(MarioYah, "mario_yah.data", "data/sfx/yah.wav");
+    process_sound!(MarioWah, "mario_wah.data", "data/sfx/wah.wav");
+    process_sound!(MarioYahoo, "mario_yahoo.data", "data/sfx/yahoo.wav");
+    process_sound!(MarioHooHoo, "mario_hoohoo.data", "data/sfx/hoohoo.wav");
+    process_sound!(
+        MarioStepGrass,
+        "mario_step_grass.data",
+        "data/sfx/step-grass.wav"
+    );
 
     let sun_dir = Vec3::new(0.2, -0.4, -1.0).normalized();
 
