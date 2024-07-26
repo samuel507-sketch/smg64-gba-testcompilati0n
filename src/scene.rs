@@ -193,6 +193,15 @@ impl Scene {
 
                 Some(SoundId::BobBg)
             }
+            StageId::CoolCoolMountain => {
+                Some(SoundId::SnBg)
+            }
+            StageId::JollyRogerBay => {
+                Some(SoundId::DddBg)
+            }
+            StageId::BowserInTheDarkWorld => {
+                Some(SoundId::KrBg)
+            }
             _ => None,
         };
 

@@ -78,6 +78,7 @@ impl Player {
             time_since_footstep: Fp::zero(),
             last_jump_timer: None,
             health: 8,
+            //currplayer: 0,
 
             floor_z: None,
             on_ground: false,
@@ -482,7 +483,8 @@ impl Player {
                     self.vel =
                         (self.vel.xy().normalized() * Fp::from_f32(8.0)).with_z(Fp::from_f32(2.5));
                     unsafe {
-                        Audio::global().play_sfx(SoundId::MarioYahoo);
+                            Audio::global().play_sfx(SoundId::MarioYahoo);
+                        //    Audio::global().play_sfx(SoundId::LarryHahaa);
                     }
                     Some(Action::LongJump)
                 } else {
@@ -492,7 +494,8 @@ impl Player {
                         .with_z(Fp::from_f32(6.5));
                     self.anim_time = Fp::zero();
                     unsafe {
-                        Audio::global().play_sfx(SoundId::MarioWah);
+                            Audio::global().play_sfx(SoundId::MarioWah);
+                        //    Audio::global().play_sfx(SoundId::LarryHuh);
                     }
                     Some(Action::BackFlip)
                 }
@@ -512,9 +515,12 @@ impl Player {
                     0
                 };
                 let (z_vel, sound_id) = match jump_id {
-                    0 => (3.5, SoundId::MarioWah),
-                    1 => (4.0, SoundId::MarioYah),
-                    _ => (5.5, SoundId::MarioYahoo),
+                        0 => (3.5, SoundId::MarioWah),
+                        1 => (4.0, SoundId::MarioYah),
+                        _ => (5.5, SoundId::MarioYahoo),
+                    //    0 => (3.5, SoundId::LarryHuh),
+                    //    1 => (4.0, SoundId::LarryHooHoo),
+                    //    _ => (5.5, SoundId::LarryHahaa),
                 };
                 self.vel.z = Fp::from_f32(z_vel);
                 self.anim_time = Fp::zero();
@@ -541,6 +547,7 @@ impl Player {
             self.vel.z = Fp::from_f32(5.0);
             unsafe {
                 Audio::global().play_sfx(SoundId::MarioWah);
+                //Audio::global().play_sfx(SoundId::LarryHuh);
             }
             self.action = Some(Action::WallJump);
         }
@@ -562,7 +569,7 @@ impl Player {
             self.vel = (self.vel.xy().normalized() * Fp::from_f32(6.5)).with_z(Fp::from_f32(3.25));
 
             unsafe {
-                Audio::global().play_sfx(SoundId::MarioHooHoo);
+                Audio::global().play_sfx(SoundId::LarryYahahaha);
             }
         }
 

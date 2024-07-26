@@ -5,9 +5,9 @@ extern crate std;
 use common::{
     figures::{Door, Goomba, Koopa, Larry, Mario, Peach, Star, Toad, Yoshi},
     math::Fp,
-    sounds::{BobBg, CastleBg, MarioHooHoo, MarioStepGrass, MarioWah, MarioYah, MarioYahoo},
+    sounds::{BobBg, CastleBg, DddBg, SnBg, KrBg, MarioHooHoo, LarryYahahaha, MarioStepGrass, MarioWah, LarryHuh, MarioYah, LarryHooHoo, MarioYahoo, LarryHahaa,},
     stages::{
-        BobombBattlefield, Castle, CastleInterior, CoolCoolMountain, JollyRogerBay, LarryStage,
+        BobombBattlefield, Castle, CastleInterior, CoolCoolMountain, JollyRogerBay, BowserInTheDarkWorld, LarryStage,
     },
     AxisElem, Background, ColorConstants, ModelPoint, ModelTri, ModelVert, OrderedAxes, Stage,
     Texture,
@@ -648,10 +648,17 @@ fn main() {
 
     process_sound!(BobBg, "bob_bg.data", "data/music/bob.wav");
     process_sound!(CastleBg, "castle_bg.data", "data/music/castle.wav");
+    process_sound!(DddBg, "ddd_bg.data", "data/music/ddd.wav");
+    process_sound!(SnBg, "sn_bg.data", "data/music/sn.wav");
+    process_sound!(KrBg, "kr_bg.data", "data/music/kr.wav");
     process_sound!(MarioYah, "mario_yah.data", "data/sfx/yah.wav");
     process_sound!(MarioWah, "mario_wah.data", "data/sfx/wah.wav");
     process_sound!(MarioYahoo, "mario_yahoo.data", "data/sfx/yahoo.wav");
     process_sound!(MarioHooHoo, "mario_hoohoo.data", "data/sfx/hoohoo.wav");
+    process_sound!(LarryHuh, "larry_huh.data", "data/sfx/LarrySM64GBA000.wav");
+    process_sound!(LarryHooHoo, "larry_hoohoo.data", "data/sfx/LarrySM64GBA001.wav");
+    process_sound!(LarryHahaa, "larry_hahaa.data", "data/sfx/LarrySM64GBA002.wav");
+    process_sound!(LarryYahahaha, "larry_yahahaha.data", "data/sfx/LarrySM64GBA003.wav");
     process_sound!(
         MarioStepGrass,
         "mario_step_grass.data",
@@ -856,6 +863,16 @@ fn main() {
         "rom-data/ccm/sky.png",
         CoolCoolMountain,
         Vec3::new(Fp::from_f32(6.74), Fp::from_f32(-8.17), Fp::from_f32(9.77)),
+        -Vec3::unit_x(),
+    );
+    process_stage!(
+        "dark_world.data",
+        "rom-data/dark_world",
+        "ResDarkWorll.obj",
+        "ResDarkWorll.mtl",
+        "rom-data/dark_world/sky.png",
+        BowserInTheDarkWorld,
+        Vec3::new(Fp::from_f32(18.93), Fp::from_f32(21.13), Fp::from_f32(0.25)),
         -Vec3::unit_x(),
     );
     process_figure!(

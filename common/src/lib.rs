@@ -390,10 +390,16 @@ pub mod sounds {
 
     sounds!(BobBg, 544274);
     sounds!(CastleBg, 474309);
+    sounds!(DddBg, 695496);
+    sounds!(SnBg, 672526);
     sounds!(MarioYah, 1960);
     sounds!(MarioWah, 2392);
     sounds!(MarioYahoo, 7576);
     sounds!(MarioHooHoo, 4976);
+    sounds!(LarryHuh, 4016);
+    sounds!(LarryHooHoo, 4576);
+    sounds!(LarryHahaa, 7898);
+    sounds!(LarryYahahaha, 9429);
     sounds!(MarioStepGrass, 608);
 }
 

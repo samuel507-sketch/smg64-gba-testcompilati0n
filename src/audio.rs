@@ -4,10 +4,16 @@ use super::*;
 pub enum SoundId {
     BobBg,
     CastleBg,
+    DddBg,
+    SnBg,
     MarioYah,
     MarioWah,
     MarioYahoo,
     MarioHooHoo,
+    LarryHuh,
+    LarryHooHoo,
+    LarryHahaa,
+    LarryYahahaha,
     MarioStepGrass,
 }
 
@@ -24,6 +30,14 @@ pub fn load(id: SoundId) -> Sound<'static> {
             static DATA: Align<[u8; 474316]> =
                 Align(*include_bytes!("../processed/castle_bg.data"));
             bytemuck::from_bytes::<common::sounds::CastleBg>(&DATA.0[..]).as_sound()
+        }
+        SoundId::DddBg => {
+            static DATA: Align<[u8; 695500]> = Align(*include_bytes!("../processed/ddd_bg.data"));
+            bytemuck::from_bytes::<common::sounds::DddBg>(&DATA.0[..]).as_sound()
+        }
+        SoundId::SnBg => {
+            static DATA: Align<[u8; 672532]> = Align(*include_bytes!("../processed/sn_bg.data"));
+            bytemuck::from_bytes::<common::sounds::SnBg>(&DATA.0[..]).as_sound()
         }
         SoundId::MarioYah => {
             static DATA: Align<[u8; 1964]> = Align(*include_bytes!("../processed/mario_yah.data"));
@@ -42,6 +56,24 @@ pub fn load(id: SoundId) -> Sound<'static> {
             static DATA: Align<[u8; 4980]> =
                 Align(*include_bytes!("../processed/mario_hoohoo.data"));
             bytemuck::from_bytes::<common::sounds::MarioHooHoo>(&DATA.0[..]).as_sound()
+        }
+        SoundId::LarryHuh => {
+            static DATA: Align<[u8; 4020]> = Align(*include_bytes!("../processed/larry_huh.data"));
+            bytemuck::from_bytes::<common::sounds::LarryHuh>(&DATA.0[..]).as_sound()
+        }
+        SoundId::LarryHooHoo => {
+            static DATA: Align<[u8; 4580]> = Align(*include_bytes!("../processed/larry_hoohoo.data"));
+            bytemuck::from_bytes::<common::sounds::LarryHooHoo>(&DATA.0[..]).as_sound()
+        }
+        SoundId::LarryHahaa => {
+            static DATA: Align<[u8; 7904]> =
+                Align(*include_bytes!("../processed/larry_hahaa.data"));
+            bytemuck::from_bytes::<common::sounds::LarryHahaa>(&DATA.0[..]).as_sound()
+        }
+        SoundId::LarryYahahaha => {
+            static DATA: Align<[u8; 9436]> =
+                Align(*include_bytes!("../processed/larry_yahahaha.data"));
+            bytemuck::from_bytes::<common::sounds::LarryYahahaha>(&DATA.0[..]).as_sound()
         }
         SoundId::MarioStepGrass => {
             static DATA: Align<[u8; 612]> =
