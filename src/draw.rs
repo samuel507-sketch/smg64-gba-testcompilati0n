@@ -317,7 +317,7 @@ impl Fb {
             let (dx_a, dy_a) = (b.y - c.y, c.x - b.x);
             let (dx_b, dy_b) = (c.y - a.y, a.x - c.x);
 
-            let div_inv = recip::<{ 1 << 6 >> 2 }>((area >> 2).max(1));
+            let div_inv = recip::<{ 1 << 6 >> 2 }>((area >> 2).clamp(1, 2047));
             let dx_a_inv = div_inv * dx_a;
             let dx_b_inv = div_inv * dx_b;
             let dx_c_inv = div_inv * dx_c;
