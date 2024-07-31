@@ -23,6 +23,7 @@ mod menu;
 mod phys;
 mod scene;
 mod stage;
+mod texture;
 mod ui;
 mod util;
 
@@ -36,11 +37,12 @@ use crate::{
     phys::Player,
     scene::Scene,
     stage::{StageId, StageState},
+    texture::TextureId,
     ui::{Text, Ui, UiElement},
     util::{index, Align, GlobalState, Metrics},
 };
 use common::{
-    math::{recip, recip_clamped, Edge, Fp, Plane, Transform, Vertex},
+    math::{recip, recip_clamped, view_clip, Edge, Fp, Plane, Transform, Vertex},
     AxisElem, Background, Figure, ModelPoint, ModelTri, ModelVert, OrderedAxes, Sound, Stage,
     Texture,
 };
@@ -291,10 +293,11 @@ extern "C" fn main() -> ! {
             let door_figure = figure::load(FigureId::Door);
             let star_figure = figure::load(FigureId::Star);
 
-            let mut entries = ArrayVec::<_, 8>::new();
+            let mut figure_entries = ArrayVec::<_, 8>::new();
+            let mut billboard_entries = ArrayVec::<_, 8>::new();
 
             // Render player
-            entries.push(stage::FigureEntry::new(
+            figure_entries.push(stage::FigureEntry::new(
                 &player_figure,
                 &scene.player.points,
                 &scene.player.transform,
@@ -307,7 +310,7 @@ extern "C" fn main() -> ! {
 
             // Render doors
             for door in &scene.doors {
-                entries.push(stage::FigureEntry::new(
+                figure_entries.push(stage::FigureEntry::new(
                     &door_figure,
                     &door_figure.points,
                     &door.transform,
@@ -318,7 +321,7 @@ extern "C" fn main() -> ! {
 
             // Render stars
             for star in &scene.stars {
-                entries.push(stage::FigureEntry::new(
+                figure_entries.push(stage::FigureEntry::new(
                     &star_figure,
                     &star_figure.points,
                     &star.transform,
@@ -327,11 +330,20 @@ extern "C" fn main() -> ! {
                 ));
             }
 
+            if scene.stage_id == StageId::Castle {
+                billboard_entries.push(stage::BillboardEntry {
+                    texture: &texture::load(TextureId::Tree),
+                    pos: Vec3::new(Fp::from_f32(8.57), Fp::from_f32(15.38), Fp::from_f32(3.61)),
+                    next: 0,
+                });
+            }
+
             stage::render(
                 &scene.stage.data,
                 scene.stage.textures,
                 &cam_output,
-                &mut entries,
+                &mut figure_entries,
+                &mut billboard_entries,
                 fb,
                 &config,
                 &metrics,

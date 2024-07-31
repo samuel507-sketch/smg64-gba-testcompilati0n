@@ -501,20 +501,7 @@ impl<const B: u32> Transform<B> {
     #[inline]
     pub fn transform_with_clip(&self, v: Vec3<Fp<B>>) -> (Vec3<Fp<B>>, u8) {
         let pos = self.transform(v);
-        // Generate clip code
-        let mut code = 0;
-        if -pos.x > pos.z {
-            code |= 0b0010
-        }
-        if pos.x > pos.z {
-            code |= 0b0001
-        }
-        if -pos.y > pos.z {
-            code |= 0b0100
-        }
-        if pos.y > pos.z {
-            code |= 0b1000
-        }
+        let code = view_clip(pos);
         (pos, code)
     }
 
@@ -574,6 +561,25 @@ pub unsafe fn recip<const NUMERATOR: i32>(x: i32) -> Fp {
     let lut = const { generate_lut::<NUMERATOR>() };
 
     *lut.get_unchecked((x - RANGE.start) as usize)
+}
+
+#[inline]
+pub fn view_clip<const B: u32>(v: Vec3<Fp<B>>) -> u8 {
+    // Generate clip code
+    let mut code = 0;
+    if -v.x > v.z {
+        code |= 0b0010
+    }
+    if v.x > v.z {
+        code |= 0b0001
+    }
+    if -v.y > v.z {
+        code |= 0b0100
+    }
+    if v.y > v.z {
+        code |= 0b1000
+    }
+    code
 }
 
 #[derive(Copy, Clone, Debug)]

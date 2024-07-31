@@ -80,6 +80,12 @@ impl<'a> FigureEntry<'a> {
     }
 }
 
+pub struct BillboardEntry<'a> {
+    pub texture: &'a Texture,
+    pub pos: Vec3<Fp>,
+    pub next: u16,
+}
+
 const BIN_END: u16 = 0xFFFF;
 
 #[link_section = ".fast_text"]
@@ -90,6 +96,7 @@ pub fn render(
     textures: Textures<'_>,
     cam_output: &CameraOutput,
     figures: &mut [FigureEntry],
+    billboards: &mut [BillboardEntry],
     fb: Fb,
     config: &Config,
     metrics: &Metrics,
@@ -100,7 +107,8 @@ pub fn render(
         entries: [(Vec3<Fp>, u8); MAX_POINTS],
         // (triangle index, next_bin_idx)
         tris: [(u16, u16); MAX_TRIS],
-        sorted_bins: [(u16, u16); BIN_COUNT],
+        // (tri_idx, figure_idx, billboard_idx)
+        sorted_bins: [(u16, u16, u16); BIN_COUNT],
     }
 
     const MAX_POINTS: usize = 4096;
@@ -112,7 +120,7 @@ pub fn render(
     static POINTS: GlobalState<PointBuf> = GlobalState::new(PointBuf {
         entries: [(Vec3::new(Fp::zero(), Fp::zero(), Fp::zero()), 0); MAX_POINTS],
         tris: [(0, 0); MAX_TRIS],
-        sorted_bins: [(BIN_END, BIN_END); BIN_COUNT],
+        sorted_bins: [(BIN_END, BIN_END, BIN_END); BIN_COUNT],
     });
     let points = unsafe { POINTS.get_mut_unchecked() };
 
@@ -189,7 +197,7 @@ pub fn render(
     let z_to_index = |z: Fp| (z.shl(2).int() as usize).clamp(0, BIN_COUNT);
 
     let sort_start = metrics.sort_timer.start();
-    points.sorted_bins.fill((BIN_END, BIN_END));
+    points.sorted_bins.fill((BIN_END, BIN_END, BIN_END));
 
     // Sort stage triangles into depth bins
     for p in 0..max_tri {
@@ -208,11 +216,11 @@ pub fn render(
 
         unsafe {
             match points.sorted_bins.get_unchecked_mut(z) {
-                (s, _) if *s == BIN_END => {
+                (s, _, _) if *s == BIN_END => {
                     *s = p as u16;
                     points.tris.get_unchecked_mut(p).1 = BIN_END;
                 }
-                (next, _) => {
+                (next, _, _) => {
                     points.tris.get_unchecked_mut(p).1 = *next as u16;
                     *next = p as u16;
                 }
@@ -233,13 +241,42 @@ pub fn render(
         let z = z_to_index(view_pos.z);
 
         unsafe {
+            let figure = figures.get_unchecked_mut(i);
             match points.sorted_bins.get_unchecked_mut(z) {
-                (_, s) if *s == BIN_END => {
+                (_, s, _) if *s == BIN_END => {
                     *s = i as u16;
-                    figures.get_unchecked_mut(i).next = BIN_END;
+                    figure.next = BIN_END;
                 }
-                (_, next) => {
-                    figures.get_unchecked_mut(i).next = *next as u16;
+                (_, next, _) => {
+                    figure.next = *next as u16;
+                    *next = i as u16;
+                }
+            }
+        }
+    }
+
+    // Sort billboards into depth bins
+    for i in 0..billboards.len() {
+        let (view_pos, clip) = cam_output
+            .to_screen
+            .transform_with_clip(index(billboards, i).pos);
+        // Skip billboard outside of the view frustum
+        // TODO: Take billboard size into account!
+        if clip != 0 {
+            continue;
+        }
+        let z = z_to_index(view_pos.z);
+
+        unsafe {
+            let billboard = billboards.get_unchecked_mut(i);
+            billboard.pos = view_pos;
+            match points.sorted_bins.get_unchecked_mut(z) {
+                (_, _, s) if *s == BIN_END => {
+                    *s = i as u16;
+                    billboard.next = BIN_END;
+                }
+                (_, _, next) => {
+                    billboard.next = *next as u16;
                     *next = i as u16;
                 }
             }
@@ -252,7 +289,7 @@ pub fn render(
 
     // Iterate through bins
     let mut tri_fetch_start = metrics.tri_fetch_timer.start();
-    for (stage_bin, figure_bin) in points.sorted_bins.iter().rev() {
+    for (stage_bin, figure_bin, billboard_bin) in points.sorted_bins.iter().rev() {
         // Draw figures from bin
         let mut next = *figure_bin;
         while next != BIN_END {
@@ -293,6 +330,69 @@ pub fn render(
                 metrics,
             );
             tri_fetch_start = metrics.tri_fetch_timer.start();
+        }
+
+        // Draw billboards from bin
+        let mut next = *billboard_bin;
+        while next != BIN_END {
+            let billboard = index(&billboards, next as usize);
+            next = billboard.next;
+
+            let fill = Fill::TextureAlpha(TextureFill {
+                textures: Textures::single(billboard.texture),
+                m0: 0,
+                m1: 0,
+                color: 0,
+            });
+
+            let sz = Fp::from_i32(8);
+            let tsz = Fp::from_i32(32);
+
+            let v00 = (
+                billboard.pos + Vec2::new(-sz, -sz),
+                Vec2::new(Fp::zero(), tsz),
+            );
+            let v01 = (
+                billboard.pos + Vec2::new(-sz, sz),
+                Vec2::new(Fp::zero(), Fp::zero()),
+            );
+            let v10 = (billboard.pos + Vec2::new(sz, -sz), Vec2::new(tsz, tsz));
+            let v11 = (
+                billboard.pos + Vec2::new(sz, sz),
+                Vec2::new(tsz, Fp::zero()),
+            );
+
+            let v00_clip = view_clip(v00.0);
+            let v01_clip = view_clip(v01.0);
+            let v10_clip = view_clip(v10.0);
+            let v11_clip = view_clip(v11.0);
+
+            fb.render_tri(
+                v00.0,
+                v10.0,
+                v01.0,
+                v00.1,
+                v10.1,
+                v01.1,
+                v00_clip | v10_clip | v01_clip,
+                fill,
+                0,
+                config,
+                metrics,
+            );
+            fb.render_tri(
+                v01.0,
+                v10.0,
+                v11.0,
+                v01.1,
+                v10.1,
+                v11.1,
+                v01_clip | v10_clip | v11_clip,
+                fill,
+                0,
+                config,
+                metrics,
+            );
         }
 
         // Draw stage triangles from bin

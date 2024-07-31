@@ -384,6 +384,53 @@ impl ModelData {
     }
 }
 
+fn make_texture(fname: &str, palette: &[exoquant::Color]) -> Texture {
+    println!("Attempting to open {fname:?}...");
+    let img = image::open(&fname).unwrap().into_rgba8();
+
+    let mut tex_transparent = false;
+
+    let mut make_mipmap = |mip: isize| {
+        let mut texels = [0; 32 * 32];
+        for j in 0..32 {
+            for i in 0..32 {
+                let px_at = |x, y| {
+                    img.get_pixel(
+                        ((x as f32 / 32.0).rem_euclid(1.0) * img.width() as f32) as u32,
+                        ((y as f32 / 32.0).rem_euclid(1.0) * img.height() as f32) as u32,
+                    )
+                    .0
+                };
+
+                let mut col = Vec3::<f32>::zero();
+                let mut samples = 0;
+                for l in -mip..mip + 1 {
+                    for k in -mip..mip + 1 {
+                        // TODO: Take transparency into account here!
+                        let px = px_at(i as isize + k, j as isize + l);
+                        if px[3] >= 128 {
+                            col += Vec4::<u8>::from(px).xyz().as_();
+                            samples += 1;
+                        }
+                    }
+                }
+                let transparent = px_at(i as isize, j as isize)[3] < 128;
+                // Texture gets flipped vertically
+                texels[(31 - j) * 32 + i] = if transparent {
+                    tex_transparent = true;
+                    0
+                } else {
+                    closest_palette_idx(palette, col / samples as f32)
+                };
+            }
+        }
+
+        Texture { texels }
+    };
+
+    make_mipmap(0)
+}
+
 use std::path::Path;
 fn find_colors(dir: impl AsRef<Path>, colors: &mut exoquant::Histogram) {
     println!("Searching path {:?} for palette images...", dir.as_ref());
@@ -554,6 +601,12 @@ fn main() {
         .try_into()
         .unwrap();
     fs::write("processed/palette.data", bytemuck::bytes_of(&palette_data)).unwrap();
+
+    fs::write(
+        "processed/tree_tex.data",
+        bytemuck::bytes_of(&make_texture("data/sprites/tree.png", &palette)),
+    )
+    .unwrap();
 
     fs::write(
         "processed/color_constants.data",

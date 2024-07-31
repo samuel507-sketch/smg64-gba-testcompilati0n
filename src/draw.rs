@@ -39,6 +39,13 @@ impl<'a> Textures<'a> {
         }
     }
 
+    pub fn single(texture: &'a Texture) -> Self {
+        Self {
+            textures: texture as _,
+            phantom: PhantomData,
+        }
+    }
+
     #[inline]
     pub unsafe fn get_entry(&self, tex: usize) -> *const u8 {
         unsafe { &*self.textures.add(tex) }.texels.as_ptr()
