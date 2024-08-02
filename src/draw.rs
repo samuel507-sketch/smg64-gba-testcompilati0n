@@ -601,15 +601,18 @@ impl Fb {
         let c = to_px(c);
 
         unsafe {
-            // self.put_tri(a, b, c, uv_a, uv_b, uv_c, FlatFill(prng), metrics);
-            match fill {
-                Fill::Flat(flat) => self.put_tri(a, b, c, uv_a, uv_b, uv_c, flat, metrics),
-                Fill::FlatAlpha(flat) => self.put_tri(a, b, c, uv_a, uv_b, uv_c, flat, metrics),
-                Fill::Texture(tex) => self.put_tri(a, b, c, uv_a, uv_b, uv_c, tex, metrics),
-                Fill::TextureAlpha(tex) => self.put_tri(a, b, c, uv_a, uv_b, uv_c, tex, metrics),
-                Fill::TextureDouble(tex) => self.put_tri(a, b, c, uv_a, uv_b, uv_c, tex, metrics),
-                Fill::TextureAlphaDouble(tex) => {
-                    self.put_tri(a, b, c, uv_a, uv_b, uv_c, tex, metrics)
+            if false {
+                self.put_tri(a, b, c, uv_a, uv_b, uv_c, FlatFill(prng), metrics);
+            } else {
+                match fill {
+                    Fill::Flat(flat) => self.put_tri(a, b, c, uv_a, uv_b, uv_c, flat, metrics),
+                    Fill::FlatAlpha(flat) => self.put_tri(a, b, c, uv_a, uv_b, uv_c, flat, metrics),
+                    Fill::Texture(tex) => self.put_tri(a, b, c, uv_a, uv_b, uv_c, tex, metrics),
+                    Fill::TextureAlpha(tex) => self.put_tri(a, b, c, uv_a, uv_b, uv_c, tex, metrics),
+                    Fill::TextureDouble(tex) => self.put_tri(a, b, c, uv_a, uv_b, uv_c, tex, metrics),
+                    Fill::TextureAlphaDouble(tex) => {
+                        self.put_tri(a, b, c, uv_a, uv_b, uv_c, tex, metrics)
+                    }
                 }
             }
         }

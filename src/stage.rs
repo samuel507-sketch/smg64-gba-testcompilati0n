@@ -262,9 +262,9 @@ pub fn render(
             .transform_with_clip(index(billboards, i).pos);
         // Skip billboard outside of the view frustum
         // TODO: Take billboard size into account!
-        if clip != 0 {
-            continue;
-        }
+        // if clip != 0 {
+        //     continue;
+        // }
         let z = z_to_index(view_pos.z);
 
         unsafe {
