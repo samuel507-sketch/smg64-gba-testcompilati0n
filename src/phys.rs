@@ -569,7 +569,8 @@ impl Player {
             self.vel = (self.vel.xy().normalized() * Fp::from_f32(6.5)).with_z(Fp::from_f32(3.25));
 
             unsafe {
-                Audio::global().play_sfx(SoundId::LarryYahahaha);
+                Audio::global().play_sfx(SoundId::MarioHooHoo);
+                //Audio::global().play_sfx(SoundId::LarryYahahaha);
             }
         }
 
