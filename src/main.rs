@@ -28,7 +28,7 @@ mod ui;
 mod util;
 
 use crate::{
-    audio::{Audio, SoundId},
+    audio::{ActionSfx, Audio, SoundId},
     camera::{Camera, CameraOutput},
     config::Config,
     draw::{color_constants, Fb, Fill, FlatFill, TextureFill, Textures},
@@ -239,12 +239,13 @@ extern "C" fn main() -> ! {
                         StageId::CastleInterior => StageId::BobombBattlefield,
                         StageId::BobombBattlefield => StageId::CoolCoolMountain,
                         StageId::CoolCoolMountain => StageId::JollyRogerBay,
-                        StageId::JollyRogerBay => StageId::LarryStage,
+                        StageId::JollyRogerBay => StageId::BowserInTheDarkWorld,
+                        StageId::BowserInTheDarkWorld => StageId::LarryStage,
                         StageId::LarryStage => StageId::Castle,
                     });
                 }
 
-                scene.handle_input(dt, keys, keys_change);
+                scene.handle_input(dt, keys, keys_change, &config);
             }
         }
         metrics.input_timer.stop(input_start);

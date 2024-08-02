@@ -78,7 +78,7 @@ impl Player {
             time_since_footstep: Fp::zero(),
             last_jump_timer: None,
             health: 8,
-
+            //currplayer: 0,
             floor_z: None,
             on_ground: false,
             on_wall: None,
@@ -432,8 +432,12 @@ impl Player {
                         (figure.anims[12], 0)
                     } else {
                         if self.time_since_footstep > Fp::from_f32(0.27) {
-                            unsafe {
-                                Audio::global().play_sfx(SoundId::MarioStepGrass);
+                            if let Some(sound) =
+                                config.player_figure.map_action_sfx(ActionSfx::Footstep)
+                            {
+                                unsafe {
+                                    Audio::global().play_sfx(sound);
+                                }
                             }
                             self.time_since_footstep = Fp::zero();
                         }
@@ -463,7 +467,14 @@ impl Player {
     // #[link_section = ".fast_text"]
     #[optimize(size)]
     #[inline(never)]
-    pub fn handle_input(&mut self, camera: &Camera, dt: Fp, keys: KeyInput, keys_change: KeyInput) {
+    pub fn handle_input(
+        &mut self,
+        camera: &Camera,
+        dt: Fp,
+        keys: KeyInput,
+        keys_change: KeyInput,
+        config: &Config,
+    ) {
         if let Some(Action::Goto(tick, GotoKind::Door, _)) = self.action {
             if tick > Fp::from_f32(0.8) {
                 use vek::num_traits::Float;
@@ -481,8 +492,10 @@ impl Player {
                 if vel_xy_sq > Fp::from_f32(0.1) {
                     self.vel =
                         (self.vel.xy().normalized() * Fp::from_f32(8.0)).with_z(Fp::from_f32(2.5));
-                    unsafe {
-                        Audio::global().play_sfx(SoundId::MarioYahoo);
+                    if let Some(sound) = config.player_figure.map_action_sfx(ActionSfx::LongJump) {
+                        unsafe {
+                            Audio::global().play_sfx(sound);
+                        }
                     }
                     Some(Action::LongJump)
                 } else {
@@ -491,8 +504,10 @@ impl Player {
                     self.vel = (Vec2::new(self.ori.x.sin(), self.ori.x.cos()) * Fp::from_f32(-1.5))
                         .with_z(Fp::from_f32(6.5));
                     self.anim_time = Fp::zero();
-                    unsafe {
-                        Audio::global().play_sfx(SoundId::MarioWah);
+                    if let Some(sound) = config.player_figure.map_action_sfx(ActionSfx::BackFlip) {
+                        unsafe {
+                            Audio::global().play_sfx(sound);
+                        }
                     }
                     Some(Action::BackFlip)
                 }
@@ -511,16 +526,21 @@ impl Player {
                     self.last_jump_timer = None;
                     0
                 };
-                let (z_vel, sound_id) = match jump_id {
-                    0 => (3.5, SoundId::MarioWah),
-                    1 => (4.0, SoundId::MarioYah),
-                    _ => (5.5, SoundId::MarioYahoo),
+                let z_vel = match jump_id {
+                    0 => 3.5,
+                    1 => 4.0,
+                    _ => 5.5,
                 };
                 self.vel.z = Fp::from_f32(z_vel);
                 self.anim_time = Fp::zero();
 
-                unsafe {
-                    Audio::global().play_sfx(sound_id);
+                if let Some(sound) = config
+                    .player_figure
+                    .map_action_sfx(ActionSfx::Jump(jump_id))
+                {
+                    unsafe {
+                        Audio::global().play_sfx(sound);
+                    }
                 }
 
                 Some(Action::Jump(jump_id))
@@ -539,8 +559,10 @@ impl Player {
         {
             self.vel += wall_norm.normalized() * Fp::from_f32(5.0);
             self.vel.z = Fp::from_f32(5.0);
-            unsafe {
-                Audio::global().play_sfx(SoundId::MarioWah);
+            if let Some(sound) = config.player_figure.map_action_sfx(ActionSfx::WallJump) {
+                unsafe {
+                    Audio::global().play_sfx(sound);
+                }
             }
             self.action = Some(Action::WallJump);
         }
@@ -561,8 +583,10 @@ impl Player {
             self.action = Some(Action::Dive);
             self.vel = (self.vel.xy().normalized() * Fp::from_f32(6.5)).with_z(Fp::from_f32(3.25));
 
-            unsafe {
-                Audio::global().play_sfx(SoundId::MarioHooHoo);
+            if let Some(sound) = config.player_figure.map_action_sfx(ActionSfx::Dive) {
+                unsafe {
+                    Audio::global().play_sfx(sound);
+                }
             }
         }
 

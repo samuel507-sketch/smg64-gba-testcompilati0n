@@ -198,6 +198,7 @@ pub mod stages {
     stage!(BobombBattlefield, 465, 834, 128, 7672);
     stage!(CoolCoolMountain, 618, 1044, 124, 8267);
     stage!(JollyRogerBay, 377, 762, 82, 6443);
+    stage!(BowserInTheDarkWorld, 616, 1101, 154, 4306);
     stage!(LarryStage, 209, 278, 44, 1871);
 }
 
@@ -390,10 +391,17 @@ pub mod sounds {
 
     sounds!(BobBg, 544274);
     sounds!(CastleBg, 474309);
+    sounds!(DddBg, 695496);
+    sounds!(SnBg, 672526);
+    sounds!(KrBg, 427809);
     sounds!(MarioYah, 1960);
     sounds!(MarioWah, 2392);
     sounds!(MarioYahoo, 7576);
     sounds!(MarioHooHoo, 4976);
+    sounds!(LarryHuh, 4016);
+    sounds!(LarryHooHoo, 4576);
+    sounds!(LarryHahaa, 7898);
+    sounds!(LarryYahahaha, 9429);
     sounds!(MarioStepGrass, 608);
 }
 

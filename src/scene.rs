@@ -193,13 +193,16 @@ impl Scene {
 
                 Some(SoundId::BobBg)
             }
+            StageId::CoolCoolMountain => Some(SoundId::SnBg),
+            StageId::JollyRogerBay => Some(SoundId::DddBg),
+            StageId::BowserInTheDarkWorld => Some(SoundId::KrBg),
             _ => None,
         };
 
         unsafe { Audio::global().set_bg(bg_music) }
     }
 
-    pub fn handle_input(&mut self, dt: Fp, keys: KeyInput, keys_change: KeyInput) {
+    pub fn handle_input(&mut self, dt: Fp, keys: KeyInput, keys_change: KeyInput, config: &Config) {
         use vek::num_traits::Float;
         if keys_change.b() {
             self.camera.pos = (self.player.pos.xy()
@@ -208,7 +211,7 @@ impl Scene {
         }
 
         self.player
-            .handle_input(&self.camera, dt, keys, keys_change);
+            .handle_input(&self.camera, dt, keys, keys_change, config);
     }
 
     pub fn tick(&mut self, dt: Fp, config: &Config) {

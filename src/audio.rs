@@ -4,11 +4,57 @@ use super::*;
 pub enum SoundId {
     BobBg,
     CastleBg,
+    DddBg,
+    SnBg,
+    KrBg,
     MarioYah,
     MarioWah,
     MarioYahoo,
     MarioHooHoo,
+    LarryHuh,
+    LarryHooHoo,
+    LarryHahaa,
+    LarryYahahaha,
     MarioStepGrass,
+}
+
+#[derive(Debug)]
+pub enum ActionSfx {
+    Footstep,
+    Jump(u8),
+    LongJump,
+    BackFlip,
+    WallJump,
+    Dive,
+}
+
+impl FigureId {
+    pub fn map_action_sfx(&self, sfx: ActionSfx) -> Option<SoundId> {
+        match (self, sfx) {
+            // Mario
+            (FigureId::Mario, ActionSfx::Footstep) => Some(SoundId::MarioStepGrass),
+            (FigureId::Mario, ActionSfx::LongJump) => Some(SoundId::MarioYahoo),
+            (FigureId::Mario, ActionSfx::BackFlip) => Some(SoundId::MarioWah),
+            (FigureId::Mario, ActionSfx::Jump(0)) => Some(SoundId::MarioWah),
+            (FigureId::Mario, ActionSfx::Jump(1)) => Some(SoundId::MarioYah),
+            (FigureId::Mario, ActionSfx::Jump(_)) => Some(SoundId::MarioYahoo),
+            (FigureId::Mario, ActionSfx::WallJump) => Some(SoundId::MarioWah),
+            (FigureId::Mario, ActionSfx::Dive) => Some(SoundId::MarioHooHoo),
+            (FigureId::Mario, sfx) => panic!("mario should have an assigned sfx for {sfx:?}"),
+
+            // Larry
+            (FigureId::Larry, ActionSfx::Footstep) => Some(SoundId::MarioStepGrass),
+            (FigureId::Larry, ActionSfx::LongJump) => Some(SoundId::LarryHahaa),
+            (FigureId::Larry, ActionSfx::BackFlip) => Some(SoundId::LarryHuh),
+            (FigureId::Larry, ActionSfx::Jump(0)) => Some(SoundId::LarryHuh),
+            (FigureId::Larry, ActionSfx::Jump(1)) => Some(SoundId::LarryHooHoo),
+            (FigureId::Larry, ActionSfx::Jump(_)) => Some(SoundId::LarryHahaa),
+            (FigureId::Larry, ActionSfx::WallJump) => Some(SoundId::LarryHuh),
+            (FigureId::Larry, ActionSfx::Dive) => Some(SoundId::LarryYahahaha),
+
+            _ => None,
+        }
+    }
 }
 
 pub fn load(id: SoundId) -> Sound<'static> {
@@ -24,6 +70,18 @@ pub fn load(id: SoundId) -> Sound<'static> {
             static DATA: Align<[u8; 474316]> =
                 Align(*include_bytes!("../processed/castle_bg.data"));
             bytemuck::from_bytes::<common::sounds::CastleBg>(&DATA.0[..]).as_sound()
+        }
+        SoundId::DddBg => {
+            static DATA: Align<[u8; 695500]> = Align(*include_bytes!("../processed/ddd_bg.data"));
+            bytemuck::from_bytes::<common::sounds::DddBg>(&DATA.0[..]).as_sound()
+        }
+        SoundId::SnBg => {
+            static DATA: Align<[u8; 672532]> = Align(*include_bytes!("../processed/sn_bg.data"));
+            bytemuck::from_bytes::<common::sounds::SnBg>(&DATA.0[..]).as_sound()
+        }
+        SoundId::KrBg => {
+            static DATA: Align<[u8; 427816]> = Align(*include_bytes!("../processed/kr_bg.data"));
+            bytemuck::from_bytes::<common::sounds::KrBg>(&DATA.0[..]).as_sound()
         }
         SoundId::MarioYah => {
             static DATA: Align<[u8; 1964]> = Align(*include_bytes!("../processed/mario_yah.data"));
@@ -42,6 +100,25 @@ pub fn load(id: SoundId) -> Sound<'static> {
             static DATA: Align<[u8; 4980]> =
                 Align(*include_bytes!("../processed/mario_hoohoo.data"));
             bytemuck::from_bytes::<common::sounds::MarioHooHoo>(&DATA.0[..]).as_sound()
+        }
+        SoundId::LarryHuh => {
+            static DATA: Align<[u8; 4020]> = Align(*include_bytes!("../processed/larry_huh.data"));
+            bytemuck::from_bytes::<common::sounds::LarryHuh>(&DATA.0[..]).as_sound()
+        }
+        SoundId::LarryHooHoo => {
+            static DATA: Align<[u8; 4580]> =
+                Align(*include_bytes!("../processed/larry_hoohoo.data"));
+            bytemuck::from_bytes::<common::sounds::LarryHooHoo>(&DATA.0[..]).as_sound()
+        }
+        SoundId::LarryHahaa => {
+            static DATA: Align<[u8; 7904]> =
+                Align(*include_bytes!("../processed/larry_hahaa.data"));
+            bytemuck::from_bytes::<common::sounds::LarryHahaa>(&DATA.0[..]).as_sound()
+        }
+        SoundId::LarryYahahaha => {
+            static DATA: Align<[u8; 9436]> =
+                Align(*include_bytes!("../processed/larry_yahahaha.data"));
+            bytemuck::from_bytes::<common::sounds::LarryYahahaha>(&DATA.0[..]).as_sound()
         }
         SoundId::MarioStepGrass => {
             static DATA: Align<[u8; 612]> =
