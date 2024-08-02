@@ -6,6 +6,7 @@ pub enum SoundId {
     CastleBg,
     DddBg,
     SnBg,
+    KrBg,
     MarioYah,
     MarioWah,
     MarioYahoo,
