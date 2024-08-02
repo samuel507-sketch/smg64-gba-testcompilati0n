@@ -28,7 +28,7 @@ mod ui;
 mod util;
 
 use crate::{
-    audio::{Audio, SoundId},
+    audio::{ActionSfx, Audio, SoundId},
     camera::{Camera, CameraOutput},
     config::Config,
     draw::{color_constants, Fb, Fill, FlatFill, TextureFill, Textures},
@@ -245,7 +245,7 @@ extern "C" fn main() -> ! {
                     });
                 }
 
-                scene.handle_input(dt, keys, keys_change);
+                scene.handle_input(dt, keys, keys_change, &config);
             }
         }
         metrics.input_timer.stop(input_start);

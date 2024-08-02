@@ -5,9 +5,13 @@ extern crate std;
 use common::{
     figures::{Door, Goomba, Koopa, Larry, Mario, Peach, Star, Toad, Yoshi},
     math::Fp,
-    sounds::{BobBg, CastleBg, DddBg, SnBg, KrBg, MarioHooHoo, LarryYahahaha, MarioStepGrass, MarioWah, LarryHuh, MarioYah, LarryHooHoo, MarioYahoo, LarryHahaa,},
+    sounds::{
+        BobBg, CastleBg, DddBg, KrBg, LarryHahaa, LarryHooHoo, LarryHuh, LarryYahahaha,
+        MarioHooHoo, MarioStepGrass, MarioWah, MarioYah, MarioYahoo, SnBg,
+    },
     stages::{
-        BobombBattlefield, Castle, CastleInterior, CoolCoolMountain, JollyRogerBay, BowserInTheDarkWorld, LarryStage,
+        BobombBattlefield, BowserInTheDarkWorld, Castle, CastleInterior, CoolCoolMountain,
+        JollyRogerBay, LarryStage,
     },
     AxisElem, Background, ColorConstants, ModelPoint, ModelTri, ModelVert, OrderedAxes, Stage,
     Texture,
@@ -656,9 +660,21 @@ fn main() {
     process_sound!(MarioYahoo, "mario_yahoo.data", "data/sfx/yahoo.wav");
     process_sound!(MarioHooHoo, "mario_hoohoo.data", "data/sfx/hoohoo.wav");
     process_sound!(LarryHuh, "larry_huh.data", "data/sfx/LarrySM64GBA000.wav");
-    process_sound!(LarryHooHoo, "larry_hoohoo.data", "data/sfx/LarrySM64GBA001.wav");
-    process_sound!(LarryHahaa, "larry_hahaa.data", "data/sfx/LarrySM64GBA002.wav");
-    process_sound!(LarryYahahaha, "larry_yahahaha.data", "data/sfx/LarrySM64GBA003.wav");
+    process_sound!(
+        LarryHooHoo,
+        "larry_hoohoo.data",
+        "data/sfx/LarrySM64GBA001.wav"
+    );
+    process_sound!(
+        LarryHahaa,
+        "larry_hahaa.data",
+        "data/sfx/LarrySM64GBA002.wav"
+    );
+    process_sound!(
+        LarryYahahaha,
+        "larry_yahahaha.data",
+        "data/sfx/LarrySM64GBA003.wav"
+    );
     process_sound!(
         MarioStepGrass,
         "mario_step_grass.data",

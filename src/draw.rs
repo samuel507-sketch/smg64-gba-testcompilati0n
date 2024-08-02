@@ -608,8 +608,12 @@ impl Fb {
                     Fill::Flat(flat) => self.put_tri(a, b, c, uv_a, uv_b, uv_c, flat, metrics),
                     Fill::FlatAlpha(flat) => self.put_tri(a, b, c, uv_a, uv_b, uv_c, flat, metrics),
                     Fill::Texture(tex) => self.put_tri(a, b, c, uv_a, uv_b, uv_c, tex, metrics),
-                    Fill::TextureAlpha(tex) => self.put_tri(a, b, c, uv_a, uv_b, uv_c, tex, metrics),
-                    Fill::TextureDouble(tex) => self.put_tri(a, b, c, uv_a, uv_b, uv_c, tex, metrics),
+                    Fill::TextureAlpha(tex) => {
+                        self.put_tri(a, b, c, uv_a, uv_b, uv_c, tex, metrics)
+                    }
+                    Fill::TextureDouble(tex) => {
+                        self.put_tri(a, b, c, uv_a, uv_b, uv_c, tex, metrics)
+                    }
                     Fill::TextureAlphaDouble(tex) => {
                         self.put_tri(a, b, c, uv_a, uv_b, uv_c, tex, metrics)
                     }

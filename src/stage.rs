@@ -36,7 +36,8 @@ pub fn load(id: StageId) -> StageState {
             bytemuck::from_bytes::<common::stages::JollyRogerBay>(&DATA.0[..]).as_stage()
         }
         StageId::BowserInTheDarkWorld => {
-            static DATA: Align<[u8; 324616]> = Align(*include_bytes!("../processed/dark_world.data"));
+            static DATA: Align<[u8; 324616]> =
+                Align(*include_bytes!("../processed/dark_world.data"));
             bytemuck::from_bytes::<common::stages::BowserInTheDarkWorld>(&DATA.0[..]).as_stage()
         }
         StageId::LarryStage => {
