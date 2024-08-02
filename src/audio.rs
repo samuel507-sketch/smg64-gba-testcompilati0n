@@ -39,6 +39,10 @@ pub fn load(id: SoundId) -> Sound<'static> {
             static DATA: Align<[u8; 672532]> = Align(*include_bytes!("../processed/sn_bg.data"));
             bytemuck::from_bytes::<common::sounds::SnBg>(&DATA.0[..]).as_sound()
         }
+        SoundId::KrBg => {
+            static DATA: Align<[u8; 427816]> = Align(*include_bytes!("../processed/kr_bg.data"));
+            bytemuck::from_bytes::<common::sounds::KrBg>(&DATA.0[..]).as_sound()
+        }
         SoundId::MarioYah => {
             static DATA: Align<[u8; 1964]> = Align(*include_bytes!("../processed/mario_yah.data"));
             bytemuck::from_bytes::<common::sounds::MarioYah>(&DATA.0[..]).as_sound()
