@@ -534,33 +534,39 @@ impl<const B: u32> Transform<B> {
 }
 
 #[track_caller]
-pub unsafe fn recip_clamped<const NUMERATOR: i32>(x: i32) -> Fp {
-    recip::<NUMERATOR>(x.clamp(-2048, 2047))
+pub unsafe fn recip_clamped<const NUMERATOR: i32, const LIM: usize>(x: i32) -> Fp
+where
+    [(); LIM * 2]:,
+{
+    recip::<NUMERATOR, LIM>(x.clamp(-((LIM - 1) as i32), (LIM - 1) as i32))
 }
 
 #[track_caller]
 #[inline]
-pub unsafe fn recip<const NUMERATOR: i32>(x: i32) -> Fp {
-    const RANGE: core::ops::Range<i32> = -2048..2048;
-    const SIZE: usize = (RANGE.end - RANGE.start) as usize;
-
+pub unsafe fn recip<const NUMERATOR: i32, const LIM: usize>(x: i32) -> Fp
+where
+    [(); LIM * 2]:,
+{
     #[cfg(not(feature = "gotta_go_fast"))]
-    assert!(RANGE.contains(&x), "{RANGE:?} does not contain {x}");
+    assert!(
+        (-LIM as i32..LIM as i32).contains(&x),
+        "{LIM:?} does not contain {x}"
+    );
 
-    const fn generate_lut<const NUMERATOR: i32>() -> [Fp; SIZE] {
-        let mut arr = [Fp::zero(); SIZE];
+    const fn generate_lut<const NUMERATOR: i32, const LIM: usize>() -> [Fp; LIM * 2] {
+        let mut arr = [Fp::zero(); LIM * 2];
         let mut i = 0;
-        while i < SIZE {
-            let res = NUMERATOR as f32 / ((RANGE.start + i as i32) as f32);
+        while i < LIM * 2 {
+            let res = NUMERATOR as f32 / ((i as i32 - LIM as i32) as f32);
             arr[i] = Fp::from_f32(res);
             i += 1;
         }
         arr
     }
 
-    let lut = const { generate_lut::<NUMERATOR>() };
+    let lut = const { generate_lut::<NUMERATOR, LIM>() };
 
-    *lut.get_unchecked((x - RANGE.start) as usize)
+    *lut.get_unchecked((x + LIM as i32) as usize)
 }
 
 #[inline]

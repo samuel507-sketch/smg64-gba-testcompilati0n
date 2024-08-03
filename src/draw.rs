@@ -305,7 +305,7 @@ impl Fb {
             T: core::ops::Sub<Output = T>,
             T: core::ops::Mul<Fp, Output = T>,
         {
-            (end - start) * recip::<1>(span)
+            (end - start) * recip::<1, 2048>(span)
         }
 
         // Calculate scanline position deltas
@@ -324,13 +324,12 @@ impl Fb {
             let (dx_a, dy_a) = (b.y - c.y, c.x - b.x);
             let (dx_b, dy_b) = (c.y - a.y, a.x - c.x);
 
-            let div_inv = recip::<{ 1 << 6 >> 2 }>((area >> 2).clamp(1, 2047));
-            let dx_a_inv = div_inv * dx_a;
-            let dx_b_inv = div_inv * dx_b;
-            let dx_c_inv = div_inv * dx_c;
+            let div_inv = recip::<{ 1 << 7 }, 8192>((area).max(1));
             (
-                (uv_a * dx_a_inv + uv_b * dx_b_inv + uv_c * dx_c_inv).map(|e| e.shr(6)),
-                (uv_a * dx_a_inv + uv_b * dx_b_inv + uv_c * dx_c_inv).map(|e| e.shr(6)),
+                (uv_a.map(|e| e * dx_a) + uv_b.map(|e| e * dx_b) + uv_c.map(|e| e * dx_c))
+                    .map(|e| (e * div_inv).shr(7)),
+                (uv_a.map(|e| e * dx_a) + uv_b.map(|e| e * dx_b) + uv_c.map(|e| e * dx_c))
+                    .map(|e| (e * div_inv).shr(7)),
             )
         };
 
@@ -581,8 +580,8 @@ impl Fb {
             // The shifts give us extra precision
             let stretch = unsafe {
                 Vec2::new(
-                    recip::<{ Self::HALF_W << 8 }>(p.z.shl(3).int()),
-                    recip::<{ 8 << 8 }>(p.z.shl(3).int()) * (half_h / 8),
+                    recip::<{ Self::HALF_W << 8 }, 2048>(p.z.shl(3).int()),
+                    recip::<{ 8 << 8 }, 2048>(p.z.shl(3).int()) * (half_h / 8),
                 )
             };
 
@@ -795,7 +794,7 @@ fn intersect(edge: Edge<Vec3<Fp>, Vec2<Fp>>, plane: &Plane) -> Vertex<Vec3<Fp>, 
         edge.a
     } else {
         let t = ((edge.a.pos - plane.pos).dot(plane.dir).conv()
-            * unsafe { recip::<{ 1 << 9 }>(ba.shl(3).int()).conv() })
+            * unsafe { recip::<{ 1 << 10 }, 4096>(ba.shl(4).int()).conv() })
         .shr(6);
         // let t = (edge.a.pos - plane.pos).dot(plane.dir).conv() / ba.conv();
         // let t = t.clamp(Fp::zero(), Fp::one());

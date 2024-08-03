@@ -291,22 +291,19 @@ pub fn render(
             let should_subdivide = should_subdivide_range(a.z.min(b.z), a.z.max(b.z), config);
             if should_subdivide {
                 unsafe {
-                    let ab = ((a + b).map(|e| e / 2), (tri.a.uv + tri.b.uv).map(|e| e / 2));
+                    let ab = ModelVert {
+                        point: max_point as u16,
+                        uv: (tri.a.uv + tri.b.uv).map(|e| e / 2),
+                    };
 
                     // Replace vertex of old tri
-                    tri_mut.c = ModelVert {
-                        point: max_point as u16,
-                        uv: ab.1,
-                    };
+                    tri_mut.c = ab;
 
                     // Add new tri
                     points.tris.get_unchecked_mut(max_tri).0 = GeneratedTri {
                         a: old_b,
                         b: old_c,
-                        c: ModelVert {
-                            point: max_point as u16,
-                            uv: ab.1,
-                        },
+                        c: ab,
                         tex_m0: tri.tex_m0,
                         tex_m1: tri.tex_m1,
                         color: tri_mut.color,
@@ -315,7 +312,8 @@ pub fn render(
                     max_tri += 1;
 
                     // Add new vertices
-                    *points.entries.get_unchecked_mut(max_point) = (ab.0, view_clip(ab.0));
+                    let ab_pos = (a + b).map(|e| e / 2);
+                    *points.entries.get_unchecked_mut(max_point) = (ab_pos, view_clip(ab_pos));
                     max_point += 1;
                 }
             }
