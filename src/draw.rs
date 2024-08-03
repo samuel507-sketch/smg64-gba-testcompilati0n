@@ -324,7 +324,7 @@ impl Fb {
             let (dx_a, dy_a) = (b.y - c.y, c.x - b.x);
             let (dx_b, dy_b) = (c.y - a.y, a.x - c.x);
 
-            let div_inv = recip::<{ 1 << 7 }, 8192>((area).max(1));
+            let div_inv = recip::<{ 1 << 7 }, 8192>((area).clamp(1, 8191));
             (
                 (uv_a.map(|e| e * dx_a) + uv_b.map(|e| e * dx_b) + uv_c.map(|e| e * dx_c))
                     .map(|e| (e * div_inv).shr(7)),
