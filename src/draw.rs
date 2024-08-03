@@ -396,7 +396,12 @@ impl Fb {
             uv_dx_half: u32,
             metrics: &Metrics,
         ) {
-            let bounds = (x_range.0.int(), x_range.1.int());
+            let bounds = (
+                x_range.0.int(), /*.max(0)*/
+                x_range.1.int(), /*.min(Fb::W as i32)*/
+            );
+            // let skip = bounds.0 - x_range.0.int();
+            // uv += uv_dx * skip as u32;
 
             let mut ptr = row_ptr.add(bounds.0 as usize * X_OFFSET);
             let ptr_end = row_ptr.add(bounds.1 as usize * X_OFFSET);

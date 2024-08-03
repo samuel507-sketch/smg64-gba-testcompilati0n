@@ -24,7 +24,7 @@ impl Scene {
         #[link_section = ".ewram"]
         static SCENE: GlobalState<Option<Scene>> = GlobalState::new(None);
 
-        #[link_section = ".iwram"]
+        #[link_section = ".ewram"]
         static CAMERA: GlobalState<Option<Camera>> = GlobalState::new(None);
         let camera = CAMERA.get_mut_unchecked().insert(Camera::new(Vec3::new(
             Fp::zero(),
@@ -32,7 +32,7 @@ impl Scene {
             Fp::zero(),
         )));
 
-        #[link_section = ".iwram"]
+        #[link_section = ".ewram"]
         static PLAYER: GlobalState<Option<Player>> = GlobalState::new(None);
         let player = PLAYER.get_mut_unchecked().insert(Player::new());
 

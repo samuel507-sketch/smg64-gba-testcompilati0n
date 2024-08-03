@@ -91,7 +91,7 @@ impl Ui {
             .unwrap()
             .write(Fixed::<i16, 8>::wrapping_from(1).shr(0));
 
-        #[link_section = ".iwram"]
+        #[link_section = ".ewram"]
         static UI: GlobalState<Option<Ui>> = GlobalState::new(None);
 
         UI.get_mut_unchecked().insert(Self {

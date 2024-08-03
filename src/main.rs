@@ -77,7 +77,7 @@ macro_rules! logln {
 }
 
 #[inline(never)]
-#[link_section = ".iwram"]
+#[instruction_set(arm::t32)]
 fn memory_speedup() {
     const EWRAM_SPEEDUP: bool = false;
     const ROM_SPEEDUP: bool = true;
@@ -120,7 +120,7 @@ fn memory_speedup() {
 }
 
 #[no_mangle]
-#[instruction_set(arm::a32)]
+#[instruction_set(arm::t32)]
 extern "C" fn main() -> ! {
     memory_speedup();
 
