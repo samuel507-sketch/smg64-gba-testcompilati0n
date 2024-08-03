@@ -95,7 +95,7 @@ pub struct BillboardEntry<'a> {
 const BIN_END: u16 = 0xFFFF;
 
 #[link_section = ".fast_text"]
-#[optimize(size)]
+// #[optimize(size)]
 #[inline(never)]
 pub fn render(
     stage: &Stage<'static>,
@@ -109,31 +109,60 @@ pub fn render(
 ) {
     let (axis, _, axis_test) = util::closest_axis(&stage.axes, cam_output);
 
+    #[derive(Copy, Clone)]
+    pub struct GeneratedTri {
+        pub a: ModelVert,
+        pub b: ModelVert,
+        pub c: ModelVert,
+        pub tex_m0: u16,
+        pub tex_m1: u16,
+        pub color: u16,
+        pub clip_mask: u8,
+    }
+
+    impl GeneratedTri {
+        pub const fn zero() -> Self {
+            Self {
+                a: ModelVert {
+                    point: 0,
+                    uv: Vec2::new(0, 0),
+                },
+                b: ModelVert {
+                    point: 0,
+                    uv: Vec2::new(0, 0),
+                },
+                c: ModelVert {
+                    point: 0,
+                    uv: Vec2::new(0, 0),
+                },
+                tex_m0: 0,
+                tex_m1: 0,
+                color: 0,
+                clip_mask: 0,
+            }
+        }
+    }
+
     struct PointBuf {
         entries: [(Vec3<Fp>, u8); MAX_POINTS],
         // (triangle index, next_bin_idx)
-        tris: [(u16, u16); MAX_TRIS],
+        tris: [(GeneratedTri, u16); MAX_TRIS],
         // (tri_idx, figure_idx, billboard_idx)
         sorted_bins: [(u16, u16, u16); BIN_COUNT],
     }
 
     const MAX_POINTS: usize = 4096;
     const BIN_COUNT: usize = 1024;
-    const MAX_TRIS: usize = 1024;
+    const MAX_TRIS: usize = 4096;
     const IS_ACTIVE: u8 = 0;
     const IS_INACTIVE: u8 = 0xFF;
     #[link_section = ".ewram"]
     static POINTS: GlobalState<PointBuf> = GlobalState::new(PointBuf {
         entries: [(Vec3::new(Fp::zero(), Fp::zero(), Fp::zero()), 0); MAX_POINTS],
-        tris: [(0, 0); MAX_TRIS],
+        tris: [(GeneratedTri::zero(), 0); MAX_TRIS],
         sorted_bins: [(BIN_END, BIN_END, BIN_END); BIN_COUNT],
     });
     let points = unsafe { POINTS.get_mut_unchecked() };
-
-    // Reset points buffer
-    points.entries[0..stage.points.len()]
-        .iter_mut()
-        .for_each(|e| e.1 = IS_INACTIVE);
 
     // Mark vertices according to visibility
     let cull_start = metrics.cull_timer.start();
@@ -174,7 +203,15 @@ pub fn render(
             points.entries.get_unchecked_mut(tri.b.point as usize).1 = IS_ACTIVE;
             points.entries.get_unchecked_mut(tri.c.point as usize).1 = IS_ACTIVE;
 
-            points.tris.get_unchecked_mut(max_tri).0 = e.tri_idx;
+            points.tris.get_unchecked_mut(max_tri).0 = GeneratedTri {
+                a: tri.a,
+                b: tri.b,
+                c: tri.c,
+                tex_m0: tri.tex_m0,
+                tex_m1: tri.tex_m1,
+                color: tri.color,
+                clip_mask: 0,
+            };
             max_tri += 1;
         }
     }
@@ -206,31 +243,109 @@ pub fn render(
     points.sorted_bins.fill((BIN_END, BIN_END, BIN_END));
 
     // Sort stage triangles into depth bins
-    for p in 0..max_tri {
-        let tri_idx = index(&points.tris, p).0;
+    // Also, subdivide triangles if required
+    let mut max_point = stage.points.len();
+    let mut p = 0;
+    let mut cycle = 0;
+    while p < max_tri {
+        let tri = index(&points.tris, p).0;
 
-        let tri = unsafe { &stage.tris.get_unchecked(tri_idx as usize) };
-
-        let (a, b, c) = (
-            index(&points.entries, tri.a.point as usize).0.z,
-            index(&points.entries, tri.b.point as usize).0.z,
-            index(&points.entries, tri.c.point as usize).0.z,
+        let ((a, a_clip), (b, b_clip), (c, c_clip)) = (
+            *index(&points.entries, tri.a.point as usize),
+            *index(&points.entries, tri.b.point as usize),
+            *index(&points.entries, tri.c.point as usize),
         );
 
-        // Assign a single depth to the triangle
-        let z = z_to_index(a.max(b).max(c));
+        // If at least one of the clipping planes obscures all of the points, skip the triangle
+        if a_clip & b_clip & c_clip != 0 {
+            p += 1;
+            cycle = 0;
+            continue;
+        }
 
-        unsafe {
-            match points.sorted_bins.get_unchecked_mut(z) {
-                (s, _, _) if *s == BIN_END => {
-                    *s = p as u16;
-                    points.tris.get_unchecked_mut(p).1 = BIN_END;
-                }
-                (next, _, _) => {
-                    points.tris.get_unchecked_mut(p).1 = *next as u16;
-                    *next = p as u16;
+        #[inline]
+        fn should_subdivide_range(min_z: Fp, max_z: Fp, config: &Config) -> bool {
+            true
+                // Relative test
+                && max_z - min_z > min_z + Fp::from_i32(3)
+                // Don't need to subdivide, textureless polygons don't experience texture warping
+                && config.stage_textures
+        }
+
+        let (min_z, max_z) = (a.z.min(b.z).min(c.z), a.z.max(b.z).max(c.z));
+
+        // A shortcut! Taking the maximum z difference allows us to early-out on the subdivision work, since
+        // subdivision for the whole polygon will always pass if any of the edges pass.
+        let any_subdivide = should_subdivide_range(min_z, max_z, config);
+        if !any_subdivide {
+            cycle = 2;
+        } else {
+            // Cycle edges. We do this so that each iteration we're checking another edge
+            // TODO: It would probably be faster to just check each edge in turn within one iteration?!
+            let tri_mut = unsafe { &mut points.tris.get_unchecked_mut(p).0 };
+            let (old_a, old_b, old_c) = (tri_mut.a, tri_mut.b, tri_mut.c);
+            tri_mut.a = old_c;
+            tri_mut.b = old_a;
+            tri_mut.c = old_b;
+
+            let should_subdivide = should_subdivide_range(a.z.min(b.z), a.z.max(b.z), config);
+            if should_subdivide {
+                unsafe {
+                    let ab = ((a + b).map(|e| e / 2), (tri.a.uv + tri.b.uv).map(|e| e / 2));
+
+                    // Replace vertex of old tri
+                    tri_mut.c = ModelVert {
+                        point: max_point as u16,
+                        uv: ab.1,
+                    };
+
+                    // Add new tri
+                    points.tris.get_unchecked_mut(max_tri).0 = GeneratedTri {
+                        a: old_b,
+                        b: old_c,
+                        c: ModelVert {
+                            point: max_point as u16,
+                            uv: ab.1,
+                        },
+                        tex_m0: tri.tex_m0,
+                        tex_m1: tri.tex_m1,
+                        color: tri_mut.color,
+                        clip_mask: 0,
+                    };
+                    max_tri += 1;
+
+                    // Add new vertices
+                    *points.entries.get_unchecked_mut(max_point) = (ab.0, view_clip(ab.0));
+                    max_point += 1;
                 }
             }
+        }
+
+        // If we're finally finished with the triangle, we insert it into a depth bin
+        if cycle == 2 {
+            unsafe {
+                points.tris.get_unchecked_mut(p).0.clip_mask = a_clip | b_clip | c_clip;
+            }
+
+            // Assign a single depth to the triangle
+            let z = z_to_index(max_z);
+            unsafe {
+                match points.sorted_bins.get_unchecked_mut(z) {
+                    (s, _, _) if *s == BIN_END => {
+                        *s = p as u16;
+                        points.tris.get_unchecked_mut(p).1 = BIN_END;
+                    }
+                    (next, _, _) => {
+                        points.tris.get_unchecked_mut(p).1 = *next as u16;
+                        *next = p as u16;
+                    }
+                }
+            }
+
+            p += 1;
+            cycle = 0;
+        } else {
+            cycle += 1;
         }
     }
 
@@ -290,9 +405,6 @@ pub fn render(
     }
     metrics.sort_timer.stop(sort_start);
 
-    // let mut next_figure_z = figures.get(0).map(|f| f.z * 4);
-    // let mut figure_idx = 0;
-
     // Iterate through bins
     let mut tri_fetch_start = metrics.tri_fetch_timer.start();
     for (stage_bin, figure_bin, billboard_bin) in points.sorted_bins.iter().rev() {
@@ -301,6 +413,8 @@ pub fn render(
         while next != BIN_END {
             let figure = index(&figures, next as usize);
             next = figure.next;
+
+            metrics.tri_fetch_timer.stop(tri_fetch_start);
 
             if let Some(shadow) = figure.shadow {
                 let shadow_scr = cam_output.to_screen.transform(shadow);
@@ -324,8 +438,6 @@ pub fn render(
                     &metrics,
                 );
             }
-
-            metrics.tri_fetch_timer.stop(tri_fetch_start);
             figure::render(
                 figure.figure,
                 figure.points,
@@ -404,19 +516,13 @@ pub fn render(
         // Draw stage triangles from bin
         let mut next = *stage_bin;
         while next != BIN_END {
-            let tri_idx;
-            (tri_idx, next) = *index(&points.tris, next as usize);
+            let tri;
+            let tri_idx = next;
+            (tri, next) = *index(&points.tris, next as usize);
 
-            let tri = unsafe { &stage.tris.get_unchecked(tri_idx as usize) };
-
-            let (a, a_clip) = *index(&points.entries, tri.a.point as usize);
-            let (b, b_clip) = *index(&points.entries, tri.b.point as usize);
-            let (c, c_clip) = *index(&points.entries, tri.c.point as usize);
-
-            // If at least one of the clipping planes obscures all of the points, skip the triangle
-            if a_clip & b_clip & c_clip != 0 {
-                continue;
-            }
+            let a = index(&points.entries, tri.a.point as usize).0;
+            let b = index(&points.entries, tri.b.point as usize).0;
+            let c = index(&points.entries, tri.c.point as usize).0;
 
             let (uv_a, uv_b, uv_c) = (tri.a.uv_fixed(), tri.b.uv_fixed(), tri.c.uv_fixed());
 
@@ -473,17 +579,31 @@ pub fn render(
                 }
             };
 
-            let clip_mask = a_clip | b_clip | c_clip;
             metrics.tri_fetch_timer.stop(tri_fetch_start);
-            if clip_mask == 0 {
-                fb.render_tri_clipped(a, b, c, uv_a, uv_b, uv_c, fill, tri_idx, config, metrics);
+            if tri.clip_mask == 0 {
+                fb.render_tri_clipped(a, b, c, uv_a, uv_b, uv_c, fill, next, config, metrics);
             } else {
                 fb.render_tri(
-                    a, b, c, uv_a, uv_b, uv_c, clip_mask, fill, tri_idx, config, metrics,
+                    a,
+                    b,
+                    c,
+                    uv_a,
+                    uv_b,
+                    uv_c,
+                    tri.clip_mask,
+                    fill,
+                    next,
+                    config,
+                    metrics,
                 );
             }
             tri_fetch_start = metrics.tri_fetch_timer.start();
         }
     }
     metrics.tri_fetch_timer.stop(tri_fetch_start);
+
+    // Reset points buffer
+    points.entries[0..max_point]
+        .iter_mut()
+        .for_each(|e| e.1 = IS_INACTIVE);
 }

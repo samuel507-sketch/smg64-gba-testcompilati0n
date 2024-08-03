@@ -93,7 +93,8 @@ impl Player {
     }
 
     // #[link_section = ".fast_text"]
-    #[optimize(size)]
+    // #[optimize(size)]
+    #[instruction_set(arm::t32)]
     #[inline(never)]
     pub fn tick(&mut self, dt: Fp, stage: &Stage, config: &Config) {
         if !matches!(self.action, Some(Action::GroundPound(tick)) if tick < GROUND_POUND_FREEZE) {
@@ -321,7 +322,7 @@ impl Player {
     }
 
     #[link_section = ".fast_text"]
-    #[optimize(size)]
+    // #[optimize(size)]
     #[inline(never)]
     pub fn animate(&mut self, dt: Fp, config: &Config) {
         // Set up model transform
