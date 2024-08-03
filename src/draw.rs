@@ -678,52 +678,6 @@ impl Fb {
 
         let mut prng = prng;
 
-        /*
-        let mut stopped = false;
-        tri.clip_side(
-            metrics,
-            &PN,
-            |p| p.z < Fp::one(),
-            |tri| {
-                tri.clip_side(
-                    metrics,
-                    &PB,
-                    |p| -p.y > p.z,
-                    |tri| {
-                        tri.clip_side(
-                            metrics,
-                            &PT,
-                            |p| p.y > p.z,
-                            |tri| {
-                                tri.clip_side(
-                                    metrics,
-                                    &PL,
-                                    |p| p.x > p.z,
-                                    |tri| {
-                                        tri.clip_side(
-                                            metrics,
-                                            &PR,
-                                            |p| -p.x > p.z,
-                                            |tri| {
-                                                prng = prng.wrapping_add(13223);
-                                                if !stopped { metrics.clip_timer.stop(clip_start); stopped = true }
-                                                self.render_tri_clipped(
-                                                    tri.a.pos, tri.b.pos, tri.c.pos, tri.a.attr,
-                                                    tri.b.attr, tri.c.attr, fill/*Fill::Flat(FlatFill(prng))*/, prng, metrics,
-                                                );
-                                            },
-                                        )
-                                    },
-                                )
-                            },
-                        )
-                    },
-                )
-            },
-        );
-        return;
-        */
-
         #[link_section = ".iwram"]
         static CLIP_QUEUE: GlobalState<[Option<Tri<Vec3<Fp>, Vec2<Fp<UV_BITS>>>>; 16]> =
             GlobalState::new([None; 16]);
@@ -739,6 +693,10 @@ impl Fb {
                 for idx in 0..clip_len {
                     if let Some(tri) = &clip_queue[idx] {
                         match (is_clip(tri.a.pos), is_clip(tri.b.pos), is_clip(tri.c.pos)) {
+                            // Non clipped, render as-is
+                            (false, false, false) => {}
+                            // All clipped, skip
+                            (true, true, true) => *clip_queue.get_unchecked_mut(idx) = None,
                             // Two vertices clipped, triangle dimensions get shrunk
                             (false, true, true) => {
                                 *clip_queue.get_unchecked_mut(idx) = Some(Tri::new(
@@ -764,35 +722,31 @@ impl Fb {
                             // One vertex clipped, triangle gets turned into two
                             (true, false, false) => {
                                 let ba = intersect(Edge::new(tri.b, tri.a), &plane);
-                                let a = Tri::new(ba, tri.b, tri.c);
                                 let b =
                                     Tri::new(ba, tri.c, intersect(Edge::new(tri.c, tri.a), &plane));
+                                let a = Tri::new(ba, tri.b, tri.c);
+                                *clip_queue.get_unchecked_mut(idx) = Some(b);
                                 *clip_queue.get_unchecked_mut(clip_len) = Some(a);
                                 clip_len += 1;
-                                *clip_queue.get_unchecked_mut(idx) = Some(b);
                             }
                             (false, true, false) => {
                                 let cb = intersect(Edge::new(tri.c, tri.b), &plane);
-                                let a = Tri::new(cb, tri.c, tri.a);
                                 let b =
                                     Tri::new(cb, tri.a, intersect(Edge::new(tri.a, tri.b), &plane));
+                                let a = Tri::new(cb, tri.c, tri.a);
+                                *clip_queue.get_unchecked_mut(idx) = Some(b);
                                 *clip_queue.get_unchecked_mut(clip_len) = Some(a);
                                 clip_len += 1;
-                                *clip_queue.get_unchecked_mut(idx) = Some(b);
                             }
                             (false, false, true) => {
                                 let ac = intersect(Edge::new(tri.a, tri.c), &plane);
-                                let a = Tri::new(ac, tri.a, tri.b);
                                 let b =
                                     Tri::new(ac, tri.b, intersect(Edge::new(tri.b, tri.c), &plane));
+                                let a = Tri::new(ac, tri.a, tri.b);
+                                *clip_queue.get_unchecked_mut(idx) = Some(b);
                                 *clip_queue.get_unchecked_mut(clip_len) = Some(a);
                                 clip_len += 1;
-                                *clip_queue.get_unchecked_mut(idx) = Some(b);
                             }
-                            // All clipped, skip
-                            (true, true, true) => *clip_queue.get_unchecked_mut(idx) = None,
-                            // Non clipped, render as-is
-                            (false, false, false) => {}
                         }
                     }
                 }
@@ -823,8 +777,8 @@ impl Fb {
             if let Some(tri) = tri {
                 prng = prng.wrapping_add(13223);
                 self.render_tri_clipped(
-                    tri.a.pos, tri.b.pos, tri.c.pos, tri.a.attr, tri.b.attr, tri.c.attr,
-                    /*Fill::Flat(FlatFill(prng))*/ fill, prng, config, metrics,
+                    tri.a.pos, tri.b.pos, tri.c.pos, tri.a.attr, tri.b.attr, tri.c.attr, fill,
+                    prng, config, metrics,
                 );
             }
         }
@@ -835,12 +789,9 @@ impl Fb {
 
 // The edge must intersect or touch the plane
 #[inline]
-fn intersect<A>(edge: Edge<Vec3<Fp>, A>, plane: &Plane) -> Vertex<Vec3<Fp>, A>
-where
-    A: Lerp<Fp<12>, Output = A>,
-{
+fn intersect(edge: Edge<Vec3<Fp>, Vec2<Fp>>, plane: &Plane) -> Vertex<Vec3<Fp>, Vec2<Fp>> {
     let ba = (edge.a.pos - edge.b.pos).dot(plane.dir);
-    if ba == Fp::zero() {
+    if ba == Fp::zero() && false {
         edge.a
     } else {
         let t = ((edge.a.pos - plane.pos).dot(plane.dir).conv()
@@ -848,7 +799,11 @@ where
         .shr(6);
         // let t = (edge.a.pos - plane.pos).dot(plane.dir).conv() / ba.conv();
         // let t = t.clamp(Fp::zero(), Fp::one());
-        Lerp::lerp_unclamped(edge.a, edge.b, t)
+        // Lerp::lerp_unclamped(edge.a, edge.b, t)
+        Vertex {
+            pos: edge.a.pos + (edge.b.pos - edge.a.pos) * t,
+            attr: edge.a.attr + (edge.b.attr - edge.a.attr) * t,
+        }
     }
 }
 
