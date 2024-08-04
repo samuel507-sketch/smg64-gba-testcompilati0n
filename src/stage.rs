@@ -267,7 +267,7 @@ pub fn render(
         fn should_subdivide_range(min_z: Fp, max_z: Fp, config: &Config) -> bool {
             true
                 // Relative test
-                && max_z - min_z > min_z + Fp::from_i32(3)
+                && max_z - min_z > min_z.max(Fp::zero()) + Fp::from_i32(3)
                 // Don't need to subdivide, textureless polygons don't experience texture warping
                 && config.stage_textures
         }
@@ -278,7 +278,7 @@ pub fn render(
         // subdivision for the whole polygon will always pass if any of the edges pass.
         let any_subdivide = should_subdivide_range(min_z, max_z, config);
         if !any_subdivide {
-            cycle = 2;
+            cycle = 3;
         } else {
             // Cycle edges. We do this so that each iteration we're checking another edge
             // TODO: It would probably be faster to just check each edge in turn within one iteration?!
@@ -290,6 +290,8 @@ pub fn render(
 
             let should_subdivide = should_subdivide_range(a.z.min(b.z), a.z.max(b.z), config);
             if should_subdivide {
+                // We've found a subdivide, so we need to reset the cycle counter since we're changing our own triangle
+                cycle = 0;
                 unsafe {
                     let ab = ModelVert {
                         point: max_point as u16,
@@ -320,7 +322,7 @@ pub fn render(
         }
 
         // If we're finally finished with the triangle, we insert it into a depth bin
-        if cycle == 2 {
+        if cycle == 3 {
             unsafe {
                 points.tris.get_unchecked_mut(p).0.clip_mask = a_clip | b_clip | c_clip;
             }
@@ -349,9 +351,16 @@ pub fn render(
 
     // Sort figures into depth bins
     for i in 0..figures.len() {
-        let (view_pos, clip) = cam_output
-            .to_screen
-            .transform_with_clip(index(figures, i).pos);
+        let wpos = index(figures, i).pos;
+
+        // Cull the figure if we're out of range
+        if let Some(vd) = config.view_distance {
+            if wpos.xy().distance_squared(cam_output.camera.pos.xy()) >= Fp::from_i32(vd.pow(2)) {
+                continue;
+            }
+        }
+
+        let (view_pos, clip) = cam_output.to_screen.transform_with_clip(wpos);
         // Skip figures outside of the view frustum
         // TODO: Take figure size into account!
         if clip != 0 {
@@ -376,9 +385,16 @@ pub fn render(
 
     // Sort billboards into depth bins
     for i in 0..billboards.len() {
-        let (view_pos, clip) = cam_output
-            .to_screen
-            .transform_with_clip(index(billboards, i).pos);
+        let wpos = index(billboards, i).pos;
+
+        // Cull the billboard if we're out of range
+        if let Some(vd) = config.view_distance {
+            if wpos.xy().distance_squared(cam_output.camera.pos.xy()) >= Fp::from_i32(vd.pow(2)) {
+                continue;
+            }
+        }
+
+        let (view_pos, clip) = cam_output.to_screen.transform_with_clip(wpos);
         // Skip billboard outside of the view frustum
         // TODO: Take billboard size into account!
         // if clip != 0 {
