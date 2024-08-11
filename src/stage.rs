@@ -58,6 +58,13 @@ pub struct StageState {
     pub data: Stage<'static>,
 }
 
+impl core::ops::Deref for StageState {
+    type Target = Stage<'static>;
+    fn deref(&self) -> &Self::Target {
+        &self.data
+    }
+}
+
 pub struct FigureEntry<'a> {
     pub figure: &'a Figure<'static>,
     pub points: &'a [ModelPoint],
