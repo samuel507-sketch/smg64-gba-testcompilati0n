@@ -87,6 +87,9 @@ pub fn render(
 
     metrics.input_points.count(figure.points.len());
 
+    #[cfg(any(debug_assetions, not(feature = "gotta_go_fast")))]
+    assert!(figure_points.len() < MAX_POINTS, "{}", figure.points.len());
+
     // Transform
     {
         let transform_start = metrics.transform_timer.start();

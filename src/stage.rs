@@ -151,9 +151,9 @@ pub fn render(
         sorted_bins: [(u16, u16, u16); BIN_COUNT],
     }
 
-    const MAX_POINTS: usize = 4096;
+    const MAX_POINTS: usize = 1536;
     const BIN_COUNT: usize = 1024;
-    const MAX_TRIS: usize = 4096;
+    const MAX_TRIS: usize = 1536;
     const IS_ACTIVE: u8 = 0;
     const IS_INACTIVE: u8 = 0xFF;
     #[link_section = ".ewram"]
@@ -212,6 +212,8 @@ pub fn render(
                 color: tri.color,
                 clip_mask: 0,
             };
+            #[cfg(any(debug_assetions, not(feature = "gotta_go_fast")))]
+            assert!(max_tri + 1 < MAX_TRIS);
             max_tri += 1;
         }
     }
@@ -290,6 +292,12 @@ pub fn render(
 
             let should_subdivide = should_subdivide_range(a.z.min(b.z), a.z.max(b.z), config);
             if should_subdivide {
+                #[cfg(any(debug_assetions, not(feature = "gotta_go_fast")))]
+                {
+                    assert!(max_point + 1 < MAX_POINTS);
+                    assert!(max_tri + 1 < MAX_TRIS);
+                }
+
                 // We've found a subdivide, so we need to reset the cycle counter since we're changing our own triangle
                 cycle = 0;
                 unsafe {

@@ -40,7 +40,7 @@ impl UiElement {
                 size: ElementSize::_16x16,
             },
             UiElement {
-                pos: pos,
+                pos,
                 tile: 204,
                 size: ElementSize::_64x64,
             },

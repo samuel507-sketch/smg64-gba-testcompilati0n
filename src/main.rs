@@ -315,7 +315,12 @@ extern "C" fn main() -> ! {
                     &door_figure,
                     &door_figure.points,
                     &door.transform,
-                    door.pos,
+                    // Don't use the door origin, use an offset position somewhere in the middle of the door
+                    door.transform.transform(Vec3::new(
+                        Fp::from_f32(-5.0),
+                        Fp::zero(),
+                        Fp::from_f32(10.0),
+                    )),
                     None,
                 ));
             }
@@ -384,17 +389,13 @@ extern "C" fn main() -> ! {
                     .with_show_frame1(flip),
             );
             BG2X.write(Fixed::<i32, 8>::from_raw(0));
-
-            ui.update();
         }
         metrics.render_timer.stop(render_start);
 
         let frame_end = black_box(TIMER2_COUNT.read());
         reset_timer();
 
-        for e in UiElement::healthbar(scene.player.health, Vec2::new(200, 8)) {
-            ui.add_element(e);
-        }
+        // UI
 
         let mut row = 0;
         if config.show_fps {
@@ -414,6 +415,11 @@ extern "C" fn main() -> ! {
                 .for_each(|e| ui.add_element(e));
             row += 1;
         }
+        for e in UiElement::healthbar(scene.player.health, Vec2::new(200, 8)) {
+            ui.add_element(e);
+        }
+
+        ui.update();
 
         if tick % 16 == 0 {
             metrics.display();

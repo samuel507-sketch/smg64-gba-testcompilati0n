@@ -4,7 +4,7 @@ ENTRY(__start)
 
 MEMORY {
   ewram (w!x) : ORIGIN = 0x2000000, LENGTH = 256K
-  iwram (w!x) : ORIGIN = 0x3000000, LENGTH = 24K /* 32K, but reserve a 8K stack */
+  iwram (w!x) : ORIGIN = 0x3000000, LENGTH = 32K /* 32K, but reserve a 0K stack */
   rom (rx)    : ORIGIN = 0x8000000, LENGTH = 32M
 }
 
