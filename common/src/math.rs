@@ -549,7 +549,7 @@ where
 {
     #[cfg(not(feature = "gotta_go_fast"))]
     assert!(
-        (-LIM as i32..LIM as i32).contains(&x),
+        (-(LIM as i32)..LIM as i32).contains(&x),
         "{LIM:?} does not contain {x}"
     );
 
