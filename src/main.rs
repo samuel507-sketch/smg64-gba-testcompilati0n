@@ -7,7 +7,9 @@
     generic_arg_infer,
     cfg_target_compact,
     let_chains,
-    optimize_attribute
+    optimize_attribute,
+    maybe_uninit_uninit_array,
+    impl_trait_in_assoc_type
 )]
 #![allow(incomplete_features, internal_features)]
 #![no_std]
@@ -17,10 +19,12 @@ mod audio;
 mod camera;
 mod config;
 mod draw;
+mod ecs;
 mod figure;
 mod gfx;
 mod menu;
 mod phys;
+mod player;
 mod scene;
 mod stage;
 mod texture;
@@ -32,9 +36,10 @@ use crate::{
     camera::{Camera, CameraOutput},
     config::Config,
     draw::{color_constants, Fb, Fill, FlatFill, TextureFill, Textures},
+    ecs::Id,
     figure::FigureId,
     menu::Menu,
-    phys::Player,
+    player::Player,
     scene::Scene,
     stage::{StageId, StageState},
     texture::TextureId,
@@ -298,16 +303,18 @@ extern "C" fn main() -> ! {
             let mut billboard_entries = ArrayVec::<_, 8>::new();
 
             // Render player
-            figure_entries.push(stage::FigureEntry::new(
-                &player_figure,
-                &scene.player.points,
-                &scene.player.transform,
-                scene.player.pos,
-                scene
-                    .player
-                    .floor_z
-                    .map(|z| scene.player.pos.xy().with_z(z)),
-            ));
+            for (player, pos) in scene
+                .entities
+                .join((&*scene.player_store, &scene.pos_store))
+            {
+                figure_entries.push(stage::FigureEntry::new(
+                    &player_figure,
+                    &player.points,
+                    &player.transform,
+                    **pos,
+                    player.floor_z.map(|z| pos.xy().with_z(z)),
+                ));
+            }
 
             // Render doors
             for door in &scene.doors {
@@ -407,16 +414,23 @@ extern "C" fn main() -> ! {
                 .for_each(|e| ui.add_element(e));
             row += 1;
         }
-        if config.show_pos {
+        if config.show_pos
+            && let Some((player, pos)) = scene
+                .entities
+                .join((&*scene.player_store, &scene.pos_store))
+                .get(scene.player_id)
+        {
             let mut text = Text::<32>::new();
-            let p = scene.player.pos.map(|e| e.to_f32());
+            let p = pos.map(|e| e.to_f32());
             write!(&mut text, "x:{:.2} y:{:.2} z:{:.2}", p.x, p.y, p.z).unwrap();
             text.as_elements(Vec2::new(10, 10 + row * 10))
                 .for_each(|e| ui.add_element(e));
             row += 1;
         }
-        for e in UiElement::healthbar(scene.player.health, Vec2::new(200, 8)) {
-            ui.add_element(e);
+        if let Some(player) = scene.player() {
+            for e in UiElement::healthbar(player.health, Vec2::new(200, 8)) {
+                ui.add_element(e);
+            }
         }
 
         ui.update();
