@@ -93,6 +93,24 @@ impl<C, const N: usize> Store<C, N> {
 
         self.comps.get_unchecked_mut(id.idx()).assume_init_mut()
     }
+
+    pub fn iter_ids(&self) -> impl Iterator<Item = Id<C>> {
+        let _ = Self::WITNESS_MASK_LIMIT;
+        let bitmap = self.bitmap;
+        (0..N).filter_map(move |i| {
+            if bitmap & (1 << i) != 0 {
+                Some(Id::new(i))
+            } else {
+                None
+            }
+        })
+    }
+
+    pub fn clear(&mut self) {
+        self.iter_ids().for_each(|id| {
+            self.remove(id);
+        });
+    }
 }
 
 pub trait Component<E>: Sized {
@@ -118,6 +136,10 @@ impl<E: Default, const N: usize> Entities<E, N> {
     pub fn create(&mut self) -> EntityBuilder<E, N> {
         let id = self.entities.insert(E::default());
         EntityBuilder { entities: self, id }
+    }
+
+    pub fn clear(&mut self) {
+        self.entities.clear();
     }
 }
 
@@ -151,14 +173,9 @@ impl<E, const N: usize> Entities<E, N> {
     }
 
     pub fn iter(&self) -> impl Iterator<Item = &E> + '_ {
-        let _ = Store::<E, N>::WITNESS_MASK_LIMIT;
-        (0..N).filter_map(|i| {
-            if self.entities.bitmap & (1 << i) != 0 {
-                // SAFETY: We've checked inhabitance
-                Some(unsafe { self.entities.comps[i].assume_init_ref() })
-            } else {
-                None
-            }
+        self.entities.iter_ids().map(|id| {
+            // SAFETY: We've checked inhabitance
+            unsafe { self.entities.comps[id.idx()].assume_init_ref() }
         })
     }
 }
