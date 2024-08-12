@@ -317,7 +317,7 @@ extern "C" fn main() -> ! {
             }
 
             // Render doors
-            for door in &scene.doors {
+            for door in scene.entities.join(&scene.door_store) {
                 figure_entries.push(stage::FigureEntry::new(
                     &door_figure,
                     &door_figure.points,
@@ -333,12 +333,12 @@ extern "C" fn main() -> ! {
             }
 
             // Render stars
-            for star in &scene.stars {
+            for (star, star_pos) in scene.entities.join((&scene.star_store, &scene.pos_store)) {
                 figure_entries.push(stage::FigureEntry::new(
                     &star_figure,
                     &star_figure.points,
                     &star.transform,
-                    star.pos,
+                    **star_pos,
                     None,
                 ));
             }
