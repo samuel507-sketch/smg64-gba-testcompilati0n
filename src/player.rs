@@ -1,6 +1,6 @@
 use super::*;
 
-const MAX_POINTS: usize = 115;
+// const MAX_POINTS: usize = 115;
 
 #[derive(Copy, Clone, PartialEq)]
 pub struct Goto {
@@ -60,10 +60,6 @@ pub struct Player {
     pub move_dir: Option<Vec2<Fp>>,
     pub crouching: bool,
     pub turn_rate: Fp,
-
-    // Animation
-    pub transform: Transform,
-    pub points: [ModelPoint; MAX_POINTS],
 }
 
 impl Player {
@@ -86,9 +82,6 @@ impl Player {
             move_dir: None,
             crouching: false,
             turn_rate: Fp::zero(),
-
-            transform: Transform::identity(),
-            points: [ModelPoint::from_fixed(Vec3::zero()); MAX_POINTS],
         }
     }
 }
@@ -327,13 +320,19 @@ pub fn tick(scene: &mut Scene, dt: Fp) {
 // #[optimize(size)]
 #[inline(never)]
 pub fn animate(scene: &mut Scene, dt: Fp, config: &Config) {
-    let join = scene
-        .entities
-        .join((&mut *scene.player_store, &mut scene.pos_store));
+    let join = scene.entities.join((
+        &mut *scene.player_store,
+        &scene.pos_store,
+        &mut scene.figure_store,
+    ));
 
-    for (player, pos) in join {
+    for (player, pos, figure) in join {
+        figure.figure_id = config.player_figure;
+
+        figure.shadow = player.floor_z.map(|z| pos.xy().with_z(z));
+
         // Set up model transform
-        player.transform = Transform {
+        figure.transform = Transform {
             mat: vek::row_major::Mat3::identity()
                 .rotated_x(if player.action == Some(Action::Dive) {
                     player.vel.z * Fp::from_f32(0.1)
@@ -393,53 +392,53 @@ pub fn animate(scene: &mut Scene, dt: Fp, config: &Config) {
         player.anim_time += anim_dt;
         player.time_since_footstep += anim_dt;
 
-        let figure = figure::load(config.player_figure);
+        let model = figure::load(config.player_figure);
         let (anim, frame) = match player.action {
-            Some(Action::Jump(0)) => (figure.anims[2], 0),
-            Some(Action::Jump(1)) if player.vel.z < Fp::zero() => (figure.anims[10], 0),
-            Some(Action::Jump(1)) => (figure.anims[7], 0),
-            Some(Action::Jump(_)) if player.vel.z > Fp::from_f32(2.5) => (figure.anims[7], 0),
-            Some(Action::Jump(_)) if player.vel.z > Fp::from_f32(-2.5) => (figure.anims[6], 0),
-            Some(Action::Jump(_)) => (figure.anims[8], 0),
-            Some(Action::LongJump) => (figure.anims[4], 0),
-            Some(Action::WallJump) => (figure.anims[10], 0),
-            Some(Action::Dive) => (figure.anims[5], 0),
-            Some(Action::FlipJump) => (figure.anims[6], 0),
-            Some(Action::BackFlip) if player.vel.z > Fp::from_f32(2.0) => (figure.anims[6], 0),
-            Some(Action::BackFlip) => (figure.anims[8], 0),
-            Some(Action::WallSlide) => (figure.anims[9], 0),
-            Some(Action::GroundPound(tick)) if tick < GROUND_POUND_FREEZE => (figure.anims[6], 0),
-            Some(Action::GroundPound(_)) => (figure.anims[11], 0),
+            Some(Action::Jump(0)) => (model.anims[2], 0),
+            Some(Action::Jump(1)) if player.vel.z < Fp::zero() => (model.anims[10], 0),
+            Some(Action::Jump(1)) => (model.anims[7], 0),
+            Some(Action::Jump(_)) if player.vel.z > Fp::from_f32(2.5) => (model.anims[7], 0),
+            Some(Action::Jump(_)) if player.vel.z > Fp::from_f32(-2.5) => (model.anims[6], 0),
+            Some(Action::Jump(_)) => (model.anims[8], 0),
+            Some(Action::LongJump) => (model.anims[4], 0),
+            Some(Action::WallJump) => (model.anims[10], 0),
+            Some(Action::Dive) => (model.anims[5], 0),
+            Some(Action::FlipJump) => (model.anims[6], 0),
+            Some(Action::BackFlip) if player.vel.z > Fp::from_f32(2.0) => (model.anims[6], 0),
+            Some(Action::BackFlip) => (model.anims[8], 0),
+            Some(Action::WallSlide) => (model.anims[9], 0),
+            Some(Action::GroundPound(tick)) if tick < GROUND_POUND_FREEZE => (model.anims[6], 0),
+            Some(Action::GroundPound(_)) => (model.anims[11], 0),
             Some(Action::Goto(tick, GotoKind::Door, _)) if tick < Fp::from_f32(0.3) => {
-                (figure.anims[13], 0)
+                (model.anims[13], 0)
             }
             Some(Action::Goto(tick, GotoKind::Door, _)) if tick < Fp::from_f32(0.8) => {
-                (figure.anims[13], 1)
+                (model.anims[13], 1)
             }
             Some(Action::Goto(tick, GotoKind::Door, _)) if tick < Fp::from_f32(1.2) => {
-                (figure.anims[1], 0)
+                (model.anims[1], 0)
             }
             Some(Action::Goto(tick, GotoKind::Door, _)) if tick < Fp::from_f32(1.35) => {
-                (figure.anims[1], 1)
+                (model.anims[1], 1)
             }
             Some(Action::Goto(tick, GotoKind::Door, _)) if tick < Fp::from_f32(1.5) => {
-                (figure.anims[1], 2)
+                (model.anims[1], 2)
             }
-            Some(Action::Goto(tick, GotoKind::Door, _)) => (figure.anims[1], 1),
-            Some(Action::Goto(tick, GotoKind::Death, _)) => (figure.anims[14], 0),
+            Some(Action::Goto(tick, GotoKind::Door, _)) => (model.anims[1], 1),
+            Some(Action::Goto(tick, GotoKind::Death, _)) => (model.anims[14], 0),
             Some(Action::Goto(tick, GotoKind::Star, _)) => {
-                (figure.anims[15], (tick * Fp::from_f32(3.5)).int().min(3))
+                (model.anims[15], (tick * Fp::from_f32(3.5)).int().min(3))
             }
             None if player.on_ground => {
                 if player.crouching {
-                    (figure.anims[3], 0)
+                    (model.anims[3], 0)
                 } else if player.vel.magnitude_squared() > Fp::from_f32(0.1) {
                     if player
                         .move_dir
                         .map_or(false, |md| md.dot(player.vel.xy()) < Fp::zero())
                         && false
                     {
-                        (figure.anims[12], 0)
+                        (model.anims[12], 0)
                     } else {
                         if player.time_since_footstep > Fp::from_f32(0.27) {
                             if let Some(sound) =
@@ -453,23 +452,35 @@ pub fn animate(scene: &mut Scene, dt: Fp, config: &Config) {
                         }
 
                         (
-                            figure.anims[1],
+                            model.anims[1],
                             ((player.anim_time * Fp::from_f32(7.0)).int() % 4 - 2).abs(),
                         )
                     }
                 } else {
-                    (figure.anims[0], 0)
+                    (model.anims[0], 0)
                 }
             }
-            None => (figure.anims[10], 0),
+            None => (model.anims[10], 0),
         };
         let blend = Fp::from_f32(0.000001f32.powf(dt.to_f32()));
-        let point_range = figure.keyframes[anim.0 as usize + frame as usize];
-        for i in 0..figure.points.len() / (figure.keyframes.len() + 1) {
-            let new_point = figure.points[point_range.0 as usize + i];
-            player.points[i] = ModelPoint::from_fixed(
-                new_point.pos_fixed()
-                    + (player.points[i].pos_fixed() - new_point.pos_fixed()) * blend,
+        let point_range = model.keyframes[anim.0 as usize + frame as usize];
+        let points_to_animate = model.points.len() / (model.keyframes.len() + 1);
+
+        // Make sure we have space for animating points
+        let points = if let Some(points) = &mut figure.points
+            && points.len() == points_to_animate
+        {
+            points
+        } else {
+            figure.points.insert(
+                vec![ModelPoint::from_fixed(Vec3::zero()); points_to_animate].into_boxed_slice(),
+            )
+        };
+
+        for i in 0..points_to_animate {
+            let new_point = model.points[point_range.0 as usize + i];
+            points[i] = ModelPoint::from_fixed(
+                new_point.pos_fixed() + (points[i].pos_fixed() - new_point.pos_fixed()) * blend,
             );
         }
     }

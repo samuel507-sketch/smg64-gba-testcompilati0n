@@ -1,3 +1,5 @@
+//! Quite frankly, this whole file is questionable. Ah well.
+
 use super::*;
 
 use alloc::alloc::{GlobalAlloc, Layout};
@@ -13,6 +15,7 @@ unsafe impl Send for Allocator {}
 unsafe impl Sync for Allocator {}
 
 unsafe impl GlobalAlloc for Allocator {
+    #[inline]
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         self.0
             .get_mut_unchecked()
@@ -20,6 +23,7 @@ unsafe impl GlobalAlloc for Allocator {
             .unwrap()
             .as_ptr()
     }
+    #[inline]
     unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
         self.0
             .get_mut_unchecked()
