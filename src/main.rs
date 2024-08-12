@@ -52,11 +52,11 @@ use crate::{
 };
 use common::{
     math::{recip, recip_clamped, view_clip, Edge, Fp, Plane, Transform, Vertex},
-    AxisElem, Background, Figure, ModelPoint, ModelTri, ModelVert, OrderedAxes, Sound, Stage,
+    AxisElem, Background, FigureModel, ModelPoint, ModelTri, ModelVert, OrderedAxes, Sound, Stage,
     Texture,
 };
 
-use alloc::boxed::Box;
+use alloc::{boxed::Box, vec, vec::Vec};
 use arrayvec::ArrayVec;
 use core::{
     cell::UnsafeCell,
@@ -302,51 +302,25 @@ extern "C" fn main() -> ! {
                 black_box(());
             }
 
-            let player_figure = figure::load(config.player_figure);
-            let door_figure = figure::load(FigureId::Door);
-            let star_figure = figure::load(FigureId::Star);
+            let player_model = figure::load(config.player_figure);
+            let door_model = figure::load(FigureId::Door);
+            let star_model = figure::load(FigureId::Star);
 
             let mut figure_entries = ArrayVec::<_, 8>::new();
             let mut billboard_entries = ArrayVec::<_, 8>::new();
 
-            // Render player
-            for (player, pos) in scene
-                .entities
-                .join((&*scene.player_store, &scene.pos_store))
-            {
+            // Render figures
+            for (pos, figure) in scene.entities.join((&scene.pos_store, &scene.figure_store)) {
                 figure_entries.push(stage::FigureEntry::new(
-                    &player_figure,
-                    &player.points,
-                    &player.transform,
+                    figure.figure_id,
+                    // If the figure has been animated, use the animated points. Otherwise, the default model points
+                    figure
+                        .points
+                        .as_deref()
+                        .unwrap_or_else(|| figure::load(figure.figure_id).points),
+                    &figure.transform,
                     **pos,
-                    player.floor_z.map(|z| pos.xy().with_z(z)),
-                ));
-            }
-
-            // Render doors
-            for door in scene.entities.join(&scene.door_store) {
-                figure_entries.push(stage::FigureEntry::new(
-                    &door_figure,
-                    &door_figure.points,
-                    &door.transform,
-                    // Don't use the door origin, use an offset position somewhere in the middle of the door
-                    door.transform.transform(Vec3::new(
-                        Fp::from_f32(-5.0),
-                        Fp::zero(),
-                        Fp::from_f32(10.0),
-                    )),
-                    None,
-                ));
-            }
-
-            // Render stars
-            for (star, star_pos) in scene.entities.join((&scene.star_store, &scene.pos_store)) {
-                figure_entries.push(stage::FigureEntry::new(
-                    &star_figure,
-                    &star_figure.points,
-                    &star.transform,
-                    **star_pos,
-                    None,
+                    figure.shadow,
                 ));
             }
 
@@ -368,31 +342,6 @@ extern "C" fn main() -> ! {
                 &config,
                 &metrics,
             );
-
-            if false {
-                for (i, id) in [FigureId::Goomba, FigureId::Toad, FigureId::Koopa]
-                    .into_iter()
-                    .enumerate()
-                {
-                    let figure = figure::load(id);
-                    figure::render(
-                        &figure,
-                        &figure.points,
-                        &Transform::identity()
-                            .with_offset(Vec3::unit_x() * Fp::from_i32(i as i32 * 1))
-                            .with_offset(Vec3::unit_z() * Fp::from_i32(3))
-                            .with_scale(Vec3::new(
-                                Fp::from_f32(0.075),
-                                Fp::from_f32(0.075),
-                                Fp::from_f32(0.07),
-                            )),
-                        &cam_output,
-                        fb,
-                        &config,
-                        &metrics,
-                    );
-                }
-            }
 
             // Select graphics mode, then flip the display buffer
             DISPCNT.write(

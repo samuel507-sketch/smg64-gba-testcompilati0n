@@ -66,7 +66,7 @@ impl core::ops::Deref for StageState {
 }
 
 pub struct FigureEntry<'a> {
-    pub figure: &'a Figure<'static>,
+    pub figure_id: FigureId,
     pub points: &'a [ModelPoint],
     pub transform: &'a Transform,
     pub pos: Vec3<Fp>,
@@ -76,14 +76,14 @@ pub struct FigureEntry<'a> {
 
 impl<'a> FigureEntry<'a> {
     pub fn new(
-        figure: &'a Figure<'static>,
+        figure_id: FigureId,
         points: &'a [ModelPoint],
         transform: &'a Transform,
         pos: Vec3<Fp>,
         shadow: Option<Vec3<Fp>>,
     ) -> Self {
         Self {
-            figure,
+            figure_id,
             points,
             transform,
             pos,
@@ -468,7 +468,7 @@ pub fn render(
                 );
             }
             figure::render(
-                figure.figure,
+                &figure::load(figure.figure_id),
                 figure.points,
                 figure.transform,
                 cam_output,

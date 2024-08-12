@@ -257,8 +257,8 @@ pub mod figures {
             unsafe impl bytemuck::Pod for $name {}
 
             impl $name {
-                pub fn as_figure(&self) -> Figure<'_> {
-                    Figure {
+                pub fn as_figure_model(&self) -> FigureModel<'_> {
+                    FigureModel {
                         points: &self.points[..],
                         keyframes: &self.keyframes[..],
                         anims: &self.anims[..],
@@ -345,7 +345,7 @@ pub mod figures {
     );
 }
 
-pub struct Figure<'a> {
+pub struct FigureModel<'a> {
     pub points: &'a [ModelPoint],
     // Indexes into `points`
     pub keyframes: &'a [(u32, u32)],

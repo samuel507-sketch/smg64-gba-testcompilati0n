@@ -4,12 +4,13 @@ use player::Goto;
 const MAX_ENTITIES: usize = 64;
 
 pub struct Scene {
-    pub camera: &'static mut Camera,
     pub stage: StageState,
     pub stage_id: StageId,
-    pub pending_goto: Option<player::Goto>,
 
+    // Singletons
+    pub camera: &'static mut Camera,
     pub player_id: Option<Id<Entity>>,
+    pub pending_goto: Option<player::Goto>,
 
     // ECS
     pub entities: &'static mut ecs::Entities<Entity, 32>,
@@ -17,6 +18,7 @@ pub struct Scene {
     pub player_store: &'static mut ecs::Store<Player, 1>,
     pub door_store: ecs::Store<Door, 8>,
     pub star_store: ecs::Store<Star, 4>,
+    pub figure_store: ecs::Store<Figure, 32>,
 }
 
 unsafe impl Send for Scene {}
@@ -30,16 +32,15 @@ impl Scene {
         #[link_section = ".ewram"]
         static SCENE: GlobalState<Option<Scene>> = GlobalState::new(None);
         let mut this = SCENE.get_mut_unchecked().insert(Self {
+            stage: stage::load(stage_id),
+            stage_id,
             camera: {
                 #[link_section = ".iwram"]
                 static CAMERA: GlobalState<Option<Camera>> = GlobalState::new(None);
                 CAMERA.get_mut_unchecked().insert(Camera::new(Vec3::zero()))
             },
-            stage: stage::load(stage_id),
-            stage_id,
-            pending_goto: None,
-
             player_id: None,
+            pending_goto: None,
             entities: {
                 #[link_section = ".iwram"]
                 static ENTITIES: GlobalState<Option<ecs::Entities<Entity, 32>>> =
@@ -55,6 +56,7 @@ impl Scene {
             },
             door_store: Default::default(),
             star_store: Default::default(),
+            figure_store: Default::default(),
         });
 
         this.change(stage_id);
@@ -96,6 +98,7 @@ impl Scene {
                 .create()
                 .with(&mut *self.player_store, player)
                 .with(&mut self.pos_store, Pos(self.stage.start_pos))
+                .with(&mut self.figure_store, Figure::new(FigureId::Mario))
                 .finish(),
         );
 
@@ -118,6 +121,7 @@ impl Scene {
                         },
                     )
                     .with(&mut self.pos_store, Pos(pos))
+                    .with(&mut self.figure_store, Figure::new(FigureId::Door))
                     .finish();
                 let pos = Vec3::new(-0.57, -4.1, 3.06).map(Fp::from_f32);
                 self.entities
@@ -132,6 +136,7 @@ impl Scene {
                         },
                     )
                     .with(&mut self.pos_store, Pos(pos))
+                    .with(&mut self.figure_store, Figure::new(FigureId::Door))
                     .finish();
 
                 None
@@ -156,6 +161,7 @@ impl Scene {
                         },
                     )
                     .with(&mut self.pos_store, Pos(pos))
+                    .with(&mut self.figure_store, Figure::new(FigureId::Door))
                     .finish();
                 let pos = Vec3::new(3.32, 8.2, 0.0).map(Fp::from_f32);
                 self.entities
@@ -170,6 +176,7 @@ impl Scene {
                         },
                     )
                     .with(&mut self.pos_store, Pos(pos))
+                    .with(&mut self.figure_store, Figure::new(FigureId::Door))
                     .finish();
 
                 let goto = Goto {
@@ -193,6 +200,7 @@ impl Scene {
                         &mut self.pos_store,
                         Pos(Vec3::new(11.68, -3.27, 0.78).map(Fp::from_f32)),
                     )
+                    .with(&mut self.figure_store, Figure::new(FigureId::Door))
                     .finish();
 
                 let goto = Goto {
@@ -216,6 +224,7 @@ impl Scene {
                         &mut self.pos_store,
                         Pos(Vec3::new(8.48, -3.9, 0.0).map(Fp::from_f32)),
                     )
+                    .with(&mut self.figure_store, Figure::new(FigureId::Door))
                     .finish();
 
                 let goto = Goto {
@@ -239,6 +248,7 @@ impl Scene {
                         &mut self.pos_store,
                         Pos(Vec3::new(-3.9, -0.6, 0.78).map(Fp::from_f32)),
                     )
+                    .with(&mut self.figure_store, Figure::new(FigureId::Door))
                     .finish();
 
                 self.entities
@@ -262,6 +272,7 @@ impl Scene {
                         &mut self.pos_store,
                         Pos(Vec3::new(0.6, 0.0, 0.65).map(Fp::from_f32)),
                     )
+                    .with(&mut self.figure_store, Figure::new(FigureId::Star))
                     .finish();
 
                 Some(SoundId::CastleBg)
@@ -284,6 +295,7 @@ impl Scene {
                         &mut self.pos_store,
                         Pos(Vec3::new(-11.60, -18.0, 17.0).map(Fp::from_f32)),
                     )
+                    .with(&mut self.figure_store, Figure::new(FigureId::Star))
                     .finish();
 
                 Some(SoundId::BobBg)
@@ -358,7 +370,11 @@ impl Scene {
                 }
             }
 
-            for (door, door_pos) in self.entities.join((&mut self.door_store, &self.pos_store)) {
+            for (door, door_pos, door_figure) in self.entities.join((
+                &mut self.door_store,
+                &self.pos_store,
+                &mut self.figure_store,
+            )) {
                 if let Some(open_timer) = &mut door.open_timer {
                     *open_timer = *open_timer + dt;
                     door.regen_transform = true;
@@ -372,7 +388,7 @@ impl Scene {
                     } else {
                         Fp::zero()
                     };
-                    door.transform = Transform::identity()
+                    door_figure.transform = Transform::identity()
                         .with_offset(**door_pos)
                         .with_scale(Vec3::new(
                             if door.flip { -Fp::one() } else { Fp::one() },
@@ -385,9 +401,13 @@ impl Scene {
                 }
             }
 
-            for (star, star_pos) in self.entities.join((&mut self.star_store, &self.pos_store)) {
+            for (star, star_pos, star_figure) in self.entities.join((
+                &mut self.star_store,
+                &self.pos_store,
+                &mut self.figure_store,
+            )) {
                 star.ori += dt * Fp::from_i32(4);
-                star.transform = Transform::identity()
+                star_figure.transform = Transform::identity()
                     .with_offset(**star_pos)
                     .with_rotation_z(star.ori)
                     .with_scale(Vec3::broadcast(Fp::from_f32(0.065)));
@@ -496,11 +516,32 @@ impl Scene {
     }
 }
 
+pub struct Figure {
+    // Used for bin sorting
+    pub next: Option<Id<Figure>>,
+
+    pub transform: Transform,
+    pub figure_id: FigureId,
+    pub shadow: Option<Vec3<Fp>>,
+    pub points: Option<Box<[ModelPoint]>>,
+}
+
+impl Figure {
+    pub fn new(figure_id: FigureId) -> Self {
+        Self {
+            next: None,
+            transform: Transform::identity(),
+            figure_id,
+            shadow: None,
+            points: None,
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct Door {
     pub ori: Fp,
     pub regen_transform: bool,
-    pub transform: Transform,
     pub flip: bool,
     pub goto: Option<Goto>,
     pub open_timer: Option<Fp>,
@@ -509,7 +550,6 @@ pub struct Door {
 #[derive(Default)]
 pub struct Star {
     pub ori: Fp,
-    pub transform: Transform,
     pub goto: Option<Goto>,
 }
 
@@ -520,6 +560,7 @@ crate::make_entity! {
         player: Player,
         door: Door,
         star: Star,
+        figure: Figure,
     }
 }
 

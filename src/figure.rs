@@ -13,46 +13,46 @@ pub enum FigureId {
     Peach,
 }
 
-pub fn load(id: FigureId) -> Figure<'static> {
+pub fn load(id: FigureId) -> FigureModel<'static> {
     #[repr(align(4))]
     struct Align<T>(T);
 
     match id {
         FigureId::Mario => {
             static DATA: Align<[u8; 76364]> = Align(*include_bytes!("../processed/mario.data"));
-            bytemuck::from_bytes::<common::figures::Mario>(&DATA.0[..]).as_figure()
+            bytemuck::from_bytes::<common::figures::Mario>(&DATA.0[..]).as_figure_model()
         }
         FigureId::Goomba => {
             static DATA: Align<[u8; 12108]> = Align(*include_bytes!("../processed/goomba.data"));
-            bytemuck::from_bytes::<common::figures::Goomba>(&DATA.0[..]).as_figure()
+            bytemuck::from_bytes::<common::figures::Goomba>(&DATA.0[..]).as_figure_model()
         }
         FigureId::Toad => {
             static DATA: Align<[u8; 27352]> = Align(*include_bytes!("../processed/toad.data"));
-            bytemuck::from_bytes::<common::figures::Toad>(&DATA.0[..]).as_figure()
+            bytemuck::from_bytes::<common::figures::Toad>(&DATA.0[..]).as_figure_model()
         }
         FigureId::Koopa => {
             static DATA: Align<[u8; 34324]> = Align(*include_bytes!("../processed/koopa.data"));
-            bytemuck::from_bytes::<common::figures::Koopa>(&DATA.0[..]).as_figure()
+            bytemuck::from_bytes::<common::figures::Koopa>(&DATA.0[..]).as_figure_model()
         }
         FigureId::Larry => {
             static DATA: Align<[u8; 41336]> = Align(*include_bytes!("../processed/larry.data"));
-            bytemuck::from_bytes::<common::figures::Larry>(&DATA.0[..]).as_figure()
+            bytemuck::from_bytes::<common::figures::Larry>(&DATA.0[..]).as_figure_model()
         }
         FigureId::Door => {
             static DATA: Align<[u8; 15604]> = Align(*include_bytes!("../processed/door.data"));
-            bytemuck::from_bytes::<common::figures::Door>(&DATA.0[..]).as_figure()
+            bytemuck::from_bytes::<common::figures::Door>(&DATA.0[..]).as_figure_model()
         }
         FigureId::Star => {
             static DATA: Align<[u8; 17776]> = Align(*include_bytes!("../processed/star.data"));
-            bytemuck::from_bytes::<common::figures::Star>(&DATA.0[..]).as_figure()
+            bytemuck::from_bytes::<common::figures::Star>(&DATA.0[..]).as_figure_model()
         }
         FigureId::Yoshi => {
             static DATA: Align<[u8; 42012]> = Align(*include_bytes!("../processed/yoshi.data"));
-            bytemuck::from_bytes::<common::figures::Yoshi>(&DATA.0[..]).as_figure()
+            bytemuck::from_bytes::<common::figures::Yoshi>(&DATA.0[..]).as_figure_model()
         }
         FigureId::Peach => {
             static DATA: Align<[u8; 63136]> = Align(*include_bytes!("../processed/peach.data"));
-            bytemuck::from_bytes::<common::figures::Peach>(&DATA.0[..]).as_figure()
+            bytemuck::from_bytes::<common::figures::Peach>(&DATA.0[..]).as_figure_model()
         }
     }
 }
@@ -60,7 +60,7 @@ pub fn load(id: FigureId) -> Figure<'static> {
 #[link_section = ".fast_text"]
 #[optimize(size)]
 pub fn render(
-    figure: &Figure<'static>,
+    model: &FigureModel<'static>,
     figure_points: &[ModelPoint],
     figure_transform: &Transform,
     cam_output: &CameraOutput,
@@ -68,11 +68,11 @@ pub fn render(
     config: &Config,
     metrics: &Metrics,
 ) {
-    let (axis, _) = util::closest_axis_figure(&figure.axes, cam_output, &figure_transform);
+    let (axis, _) = util::closest_axis_figure(&model.axes, cam_output, &figure_transform);
 
     let transform = figure_transform.apply(&cam_output.to_screen);
 
-    let textures = Textures::new(&figure.textures);
+    let textures = Textures::new(&model.textures);
 
     struct PointBuf {
         entries: [(Vec3<Fp>, u8); MAX_POINTS],
@@ -85,10 +85,10 @@ pub fn render(
     });
     let points = unsafe { POINTS.get_mut_unchecked() };
 
-    metrics.input_points.count(figure.points.len());
+    metrics.input_points.count(model.points.len());
 
     #[cfg(any(debug_assetions, not(feature = "gotta_go_fast")))]
-    assert!(figure_points.len() < MAX_POINTS, "{}", figure.points.len());
+    assert!(figure_points.len() < MAX_POINTS, "{}", model.points.len());
 
     // Transform
     {
@@ -108,7 +108,7 @@ pub fn render(
 
     let mut tri_fetch_start = metrics.tri_fetch_timer.start();
     for e in axis {
-        let tri = unsafe { &figure.tris.get_unchecked(e.tri_idx as usize) };
+        let tri = unsafe { &model.tris.get_unchecked(e.tri_idx as usize) };
 
         let (a, a_clip) = *index(&points.entries, tri.a.point as usize);
         let (b, b_clip) = *index(&points.entries, tri.c.point as usize);
