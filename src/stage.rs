@@ -65,34 +65,6 @@ impl core::ops::Deref for StageState {
     }
 }
 
-pub struct FigureEntry<'a> {
-    pub figure_id: FigureId,
-    pub points: &'a [ModelPoint],
-    pub transform: &'a Transform,
-    pub pos: Vec3<Fp>,
-    pub shadow: Option<Vec3<Fp>>,
-    pub next: u16,
-}
-
-impl<'a> FigureEntry<'a> {
-    pub fn new(
-        figure_id: FigureId,
-        points: &'a [ModelPoint],
-        transform: &'a Transform,
-        pos: Vec3<Fp>,
-        shadow: Option<Vec3<Fp>>,
-    ) -> Self {
-        Self {
-            figure_id,
-            points,
-            transform,
-            pos,
-            shadow,
-            next: BIN_END,
-        }
-    }
-}
-
 pub struct BillboardEntry<'a> {
     pub texture: &'a Texture,
     pub pos: Vec3<Fp>,
@@ -105,16 +77,15 @@ const BIN_END: u16 = 0xFFFF;
 // #[optimize(size)]
 #[inline(never)]
 pub fn render(
-    stage: &Stage<'static>,
-    textures: Textures<'_>,
-    cam_output: &CameraOutput,
-    figures: &mut [FigureEntry],
+    scene: &mut Scene,
     billboards: &mut [BillboardEntry],
     fb: Fb,
     config: &Config,
     metrics: &Metrics,
 ) {
-    let (axis, _, axis_test) = util::closest_axis(&stage.axes, cam_output);
+    let cam_output = scene.camera.to_output();
+
+    let (axis, _, axis_test) = util::closest_axis(&scene.stage.axes, &cam_output);
 
     #[derive(Copy, Clone)]
     pub struct GeneratedTri {
@@ -155,7 +126,7 @@ pub fn render(
         // (triangle index, next_bin_idx)
         tris: [(GeneratedTri, u16); MAX_TRIS],
         // (tri_idx, figure_idx, billboard_idx)
-        sorted_bins: [(u16, u16, u16); BIN_COUNT],
+        sorted_bins: [(u16, Option<Id<Figure>>, u16); BIN_COUNT],
     }
 
     const MAX_POINTS: usize = 1536;
@@ -167,7 +138,7 @@ pub fn render(
     static POINTS: GlobalState<PointBuf> = GlobalState::new(PointBuf {
         entries: [(Vec3::new(Fp::zero(), Fp::zero(), Fp::zero()), 0); MAX_POINTS],
         tris: [(GeneratedTri::zero(), 0); MAX_TRIS],
-        sorted_bins: [(BIN_END, BIN_END, BIN_END); BIN_COUNT],
+        sorted_bins: [(BIN_END, None, BIN_END); BIN_COUNT],
     });
     let points = unsafe { POINTS.get_mut_unchecked() };
 
@@ -180,10 +151,10 @@ pub fn render(
             continue;
         }
 
-        let tri = unsafe { &stage.tris.get_unchecked(e.tri_idx as usize) };
+        let tri = unsafe { &scene.stage.tris.get_unchecked(e.tri_idx as usize) };
 
         // Cull the triangle if we're behind it
-        let a = index(&stage.points, tri.a.point as usize).pos_fixed();
+        let a = index(&scene.stage.points, tri.a.point as usize).pos_fixed();
         if (a - cam_output.camera.pos).dot(tri.norm_fixed()) > Fp::zero() {
             metrics.backface_culls.count(1);
             continue;
@@ -192,8 +163,8 @@ pub fn render(
         // Cull the triangle if we're out of range
         if let Some(vd) = config.view_distance {
             let (b, c) = (
-                index(&stage.points, tri.b.point as usize).pos_fixed(),
-                index(&stage.points, tri.c.point as usize).pos_fixed(),
+                index(&scene.stage.points, tri.b.point as usize).pos_fixed(),
+                index(&scene.stage.points, tri.c.point as usize).pos_fixed(),
             );
 
             let in_range = |vd: i32, p: Vec3<Fp>| {
@@ -226,14 +197,14 @@ pub fn render(
     }
     metrics.cull_timer.stop(cull_start);
 
-    metrics.input_points.count(stage.points.len());
+    metrics.input_points.count(scene.stage.points.len());
 
     // Transform vertices to screen space
     let transform_start = metrics.transform_timer.start();
-    for point_idx in 0..stage.points.len() {
+    for point_idx in 0..scene.stage.points.len() {
         // Transform vertices to screen space, compute clip code
         if index(&points.entries, point_idx).1 == IS_ACTIVE {
-            let pos = index(&stage.points, point_idx).pos_fixed();
+            let pos = index(&scene.stage.points, point_idx).pos_fixed();
             unsafe {
                 cam_output
                     .to_screen
@@ -249,11 +220,11 @@ pub fn render(
     let z_to_index = |z: Fp| (z.shl(2).int() as usize).clamp(0, BIN_COUNT);
 
     let sort_start = metrics.sort_timer.start();
-    points.sorted_bins.fill((BIN_END, BIN_END, BIN_END));
+    points.sorted_bins.fill((BIN_END, None, BIN_END));
 
     // Sort stage triangles into depth bins
     // Also, subdivide triangles if required
-    let mut max_point = stage.points.len();
+    let mut max_point = scene.stage.points.len();
     let mut p = 0;
     let mut cycle = 0;
     while p < max_tri {
@@ -365,17 +336,19 @@ pub fn render(
     }
 
     // Sort figures into depth bins
-    for i in 0..figures.len() {
-        let wpos = index(figures, i).pos;
-
+    for (pos, figure, figure_id) in scene.entities.join((
+        &scene.pos_store,
+        &mut scene.figure_store,
+        ecs::Ids::<Figure>::new(),
+    )) {
         // Cull the figure if we're out of range
         if let Some(vd) = config.view_distance {
-            if wpos.xy().distance_squared(cam_output.camera.pos.xy()) >= Fp::from_i32(vd.pow(2)) {
+            if pos.xy().distance_squared(cam_output.camera.pos.xy()) >= Fp::from_i32(vd.pow(2)) {
                 continue;
             }
         }
 
-        let (view_pos, clip) = cam_output.to_screen.transform_with_clip(wpos);
+        let (view_pos, clip) = cam_output.to_screen.transform_with_clip(**pos);
         // Skip figures outside of the view frustum
         // TODO: Take figure size into account!
         if clip != 0 {
@@ -384,15 +357,14 @@ pub fn render(
         let z = z_to_index(view_pos.z);
 
         unsafe {
-            let figure = figures.get_unchecked_mut(i);
             match points.sorted_bins.get_unchecked_mut(z) {
-                (_, s, _) if *s == BIN_END => {
-                    *s = i as u16;
-                    figure.next = BIN_END;
+                (_, next, _) if *next == None => {
+                    *next = Some(figure_id);
+                    figure.next = None;
                 }
                 (_, next, _) => {
-                    figure.next = *next as u16;
-                    *next = i as u16;
+                    figure.next = *next;
+                    *next = Some(figure_id);
                 }
             }
         }
@@ -439,8 +411,9 @@ pub fn render(
     for (stage_bin, figure_bin, billboard_bin) in points.sorted_bins.iter().rev() {
         // Draw figures from bin
         let mut next = *figure_bin;
-        while next != BIN_END {
-            let figure = index(&figures, next as usize);
+        while let Some(figure_id) = next {
+            // SAFETY: Id<Figure> was generated in this method so much be valid
+            let figure = unsafe { scene.figure_store.get(figure_id) };
             next = figure.next;
 
             metrics.tri_fetch_timer.stop(tri_fetch_start);
@@ -457,7 +430,7 @@ pub fn render(
                     // TODO: Generate clip mask
                     0,
                     Fill::Flat(TextureFill {
-                        textures,
+                        textures: scene.stage.textures,
                         m0: 0,
                         m1: 0,
                         color: color_constants().black as u16,
@@ -467,11 +440,12 @@ pub fn render(
                     &metrics,
                 );
             }
+            let model = figure::load(figure.model_id);
             figure::render(
-                &figure::load(figure.figure_id),
-                figure.points,
-                figure.transform,
-                cam_output,
+                &model,
+                figure.points.as_deref().unwrap_or_else(|| model.points),
+                &figure.transform,
+                &cam_output,
                 fb,
                 config,
                 metrics,
@@ -560,14 +534,14 @@ pub fn render(
                 if tri.color & 0x8000 != 0 {
                     if config.double_hres {
                         Fill::TextureAlphaDouble(TextureFill {
-                            textures,
+                            textures: scene.stage.textures,
                             m0: tri.tex_m0 as usize,
                             m1: tri.tex_m1 as usize,
                             color: tri.color & 0xFF,
                         })
                     } else {
                         Fill::TextureAlpha(TextureFill {
-                            textures,
+                            textures: scene.stage.textures,
                             m0: tri.tex_m0 as usize,
                             m1: tri.tex_m1 as usize,
                             color: tri.color & 0xFF,
@@ -576,14 +550,14 @@ pub fn render(
                 } else {
                     if config.double_hres {
                         Fill::TextureDouble(TextureFill {
-                            textures,
+                            textures: scene.stage.textures,
                             m0: tri.tex_m0 as usize,
                             m1: tri.tex_m1 as usize,
                             color: tri.color & 0xFF,
                         })
                     } else {
                         Fill::Texture(TextureFill {
-                            textures,
+                            textures: scene.stage.textures,
                             m0: tri.tex_m0 as usize,
                             m1: tri.tex_m1 as usize,
                             color: tri.color & 0xFF,
@@ -593,14 +567,14 @@ pub fn render(
             } else {
                 if tri.color & 0x8000 != 0 {
                     Fill::FlatAlpha(TextureFill {
-                        textures,
+                        textures: scene.stage.textures,
                         m0: tri.tex_m0 as usize,
                         m1: tri.tex_m1 as usize,
                         color: tri.color & 0xFF,
                     })
                 } else {
                     Fill::Flat(TextureFill {
-                        textures,
+                        textures: scene.stage.textures,
                         m0: tri.tex_m0 as usize,
                         m1: tri.tex_m1 as usize,
                         color: tri.color & 0xFF,
