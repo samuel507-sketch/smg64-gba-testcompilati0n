@@ -83,6 +83,7 @@ impl Scene {
         self.player_store.clear();
         self.door_store.clear();
         self.star_store.clear();
+        self.figure_store.clear();
 
         // Spawn player
         let mut player = Player::new();
@@ -272,7 +273,7 @@ impl Scene {
                         &mut self.pos_store,
                         Pos(Vec3::new(0.6, 0.0, 0.65).map(Fp::from_f32)),
                     )
-                    .with(&mut self.figure_store, Figure::new(FigureId::Star))
+                    .with(&mut self.figure_store, Figure::new(FigureId::Goomba))
                     .finish();
 
                 Some(SoundId::CastleBg)
