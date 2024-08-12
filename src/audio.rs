@@ -32,6 +32,7 @@ impl FigureId {
     pub fn map_action_sfx(&self, sfx: ActionSfx) -> Option<SoundId> {
         match (self, sfx) {
             // Mario
+            (FigureId::Mario, ActionSfx::Footstep) => Some(SoundId::MarioStepGrass),
             (FigureId::Mario, ActionSfx::LongJump) => Some(SoundId::MarioYahoo),
             (FigureId::Mario, ActionSfx::BackFlip) => Some(SoundId::MarioWah),
             (FigureId::Mario, ActionSfx::Jump(0)) => Some(SoundId::MarioWah),
