@@ -16,6 +16,7 @@ gba = { workspace = true, features = ["on_gba"] }
 micromath.workspace = true
 vek.workspace = true
 arrayvec = { version = "0.7.4", default-features = false }
+linked_list_allocator = { version = "0.10.5", default-features = false }
 
 [profile.dev]
 opt-level = 2

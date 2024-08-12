@@ -9,11 +9,14 @@
     let_chains,
     optimize_attribute,
     maybe_uninit_uninit_array,
-    impl_trait_in_assoc_type
+    impl_trait_in_assoc_type,
+    const_maybe_uninit_uninit_array
 )]
 #![allow(incomplete_features, internal_features)]
 #![no_std]
 #![no_main]
+
+extern crate alloc;
 
 mod audio;
 mod camera;
@@ -22,6 +25,7 @@ mod draw;
 mod ecs;
 mod figure;
 mod gfx;
+mod mem;
 mod menu;
 mod phys;
 mod player;
@@ -52,6 +56,7 @@ use common::{
     Texture,
 };
 
+use alloc::boxed::Box;
 use arrayvec::ArrayVec;
 use core::{
     cell::UnsafeCell,
@@ -127,6 +132,8 @@ fn memory_speedup() {
 #[no_mangle]
 #[instruction_set(arm::t32)]
 extern "C" fn main() -> ! {
+    mem::init();
+
     memory_speedup();
 
     logln!("Starting...");
