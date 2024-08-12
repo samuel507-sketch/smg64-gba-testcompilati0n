@@ -18,6 +18,11 @@ impl<T> Clone for Id<T> {
         *self
     }
 }
+impl<T> PartialEq for Id<T> {
+    fn eq(&self, other: &Self) -> bool {
+        self.0 == other.0
+    }
+}
 
 impl<T> Id<T> {
     fn new(idx: usize) -> Self {
@@ -81,14 +86,14 @@ impl<C, const N: usize> Store<C, N> {
     }
 
     #[inline]
-    unsafe fn get(&self, id: Id<C>) -> &C {
+    pub unsafe fn get(&self, id: Id<C>) -> &C {
         let _ = Self::WITNESS_MASK_LIMIT;
 
         self.comps.get_unchecked(id.idx()).assume_init_ref()
     }
 
     #[inline]
-    unsafe fn get_mut(&mut self, id: Id<C>) -> &mut C {
+    pub unsafe fn get_mut(&mut self, id: Id<C>) -> &mut C {
         let _ = Self::WITNESS_MASK_LIMIT;
 
         self.comps.get_unchecked_mut(id.idx()).assume_init_mut()
@@ -251,6 +256,21 @@ impl<'a, E, C: Component<E>, const N: usize> Joinable<E> for &'a Store<C, N> {
     type Item = &'a C;
     unsafe fn fetch(&mut self, entity: &E) -> Option<Self::Item> {
         Some(self.get(C::get_id(entity)?))
+    }
+}
+
+pub struct Ids<C>(PhantomData<C>);
+
+impl<C> Ids<C> {
+    pub fn new() -> Self {
+        Self(PhantomData)
+    }
+}
+
+impl<C: Component<E>, E> Joinable<E> for Ids<C> {
+    type Item = Id<C>;
+    unsafe fn fetch(&mut self, entity: &E) -> Option<Self::Item> {
+        C::get_id(entity)
     }
 }
 

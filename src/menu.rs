@@ -145,11 +145,11 @@ impl Menu {
         }
 
         if keys_change.select() {
-            config.player_figure = match config.player_figure {
-                FigureId::Mario => FigureId::Larry,
-                FigureId::Larry => FigureId::Yoshi,
-                FigureId::Yoshi => FigureId::Peach,
-                _ => FigureId::Mario,
+            config.player_model = match config.player_model {
+                FigureModelId::Mario => FigureModelId::Larry,
+                FigureModelId::Larry => FigureModelId::Yoshi,
+                FigureModelId::Yoshi => FigureModelId::Peach,
+                _ => FigureModelId::Mario,
             };
         }
 

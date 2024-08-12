@@ -327,7 +327,7 @@ pub fn animate(scene: &mut Scene, dt: Fp, config: &Config) {
     ));
 
     for (player, pos, figure) in join {
-        figure.figure_id = config.player_figure;
+        figure.model_id = config.player_model;
 
         figure.shadow = player.floor_z.map(|z| pos.xy().with_z(z));
 
@@ -392,7 +392,7 @@ pub fn animate(scene: &mut Scene, dt: Fp, config: &Config) {
         player.anim_time += anim_dt;
         player.time_since_footstep += anim_dt;
 
-        let model = figure::load(config.player_figure);
+        let model = figure::load(figure.model_id);
         let (anim, frame) = match player.action {
             Some(Action::Jump(0)) => (model.anims[2], 0),
             Some(Action::Jump(1)) if player.vel.z < Fp::zero() => (model.anims[10], 0),
@@ -441,8 +441,7 @@ pub fn animate(scene: &mut Scene, dt: Fp, config: &Config) {
                         (model.anims[12], 0)
                     } else {
                         if player.time_since_footstep > Fp::from_f32(0.27) {
-                            if let Some(sound) =
-                                config.player_figure.map_action_sfx(ActionSfx::Footstep)
+                            if let Some(sound) = figure.model_id.map_action_sfx(ActionSfx::Footstep)
                             {
                                 unsafe {
                                     Audio::global().play_sfx(sound);
@@ -488,18 +487,14 @@ pub fn animate(scene: &mut Scene, dt: Fp, config: &Config) {
 
 // #[optimize(size)]
 #[inline(never)]
-pub fn handle_input(
-    scene: &mut Scene,
-    dt: Fp,
-    keys: KeyInput,
-    keys_change: KeyInput,
-    config: &Config,
-) {
-    let join = scene
-        .entities
-        .join((&mut *scene.player_store, &mut scene.pos_store));
+pub fn handle_input(scene: &mut Scene, dt: Fp, keys: KeyInput, keys_change: KeyInput) {
+    let join = scene.entities.join((
+        &mut *scene.player_store,
+        &mut scene.pos_store,
+        &scene.figure_store,
+    ));
 
-    for (player, pos) in join {
+    for (player, pos, figure) in join {
         // Reorient camera
         if keys_change.b() {
             use vek::num_traits::Float;
@@ -526,7 +521,7 @@ pub fn handle_input(
                 if vel_xy_sq > Fp::from_f32(0.1) {
                     player.vel = (player.vel.xy().normalized() * Fp::from_f32(8.0))
                         .with_z(Fp::from_f32(2.5));
-                    if let Some(sound) = config.player_figure.map_action_sfx(ActionSfx::LongJump) {
+                    if let Some(sound) = figure.model_id.map_action_sfx(ActionSfx::LongJump) {
                         unsafe {
                             Audio::global().play_sfx(sound);
                         }
@@ -539,7 +534,7 @@ pub fn handle_input(
                         * Fp::from_f32(-1.5))
                     .with_z(Fp::from_f32(6.5));
                     player.anim_time = Fp::zero();
-                    if let Some(sound) = config.player_figure.map_action_sfx(ActionSfx::BackFlip) {
+                    if let Some(sound) = figure.model_id.map_action_sfx(ActionSfx::BackFlip) {
                         unsafe {
                             Audio::global().play_sfx(sound);
                         }
@@ -569,10 +564,7 @@ pub fn handle_input(
                 player.vel.z = Fp::from_f32(z_vel);
                 player.anim_time = Fp::zero();
 
-                if let Some(sound) = config
-                    .player_figure
-                    .map_action_sfx(ActionSfx::Jump(jump_id))
-                {
+                if let Some(sound) = figure.model_id.map_action_sfx(ActionSfx::Jump(jump_id)) {
                     unsafe {
                         Audio::global().play_sfx(sound);
                     }
@@ -594,7 +586,7 @@ pub fn handle_input(
         {
             player.vel += wall_norm.normalized() * Fp::from_f32(5.0);
             player.vel.z = Fp::from_f32(5.0);
-            if let Some(sound) = config.player_figure.map_action_sfx(ActionSfx::WallJump) {
+            if let Some(sound) = figure.model_id.map_action_sfx(ActionSfx::WallJump) {
                 unsafe {
                     Audio::global().play_sfx(sound);
                 }
@@ -622,7 +614,7 @@ pub fn handle_input(
             player.vel =
                 (player.vel.xy().normalized() * Fp::from_f32(6.5)).with_z(Fp::from_f32(3.25));
 
-            if let Some(sound) = config.player_figure.map_action_sfx(ActionSfx::Dive) {
+            if let Some(sound) = figure.model_id.map_action_sfx(ActionSfx::Dive) {
                 unsafe {
                     Audio::global().play_sfx(sound);
                 }

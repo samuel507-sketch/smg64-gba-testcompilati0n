@@ -1,8 +1,6 @@
 use super::*;
 use player::Goto;
 
-const MAX_ENTITIES: usize = 64;
-
 pub struct Scene {
     pub stage: StageState,
     pub stage_id: StageId,
@@ -99,7 +97,7 @@ impl Scene {
                 .create()
                 .with(&mut *self.player_store, player)
                 .with(&mut self.pos_store, Pos(self.stage.start_pos))
-                .with(&mut self.figure_store, Figure::new(FigureId::Mario))
+                .with(&mut self.figure_store, Figure::new(FigureModelId::Mario))
                 .finish(),
         );
 
@@ -122,7 +120,7 @@ impl Scene {
                         },
                     )
                     .with(&mut self.pos_store, Pos(pos))
-                    .with(&mut self.figure_store, Figure::new(FigureId::Door))
+                    .with(&mut self.figure_store, Figure::new(FigureModelId::Door))
                     .finish();
                 let pos = Vec3::new(-0.57, -4.1, 3.06).map(Fp::from_f32);
                 self.entities
@@ -137,7 +135,7 @@ impl Scene {
                         },
                     )
                     .with(&mut self.pos_store, Pos(pos))
-                    .with(&mut self.figure_store, Figure::new(FigureId::Door))
+                    .with(&mut self.figure_store, Figure::new(FigureModelId::Door))
                     .finish();
 
                 None
@@ -162,7 +160,7 @@ impl Scene {
                         },
                     )
                     .with(&mut self.pos_store, Pos(pos))
-                    .with(&mut self.figure_store, Figure::new(FigureId::Door))
+                    .with(&mut self.figure_store, Figure::new(FigureModelId::Door))
                     .finish();
                 let pos = Vec3::new(3.32, 8.2, 0.0).map(Fp::from_f32);
                 self.entities
@@ -177,7 +175,7 @@ impl Scene {
                         },
                     )
                     .with(&mut self.pos_store, Pos(pos))
-                    .with(&mut self.figure_store, Figure::new(FigureId::Door))
+                    .with(&mut self.figure_store, Figure::new(FigureModelId::Door))
                     .finish();
 
                 let goto = Goto {
@@ -201,7 +199,7 @@ impl Scene {
                         &mut self.pos_store,
                         Pos(Vec3::new(11.68, -3.27, 0.78).map(Fp::from_f32)),
                     )
-                    .with(&mut self.figure_store, Figure::new(FigureId::Door))
+                    .with(&mut self.figure_store, Figure::new(FigureModelId::Door))
                     .finish();
 
                 let goto = Goto {
@@ -225,7 +223,7 @@ impl Scene {
                         &mut self.pos_store,
                         Pos(Vec3::new(8.48, -3.9, 0.0).map(Fp::from_f32)),
                     )
-                    .with(&mut self.figure_store, Figure::new(FigureId::Door))
+                    .with(&mut self.figure_store, Figure::new(FigureModelId::Door))
                     .finish();
 
                 let goto = Goto {
@@ -249,7 +247,7 @@ impl Scene {
                         &mut self.pos_store,
                         Pos(Vec3::new(-3.9, -0.6, 0.78).map(Fp::from_f32)),
                     )
-                    .with(&mut self.figure_store, Figure::new(FigureId::Door))
+                    .with(&mut self.figure_store, Figure::new(FigureModelId::Door))
                     .finish();
 
                 self.entities
@@ -273,7 +271,7 @@ impl Scene {
                         &mut self.pos_store,
                         Pos(Vec3::new(0.6, 0.0, 0.65).map(Fp::from_f32)),
                     )
-                    .with(&mut self.figure_store, Figure::new(FigureId::Goomba))
+                    .with(&mut self.figure_store, Figure::new(FigureModelId::Star))
                     .finish();
 
                 Some(SoundId::CastleBg)
@@ -296,7 +294,7 @@ impl Scene {
                         &mut self.pos_store,
                         Pos(Vec3::new(-11.60, -18.0, 17.0).map(Fp::from_f32)),
                     )
-                    .with(&mut self.figure_store, Figure::new(FigureId::Star))
+                    .with(&mut self.figure_store, Figure::new(FigureModelId::Star))
                     .finish();
 
                 Some(SoundId::BobBg)
@@ -311,7 +309,7 @@ impl Scene {
     }
 
     pub fn handle_input(&mut self, dt: Fp, keys: KeyInput, keys_change: KeyInput, config: &Config) {
-        player::handle_input(self, dt, keys, keys_change, config);
+        player::handle_input(self, dt, keys, keys_change);
     }
 
     pub fn tick(&mut self, dt: Fp, config: &Config) {
@@ -522,17 +520,17 @@ pub struct Figure {
     pub next: Option<Id<Figure>>,
 
     pub transform: Transform,
-    pub figure_id: FigureId,
+    pub model_id: FigureModelId,
     pub shadow: Option<Vec3<Fp>>,
     pub points: Option<Box<[ModelPoint]>>,
 }
 
 impl Figure {
-    pub fn new(figure_id: FigureId) -> Self {
+    pub fn new(model_id: FigureModelId) -> Self {
         Self {
             next: None,
             transform: Transform::identity(),
-            figure_id,
+            model_id,
             shadow: None,
             points: None,
         }

@@ -41,10 +41,10 @@ use crate::{
     config::Config,
     draw::{color_constants, Fb, Fill, FlatFill, TextureFill, Textures},
     ecs::Id,
-    figure::FigureId,
+    figure::FigureModelId,
     menu::Menu,
     player::Player,
-    scene::Scene,
+    scene::{Figure, Scene},
     stage::{StageId, StageState},
     texture::TextureId,
     ui::{Text, Ui, UiElement},
@@ -272,7 +272,6 @@ extern "C" fn main() -> ! {
         // Rendering
         let render_start = metrics.render_timer.start();
         {
-            let cam_output = scene.camera.to_output();
             flip = !flip;
 
             BG2PA.write(const { Fixed::<i16, 8>::from_raw((256.0 * Fb::W as f32 / 120.0) as i16) });
@@ -302,28 +301,8 @@ extern "C" fn main() -> ! {
                 black_box(());
             }
 
-            let player_model = figure::load(config.player_figure);
-            let door_model = figure::load(FigureId::Door);
-            let star_model = figure::load(FigureId::Star);
-
-            let mut figure_entries = ArrayVec::<_, 8>::new();
+            // TODO: Move into `Figure`
             let mut billboard_entries = ArrayVec::<_, 8>::new();
-
-            // Render figures
-            for (pos, figure) in scene.entities.join((&scene.pos_store, &scene.figure_store)) {
-                figure_entries.push(stage::FigureEntry::new(
-                    figure.figure_id,
-                    // If the figure has been animated, use the animated points. Otherwise, the default model points
-                    figure
-                        .points
-                        .as_deref()
-                        .unwrap_or_else(|| figure::load(figure.figure_id).points),
-                    &figure.transform,
-                    **pos,
-                    figure.shadow,
-                ));
-            }
-
             if scene.stage_id == StageId::Castle {
                 billboard_entries.push(stage::BillboardEntry {
                     texture: &texture::load(TextureId::Tree),
@@ -332,16 +311,7 @@ extern "C" fn main() -> ! {
                 });
             }
 
-            stage::render(
-                &scene.stage.data,
-                scene.stage.textures,
-                &cam_output,
-                &mut figure_entries,
-                &mut billboard_entries,
-                fb,
-                &config,
-                &metrics,
-            );
+            stage::render(scene, &mut billboard_entries, fb, &config, &metrics);
 
             // Select graphics mode, then flip the display buffer
             DISPCNT.write(
