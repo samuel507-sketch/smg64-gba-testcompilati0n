@@ -10,7 +10,6 @@ pub enum FigureModelId {
     Door,
     Star,
     Yoshi,
-    Peach,
 }
 
 pub fn load(id: FigureModelId) -> FigureModel<'static> {
@@ -19,7 +18,7 @@ pub fn load(id: FigureModelId) -> FigureModel<'static> {
 
     match id {
         FigureModelId::Mario => {
-            static DATA: Align<[u8; 78412]> = Align(*include_bytes!("../processed/mario.data"));
+            static DATA: Align<[u8; 79732]> = Align(*include_bytes!("../processed/mario.data"));
             bytemuck::from_bytes::<common::figures::Mario>(&DATA.0[..]).as_figure_model()
         }
         FigureModelId::Goomba => {
@@ -35,7 +34,7 @@ pub fn load(id: FigureModelId) -> FigureModel<'static> {
             bytemuck::from_bytes::<common::figures::Koopa>(&DATA.0[..]).as_figure_model()
         }
         FigureModelId::Larry => {
-            static DATA: Align<[u8; 41336]> = Align(*include_bytes!("../processed/larry.data"));
+            static DATA: Align<[u8; 42816]> = Align(*include_bytes!("../processed/larry.data"));
             bytemuck::from_bytes::<common::figures::Larry>(&DATA.0[..]).as_figure_model()
         }
         FigureModelId::Door => {
@@ -47,12 +46,8 @@ pub fn load(id: FigureModelId) -> FigureModel<'static> {
             bytemuck::from_bytes::<common::figures::Star>(&DATA.0[..]).as_figure_model()
         }
         FigureModelId::Yoshi => {
-            static DATA: Align<[u8; 42012]> = Align(*include_bytes!("../processed/yoshi.data"));
+            static DATA: Align<[u8; 43744]> = Align(*include_bytes!("../processed/yoshi.data"));
             bytemuck::from_bytes::<common::figures::Yoshi>(&DATA.0[..]).as_figure_model()
-        }
-        FigureModelId::Peach => {
-            static DATA: Align<[u8; 67232]> = Align(*include_bytes!("../processed/peach.data"));
-            bytemuck::from_bytes::<common::figures::Peach>(&DATA.0[..]).as_figure_model()
         }
     }
 }

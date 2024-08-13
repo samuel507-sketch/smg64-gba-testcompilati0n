@@ -377,11 +377,16 @@ pub fn animate(scene: &mut Scene, dt: Fp, config: &Config) {
             Some(Action::Jump(_) | Action::FlipJump) => dt,
             _ => {
                 use vek::num_traits::Float;
-                dt * player.vel.xy().magnitude_squared().sqrt() * Fp::from_f32(0.55)
+                dt * Ord::max(
+                    player.vel.xy().magnitude_squared().sqrt() * Fp::from_f32(0.55),
+                    Fp::from_f32(1.0),
+                )
             }
         };
         player.anim_time += anim_dt;
         player.time_since_footstep += anim_dt;
+
+        let is_standing = player.on_ground && player.vel.magnitude_squared() < Fp::from_f32(0.1);
 
         let model = figure::load(figure.model_id);
         let (anim, frame) = match player.action {
@@ -423,7 +428,12 @@ pub fn animate(scene: &mut Scene, dt: Fp, config: &Config) {
             None if player.on_ground => {
                 if player.crouching {
                     (model.anims[3], 0)
-                } else if player.vel.magnitude_squared() > Fp::from_f32(0.1) {
+                } else if is_standing {
+                    (
+                        model.anims[0],
+                        (player.anim_time * Fp::from_f32(1.0)).int() % 4,
+                    )
+                } else {
                     if player
                         .move_dir
                         .map_or(false, |md| md.dot(player.vel.xy()) < Fp::zero())
@@ -446,13 +456,14 @@ pub fn animate(scene: &mut Scene, dt: Fp, config: &Config) {
                             ((player.anim_time * Fp::from_f32(7.0)).int() % 4 - 2).abs(),
                         )
                     }
-                } else {
-                    (model.anims[0], 0)
                 }
             }
             None => (model.anims[10], 0),
         };
-        let blend = Fp::from_f32(0.000001f32.powf(dt.to_f32()));
+        let blend = match player.action {
+            None if is_standing => Fp::from_f32(0.1f32.powf(dt.to_f32())),
+            _ => Fp::from_f32(0.000001f32.powf(dt.to_f32())),
+        };
         let point_range = model.keyframes[anim.0 as usize + frame as usize];
         let points_to_animate = model.points.len() / (model.keyframes.len() + 1);
 

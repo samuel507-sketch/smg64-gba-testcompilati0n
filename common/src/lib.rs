@@ -274,35 +274,27 @@ pub mod figures {
 
     figure!(
         Mario,
-        points = 1656,
+        points = 1872,
         tris = 133,
         texs = 58,
         anims = 16,
-        keyframes = 22,
+        keyframes = 25,
     );
     figure!(
         Larry,
-        points = 1863,
+        points = 2106,
         tris = 142,
         texs = 20,
         anims = 16,
-        keyframes = 22,
+        keyframes = 25,
     );
     figure!(
         Yoshi,
-        points = 2185,
+        points = 2470,
         tris = 154,
         texs = 18,
         anims = 16,
-        keyframes = 22,
-    );
-    figure!(
-        Peach,
-        points = 2645,
-        tris = 184,
-        texs = 38,
-        anims = 16,
-        keyframes = 22,
+        keyframes = 25,
     );
     figure!(
         Goomba,

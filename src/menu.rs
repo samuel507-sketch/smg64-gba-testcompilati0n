@@ -148,7 +148,6 @@ impl Menu {
             config.player_model = match config.player_model {
                 FigureModelId::Mario => FigureModelId::Larry,
                 FigureModelId::Larry => FigureModelId::Yoshi,
-                FigureModelId::Yoshi => FigureModelId::Peach,
                 _ => FigureModelId::Mario,
             };
         }
