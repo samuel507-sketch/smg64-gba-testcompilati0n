@@ -3,7 +3,7 @@
 extern crate std;
 
 use common::{
-    figures::{Door, Goomba, Koopa, Larry, Mario, Peach, Star, Toad, Yoshi},
+    figures::{Door, Goomba, Koopa, Larry, Mario, Star, Toad, Yoshi},
     math::Fp,
     sounds::{
         BobBg, CastleBg, DddBg, KrBg, LarryHahaa, LarryHooHoo, LarryHuh, LarryYahahaha,
@@ -857,7 +857,12 @@ fn main() {
         Mario,
         (0.3, 1.0),
         [
-            ["mario0002.obj"],                                   // Stand
+            [
+                "mario0002.obj",
+                "mario0025.obj",
+                "mario0026.obj",
+                "mario0027.obj"
+            ], // Stand
             ["mario0003.obj", "mario0004.obj", "mario0005.obj"], // Run
             ["mario0006.obj"],                                   // Jump
             ["mario0008.obj"],                                   // Crouch
@@ -888,7 +893,12 @@ fn main() {
         Yoshi,
         (0.1, 0.5),
         [
-            ["yoshi0002.obj"],                                   // Stand
+            [
+                "yoshi0002.obj",
+                "yoshi0025.obj",
+                "yoshi0026.obj",
+                "yoshi0027.obj"
+            ], // Stand
             ["yoshi0003.obj", "yoshi0004.obj", "yoshi0005.obj"], // Run
             ["yoshi0006.obj"],                                   // Jump
             ["yoshi0008.obj"],                                   // Crouch
@@ -912,37 +922,6 @@ fn main() {
         ],
     );
     process_figure!(
-        "peach.data",
-        "data/peach",
-        "peach0001.obj",
-        "peach0001.mtl",
-        Peach,
-        (0.1, 0.5),
-        [
-            ["peach0002.obj"],                                   // Stand
-            ["peach0003.obj", "peach0004.obj", "peach0005.obj"], // Run
-            ["peach0006.obj"],                                   // Jump
-            ["peach0008.obj"],                                   // Crouch
-            ["peach0009.obj"],                                   // Long jump
-            ["peach0007.obj"],                                   // Dive
-            ["peach0010.obj"],                                   // Flip
-            ["peach0011.obj"],                                   // Double jump
-            ["peach0012.obj"],                                   // Triple jump fall
-            ["peach0013.obj"],                                   // Wall slide
-            ["peach0014.obj"],                                   // Fall
-            ["peach0015.obj"],                                   // Ground pound
-            ["peach0016.obj"],                                   // Turn
-            ["peach0017.obj", "peach0018.obj"],                  // Open door
-            ["peach0019.obj"],                                   // Dead
-            [
-                "peach0022.obj",
-                "peach0021.obj",
-                "peach0023.obj",
-                "peach0020.obj"
-            ], // Got star
-        ],
-    );
-    process_figure!(
         "larry.data",
         "data/larry",
         "larry0001.obj",
@@ -950,7 +929,12 @@ fn main() {
         Larry,
         (0.1, 0.5),
         [
-            ["larry0002.obj"],                                   // Stand
+            [
+                "larry0002.obj",
+                "larry0025.obj",
+                "larry0026.obj",
+                "larry0027.obj"
+            ], // Stand
             ["larry0003.obj", "larry0004.obj", "larry0005.obj"], // Run
             ["larry0006.obj"],                                   // Jump
             ["larry0008.obj"],                                   // Crouch
