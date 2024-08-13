@@ -148,22 +148,22 @@ impl Scene {
                     .with(&mut self.pos_store, Pos(pos))
                     .with(&mut self.figure_store, Figure::new(FigureModelId::Door))
                     .finish();
-                self.entities
-                    .create()
-                    .with(
-                        &mut self.pos_store,
-                        Pos(Vec3::new(0.0, 0.0, 3.25).map(Fp::from_f32)),
-                    )
-                    .with(
-                        &mut self.figure_store,
-                        Figure {
-                            transform: Transform::identity()
-                                .with_offset(Vec3::new(0.0, 0.0, 3.25).map(Fp::from_f32))
-                                .with_scale(Vec3::broadcast(Fp::from_f32(0.1))),
-                            ..Figure::new(FigureModelId::Toad)
-                        },
-                    )
-                    .finish();
+                // self.entities
+                //     .create()
+                //     .with(
+                //         &mut self.pos_store,
+                //         Pos(Vec3::new(0.0, 0.0, 3.25).map(Fp::from_f32)),
+                //     )
+                //     .with(
+                //         &mut self.figure_store,
+                //         Figure {
+                //             transform: Transform::identity()
+                //                 .with_offset(Vec3::new(0.0, 0.0, 3.25).map(Fp::from_f32))
+                //                 .with_scale(Vec3::broadcast(Fp::from_f32(0.1))),
+                //             ..Figure::new(FigureModelId::Toad)
+                //         },
+                //     )
+                //     .finish();
 
                 None
             }

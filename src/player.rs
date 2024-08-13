@@ -461,7 +461,7 @@ pub fn animate(scene: &mut Scene, dt: Fp, config: &Config) {
             None => (model.anims[10], 0),
         };
         let blend = match player.action {
-            None if is_standing => Fp::from_f32(0.1f32.powf(dt.to_f32())),
+            None if is_standing => Fp::from_f32(0.3f32.powf(dt.to_f32())),
             _ => Fp::from_f32(0.000001f32.powf(dt.to_f32())),
         };
         let point_range = model.keyframes[anim.0 as usize + frame as usize];
@@ -474,7 +474,9 @@ pub fn animate(scene: &mut Scene, dt: Fp, config: &Config) {
             points
         } else {
             figure.points.insert(
-                vec![ModelPoint::from_fixed(Vec3::zero()); points_to_animate].into_boxed_slice(),
+                model.points[point_range.0 as usize..][..points_to_animate]
+                    .to_vec()
+                    .into_boxed_slice(),
             )
         };
 
