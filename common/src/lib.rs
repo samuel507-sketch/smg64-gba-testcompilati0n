@@ -222,10 +222,13 @@ impl<'a> Stage<'a> {
         let pos = pos
             .map(|e| ((e + Fp::from_i32(Self::GRID_SCALE * 32)).int() / Self::GRID_SCALE) as usize);
         // TODO: Debug safety?
-        let range = unsafe { self.grid.get_unchecked(pos.y).get_unchecked(pos.x) };
-        self.grid_tris[range.0 as usize..range.1 as usize]
-            .iter()
-            .map(|idx| &self.tris[*idx as usize])
+        unsafe {
+            let range = self.grid.get_unchecked(pos.y).get_unchecked(pos.x);
+            self.grid_tris
+                .get_unchecked(range.0 as usize..range.1 as usize)
+                .iter()
+                .map(|idx| &self.tris[*idx as usize])
+        }
     }
 }
 
