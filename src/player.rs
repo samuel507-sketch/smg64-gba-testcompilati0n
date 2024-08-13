@@ -1,14 +1,5 @@
 use super::*;
 
-// const MAX_POINTS: usize = 115;
-
-#[derive(Copy, Clone, PartialEq)]
-pub struct Goto {
-    pub stage: StageId,
-    pub pos: Vec3<Fp>,
-    pub cam_rpos: Vec3<Fp>,
-}
-
 #[derive(Copy, Clone, PartialEq)]
 pub enum GotoKind {
     Death,
@@ -27,7 +18,7 @@ pub enum Action {
     WallSlide,
     GroundPound(Fp),
     // Replace with `Forced`
-    Goto(Fp, GotoKind, Option<Goto>),
+    Goto(Fp, GotoKind),
 }
 
 pub const GROUND_POUND_FREEZE: Fp = Fp::from_f32(0.45);
@@ -237,7 +228,7 @@ pub fn tick(scene: &mut Scene, dt: Fp) {
             }
             Some(Action::GroundPound(_)) if player.on_ground => None,
             Some(Action::GroundPound(tick)) => Some(Action::GroundPound(tick + dt)),
-            Some(Action::Goto(tick, kind, goto)) => Some(Action::Goto(tick + dt, kind, goto)),
+            Some(Action::Goto(tick, kind)) => Some(Action::Goto(tick + dt, kind)),
             action => action,
         };
 
@@ -258,7 +249,7 @@ pub fn tick(scene: &mut Scene, dt: Fp) {
         // Lerp orientation
         player.turn_rate = Lerp::lerp_unclamped(
             player.turn_rate,
-            if matches!(player.action, Some(Action::Goto(_, _, _))) {
+            if matches!(player.action, Some(Action::Goto(_, _))) {
                 Fp::zero()
             } else if let Some(wall_norm) = player.on_wall
                 && player.action == Some(Action::WallSlide)
@@ -366,7 +357,7 @@ pub fn animate(scene: &mut Scene, dt: Fp, config: &Config) {
                     },
                 )
                 .rotated_z(
-                    if let Some(Action::Goto(tick, GotoKind::Star, _)) = player.action {
+                    if let Some(Action::Goto(tick, GotoKind::Star)) = player.action {
                         let tau = Fp::from_f32(TAU);
                         -player.ori.x + (tick * Fp::from_f32(12.0)).clamp(Fp::zero(), tau)
                     } else {
@@ -409,24 +400,24 @@ pub fn animate(scene: &mut Scene, dt: Fp, config: &Config) {
             Some(Action::WallSlide) => (model.anims[9], 0),
             Some(Action::GroundPound(tick)) if tick < GROUND_POUND_FREEZE => (model.anims[6], 0),
             Some(Action::GroundPound(_)) => (model.anims[11], 0),
-            Some(Action::Goto(tick, GotoKind::Door, _)) if tick < Fp::from_f32(0.3) => {
+            Some(Action::Goto(tick, GotoKind::Door)) if tick < Fp::from_f32(0.3) => {
                 (model.anims[13], 0)
             }
-            Some(Action::Goto(tick, GotoKind::Door, _)) if tick < Fp::from_f32(0.8) => {
+            Some(Action::Goto(tick, GotoKind::Door)) if tick < Fp::from_f32(0.8) => {
                 (model.anims[13], 1)
             }
-            Some(Action::Goto(tick, GotoKind::Door, _)) if tick < Fp::from_f32(1.2) => {
+            Some(Action::Goto(tick, GotoKind::Door)) if tick < Fp::from_f32(1.2) => {
                 (model.anims[1], 0)
             }
-            Some(Action::Goto(tick, GotoKind::Door, _)) if tick < Fp::from_f32(1.35) => {
+            Some(Action::Goto(tick, GotoKind::Door)) if tick < Fp::from_f32(1.35) => {
                 (model.anims[1], 1)
             }
-            Some(Action::Goto(tick, GotoKind::Door, _)) if tick < Fp::from_f32(1.5) => {
+            Some(Action::Goto(tick, GotoKind::Door)) if tick < Fp::from_f32(1.5) => {
                 (model.anims[1], 2)
             }
-            Some(Action::Goto(tick, GotoKind::Door, _)) => (model.anims[1], 1),
-            Some(Action::Goto(tick, GotoKind::Death, _)) => (model.anims[14], 0),
-            Some(Action::Goto(tick, GotoKind::Star, _)) => {
+            Some(Action::Goto(tick, GotoKind::Door)) => (model.anims[1], 1),
+            Some(Action::Goto(tick, GotoKind::Death)) => (model.anims[14], 0),
+            Some(Action::Goto(tick, GotoKind::Star)) => {
                 (model.anims[15], (tick * Fp::from_f32(3.5)).int().min(3))
             }
             None if player.on_ground => {
@@ -504,15 +495,13 @@ pub fn handle_input(scene: &mut Scene, dt: Fp, keys: KeyInput, keys_change: KeyI
         }
 
         // If going through a door, forced movement
-        if let Some(Action::Goto(tick, GotoKind::Door, _)) = player.action {
+        if let Some(Action::Goto(tick, GotoKind::Door)) = player.action {
             if tick > Fp::from_f32(0.8) {
                 use vek::num_traits::Float;
                 player.vel = Vec2::new(player.ori.x.sin(), player.ori.x.cos()).with_z(Fp::zero());
             }
             return;
         }
-
-        const JUMP_FACTOR: f32 = 1.0;
 
         let vel_xy_sq = player.vel.xy().magnitude_squared();
         // Jumping
@@ -654,7 +643,7 @@ pub fn handle_input(scene: &mut Scene, dt: Fp, keys: KeyInput, keys_change: KeyI
                 Some(Action::Dive) => Fp::from_f32(4.0),
                 Some(Action::WallSlide) => Fp::from_f32(10.0),
                 Some(Action::GroundPound(_)) => Fp::zero(),
-                Some(Action::Goto(_, _, _)) => Fp::zero(),
+                Some(Action::Goto(_, _)) => Fp::zero(),
                 None if player.on_ground => Fp::from_f32(20.0),
                 None => Fp::from_f32(10.0),
             };

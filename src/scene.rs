@@ -1,5 +1,16 @@
 use super::*;
-use player::Goto;
+
+#[derive(Copy, Clone, PartialEq)]
+pub struct Goto {
+    pub stage: StageId,
+    pub pos: Vec3<Fp>,
+    pub cam_rpos: Vec3<Fp>,
+}
+
+pub struct Transition {
+    countdown: Fp,
+    goto: Option<Goto>,
+}
 
 pub struct Scene {
     pub stage: StageState,
@@ -8,7 +19,7 @@ pub struct Scene {
     // Singletons
     pub camera: &'static mut Camera,
     pub player_id: Option<Id<Entity>>,
-    pub pending_goto: Option<player::Goto>,
+    pub transition: Option<Transition>,
 
     // ECS
     pub entities: &'static mut ecs::Entities<Entity, 32>,
@@ -38,7 +49,7 @@ impl Scene {
                 CAMERA.get_mut_unchecked().insert(Camera::new(Vec3::zero()))
             },
             player_id: None,
-            pending_goto: None,
+            transition: None,
             entities: {
                 #[link_section = ".iwram"]
                 static ENTITIES: GlobalState<Option<ecs::Entities<Entity, 32>>> =
@@ -136,6 +147,22 @@ impl Scene {
                     )
                     .with(&mut self.pos_store, Pos(pos))
                     .with(&mut self.figure_store, Figure::new(FigureModelId::Door))
+                    .finish();
+                self.entities
+                    .create()
+                    .with(
+                        &mut self.pos_store,
+                        Pos(Vec3::new(0.0, 0.0, 3.25).map(Fp::from_f32)),
+                    )
+                    .with(
+                        &mut self.figure_store,
+                        Figure {
+                            transform: Transform::identity()
+                                .with_offset(Vec3::new(0.0, 0.0, 3.25).map(Fp::from_f32))
+                                .with_scale(Vec3::broadcast(Fp::from_f32(0.1))),
+                            ..Figure::new(FigureModelId::Toad)
+                        },
+                    )
                     .finish();
 
                 None
@@ -327,11 +354,11 @@ impl Scene {
                     && player.action.is_none()
                 {
                     door.open_timer = Some(Fp::zero());
-                    player.action = Some(player::Action::Goto(
-                        Fp::zero(),
-                        player::GotoKind::Door,
-                        door.goto,
-                    ));
+                    player.action = Some(player::Action::Goto(Fp::zero(), player::GotoKind::Door));
+                    self.transition = Some(Transition {
+                        countdown: Fp::from_f32(2.0),
+                        goto: door.goto,
+                    });
                     let flip = if door.flip { -Fp::one() } else { Fp::one() };
                     player.ori = Vec3::new(
                         (door.ori + Fp::from_f32(TAU * 0.5)) * flip,
@@ -351,13 +378,13 @@ impl Scene {
             for (star, star_pos) in self.entities.join((&self.star_store, &self.pos_store)) {
                 if star_pos.distance_squared(**player_pos + Vec3::unit_z() * Fp::from_f32(0.75))
                     < Fp::from_f32(0.6.powi(2))
-                    && !matches!(player.action, Some(player::Action::Goto(_, _, _)))
+                    && !matches!(player.action, Some(player::Action::Goto(_, _)))
                 {
-                    player.action = Some(player::Action::Goto(
-                        Fp::zero(),
-                        player::GotoKind::Star,
-                        star.goto,
-                    ));
+                    player.action = Some(player::Action::Goto(Fp::zero(), player::GotoKind::Star));
+                    self.transition = Some(Transition {
+                        countdown: Fp::from_f32(2.5),
+                        goto: star.goto,
+                    });
                     player.anim_time = Fp::zero();
                     player.ori = Vec3::new(
                         -self.camera.ori.x + Fp::from_f32(TAU * 0.5),
@@ -412,44 +439,44 @@ impl Scene {
                     .with_scale(Vec3::broadcast(Fp::from_f32(0.065)));
             }
 
-            if let Some(player::Action::Goto(tick, _, goto)) = player.action {
-                if tick > Fp::from_f32(1.8) {
-                    if let Some(goto) = goto {
-                        self.pending_goto = Some(goto);
-                    } else {
-                        player.action = None;
-                    }
-                }
-            }
-
             if (player.health == 0 || player_pos.z < Fp::from_f32(-20.0))
-                && !matches!(player.action, Some(player::Action::Goto(_, _, _)))
+                && !matches!(player.action, Some(player::Action::Goto(_, _)))
             {
-                player.action = Some(player::Action::Goto(
-                    Fp::zero(),
-                    player::GotoKind::Death,
-                    Some(Goto {
+                player.action = Some(player::Action::Goto(Fp::zero(), player::GotoKind::Death));
+                self.transition = Some(Transition {
+                    countdown: Fp::from_f32(1.5),
+                    goto: Some(Goto {
                         stage: StageId::CastleInterior,
                         pos: Vec3::new(3.77, 7.35, 0.0).map(Fp::from_f32),
                         cam_rpos: Vec3::one(),
                     }),
-                ));
+                });
             }
         }
 
         self.tick_camera(dt, config);
 
-        if let Some(goto) = self.pending_goto.take() {
-            self.change(goto.stage);
-            if let Some((player, pos)) = self
-                .entities
-                .join((&mut *self.player_store, &mut self.pos_store))
-                .get(self.player_id)
-            {
-                **pos = goto.pos;
-                player.old_pos = **pos;
+        // Perform stage transitions
+        if let Some(transition) = self.transition.take_if(|t| {
+            if t.countdown <= Fp::zero() {
+                true
+            } else {
+                t.countdown -= dt;
+                false
             }
-            self.camera.pos = goto.pos + goto.cam_rpos;
+        }) {
+            if let Some(goto) = transition.goto {
+                self.change(goto.stage);
+                if let Some((player, pos)) = self
+                    .entities
+                    .join((&mut *self.player_store, &mut self.pos_store))
+                    .get(self.player_id)
+                {
+                    **pos = goto.pos;
+                    player.old_pos = **pos;
+                }
+                self.camera.pos = goto.pos + goto.cam_rpos;
+            }
         }
     }
 
@@ -512,6 +539,20 @@ impl Scene {
             self.camera.pos.z =
                 Lerp::lerp_unclamped(self.camera.pos.z, tgt_z, Fp::<8>::from_f32(dt_pow * z_lerp));
         }
+    }
+
+    pub fn render(&mut self, fb: Fb, config: &Config, metrics: &Metrics) {
+        // TODO: Move into `Figure`
+        let mut billboards = ArrayVec::<_, 8>::new();
+        if self.stage_id == StageId::Castle {
+            billboards.push(stage::BillboardEntry {
+                texture: &texture::load(TextureId::Tree),
+                pos: Vec3::new(Fp::from_f32(8.57), Fp::from_f32(15.38), Fp::from_f32(3.61)),
+                next: 0,
+            });
+        }
+
+        stage::render(self, &mut billboards, fb, config, metrics);
     }
 }
 

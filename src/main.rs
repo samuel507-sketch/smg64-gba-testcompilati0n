@@ -10,7 +10,8 @@
     optimize_attribute,
     maybe_uninit_uninit_array,
     impl_trait_in_assoc_type,
-    const_maybe_uninit_uninit_array
+    const_maybe_uninit_uninit_array,
+    option_take_if
 )]
 #![allow(incomplete_features, internal_features)]
 #![no_std]
@@ -301,17 +302,7 @@ extern "C" fn main() -> ! {
                 black_box(());
             }
 
-            // TODO: Move into `Figure`
-            let mut billboard_entries = ArrayVec::<_, 8>::new();
-            if scene.stage_id == StageId::Castle {
-                billboard_entries.push(stage::BillboardEntry {
-                    texture: &texture::load(TextureId::Tree),
-                    pos: Vec3::new(Fp::from_f32(8.57), Fp::from_f32(15.38), Fp::from_f32(3.61)),
-                    next: 0,
-                });
-            }
-
-            stage::render(scene, &mut billboard_entries, fb, &config, &metrics);
+            scene.render(fb, &config, &metrics);
 
             // Select graphics mode, then flip the display buffer
             DISPCNT.write(
