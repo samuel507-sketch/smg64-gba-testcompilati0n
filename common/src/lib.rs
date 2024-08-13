@@ -193,10 +193,10 @@ pub mod stages {
     // stage!(Castle, 1029, 1370, 108, 11602);
     stage!(Castle, 492, 861, 110, 5269);
     // stage!(Castle, 242, 304, 26, 1);
-    stage!(CastleInterior, 252, 405, 64, 1667);
+    stage!(CastleInterior, 252, 405, 68, 1667);
     // stage!(BobombBattlefield, 571, 962, 122, 12685);
-    stage!(BobombBattlefield, 465, 834, 128, 7672);
-    stage!(CoolCoolMountain, 618, 1044, 124, 8267);
+    stage!(BobombBattlefield, 465, 834, 126, 7672);
+    stage!(CoolCoolMountain, 618, 1044, 122, 8267);
     stage!(JollyRogerBay, 377, 762, 82, 6443);
     stage!(BowserInTheDarkWorld, 616, 1101, 154, 4306);
     stage!(LarryStage, 209, 278, 44, 1871);
@@ -221,7 +221,8 @@ impl<'a> Stage<'a> {
         // TODO: Don't use a border. Instead, have this method accept an AABR
         let pos = pos
             .map(|e| ((e + Fp::from_i32(Self::GRID_SCALE * 32)).int() / Self::GRID_SCALE) as usize);
-        let range = self.grid[pos.y][pos.x];
+        // TODO: Debug safety?
+        let range = unsafe { self.grid.get_unchecked(pos.y).get_unchecked(pos.x) };
         self.grid_tris[range.0 as usize..range.1 as usize]
             .iter()
             .map(|idx| &self.tris[*idx as usize])
@@ -275,7 +276,7 @@ pub mod figures {
         Mario,
         points = 1656,
         tris = 133,
-        texs = 56,
+        texs = 58,
         anims = 16,
         keyframes = 22,
     );
@@ -299,14 +300,14 @@ pub mod figures {
         Peach,
         points = 2645,
         tris = 184,
-        texs = 34,
+        texs = 38,
         anims = 16,
         keyframes = 22,
     );
     figure!(
         Goomba,
-        points = 25,
-        tris = 26,
+        points = 23,
+        tris = 24,
         texs = 10,
         anims = 0,
         keyframes = 0,
@@ -315,7 +316,7 @@ pub mod figures {
         Toad,
         points = 56,
         tris = 68,
-        texs = 22,
+        texs = 18,
         anims = 0,
         keyframes = 0,
     );
@@ -331,7 +332,7 @@ pub mod figures {
         Door,
         points = 13,
         tris = 18,
-        texs = 14,
+        texs = 12,
         anims = 0,
         keyframes = 0,
     );
@@ -339,7 +340,7 @@ pub mod figures {
         Star,
         points = 12,
         tris = 20,
-        texs = 16,
+        texs = 4,
         anims = 0,
         keyframes = 0,
     );

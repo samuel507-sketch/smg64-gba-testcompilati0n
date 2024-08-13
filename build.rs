@@ -18,7 +18,7 @@ use common::{
 };
 
 use gba::video::Color;
-use std::{collections::HashMap, fs};
+use std::{collections::HashMap, fs, io};
 use vek::*;
 
 struct ModelData {
@@ -29,10 +29,11 @@ struct ModelData {
 }
 
 impl ModelData {
-    pub fn generate(
+    pub fn generate<const IS_KEYFRAME: bool>(
         asset_dir: &str,
         obj_fname: &str,
         mtl_fname: &str,
+        shading_base: f32,
         shading: f32,
         sun_dir: Vec3<f32>,
         palette: &[exoquant::Color],
@@ -41,12 +42,15 @@ impl ModelData {
         println!("cargo::rerun-if-changed={}/{}", asset_dir, mtl_fname);
 
         let obj_fname = format!("{}/{}", asset_dir, obj_fname);
-        println!("Attempting to open {obj_fname:?}...");
-        let model = wavefront::Obj::from_file(obj_fname).unwrap();
+        // println!("Attempting to open {obj_fname:?}...");
+        let model =
+            wavefront::Obj::from_reader(io::BufReader::new(fs::File::open(obj_fname).unwrap()))
+                .unwrap();
         let mtl_fname = format!("{}/{}", asset_dir, mtl_fname);
-        println!("Attempting to open {mtl_fname:?}...");
+        // println!("Attempting to open {mtl_fname:?}...");
         let mtl = fs::read_to_string(mtl_fname).unwrap();
 
+        let mut images = HashMap::new();
         let mut textures = Vec::new();
         let mut texture_map = HashMap::new();
 
@@ -78,7 +82,8 @@ impl ModelData {
                     .map(|e| e as f32);
 
                 let norm = (a - b).cross(c - b).normalized();
-                let intensity = Lerp::lerp(1.0, 0.5 + norm.dot(-sun_dir) * 0.5, shading);
+                let intensity =
+                    Lerp::lerp(1.0, 0.5 + norm.dot(-sun_dir) * 0.5 + shading_base, shading);
                 const INTENSITY_LEVELS: u32 = 6;
                 let intensity_disc =
                     (intensity * INTENSITY_LEVELS as f32 / shading.max(0.01)).round() as u32;
@@ -86,73 +91,83 @@ impl ModelData {
                 let mat = tri.material().map_or("", |m| m.name());
 
                 // Fetch texture
-                let tex = texture_map.entry((mat, intensity_disc)).or_insert_with(|| {
-                    let texture = mtl
-                        .lines()
-                        .skip_while(|l| !l.contains(mat))
-                        .filter_map(|l| l.strip_prefix("map_Kd ").or(l.strip_prefix("map_d ")))
-                        .next()?
-                        .replace("\\", "/");
-                    let texture = texture.trim_start_matches("/");
-                    let fname = format!("{}/{texture}", asset_dir);
-                    println!("cargo::rerun-if-changed={fname}");
-                    println!("Attempting to open {fname:?}...");
-                    let img = image::open(&fname).unwrap().into_rgba8();
+                let tex = if IS_KEYFRAME {
+                    &None
+                } else {
+                    texture_map.entry((mat, intensity_disc)).or_insert_with(|| {
+                        let texture = mtl
+                            .lines()
+                            .skip_while(|l| !l.contains(mat))
+                            .filter_map(|l| l.strip_prefix("map_Kd ").or(l.strip_prefix("map_d ")))
+                            .next()?
+                            .replace("\\", "/");
+                        let texture = texture.trim_start_matches("/");
+                        let fname = format!("{}/{texture}", asset_dir);
+                        // println!("Attempting to open {fname:?}...");
+                        let img = images.entry(fname.clone()).or_insert_with(|| {
+                            println!("cargo::rerun-if-changed={fname}");
+                            image::open(&fname).unwrap().into_rgba8()
+                        });
 
-                    let mut tex_transparent = false;
+                        let mut tex_transparent = false;
 
-                    let mut make_mipmap = |mip: isize| {
-                        let mut texels = [0; 32 * 32];
-                        for j in 0..32 {
-                            for i in 0..32 {
-                                let px_at = |x, y| {
-                                    img.get_pixel(
-                                        ((x as f32 / 32.0).rem_euclid(1.0) * img.width() as f32)
-                                            as u32,
-                                        ((y as f32 / 32.0).rem_euclid(1.0) * img.height() as f32)
-                                            as u32,
-                                    )
-                                    .0
-                                };
+                        let mut make_mipmap = |mip: isize| {
+                            let mut texels = [0; 32 * 32];
+                            for j in 0..32 {
+                                for i in 0..32 {
+                                    let px_at = |x, y| {
+                                        img.get_pixel(
+                                            ((x as f32 / 32.0).rem_euclid(1.0) * img.width() as f32)
+                                                as u32,
+                                            ((y as f32 / 32.0).rem_euclid(1.0)
+                                                * img.height() as f32)
+                                                as u32,
+                                        )
+                                        .0
+                                    };
 
-                                let mut col = Vec3::<f32>::zero();
-                                let mut samples = 0;
-                                for l in -mip..mip + 1 {
-                                    for k in -mip..mip + 1 {
-                                        // TODO: Take transparency into account here!
-                                        let px = px_at(i as isize + k, j as isize + l);
-                                        if px[3] >= 128 {
-                                            col += Vec4::<u8>::from(px).xyz().as_();
-                                            samples += 1;
+                                    let mut col = Vec3::<f32>::zero();
+                                    let mut samples = 0;
+                                    for l in -mip..mip + 1 {
+                                        for k in -mip..mip + 1 {
+                                            // TODO: Take transparency into account here!
+                                            let px = px_at(i as isize + k, j as isize + l);
+                                            if px[3] >= 128 {
+                                                col += Vec4::<u8>::from(px).xyz().as_();
+                                                samples += 1;
+                                            }
                                         }
                                     }
+                                    let transparent = px_at(i as isize, j as isize)[3] < 128;
+                                    // Texture gets flipped vertically
+                                    texels[(31 - j) * 32 + i] = if transparent {
+                                        tex_transparent = true;
+                                        0
+                                    } else {
+                                        closest_palette_idx(
+                                            palette,
+                                            col / samples as f32 * intensity,
+                                        )
+                                    };
                                 }
-                                let transparent = px_at(i as isize, j as isize)[3] < 128;
-                                // Texture gets flipped vertically
-                                texels[(31 - j) * 32 + i] = if transparent {
-                                    tex_transparent = true;
-                                    0
-                                } else {
-                                    closest_palette_idx(palette, col / samples as f32 * intensity)
-                                };
                             }
-                        }
 
-                        let texture_id = textures.len();
-                        textures.push(Texture { texels });
-                        texture_id
-                    };
+                            let texture_id = textures.len();
+                            textures.push(Texture { texels });
+                            texture_id
+                        };
 
-                    let texture_m0_id = make_mipmap(0);
-                    let texture_m1_id = make_mipmap(1);
+                        let texture_m0_id = make_mipmap(0);
+                        let texture_m1_id = make_mipmap(1);
 
-                    let (n, total) = img.pixels().fold((0, Vec3::zero()), |(n, total), px| {
-                        (n + 1, total + Vec4::<u8>::from(px.0).xyz().as_())
-                    });
-                    let avg_color = total / n as f32;
+                        let (n, total) = img.pixels().fold((0, Vec3::zero()), |(n, total), px| {
+                            (n + 1, total + Vec4::<u8>::from(px.0).xyz().as_())
+                        });
+                        let avg_color = total / n as f32;
 
-                    Some((texture_m0_id, texture_m1_id, avg_color, tex_transparent))
-                });
+                        Some((texture_m0_id, texture_m1_id, avg_color, tex_transparent))
+                    })
+                };
 
                 // Find the most common colour
                 let flat_color = if let Some(tex) = tex.map(|t| t.0) {
@@ -329,21 +344,45 @@ impl ModelData {
         }
     }
 
-    fn axes_to_arrays<const N: usize>(&self) -> OrderedAxes<[AxisElem; N]> {
-        OrderedAxes {
-            pos_x: *<&[_; N]>::try_from(&self.axes.pos_x[..])
-                .unwrap_or_else(|_| panic!("{} is the wrong length", self.axes.pos_x.len())),
-            neg_x: *<&[_; N]>::try_from(&self.axes.neg_x[..])
-                .unwrap_or_else(|_| panic!("{} is the wrong length", self.axes.neg_x.len())),
-            pos_y: *<&[_; N]>::try_from(&self.axes.pos_y[..])
-                .unwrap_or_else(|_| panic!("{} is the wrong length", self.axes.pos_y.len())),
-            neg_y: *<&[_; N]>::try_from(&self.axes.neg_y[..])
-                .unwrap_or_else(|_| panic!("{} is the wrong length", self.axes.neg_y.len())),
-            pos_z: *<&[_; N]>::try_from(&self.axes.pos_z[..])
-                .unwrap_or_else(|_| panic!("{} is the wrong length", self.axes.pos_z.len())),
-            neg_z: *<&[_; N]>::try_from(&self.axes.neg_z[..])
-                .unwrap_or_else(|_| panic!("{} is the wrong length", self.axes.neg_z.len())),
-        }
+    fn axes_to_arrays<const N: usize>(&self) -> Result<OrderedAxes<[AxisElem; N]>, ()> {
+        Ok(OrderedAxes {
+            pos_x: *<&[_; N]>::try_from(&self.axes.pos_x[..]).map_err(|_| {
+                println!(
+                    "---- ERROR---- {} is the wrong length",
+                    self.axes.pos_x.len()
+                )
+            })?,
+            neg_x: *<&[_; N]>::try_from(&self.axes.neg_x[..]).map_err(|_| {
+                println!(
+                    "---- ERROR---- {} is the wrong length",
+                    self.axes.neg_x.len()
+                )
+            })?,
+            pos_y: *<&[_; N]>::try_from(&self.axes.pos_y[..]).map_err(|_| {
+                println!(
+                    "---- ERROR---- {} is the wrong length",
+                    self.axes.pos_y.len()
+                )
+            })?,
+            neg_y: *<&[_; N]>::try_from(&self.axes.neg_y[..]).map_err(|_| {
+                println!(
+                    "---- ERROR---- {} is the wrong length",
+                    self.axes.neg_y.len()
+                )
+            })?,
+            pos_z: *<&[_; N]>::try_from(&self.axes.pos_z[..]).map_err(|_| {
+                println!(
+                    "---- ERROR---- {} is the wrong length",
+                    self.axes.pos_z.len()
+                )
+            })?,
+            neg_z: *<&[_; N]>::try_from(&self.axes.neg_z[..]).map_err(|_| {
+                println!(
+                    "---- ERROR---- {} is the wrong length",
+                    self.axes.neg_z.len()
+                )
+            })?,
+        })
     }
 
     fn generate_grid(&self) -> (Vec<u16>, [[(u16, u16); 64]; 64]) {
@@ -448,7 +487,7 @@ fn find_colors(dir: impl AsRef<Path>, colors: &mut exoquant::Histogram) {
             .extension()
             .map_or(false, |e| e.to_str() == Some("png"))
         {
-            println!("Found image for palette generation: {entry_path:?}");
+            // println!("Found image for palette generation: {entry_path:?}");
             for (_, _, px) in image::open(&entry_path)
                 .unwrap_or_else(|e| panic!("Failed to open {entry_path:?}: {e}"))
                 .into_rgba8()
@@ -568,6 +607,8 @@ fn generate_ui_data() {
 }
 
 fn main() {
+    let mut failed = false;
+
     generate_ui_data();
 
     let mut colors = exoquant::Histogram::new();
@@ -633,7 +674,7 @@ fn main() {
             assert_eq!(
                 iter.len(),
                 sound.samples.len(),
-                "Number of samples for {} in .wav and in asset do not match",
+                "---- ERROR---- Number of samples for {} in .wav and in asset do not match",
                 stringify!($ty)
             );
             for (i, s) in iter.enumerate() {
@@ -693,59 +734,75 @@ fn main() {
             $ty:ident,
             $start_pos:expr,
             $start_dir:expr $(,)?) => {
-            let model =
-                ModelData::generate($asset_dir, $obj_fname, $mtl_fname, 0.6, sun_dir, &palette);
+            let model = ModelData::generate::<false>(
+                $asset_dir, $obj_fname, $mtl_fname, 0.0, 0.85, sun_dir, &palette,
+            );
 
             let (grid_tris, grid) = model.generate_grid();
 
-            let model = $ty {
-                points: *<&[_; _]>::try_from(&model.points[..]).unwrap_or_else(|err| {
-                    panic!(
-                        "{} is the wrong length for {}.points: {err}",
-                        model.points.len(),
-                        stringify!($ty)
-                    )
-                }),
-                tris: *<&[_; _]>::try_from(&model.tris[..]).unwrap_or_else(|err| {
-                    panic!(
-                        "{} is the wrong length for {}.tris: {err}",
-                        model.tris.len(),
-                        stringify!($ty)
-                    )
-                }),
-                axes: model.axes_to_arrays(),
-                textures: *<&[_; _]>::try_from(&model.textures[..]).unwrap_or_else(|err| {
-                    panic!(
-                        "{} is the wrong length for {}.textures: {err}",
-                        model.textures.len(),
-                        stringify!($ty)
-                    )
-                }),
-                grid_tris: *<&[_; _]>::try_from(&grid_tris[..]).unwrap_or_else(|err| {
-                    panic!(
-                        "{} is the wrong length for {}.grid_tris: {err}",
-                        grid_tris.len(),
-                        stringify!($ty)
-                    )
-                }),
-                grid,
-                start_pos: $start_pos,
-                start_dir: $start_dir,
-                background: generate_background($bg_fname, &palette),
+            let model = || -> Result<_, ()> {
+                Ok($ty {
+                    points: *<&[_; _]>::try_from(&model.points[..]).map_err(|err| {
+                        println!(
+                            "---- ERROR---- {} is the wrong length for {}.points: {err}",
+                            model.points.len(),
+                            stringify!($ty)
+                        )
+                    })?,
+                    tris: *<&[_; _]>::try_from(&model.tris[..]).map_err(|err| {
+                        println!(
+                            "---- ERROR---- {} is the wrong length for {}.tris: {err}",
+                            model.tris.len(),
+                            stringify!($ty)
+                        )
+                    })?,
+                    axes: model.axes_to_arrays()?,
+                    textures: *<&[_; _]>::try_from(&model.textures[..]).map_err(|err| {
+                        println!(
+                            "---- ERROR---- {} is the wrong length for {}.textures: {err}",
+                            model.textures.len(),
+                            stringify!($ty)
+                        )
+                    })?,
+                    grid_tris: *<&[_; _]>::try_from(&grid_tris[..]).map_err(|err| {
+                        println!(
+                            "---- ERROR---- {} is the wrong length for {}.grid_tris: {err}",
+                            grid_tris.len(),
+                            stringify!($ty)
+                        )
+                    })?,
+                    grid,
+                    start_pos: $start_pos,
+                    start_dir: $start_dir,
+                    background: generate_background($bg_fname, &palette),
+                })
             };
 
-            fs::write(
-                format!("processed/{}", $processed),
-                bytemuck::bytes_of(&model),
-            )
-            .unwrap();
+            if let Ok(model) = model() {
+                fs::write(
+                    format!("processed/{}", $processed),
+                    bytemuck::bytes_of(&model),
+                )
+                .unwrap();
+            } else {
+                failed = true;
+            }
         };
     }
 
     macro_rules! process_figure {
-        ($processed:literal, $asset_dir:literal, $obj_fname:literal, $mtl_fname:literal, $ty:ident, [$([$($anim_model:literal),* $(,)?]),* $(,)?] $(,)?) => {
+        (
+            $processed:literal,
+            $asset_dir:literal,
+            $obj_fname:literal,
+            $mtl_fname:literal,
+            $ty:ident,
+            ($shading_base:expr, $shading:expr),
+            [$([$($anim_model:literal),* $(,)?]),* $(,)?]
+            $(,)?
+        ) => {
             #[allow(unused_mut)]
-            let mut model = ModelData::generate($asset_dir, $obj_fname, $mtl_fname, 0.35, Vec3::unit_z(), &palette);
+            let mut model = ModelData::generate::<false>($asset_dir, $obj_fname, $mtl_fname, $shading_base, $shading, Vec3::unit_z(), &palette);
 
             #[allow(unused_mut)]
             let mut keyframes = Vec::new();
@@ -754,7 +811,7 @@ fn main() {
             $({
                 let anim_start = keyframes.len() as u32;
                 $({
-                    let mut anim = ModelData::generate($asset_dir, $anim_model, $mtl_fname, 0.35, Vec3::unit_z(), &palette);
+                    let mut anim = ModelData::generate::<true>($asset_dir, $anim_model, $mtl_fname, $shading_base, $shading, Vec3::unit_z(), &palette);
                     let keyframe_start = model.points.len() as u32;
                     model.points.append(&mut anim.points);
                     let keyframe_end = model.points.len() as u32;
@@ -764,27 +821,203 @@ fn main() {
                 anims.push((anim_start, anim_end));
             })*
 
-            let model = $ty {
-                points: *<&[_; _]>::try_from(&model.points[..])
-                    .unwrap_or_else(|err| panic!("{} is the wrong length for {}.points: {err}", model.points.len(), stringify!($ty))),
-                keyframes: *<&[_; _]>::try_from(&keyframes[..])
-                    .unwrap_or_else(|err| panic!("{} is the wrong length for {}.keyframes: {err}", keyframes.len(), stringify!($ty))),
-                anims: *<&[_; _]>::try_from(&anims[..])
-                    .unwrap_or_else(|err| panic!("{} is the wrong length for {}.anims: {err}", anims.len(), stringify!($ty))),
-                tris: *<&[_; _]>::try_from(&model.tris[..])
-                    .unwrap_or_else(|err| panic!("{} is the wrong length for {}.tris: {err}", model.tris.len(), stringify!($ty))),
-                axes: model.axes_to_arrays(),
-                textures: *<&[_; _]>::try_from(&model.textures[..])
-                    .unwrap_or_else(|err| panic!("{} is the wrong length for {}.textures: {err}", model.textures.len(), stringify!($ty))),
+            let model = || -> Result<_, ()> {
+                Ok($ty {
+                    points: *<&[_; _]>::try_from(&model.points[..])
+                        .map_err(|err| println!("---- ERROR---- {} is the wrong length for {}.points: {err}", model.points.len(), stringify!($ty)))?,
+                    keyframes: *<&[_; _]>::try_from(&keyframes[..])
+                        .map_err(|err| println!("---- ERROR---- {} is the wrong length for {}.keyframes: {err}", keyframes.len(), stringify!($ty)))?,
+                    anims: *<&[_; _]>::try_from(&anims[..])
+                        .map_err(|err| println!("---- ERROR---- {} is the wrong length for {}.anims: {err}", anims.len(), stringify!($ty)))?,
+                    tris: *<&[_; _]>::try_from(&model.tris[..])
+                        .map_err(|err| println!("---- ERROR---- {} is the wrong length for {}.tris: {err}", model.tris.len(), stringify!($ty)))?,
+                    axes: model.axes_to_arrays()?,
+                    textures: *<&[_; _]>::try_from(&model.textures[..])
+                        .map_err(|err| println!("---- ERROR---- {} is the wrong length for {}.textures: {err}", model.textures.len(), stringify!($ty)))?,
+                })
             };
 
-            fs::write(
-                format!("processed/{}", $processed),
-                bytemuck::bytes_of(&model),
-            )
-            .unwrap();
+            if let Ok(model) = model() {
+                fs::write(
+                    format!("processed/{}", $processed),
+                    bytemuck::bytes_of(&model),
+                )
+                .unwrap();
+            } else {
+                failed = true;
+            }
         };
     }
+
+    process_figure!(
+        "mario.data",
+        "data/mario3",
+        "mario0001.obj",
+        "mario0001.mtl",
+        Mario,
+        (0.3, 1.0),
+        [
+            ["mario0002.obj"],                                   // Stand
+            ["mario0003.obj", "mario0004.obj", "mario0005.obj"], // Run
+            ["mario0006.obj"],                                   // Jump
+            ["mario0008.obj"],                                   // Crouch
+            ["mario0009.obj"],                                   // Long jump
+            ["mario0007.obj"],                                   // Dive
+            ["mario0010.obj"],                                   // Flip
+            ["mario0011.obj"],                                   // Double jump
+            ["mario0012.obj"],                                   // Triple jump fall
+            ["mario0013.obj"],                                   // Wall slide
+            ["mario0014.obj"],                                   // Fall
+            ["mario0015.obj"],                                   // Ground pound
+            ["mario0016.obj"],                                   // Turn
+            ["mario0017.obj", "mario0018.obj"],                  // Open door
+            ["mario0019.obj"],                                   // Dead
+            [
+                "mario0022.obj",
+                "mario0021.obj",
+                "mario0023.obj",
+                "mario0020.obj"
+            ], // Got star
+        ],
+    );
+    process_figure!(
+        "yoshi.data",
+        "data/yoshi",
+        "yoshi0001.obj",
+        "yoshi0001.mtl",
+        Yoshi,
+        (0.1, 0.5),
+        [
+            ["yoshi0002.obj"],                                   // Stand
+            ["yoshi0003.obj", "yoshi0004.obj", "yoshi0005.obj"], // Run
+            ["yoshi0006.obj"],                                   // Jump
+            ["yoshi0008.obj"],                                   // Crouch
+            ["yoshi0009.obj"],                                   // Long jump
+            ["yoshi0007.obj"],                                   // Dive
+            ["yoshi0010.obj"],                                   // Flip
+            ["yoshi0011.obj"],                                   // Double jump
+            ["yoshi0012.obj"],                                   // Triple jump fall
+            ["yoshi0013.obj"],                                   // Wall slide
+            ["yoshi0014.obj"],                                   // Fall
+            ["yoshi0015.obj"],                                   // Ground pound
+            ["yoshi0016.obj"],                                   // Turn
+            ["yoshi0017.obj", "yoshi0018.obj"],                  // Open door
+            ["yoshi0019.obj"],                                   // Dead
+            [
+                "yoshi0022.obj",
+                "yoshi0021.obj",
+                "yoshi0023.obj",
+                "yoshi0020.obj"
+            ], // Got star
+        ],
+    );
+    process_figure!(
+        "peach.data",
+        "data/peach",
+        "peach0001.obj",
+        "peach0001.mtl",
+        Peach,
+        (0.1, 0.5),
+        [
+            ["peach0002.obj"],                                   // Stand
+            ["peach0003.obj", "peach0004.obj", "peach0005.obj"], // Run
+            ["peach0006.obj"],                                   // Jump
+            ["peach0008.obj"],                                   // Crouch
+            ["peach0009.obj"],                                   // Long jump
+            ["peach0007.obj"],                                   // Dive
+            ["peach0010.obj"],                                   // Flip
+            ["peach0011.obj"],                                   // Double jump
+            ["peach0012.obj"],                                   // Triple jump fall
+            ["peach0013.obj"],                                   // Wall slide
+            ["peach0014.obj"],                                   // Fall
+            ["peach0015.obj"],                                   // Ground pound
+            ["peach0016.obj"],                                   // Turn
+            ["peach0017.obj", "peach0018.obj"],                  // Open door
+            ["peach0019.obj"],                                   // Dead
+            [
+                "peach0022.obj",
+                "peach0021.obj",
+                "peach0023.obj",
+                "peach0020.obj"
+            ], // Got star
+        ],
+    );
+    process_figure!(
+        "larry.data",
+        "data/larry",
+        "larry0001.obj",
+        "larry0001.mtl",
+        Larry,
+        (0.1, 0.5),
+        [
+            ["larry0002.obj"],                                   // Stand
+            ["larry0003.obj", "larry0004.obj", "larry0005.obj"], // Run
+            ["larry0006.obj"],                                   // Jump
+            ["larry0008.obj"],                                   // Crouch
+            ["larry0009.obj"],                                   // Long jump
+            ["larry0007.obj"],                                   // Dive
+            ["larry0010.obj"],                                   // Flip
+            ["larry0011.obj"],                                   // Double jump
+            ["larry0012.obj"],                                   // Triple jump fall
+            ["larry0013.obj"],                                   // Wall slide
+            ["larry0014.obj"],                                   // Fall
+            ["larry0015.obj"],                                   // Ground pound
+            ["larry0016.obj"],                                   // Turn
+            ["larry0017.obj", "larry0018.obj"],                  // Open door
+            ["larry0019.obj"],                                   // Dead
+            [
+                "larry0022.obj",
+                "larry0021.obj",
+                "larry0023.obj",
+                "larry0020.obj"
+            ], // Got star
+        ],
+    );
+    process_figure!(
+        "goomba.data",
+        "data/goomba",
+        "goomba.obj",
+        "goomba.mtl",
+        Goomba,
+        (0.0, 0.1),
+        [],
+    );
+    process_figure!(
+        "toad.data",
+        "data/toad",
+        "toad.obj",
+        "toad.mtl",
+        Toad,
+        (0.1, 0.5),
+        [],
+    );
+    process_figure!(
+        "koopa.data",
+        "data/koopa",
+        "koopa.obj",
+        "koopa.mtl",
+        Koopa,
+        (0.1, 0.5),
+        [],
+    );
+    process_figure!(
+        "door.data",
+        "data/door",
+        "door.obj",
+        "door.mtl",
+        Door,
+        (0.0, 0.3),
+        [],
+    );
+    process_figure!(
+        "star.data",
+        "data/star",
+        "star.obj",
+        "star.mtl",
+        Star,
+        (0.0, 0.0),
+        [],
+    );
 
     process_stage!(
         "jrb.data",
@@ -891,143 +1124,8 @@ fn main() {
         Vec3::new(Fp::from_f32(18.93), Fp::from_f32(21.13), Fp::from_f32(0.25)),
         -Vec3::unit_x(),
     );
-    process_figure!(
-        "mario.data",
-        "data/mario3",
-        "mario0001.obj",
-        "mario0001.mtl",
-        Mario,
-        [
-            ["mario0002.obj"],                                   // Stand
-            ["mario0003.obj", "mario0004.obj", "mario0005.obj"], // Run
-            ["mario0006.obj"],                                   // Jump
-            ["mario0008.obj"],                                   // Crouch
-            ["mario0009.obj"],                                   // Long jump
-            ["mario0007.obj"],                                   // Dive
-            ["mario0010.obj"],                                   // Flip
-            ["mario0011.obj"],                                   // Double jump
-            ["mario0012.obj"],                                   // Triple jump fall
-            ["mario0013.obj"],                                   // Wall slide
-            ["mario0014.obj"],                                   // Fall
-            ["mario0015.obj"],                                   // Ground pound
-            ["mario0016.obj"],                                   // Turn
-            ["mario0017.obj", "mario0018.obj"],                  // Open door
-            ["mario0019.obj"],                                   // Dead
-            [
-                "mario0022.obj",
-                "mario0021.obj",
-                "mario0023.obj",
-                "mario0020.obj"
-            ], // Got star
-        ],
-    );
-    process_figure!(
-        "yoshi.data",
-        "data/yoshi",
-        "yoshi0001.obj",
-        "yoshi0001.mtl",
-        Yoshi,
-        [
-            ["yoshi0002.obj"],                                   // Stand
-            ["yoshi0003.obj", "yoshi0004.obj", "yoshi0005.obj"], // Run
-            ["yoshi0006.obj"],                                   // Jump
-            ["yoshi0008.obj"],                                   // Crouch
-            ["yoshi0009.obj"],                                   // Long jump
-            ["yoshi0007.obj"],                                   // Dive
-            ["yoshi0010.obj"],                                   // Flip
-            ["yoshi0011.obj"],                                   // Double jump
-            ["yoshi0012.obj"],                                   // Triple jump fall
-            ["yoshi0013.obj"],                                   // Wall slide
-            ["yoshi0014.obj"],                                   // Fall
-            ["yoshi0015.obj"],                                   // Ground pound
-            ["yoshi0016.obj"],                                   // Turn
-            ["yoshi0017.obj", "yoshi0018.obj"],                  // Open door
-            ["yoshi0019.obj"],                                   // Dead
-            [
-                "yoshi0022.obj",
-                "yoshi0021.obj",
-                "yoshi0023.obj",
-                "yoshi0020.obj"
-            ], // Got star
-        ],
-    );
-    process_figure!(
-        "peach.data",
-        "data/peach",
-        "peach0001.obj",
-        "peach0001.mtl",
-        Peach,
-        [
-            ["peach0002.obj"],                                   // Stand
-            ["peach0003.obj", "peach0004.obj", "peach0005.obj"], // Run
-            ["peach0006.obj"],                                   // Jump
-            ["peach0008.obj"],                                   // Crouch
-            ["peach0009.obj"],                                   // Long jump
-            ["peach0007.obj"],                                   // Dive
-            ["peach0010.obj"],                                   // Flip
-            ["peach0011.obj"],                                   // Double jump
-            ["peach0012.obj"],                                   // Triple jump fall
-            ["peach0013.obj"],                                   // Wall slide
-            ["peach0014.obj"],                                   // Fall
-            ["peach0015.obj"],                                   // Ground pound
-            ["peach0016.obj"],                                   // Turn
-            ["peach0017.obj", "peach0018.obj"],                  // Open door
-            ["peach0019.obj"],                                   // Dead
-            [
-                "peach0022.obj",
-                "peach0021.obj",
-                "peach0023.obj",
-                "peach0020.obj"
-            ], // Got star
-        ],
-    );
-    process_figure!(
-        "larry.data",
-        "data/larry",
-        "larry0001.obj",
-        "larry0001.mtl",
-        Larry,
-        [
-            ["larry0002.obj"],                                   // Stand
-            ["larry0003.obj", "larry0004.obj", "larry0005.obj"], // Run
-            ["larry0006.obj"],                                   // Jump
-            ["larry0008.obj"],                                   // Crouch
-            ["larry0009.obj"],                                   // Long jump
-            ["larry0007.obj"],                                   // Dive
-            ["larry0010.obj"],                                   // Flip
-            ["larry0011.obj"],                                   // Double jump
-            ["larry0012.obj"],                                   // Triple jump fall
-            ["larry0013.obj"],                                   // Wall slide
-            ["larry0014.obj"],                                   // Fall
-            ["larry0015.obj"],                                   // Ground pound
-            ["larry0016.obj"],                                   // Turn
-            ["larry0017.obj", "larry0018.obj"],                  // Open door
-            ["larry0019.obj"],                                   // Dead
-            [
-                "larry0022.obj",
-                "larry0021.obj",
-                "larry0023.obj",
-                "larry0020.obj"
-            ], // Got star
-        ],
-    );
-    process_figure!(
-        "goomba.data",
-        "data/goomba",
-        "goomba.obj",
-        "goomba.mtl",
-        Goomba,
-        [],
-    );
-    process_figure!("toad.data", "data/toad", "toad.obj", "toad.mtl", Toad, [],);
-    process_figure!(
-        "koopa.data",
-        "data/koopa",
-        "koopa.obj",
-        "koopa.mtl",
-        Koopa,
-        [],
-    );
-    process_figure!("door.data", "data/door", "door.obj", "door.mtl", Door, [],);
-    process_figure!("star.data", "data/star", "star.obj", "star.mtl", Star, [],);
+
+    if failed {
+        panic!("Build failed due to previous errors");
+    }
 }
