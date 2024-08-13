@@ -119,6 +119,7 @@ impl Texture {
 pub struct ColorConstants {
     pub sky: u8,
     pub black: u8,
+    pub darken: [u8; 256],
 }
 
 #[derive(Copy, Clone, Debug)]

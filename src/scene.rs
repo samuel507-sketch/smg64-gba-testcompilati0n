@@ -25,7 +25,7 @@ pub struct Scene {
 
     // ECS
     pub entities: &'static mut ecs::Entities<Entity, 32>,
-    pub pos_store: ecs::Store<Pos, 32>,
+    pub pos_store: &'static mut ecs::Store<Pos, 32>,
     pub player_store: &'static mut ecs::Store<Player, 1>,
     pub door_store: ecs::Store<Door, 8>,
     pub star_store: ecs::Store<Star, 4>,
@@ -58,9 +58,14 @@ impl Scene {
                     GlobalState::new(None);
                 ENTITIES.get_mut_unchecked().insert(Default::default())
             },
-            pos_store: Default::default(),
+            pos_store: {
+                #[link_section = ".iwram"]
+                static POS_STORE: GlobalState<Option<ecs::Store<Pos, 32>>> =
+                    GlobalState::new(None);
+                POS_STORE.get_mut_unchecked().insert(Default::default())
+            },
             player_store: {
-                #[link_section = ".ewram"]
+                #[link_section = ".iwram"]
                 static PLAYER_STORE: GlobalState<Option<ecs::Store<Player, 1>>> =
                     GlobalState::new(None);
                 PLAYER_STORE.get_mut_unchecked().insert(Default::default())
@@ -109,7 +114,7 @@ impl Scene {
             self.entities
                 .create()
                 .with(&mut *self.player_store, player)
-                .with(&mut self.pos_store, Pos(self.stage.start_pos))
+                .with(&mut *self.pos_store, Pos(self.stage.start_pos))
                 .with(&mut self.figure_store, Figure::new(FigureModelId::Mario))
                 .finish(),
         );
@@ -132,7 +137,7 @@ impl Scene {
                             ..Default::default()
                         },
                     )
-                    .with(&mut self.pos_store, Pos(pos))
+                    .with(&mut *self.pos_store, Pos(pos))
                     .with(&mut self.figure_store, Figure::new(FigureModelId::Door))
                     .finish();
                 let pos = Vec3::new(-0.57, -4.1, 3.06).map(Fp::from_f32);
@@ -147,13 +152,13 @@ impl Scene {
                             ..Default::default()
                         },
                     )
-                    .with(&mut self.pos_store, Pos(pos))
+                    .with(&mut *self.pos_store, Pos(pos))
                     .with(&mut self.figure_store, Figure::new(FigureModelId::Door))
                     .finish();
                 // self.entities
                 //     .create()
                 //     .with(
-                //         &mut self.pos_store,
+                //         &mut *self.pos_store,
                 //         Pos(Vec3::new(0.0, 0.0, 3.25).map(Fp::from_f32)),
                 //     )
                 //     .with(
@@ -188,7 +193,7 @@ impl Scene {
                             ..Default::default()
                         },
                     )
-                    .with(&mut self.pos_store, Pos(pos))
+                    .with(&mut *self.pos_store, Pos(pos))
                     .with(&mut self.figure_store, Figure::new(FigureModelId::Door))
                     .finish();
                 let pos = Vec3::new(3.32, 8.2, 0.0).map(Fp::from_f32);
@@ -203,7 +208,7 @@ impl Scene {
                             ..Default::default()
                         },
                     )
-                    .with(&mut self.pos_store, Pos(pos))
+                    .with(&mut *self.pos_store, Pos(pos))
                     .with(&mut self.figure_store, Figure::new(FigureModelId::Door))
                     .finish();
 
@@ -225,7 +230,7 @@ impl Scene {
                         },
                     )
                     .with(
-                        &mut self.pos_store,
+                        &mut *self.pos_store,
                         Pos(Vec3::new(11.68, -3.27, 0.78).map(Fp::from_f32)),
                     )
                     .with(&mut self.figure_store, Figure::new(FigureModelId::Door))
@@ -249,7 +254,7 @@ impl Scene {
                         },
                     )
                     .with(
-                        &mut self.pos_store,
+                        &mut *self.pos_store,
                         Pos(Vec3::new(8.48, -3.9, 0.0).map(Fp::from_f32)),
                     )
                     .with(&mut self.figure_store, Figure::new(FigureModelId::Door))
@@ -273,7 +278,7 @@ impl Scene {
                         },
                     )
                     .with(
-                        &mut self.pos_store,
+                        &mut *self.pos_store,
                         Pos(Vec3::new(-3.9, -0.6, 0.78).map(Fp::from_f32)),
                     )
                     .with(&mut self.figure_store, Figure::new(FigureModelId::Door))
@@ -297,7 +302,7 @@ impl Scene {
                         },
                     )
                     .with(
-                        &mut self.pos_store,
+                        &mut *self.pos_store,
                         Pos(Vec3::new(0.6, 0.0, 0.65).map(Fp::from_f32)),
                     )
                     .with(&mut self.figure_store, Figure::new(FigureModelId::Star))
@@ -320,7 +325,7 @@ impl Scene {
                         },
                     )
                     .with(
-                        &mut self.pos_store,
+                        &mut *self.pos_store,
                         Pos(Vec3::new(-11.60, -18.0, 17.0).map(Fp::from_f32)),
                     )
                     .with(&mut self.figure_store, Figure::new(FigureModelId::Star))
@@ -347,10 +352,10 @@ impl Scene {
 
         if let Some((player, player_pos)) = self
             .entities
-            .join((&mut *self.player_store, &self.pos_store))
+            .join((&mut *self.player_store, &*self.pos_store))
             .get(self.player_id)
         {
-            for (door, door_pos) in self.entities.join((&mut self.door_store, &self.pos_store)) {
+            for (door, door_pos) in self.entities.join((&mut self.door_store, &*self.pos_store)) {
                 if door_pos.distance_squared(**player_pos) < Fp::from_f32(0.75.powi(2))
                     && player.on_ground
                     && player.action.is_none()
@@ -379,7 +384,7 @@ impl Scene {
                 }
             }
 
-            for (star, star_pos) in self.entities.join((&self.star_store, &self.pos_store)) {
+            for (star, star_pos) in self.entities.join((&self.star_store, &*self.pos_store)) {
                 if star_pos.distance_squared(**player_pos + Vec3::unit_z() * Fp::from_f32(0.75))
                     < Fp::from_f32(0.6.powi(2))
                     && !matches!(player.action, Some(player::Action::Goto(_, _)))
@@ -404,7 +409,7 @@ impl Scene {
 
             for (door, door_pos, door_figure) in self.entities.join((
                 &mut self.door_store,
-                &self.pos_store,
+                &*self.pos_store,
                 &mut self.figure_store,
             )) {
                 if let Some(open_timer) = &mut door.open_timer {
@@ -435,7 +440,7 @@ impl Scene {
 
             for (star, star_pos, star_figure) in self.entities.join((
                 &mut self.star_store,
-                &self.pos_store,
+                &*self.pos_store,
                 &mut self.figure_store,
             )) {
                 star.ori += dt * Fp::from_i32(4);
@@ -477,7 +482,7 @@ impl Scene {
                 self.change(goto.stage);
                 if let Some((player, pos)) = self
                     .entities
-                    .join((&mut *self.player_store, &mut self.pos_store))
+                    .join((&mut *self.player_store, &mut *self.pos_store))
                     .get(self.player_id)
                 {
                     **pos = goto.pos;
@@ -500,7 +505,7 @@ impl Scene {
 
         if let Some((player, pos)) = self
             .entities
-            .join((&*self.player_store, &self.pos_store))
+            .join((&*self.player_store, &*self.pos_store))
             .get(self.player_id)
         {
             let (focus, focus_z) = (

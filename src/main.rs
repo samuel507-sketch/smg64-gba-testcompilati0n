@@ -40,12 +40,12 @@ use crate::{
     audio::{ActionSfx, Audio, SoundId},
     camera::{Camera, CameraOutput},
     config::Config,
-    draw::{color_constants, Fb, Fill, FlatFill, TextureFill, Textures},
+    draw::{color_constants, Fb, Fill, FlatFill, TextureFill, MapFill, Textures},
     ecs::Id,
     figure::FigureModelId,
     menu::Menu,
     player::Player,
-    scene::{Figure, Scene},
+    scene::{Figure, Scene, Pos},
     stage::{StageId, StageState},
     texture::TextureId,
     ui::{Text, Ui, UiElement},
@@ -331,12 +331,13 @@ extern "C" fn main() -> ! {
                 .for_each(|e| ui.add_element(e));
             row += 1;
         }
-        if config.show_pos
-            && let Some((player, pos)) = scene
+        if config.show_pos {
+            // Get the position of the player or, if there is none, the camera
+            let pos = scene
                 .entities
-                .join((&*scene.player_store, &scene.pos_store))
-                .get(scene.player_id)
-        {
+                .comp::<Pos, _>(&*scene.pos_store, scene.player_id)
+                .map(|p| **p)
+                .unwrap_or_else(|| scene.camera.pos);
             let mut text = Text::<32>::new();
             let p = pos.map(|e| e.to_f32());
             write!(&mut text, "x:{:.2} y:{:.2} z:{:.2}", p.x, p.y, p.z).unwrap();

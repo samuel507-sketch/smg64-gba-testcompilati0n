@@ -658,6 +658,14 @@ fn main() {
         bytemuck::bytes_of(&ColorConstants {
             sky: closest_palette_idx(&palette, Vec3::new(0.5, 0.9, 1.0) * 256.0),
             black: closest_palette_idx(&palette, Vec3::zero()),
+            darken: {
+                let mut mapper = [0; 256];
+                for i in 0..mapper.len() {
+                    let col = palette[i];
+                    mapper[i] = closest_palette_idx(&palette, Vec3::new(col.r, col.g, col.b).map(|e| e as f32 * 0.5));
+                }
+                mapper
+            },
         }),
     )
     .unwrap();
