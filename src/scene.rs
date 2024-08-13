@@ -8,7 +8,9 @@ pub struct Goto {
 }
 
 pub struct Transition {
-    countdown: Fp,
+    length: Fp,
+    timer: Fp,
+    enter: bool,
     goto: Option<Goto>,
 }
 
@@ -356,7 +358,9 @@ impl Scene {
                     door.open_timer = Some(Fp::zero());
                     player.action = Some(player::Action::Goto(Fp::zero(), player::GotoKind::Door));
                     self.transition = Some(Transition {
-                        countdown: Fp::from_f32(2.0),
+                        length: Fp::from_f32(2.0),
+                        timer: Fp::zero(),
+                        enter: true,
                         goto: door.goto,
                     });
                     let flip = if door.flip { -Fp::one() } else { Fp::one() };
@@ -382,7 +386,9 @@ impl Scene {
                 {
                     player.action = Some(player::Action::Goto(Fp::zero(), player::GotoKind::Star));
                     self.transition = Some(Transition {
-                        countdown: Fp::from_f32(2.5),
+                        length: Fp::from_f32(2.5),
+                        timer: Fp::zero(),
+                        enter: true,
                         goto: star.goto,
                     });
                     player.anim_time = Fp::zero();
@@ -444,7 +450,9 @@ impl Scene {
             {
                 player.action = Some(player::Action::Goto(Fp::zero(), player::GotoKind::Death));
                 self.transition = Some(Transition {
-                    countdown: Fp::from_f32(1.5),
+                    length: Fp::from_f32(1.5),
+                    timer: Fp::zero(),
+                    enter: true,
                     goto: Some(Goto {
                         stage: StageId::CastleInterior,
                         pos: Vec3::new(3.77, 7.35, 0.0).map(Fp::from_f32),
@@ -458,10 +466,10 @@ impl Scene {
 
         // Perform stage transitions
         if let Some(transition) = self.transition.take_if(|t| {
-            if t.countdown <= Fp::zero() {
+            if t.timer >= t.length {
                 true
             } else {
-                t.countdown -= dt;
+                t.timer += dt;
                 false
             }
         }) {
@@ -476,6 +484,13 @@ impl Scene {
                     player.old_pos = **pos;
                 }
                 self.camera.pos = goto.pos + goto.cam_rpos;
+                // After changing stage, we reverse the transition
+                self.transition = Some(Transition {
+                    length: Fp::from_f32(1.5),
+                    timer: Fp::zero(),
+                    enter: false,
+                    goto: None,
+                });
             }
         }
     }
@@ -553,6 +568,58 @@ impl Scene {
         }
 
         stage::render(self, &mut billboards, fb, config, metrics);
+
+        // Draw transition
+        if let Some(trans) = &self.transition {
+            let time = if trans.enter {
+                trans.length - trans.timer
+            } else {
+                trans.timer
+            };
+            let hole_radius =
+                ((time - Fp::zero()) * 3 * Fp::from_i32(config.screen_height as i32 / 2))
+                    .int()
+                    .max(0);
+            let hole_pos = Vec2::new(Fb::W as i32 / 2, config.screen_height as i32 / 2);
+
+            for row in 0..config.screen_height {
+                let w = Fb::W as i32;
+                let blackout = |x0: i32, x1: i32| {
+                    let x0 = x0.max(0);
+                    let x1 = x1.min(w);
+                    if x1 <= x0 {
+                        return;
+                    }
+
+                    static DMA_SRC: GbaCell<u32> = GbaCell::new(0);
+                    DMA_SRC.write(u32::from_le_bytes([color_constants().black; 4]));
+                    unsafe {
+                        DMA3_SRC.write(&DMA_SRC as *const _ as _);
+                        DMA3_COUNT.write((x1 - x0) as u16);
+                        DMA3_DEST.write(fb.ptr_at(x0 as usize, row) as *mut _);
+                        DMA3_CONTROL.write(
+                            DmaControl::new()
+                                .with_dest_addr_control(DestAddrControl::Increment)
+                                .with_src_addr_control(SrcAddrControl::Fixed)
+                                .with_start_time(DmaStartTime::Immediate)
+                                .with_enabled(true),
+                        );
+                    }
+                };
+
+                if (row as i32 - config.screen_height as i32 / 2).abs() >= hole_radius {
+                    blackout(0, w);
+                } else {
+                    use vek::num_traits::Float;
+                    let y_offset = row as i32 - hole_pos.y;
+                    let hole_w = Fp::<8>::from_i32(hole_radius * hole_radius - y_offset * y_offset)
+                        .sqrt()
+                        .int();
+                    blackout(0, hole_pos.x - hole_w);
+                    blackout(hole_pos.x + hole_w, w);
+                }
+            }
+        }
     }
 }
 
