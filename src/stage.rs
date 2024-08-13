@@ -337,7 +337,7 @@ pub fn render(
 
     // Sort figures into depth bins
     for (pos, figure, figure_id) in scene.entities.join((
-        &scene.pos_store,
+        &*scene.pos_store,
         &mut scene.figure_store,
         ecs::Ids::<Figure>::new(),
     )) {
@@ -429,12 +429,7 @@ pub fn render(
                     Vec2::zero(), // TODO
                     // TODO: Generate clip mask
                     0,
-                    Fill::Flat(TextureFill {
-                        textures: scene.stage.textures,
-                        m0: 0,
-                        m1: 0,
-                        color: color_constants().black as u16,
-                    }),
+                    Fill::Map(MapFill(&color_constants().darken)),
                     color_constants().black as u16,
                     &config,
                     &metrics,

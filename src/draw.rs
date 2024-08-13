@@ -26,7 +26,7 @@ pub fn init_palette() {
 }
 
 pub fn color_constants() -> &'static ColorConstants {
-    static COLOUR_CONSTANTS: Align<[u8; 2]> =
+    static COLOUR_CONSTANTS: Align<[u8; 258]> =
         Align(*include_bytes!("../processed/color_constants.data"));
     bytemuck::from_bytes(&COLOUR_CONSTANTS.0[..])
 }
@@ -71,6 +71,7 @@ pub enum Fill<'a> {
     TextureAlpha(TextureFill<'a, true, false, false>),
     TextureDouble(TextureFill<'a, false, true, false>),
     TextureAlphaDouble(TextureFill<'a, true, true, false>),
+    Map(MapFill<'a>),
 }
 
 #[derive(Copy, Clone)]
@@ -169,6 +170,28 @@ impl Filler for FlatFill {
         px: *mut u16,
     ) {
         px.cast::<u8>().write(*selection);
+    }
+}
+
+#[derive(Copy, Clone)]
+pub struct MapFill<'a>(pub &'a [u8; 256]);
+
+impl<'a> Filler for MapFill<'a> {
+    type Selected = &'a [u8; 256];
+    #[inline]
+    unsafe fn select(&self, _uv_dx: Vec2<Fp>, _uv_dy: Vec2<Fp>) -> Self::Selected {
+        self.0
+    }
+    #[inline]
+    unsafe fn write_pixel(
+        selection: &mut Self::Selected,
+        _uv_idx_bytes: u32,
+        _half_uv_idx_bytes: u32,
+        px: *mut u16,
+    ) {
+        let i = px.cast::<u8>().read();
+        let o = selection[i as usize];
+        px.cast::<u8>().write(o);
     }
 }
 
@@ -620,6 +643,9 @@ impl Fb {
                     }
                     Fill::TextureAlphaDouble(tex) => {
                         self.put_tri(a, b, c, uv_a, uv_b, uv_c, tex, metrics)
+                    }
+                    Fill::Map(map) => {
+                        self.put_tri(a, b, c, uv_a, uv_b, uv_c, map, metrics)
                     }
                 }
             }

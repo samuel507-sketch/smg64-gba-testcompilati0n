@@ -84,7 +84,7 @@ impl Player {
 pub fn tick(scene: &mut Scene, dt: Fp) {
     let join = scene
         .entities
-        .join((&mut *scene.player_store, &mut scene.pos_store));
+        .join((&mut *scene.player_store, &mut *scene.pos_store));
 
     for (player, pos) in join {
         if !matches!(player.action, Some(Action::GroundPound(tick)) if tick < GROUND_POUND_FREEZE) {
@@ -313,7 +313,7 @@ pub fn tick(scene: &mut Scene, dt: Fp) {
 pub fn animate(scene: &mut Scene, dt: Fp, config: &Config) {
     let join = scene.entities.join((
         &mut *scene.player_store,
-        &scene.pos_store,
+        &*scene.pos_store,
         &mut scene.figure_store,
     ));
 
@@ -496,7 +496,7 @@ pub fn animate(scene: &mut Scene, dt: Fp, config: &Config) {
 pub fn handle_input(scene: &mut Scene, dt: Fp, keys: KeyInput, keys_change: KeyInput) {
     let join = scene.entities.join((
         &mut *scene.player_store,
-        &mut scene.pos_store,
+        &mut *scene.pos_store,
         &scene.figure_store,
     ));
 
