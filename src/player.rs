@@ -386,7 +386,9 @@ pub fn animate(scene: &mut Scene, dt: Fp, config: &Config) {
         player.anim_time += anim_dt;
         player.time_since_footstep += anim_dt;
 
-        let is_standing = player.on_ground && player.vel.magnitude_squared() < Fp::from_f32(0.1);
+        let is_standing = player.on_ground
+            && !player.crouching
+            && player.vel.magnitude_squared() < Fp::from_f32(0.1);
 
         let model = figure::load(figure.model_id);
         let (anim, frame) = match player.action {
@@ -431,7 +433,7 @@ pub fn animate(scene: &mut Scene, dt: Fp, config: &Config) {
                 } else if is_standing {
                     (
                         model.anims[0],
-                        (player.anim_time * Fp::from_f32(1.0)).int() % 4,
+                        (player.anim_time * Fp::from_f32(1.5)).int() % 4,
                     )
                 } else {
                     if player
@@ -461,7 +463,7 @@ pub fn animate(scene: &mut Scene, dt: Fp, config: &Config) {
             None => (model.anims[10], 0),
         };
         let blend = match player.action {
-            None if is_standing => Fp::from_f32(0.3f32.powf(dt.to_f32())),
+            None if is_standing => Fp::from_f32(0.01f32.powf(dt.to_f32())),
             _ => Fp::from_f32(0.000001f32.powf(dt.to_f32())),
         };
         let point_range = model.keyframes[anim.0 as usize + frame as usize];

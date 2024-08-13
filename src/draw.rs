@@ -196,7 +196,7 @@ impl Fb {
             // (0..W * H).for_each(|i| self.0.add(i).write_volatile(px));
 
             static mut DMA_SRC: GbaCell<u32> = GbaCell::new(0);
-            DMA_SRC.write(px as u32 | (px as u32) << 8 | (px as u32) << 16 | (px as u32) << 24);
+            DMA_SRC.write(u32::from_le_bytes([px; 4]));
             // DMA_SRC.write(Color(0));
 
             DMA3_SRC.write(core::ptr::addr_of!(DMA_SRC) as *const _);
@@ -245,7 +245,7 @@ impl Fb {
                 // }
 
                 DMA3_SRC.write(src as _);
-                DMA3_COUNT.write(Self::W as u16);
+                DMA3_COUNT.write(Self::W as u16 / 2);
 
                 DMA3_DEST.write(self.ptr_at(0, row) as *mut _);
                 DMA3_CONTROL.write(
@@ -253,7 +253,7 @@ impl Fb {
                         .with_dest_addr_control(DestAddrControl::Increment)
                         .with_src_addr_control(SrcAddrControl::Increment)
                         .with_start_time(DmaStartTime::Immediate)
-                        .with_transfer_32bit(false)
+                        .with_transfer_32bit(true)
                         .with_enabled(true),
                 );
             }
