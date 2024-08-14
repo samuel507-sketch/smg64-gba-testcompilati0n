@@ -23,6 +23,7 @@ pub struct Scene {
     pub player_id: Option<Id<Entity>>,
     pub transition: Option<Transition>,
     pub water_level: Option<Fp>,
+    pub camera_underwater: bool,
 
     // ECS
     pub entities: &'static mut ecs::Entities<Entity, 32>,
@@ -54,6 +55,7 @@ impl Scene {
             player_id: None,
             transition: None,
             water_level: None,
+            camera_underwater: false,
             entities: {
                 #[link_section = ".iwram"]
                 static ENTITIES: GlobalState<Option<ecs::Entities<Entity, 32>>> =
@@ -353,6 +355,16 @@ impl Scene {
     }
 
     pub fn tick(&mut self, dt: Fp, config: &Config) {
+        let camera_underwater = self.water_level.map_or(false, |wl| self.camera.pos.z < wl);
+        if self.camera_underwater != camera_underwater {
+            self.camera_underwater = camera_underwater;
+            draw::set_palette(if camera_underwater {
+                &color_constants().water_palette
+            } else {
+                &color_constants().palette
+            });
+        }
+
         player::tick(self, dt);
         player::animate(self, dt, config);
 
@@ -587,8 +599,9 @@ impl Scene {
             } else {
                 trans.timer
             };
+            let y_scale = 160 / config.screen_height as i32;
             let hole_radius =
-                ((time - Fp::zero()) * 3 * Fp::from_i32(config.screen_height as i32 / 2))
+                ((time - Fp::zero()) * 3 * y_scale * Fp::from_i32(config.screen_height as i32 / 2))
                     .int()
                     .max(0);
             let hole_pos = Vec2::new(Fb::W as i32 / 2, config.screen_height as i32 / 2);
@@ -622,10 +635,11 @@ impl Scene {
                     blackout(0, w);
                 } else {
                     use vek::num_traits::Float;
-                    let y_offset = row as i32 - hole_pos.y;
+                    let y_offset = (row as i32 - hole_pos.y) * y_scale;
                     let hole_w = Fp::<8>::from_i32(hole_radius * hole_radius - y_offset * y_offset)
                         .sqrt()
-                        .int();
+                        .int()
+                        / 2;
                     blackout(0, hole_pos.x - hole_w);
                     blackout(hole_pos.x + hole_w, w);
                 }
