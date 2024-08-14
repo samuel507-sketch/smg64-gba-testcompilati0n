@@ -145,10 +145,6 @@ pub fn render(
     // Mark vertices according to visibility
     let cull_start = metrics.cull_timer.start();
 
-    let camera_underwater = scene
-        .water_level
-        .map_or(false, |wl| scene.camera.pos.z < wl);
-
     let mut max_tri = 0;
     for e in axis {
         if Fp::from_i32(e.axis_test as i32) / Fp::from_i32(256) < axis_test {
@@ -191,7 +187,7 @@ pub fn render(
 
             let is_underwater = scene.water_level.map_or(false, |wl| {
                 let max_z = a.z.max(b.z).max(c.z);
-                if camera_underwater {
+                if scene.camera_underwater {
                     max_z >= wl
                 } else {
                     max_z < wl

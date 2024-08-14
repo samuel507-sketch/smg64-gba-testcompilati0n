@@ -163,7 +163,7 @@ extern "C" fn main() -> ! {
     let mut flip = true;
     let mut tick = 0;
 
-    draw::init_palette();
+    draw::set_palette(&color_constants().palette);
 
     let mut dt = Fp::from_f32(1.0 / 30.0); // Optimistic!
 

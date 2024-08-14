@@ -9,24 +9,15 @@ pub struct Textures<'a> {
     phantom: PhantomData<&'a ()>,
 }
 
-fn palette() -> &'static [Color; 256] {
-    static PALETTE: Align<[u8; 512]> = Align(*include_bytes!("../processed/palette.data"));
-    unsafe {
-        &*bytemuck::from_bytes::<[u16; 256]>(&PALETTE.0[..])
-            .as_ptr()
-            .cast()
-    }
-}
-
-pub fn init_palette() {
+pub fn set_palette(palette: &[u16; 256]) {
     // Set up mode 4 palette
     unsafe {
-        (*BG_PALETTE.as_slice_mut_ptr()).copy_from_slice(&palette()[..]);
+        (*BG_PALETTE.as_slice_mut_ptr().cast::<[u16; 256]>()).copy_from_slice(&palette[..]);
     }
 }
 
 pub fn color_constants() -> &'static ColorConstants {
-    static COLOUR_CONSTANTS: Align<[u8; 258]> =
+    static COLOUR_CONSTANTS: Align<[u8; 1282]> =
         Align(*include_bytes!("../processed/color_constants.data"));
     bytemuck::from_bytes(&COLOUR_CONSTANTS.0[..])
 }
