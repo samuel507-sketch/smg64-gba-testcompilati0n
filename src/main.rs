@@ -284,7 +284,7 @@ extern "C" fn main() -> ! {
             // Get the position of the player or, if there is none, the camera
             let pos = scene
                 .entities
-                .comp::<Pos, _>(&*scene.pos_store, scene.player_id)
+                .comp::<Pos>(&*scene.pos_store, scene.player_id)
                 .map(|p| **p)
                 .unwrap_or_else(|| scene.camera.pos);
             let mut text = Text::<32>::new();
