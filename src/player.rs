@@ -588,7 +588,11 @@ pub fn handle_input(scene: &mut Scene, dt: Fp, keys: KeyInput, keys_change: KeyI
             && keys_change.a()
             && player.action == Some(Action::WallSlide)
         {
-            player.vel += wall_norm.normalized() * Fp::from_f32(5.0);
+            let wall_dir = wall_norm.xy().normalized();
+            player.vel += player
+                .move_dir
+                .map_or(wall_dir, |md| md.reflected(wall_dir))
+                * Fp::from_f32(5.0);
             player.vel.z = Fp::from_f32(5.0);
             if let Some(sound) = figure.model_id.map_action_sfx(ActionSfx::WallJump) {
                 unsafe {
