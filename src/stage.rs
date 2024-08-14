@@ -14,34 +14,34 @@ pub enum StageId {
 pub fn load(id: StageId) -> StageState {
     let data = match id {
         StageId::Castle => {
-            static DATA: Align<[u8; 264900]> =
+            static DATA: Align<[u8; 322944]> =
                 Align(*include_bytes!("../processed/castle_exterior.data"));
             bytemuck::from_bytes::<common::stages::Castle>(&DATA.0[..]).as_stage()
         }
         StageId::CastleInterior => {
-            static DATA: Align<[u8; 183152]> =
+            static DATA: Align<[u8; 183964]> =
                 Align(*include_bytes!("../processed/castle_interior.data"));
             bytemuck::from_bytes::<common::stages::CastleInterior>(&DATA.0[..]).as_stage()
         }
         StageId::BobombBattlefield => {
-            static DATA: Align<[u8; 284148]> = Align(*include_bytes!("../processed/bob.data"));
+            static DATA: Align<[u8; 285816]> = Align(*include_bytes!("../processed/bob.data"));
             bytemuck::from_bytes::<common::stages::BobombBattlefield>(&DATA.0[..]).as_stage()
         }
         StageId::CoolCoolMountain => {
-            static DATA: Align<[u8; 296020]> = Align(*include_bytes!("../processed/ccm.data"));
+            static DATA: Align<[u8; 298108]> = Align(*include_bytes!("../processed/ccm.data"));
             bytemuck::from_bytes::<common::stages::CoolCoolMountain>(&DATA.0[..]).as_stage()
         }
         StageId::JollyRogerBay => {
-            static DATA: Align<[u8; 231352]> = Align(*include_bytes!("../processed/jrb.data"));
+            static DATA: Align<[u8; 274860]> = Align(*include_bytes!("../processed/jrb.data"));
             bytemuck::from_bytes::<common::stages::JollyRogerBay>(&DATA.0[..]).as_stage()
         }
         StageId::BowserInTheDarkWorld => {
-            static DATA: Align<[u8; 324616]> =
+            static DATA: Align<[u8; 326816]> =
                 Align(*include_bytes!("../processed/dark_world.data"));
             bytemuck::from_bytes::<common::stages::BowserInTheDarkWorld>(&DATA.0[..]).as_stage()
         }
         StageId::LarryStage => {
-            static DATA: Align<[u8; 150344]> =
+            static DATA: Align<[u8; 150900]> =
                 Align(*include_bytes!("../processed/LarryStage.data"));
             bytemuck::from_bytes::<common::stages::LarryStage>(&DATA.0[..]).as_stage()
         }
@@ -145,6 +145,10 @@ pub fn render(
     // Mark vertices according to visibility
     let cull_start = metrics.cull_timer.start();
 
+    let camera_underwater = scene
+        .water_level
+        .map_or(false, |wl| scene.camera.pos.z < wl);
+
     let mut max_tri = 0;
     for e in axis {
         if Fp::from_i32(e.axis_test as i32) / Fp::from_i32(256) < axis_test {
@@ -154,7 +158,11 @@ pub fn render(
         let tri = unsafe { &scene.stage.tris.get_unchecked(e.tri_idx as usize) };
 
         // Cull the triangle if we're behind it
-        let a = index(&scene.stage.points, tri.a.point as usize).pos_fixed();
+        let (a, b, c) = (
+            index(&scene.stage.points, tri.a.point as usize).pos_fixed(),
+            index(&scene.stage.points, tri.b.point as usize).pos_fixed(),
+            index(&scene.stage.points, tri.c.point as usize).pos_fixed(),
+        );
         if (a - cam_output.camera.pos).dot(tri.norm_fixed()) > Fp::zero() {
             metrics.backface_culls.count(1);
             continue;
@@ -181,12 +189,29 @@ pub fn render(
             points.entries.get_unchecked_mut(tri.b.point as usize).1 = IS_ACTIVE;
             points.entries.get_unchecked_mut(tri.c.point as usize).1 = IS_ACTIVE;
 
+            let is_underwater = scene.water_level.map_or(false, |wl| {
+                let max_z = a.z.max(b.z).max(c.z);
+                if camera_underwater {
+                    max_z >= wl
+                } else {
+                    max_z < wl
+                }
+            });
+
             points.tris.get_unchecked_mut(max_tri).0 = GeneratedTri {
                 a: tri.a,
                 b: tri.b,
                 c: tri.c,
-                tex_m0: tri.tex_m0,
-                tex_m1: tri.tex_m1,
+                tex_m0: if is_underwater {
+                    tri.tex_water
+                } else {
+                    tri.tex_m0
+                },
+                tex_m1: if is_underwater {
+                    tri.tex_water
+                } else {
+                    tri.tex_m1
+                },
                 color: tri.color,
                 clip_mask: 0,
             };

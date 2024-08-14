@@ -25,7 +25,6 @@ mod config;
 mod draw;
 mod ecs;
 mod figure;
-mod gfx;
 mod mem;
 mod menu;
 mod phys;
@@ -40,12 +39,12 @@ use crate::{
     audio::{ActionSfx, Audio, SoundId},
     camera::{Camera, CameraOutput},
     config::Config,
-    draw::{color_constants, Fb, Fill, FlatFill, TextureFill, MapFill, Textures},
+    draw::{color_constants, Fb, Fill, FlatFill, MapFill, TextureFill, Textures},
     ecs::Id,
     figure::FigureModelId,
     menu::Menu,
     player::Player,
-    scene::{Figure, Scene, Pos},
+    scene::{Figure, Pos, Scene},
     stage::{StageId, StageState},
     texture::TextureId,
     ui::{Text, Ui, UiElement},
@@ -158,56 +157,6 @@ extern "C" fn main() -> ! {
     };
 
     reset_timer();
-
-    /*
-    if false {
-        let mut i = 0i32;
-        let mut last_frame = TIMER2_COUNT.read();
-        loop {
-            let gfx = unsafe { gfx::GRAPHICS.get_mut_unchecked() };
-            gfx.draw_frame(|frame| {
-                frame.clear(Color::BLACK);
-
-                let rot = |x: f32| {
-                    Vec2::new(
-                        Fp::from_i32(gfx::Frame::W as i32 / 2)
-                            + Fp::from_f32(
-                                (x * core::f32::consts::TAU + i as f32 * 0.003).sin() * 80.0,
-                            ),
-                        Fp::from_i32(gfx::Frame::H as i32 / 2)
-                            + Fp::from_f32(
-                                (x * core::f32::consts::TAU + i as f32 * 0.003).cos() * 40.0,
-                            ),
-                    )
-                };
-
-                for i in 0..6 {
-                    unsafe {
-                        frame.put_tri(
-                            Vec2::new(gfx::Frame::W as i32 / 2, gfx::Frame::H as i32 / 2)
-                                .map(Fp::from_i32),
-                            rot((i + 1) as f32 / 6.0),
-                            rot(i as f32 / 6.0),
-                            [Color::BLUE, Color::RED][i % 2],
-                        );
-                    }
-                }
-
-                VBlankIntrWait();
-            });
-
-            let frame_end = black_box(TIMER2_COUNT.read());
-            if i % 8 == 0 {
-                let fps =
-                    (16_780_000 / 1024) as f32 / frame_end.saturating_sub(last_frame).max(1) as f32;
-                logln!("fps = {fps:.2}");
-            }
-            last_frame = frame_end;
-
-            i += 1;
-        }
-    }
-    */
 
     audio::init();
 

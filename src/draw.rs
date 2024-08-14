@@ -644,9 +644,7 @@ impl Fb {
                     Fill::TextureAlphaDouble(tex) => {
                         self.put_tri(a, b, c, uv_a, uv_b, uv_c, tex, metrics)
                     }
-                    Fill::Map(map) => {
-                        self.put_tri(a, b, c, uv_a, uv_b, uv_c, map, metrics)
-                    }
+                    Fill::Map(map) => self.put_tri(a, b, c, uv_a, uv_b, uv_c, map, metrics),
                 }
             }
         }
