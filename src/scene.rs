@@ -26,12 +26,12 @@ pub struct Scene {
     pub camera_underwater: bool,
 
     // ECS
-    pub entities: &'static mut ecs::Entities<Entity, 32>,
-    pub pos_store: &'static mut ecs::Store<Pos, 32>,
-    pub player_store: &'static mut ecs::Store<Player, 1>,
-    pub door_store: ecs::Store<Door, 8>,
-    pub star_store: ecs::Store<Star, 4>,
-    pub figure_store: ecs::Store<Figure, 32>,
+    pub entities: &'static mut ecs::Entities<Entity>,
+    pub pos_store: &'static mut ecs::Store<Pos>,
+    pub player_store: &'static mut ecs::Store<Player>,
+    pub door_store: ecs::Store<Door>,
+    pub star_store: ecs::Store<Star>,
+    pub figure_store: ecs::Store<Figure>,
 }
 
 unsafe impl Send for Scene {}
@@ -58,18 +58,18 @@ impl Scene {
             camera_underwater: false,
             entities: {
                 #[link_section = ".iwram"]
-                static ENTITIES: GlobalState<Option<ecs::Entities<Entity, 32>>> =
+                static ENTITIES: GlobalState<Option<ecs::Entities<Entity>>> =
                     GlobalState::new(None);
                 ENTITIES.get_mut_unchecked().insert(Default::default())
             },
             pos_store: {
                 #[link_section = ".iwram"]
-                static POS_STORE: GlobalState<Option<ecs::Store<Pos, 32>>> = GlobalState::new(None);
+                static POS_STORE: GlobalState<Option<ecs::Store<Pos>>> = GlobalState::new(None);
                 POS_STORE.get_mut_unchecked().insert(Default::default())
             },
             player_store: {
                 #[link_section = ".iwram"]
-                static PLAYER_STORE: GlobalState<Option<ecs::Store<Player, 1>>> =
+                static PLAYER_STORE: GlobalState<Option<ecs::Store<Player>>> =
                     GlobalState::new(None);
                 PLAYER_STORE.get_mut_unchecked().insert(Default::default())
             },
@@ -97,13 +97,13 @@ impl Scene {
         self.camera.pos = self.stage.start_pos - self.stage.start_dir;
 
         // Reset ECS
-        // TODO: Move this inside the ECS code
-        self.entities.clear();
-        self.pos_store.clear();
-        self.player_store.clear();
-        self.door_store.clear();
-        self.star_store.clear();
-        self.figure_store.clear();
+        self.entities.clear(
+            &mut self.pos_store,
+            &mut self.player_store,
+            &mut self.door_store,
+            &mut self.star_store,
+            &mut self.figure_store,
+        );
 
         // Spawn player
         let mut player = Player::new();
@@ -685,14 +685,14 @@ pub struct Star {
     pub goto: Option<Goto>,
 }
 
-crate::make_entity! {
+crate::make_ecs! {
     #[derive(Default)]
-    pub struct Entity {
-        pos: Pos,
-        player: Player,
-        door: Door,
-        star: Star,
-        figure: Figure,
+    pub struct Entity[32] {
+        pos: Pos[32],
+        player: Player[1],
+        door: Door[12],
+        star: Star[8],
+        figure: Figure[32],
     }
 }
 

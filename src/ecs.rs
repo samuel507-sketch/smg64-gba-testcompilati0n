@@ -36,12 +36,18 @@ impl<T> Id<T> {
     }
 }
 
-pub struct Store<C, const N: usize> {
+pub struct Store<C: Storable>
+where
+    [(); C::MAX]:,
+{
     bitmap: Mask,
-    comps: [MaybeUninit<C>; N],
+    comps: [MaybeUninit<C>; C::MAX],
 }
 
-impl<C, const N: usize> Default for Store<C, N> {
+impl<C: Storable> Default for Store<C>
+where
+    [(); C::MAX]:,
+{
     fn default() -> Self {
         Self {
             bitmap: 0,
@@ -50,16 +56,19 @@ impl<C, const N: usize> Default for Store<C, N> {
     }
 }
 
-impl<C, const N: usize> Store<C, N> {
+impl<C: Storable> Store<C>
+where
+    [(); C::MAX]:,
+{
     #[allow(dead_code)]
-    const WITNESS_MASK_LIMIT: () = assert!(N <= size_of::<Mask>() * 8);
+    const WITNESS_MASK_LIMIT: () = assert!(C::MAX <= size_of::<Mask>() * 8);
 
     #[inline]
     fn insert(&mut self, comp: C) -> Id<C> {
         let _ = Self::WITNESS_MASK_LIMIT;
 
         let free_idx = self.bitmap.trailing_ones() as usize;
-        if free_idx < N {
+        if free_idx < C::MAX {
             self.comps[free_idx].write(comp);
             self.bitmap |= 1 << free_idx;
             Id::new(free_idx)
@@ -102,7 +111,7 @@ impl<C, const N: usize> Store<C, N> {
     pub fn iter_ids(&self) -> impl Iterator<Item = Id<C>> {
         let _ = Self::WITNESS_MASK_LIMIT;
         let bitmap = self.bitmap;
-        (0..N).filter_map(move |i| {
+        (0..C::MAX).filter_map(move |i| {
             if bitmap & (1 << i) != 0 {
                 Some(Id::new(i))
             } else {
@@ -118,17 +127,29 @@ impl<C, const N: usize> Store<C, N> {
     }
 }
 
+pub trait Storable: Sized {
+    /// The maximum number of components of this type that may be present.
+    const MAX: usize;
+}
+
 pub trait Component<E>: Sized {
     fn get_id(entity: &E) -> Option<Id<Self>>;
     fn get_id_mut(entity: &mut E) -> &mut Option<Id<Self>>;
 }
 
-pub struct Entities<E, const N: usize> {
+pub struct Entities<E: Storable>
+where
+    [(); E::MAX]:,
+{
     // TODO: Don't use `Store`, use something that tracks generation too
-    entities: Store<E, N>,
+    // TODO: Also, store a bit array for each component that allows us to very quickly skip entities that don't have certain components via a LSB LUT
+    pub(crate) entities: Store<E>,
 }
 
-impl<E, const N: usize> Default for Entities<E, N> {
+impl<E: Storable> Default for Entities<E>
+where
+    [(); E::MAX]:,
+{
     fn default() -> Self {
         Self {
             entities: Default::default(),
@@ -136,44 +157,44 @@ impl<E, const N: usize> Default for Entities<E, N> {
     }
 }
 
-impl<E: Default, const N: usize> Entities<E, N> {
+impl<E: Storable + Default> Entities<E>
+where
+    [(); E::MAX]:,
+{
     #[inline]
-    pub fn create(&mut self) -> EntityBuilder<E, N> {
+    pub fn create(&mut self) -> EntityBuilder<E> {
         let id = self.entities.insert(E::default());
         EntityBuilder { entities: self, id }
     }
-
-    pub fn clear(&mut self) {
-        self.entities.clear();
-    }
 }
 
-impl<E, const N: usize> Entities<E, N> {
-    pub fn comp<'a, C, const M: usize>(
-        &self,
-        store: &'a Store<C, M>,
-        id: impl Into<Option<Id<E>>>,
-    ) -> Option<&'a C>
+impl<E: Storable> Entities<E>
+where
+    [(); E::MAX]:,
+{
+    pub fn comp<'a, C>(&self, store: &'a Store<C>, id: impl Into<Option<Id<E>>>) -> Option<&'a C>
     where
-        C: Component<E>,
+        [(); C::MAX]:,
+        C: Storable + Component<E>,
     {
         // SAFETY: Component must exist if we created it
         unsafe { Some(store.get(C::get_id(self.entities.get(id.into()?))?)) }
     }
 
-    pub fn comp_mut<'a, C, const M: usize>(
+    pub fn comp_mut<'a, C>(
         &self,
-        store: &'a mut Store<C, M>,
+        store: &'a mut Store<C>,
         id: impl Into<Option<Id<E>>>,
     ) -> Option<&'a mut C>
     where
-        C: Component<E>,
+        [(); C::MAX]:,
+        C: Storable + Component<E>,
     {
         // SAFETY: Component must exist if we created it
         unsafe { Some(store.get_mut(C::get_id(self.entities.get(id.into()?))?)) }
     }
 
-    pub fn join<'a, J: Joinable<E> + 'a>(&'a self, mut join: J) -> Join<'a, E, J, N> {
+    pub fn join<'a, J: Joinable<E> + 'a>(&'a self, mut join: J) -> Join<'a, E, J> {
         Join(self, join)
     }
 
@@ -185,10 +206,13 @@ impl<E, const N: usize> Entities<E, N> {
     }
 }
 
-pub struct Join<'a, E, J, const N: usize>(&'a Entities<E, N>, J);
-
-impl<'a, E, J, const N: usize> Join<'a, E, J, N>
+pub struct Join<'a, E: Storable, J>(&'a Entities<E>, J)
 where
+    [(); E::MAX]:;
+
+impl<'a, E: Storable, J> Join<'a, E, J>
+where
+    [(); E::MAX]:,
     J: Joinable<E> + 'a,
 {
     pub fn get(&mut self, id: impl Into<Option<Id<E>>>) -> Option<J::Item> {
@@ -197,8 +221,9 @@ where
     }
 }
 
-impl<'a, E, J, const N: usize> IntoIterator for Join<'a, E, J, N>
+impl<'a, E: Storable, J> IntoIterator for Join<'a, E, J>
 where
+    [(); E::MAX]:,
     J: Joinable<E> + 'a,
 {
     type Item = J::Item;
@@ -213,16 +238,23 @@ where
 }
 
 #[must_use]
-pub struct EntityBuilder<'a, E, const N: usize> {
-    entities: &'a mut Entities<E, N>,
+pub struct EntityBuilder<'a, E: Storable>
+where
+    [(); E::MAX]:,
+{
+    entities: &'a mut Entities<E>,
     id: Id<E>,
 }
 
-impl<'a, E, const N: usize> EntityBuilder<'a, E, N> {
+impl<'a, E: Storable> EntityBuilder<'a, E>
+where
+    [(); E::MAX]:,
+{
     #[inline]
-    pub fn with<C, const M: usize>(mut self, store: &mut Store<C, M>, comp: C) -> Self
+    pub fn with<C>(mut self, store: &mut Store<C>, comp: C) -> Self
     where
-        C: Component<E>,
+        [(); C::MAX]:,
+        C: Storable + Component<E>,
     {
         let comp_id = store.insert(comp);
         // Safety: ID originates from within ECS
@@ -243,7 +275,10 @@ pub trait Joinable<E> {
     unsafe fn fetch(&mut self, entity: &E) -> Option<Self::Item>;
 }
 
-impl<'a, E, C: Component<E>, const N: usize> Joinable<E> for &'a mut Store<C, N> {
+impl<'a, E, C: Storable + Component<E>> Joinable<E> for &'a mut Store<C>
+where
+    [(); C::MAX]:,
+{
     type Item = &'a mut C;
     unsafe fn fetch(&mut self, entity: &E) -> Option<Self::Item> {
         let r = self.get_mut(C::get_id(entity)?);
@@ -252,7 +287,10 @@ impl<'a, E, C: Component<E>, const N: usize> Joinable<E> for &'a mut Store<C, N>
     }
 }
 
-impl<'a, E, C: Component<E>, const N: usize> Joinable<E> for &'a Store<C, N> {
+impl<'a, E, C: Storable + Component<E>> Joinable<E> for &'a Store<C>
+where
+    [(); C::MAX]:,
+{
     type Item = &'a C;
     unsafe fn fetch(&mut self, entity: &E) -> Option<Self::Item> {
         Some(self.get(C::get_id(entity)?))
@@ -293,18 +331,32 @@ macro_rules! impl_join_for_tuple {
     };
 }
 
-impl_join_for_tuple!(A_ B_ C_ D_ /*E_ F_ G_ H_ I_ J_ K_ L_ M_ N_ O_ P_ Q_ R_ S_ T_ U_ V_ W_ X_ Y_ Z_*/);
+impl_join_for_tuple!(A_ B_ C_ D_ E_ F_ G_ H_ I_ J_ K_ L_ M_ N_ O_ P_ Q_ R_ S_ T_ U_ V_ W_ X_ Y_ Z_);
 
 #[macro_export]
-macro_rules! make_entity {
-    ($(#[$meta:meta])* $vis:vis struct $entity_name:ident {
-        $($comp:ident: $comp_ty:ty),* $(,)?
+macro_rules! make_ecs {
+    ($(#[$meta:meta])* $vis:vis struct $entity_name:ident[$entity_max:expr] {
+        $($comp:ident: $comp_ty:ty [$comp_max:expr]),* $(,)?
     }) => {
         $(#[$meta])* $vis struct $entity_name {
             $($comp: Option<$crate::ecs::Id<$comp_ty>>,)*
         }
 
+        impl $crate::ecs::Storable for $entity_name {
+            const MAX: usize = $entity_max;
+        }
+
+        impl $crate::ecs::Entities<$entity_name> {
+            pub fn clear(&mut self, $($comp: &mut $crate::ecs::Store<$comp_ty>),*) {
+                self.entities.clear();
+                $($comp.clear();)*
+            }
+        }
+
         $(
+            impl $crate::ecs::Storable for $comp_ty {
+                const MAX: usize = $comp_max;
+            }
             impl $crate::ecs::Component<$entity_name> for $comp_ty {
                 fn get_id(entity: &$entity_name) -> Option<$crate::ecs::Id<Self>> { entity.$comp }
                 fn get_id_mut(entity: &mut $entity_name) -> &mut Option<$crate::ecs::Id<Self>> { &mut entity.$comp }
