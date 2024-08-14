@@ -36,6 +36,7 @@ impl ModelData {
         shading_base: f32,
         shading: f32,
         sun_dir: Vec3<f32>,
+        supports_underwater: bool,
         palette: &[exoquant::Color],
     ) -> Self {
         println!("cargo::rerun-if-changed={}/{}", asset_dir, obj_fname);
@@ -111,7 +112,7 @@ impl ModelData {
 
                         let mut tex_transparent = false;
 
-                        let mut make_mipmap = |mip: isize| {
+                        let mut make_mipmap = |mip: isize, underwater: bool| {
                             let mut texels = [0; 32 * 32];
                             for j in 0..32 {
                                 for i in 0..32 {
@@ -138,16 +139,19 @@ impl ModelData {
                                             }
                                         }
                                     }
+                                    col = col / samples as f32 * intensity;
+                                    let col = if underwater {
+                                        Lerp::lerp(col, Vec3::new(0.0, 0.2, 1.0) * 256.0, 0.5)
+                                    } else {
+                                        col
+                                    };
                                     let transparent = px_at(i as isize, j as isize)[3] < 128;
                                     // Texture gets flipped vertically
                                     texels[(31 - j) * 32 + i] = if transparent {
                                         tex_transparent = true;
                                         0
                                     } else {
-                                        closest_palette_idx(
-                                            palette,
-                                            col / samples as f32 * intensity,
-                                        )
+                                        closest_palette_idx(palette, col)
                                     };
                                 }
                             }
@@ -157,15 +161,26 @@ impl ModelData {
                             texture_id
                         };
 
-                        let texture_m0_id = make_mipmap(0);
-                        let texture_m1_id = make_mipmap(1);
+                        let texture_m0_id = make_mipmap(0, false);
+                        let texture_m1_id = make_mipmap(1, false);
+                        let texture_water_id = if supports_underwater {
+                            make_mipmap(2, true)
+                        } else {
+                            texture_m0_id
+                        };
 
                         let (n, total) = img.pixels().fold((0, Vec3::zero()), |(n, total), px| {
                             (n + 1, total + Vec4::<u8>::from(px.0).xyz().as_())
                         });
                         let avg_color = total / n as f32;
 
-                        Some((texture_m0_id, texture_m1_id, avg_color, tex_transparent))
+                        Some((
+                            texture_m0_id,
+                            texture_m1_id,
+                            texture_water_id,
+                            avg_color,
+                            tex_transparent,
+                        ))
                     })
                 };
 
@@ -187,7 +202,7 @@ impl ModelData {
                     0
                 };
 
-                let obj_color = if let Some((_, _, avg_color, _)) = tex {
+                let obj_color = if let Some((_, _, _, avg_color, _)) = tex {
                     *avg_color
                 } else {
                     Vec3::broadcast(255.0)
@@ -208,7 +223,7 @@ impl ModelData {
                     a: vert(0),
                     b: vert(1),
                     c: vert(2),
-                    color: if tex.map_or(false, |e| e.3) {
+                    color: if tex.map_or(false, |e| e.4) {
                         palette_idx as u16 | 0x8000
                     } else {
                         palette_idx as u16
@@ -226,12 +241,13 @@ impl ModelData {
                     ),
                     tex_m0: tex.map_or(0, |e| e.0) as u16,
                     tex_m1: tex.map_or(0, |e| e.1) as u16,
+                    tex_water: tex.map_or(0, |e| e.2) as u16,
                 };
 
                 tris.push(tri);
 
                 // If the triangle is transparent, duplicate it but reversed so it's visible from both sides
-                if tex.map_or(false, |e| e.3) {
+                if tex.map_or(false, |e| e.4) {
                     tris.push(ModelTri {
                         a: tri.a,
                         b: tri.c,
@@ -662,7 +678,10 @@ fn main() {
                 let mut mapper = [0; 256];
                 for i in 0..mapper.len() {
                     let col = palette[i];
-                    mapper[i] = closest_palette_idx(&palette, Vec3::new(col.r, col.g, col.b).map(|e| e as f32 * 0.5));
+                    mapper[i] = closest_palette_idx(
+                        &palette,
+                        Vec3::new(col.r, col.g, col.b).map(|e| e as f32 * 0.5),
+                    );
                 }
                 mapper
             },
@@ -740,10 +759,18 @@ fn main() {
             $mtl_fname:literal,
             $bg_fname:literal,
             $ty:ident,
+            $supports_underwater:expr,
             $start_pos:expr,
             $start_dir:expr $(,)?) => {
             let model = ModelData::generate::<false>(
-                $asset_dir, $obj_fname, $mtl_fname, 0.0, 0.85, sun_dir, &palette,
+                $asset_dir,
+                $obj_fname,
+                $mtl_fname,
+                0.0,
+                0.85,
+                sun_dir,
+                $supports_underwater,
+                &palette,
             );
 
             let (grid_tris, grid) = model.generate_grid();
@@ -810,7 +837,7 @@ fn main() {
             $(,)?
         ) => {
             #[allow(unused_mut)]
-            let mut model = ModelData::generate::<false>($asset_dir, $obj_fname, $mtl_fname, $shading_base, $shading, Vec3::unit_z(), &palette);
+            let mut model = ModelData::generate::<false>($asset_dir, $obj_fname, $mtl_fname, $shading_base, $shading, Vec3::unit_z(), false, &palette);
 
             #[allow(unused_mut)]
             let mut keyframes = Vec::new();
@@ -819,7 +846,7 @@ fn main() {
             $({
                 let anim_start = keyframes.len() as u32;
                 $({
-                    let mut anim = ModelData::generate::<true>($asset_dir, $anim_model, $mtl_fname, $shading_base, $shading, Vec3::unit_z(), &palette);
+                    let mut anim = ModelData::generate::<true>($asset_dir, $anim_model, $mtl_fname, $shading_base, $shading, Vec3::unit_z(), false, &palette);
                     let keyframe_start = model.points.len() as u32;
                     model.points.append(&mut anim.points);
                     let keyframe_end = model.points.len() as u32;
@@ -1018,6 +1045,7 @@ fn main() {
         "jrb.mtl",
         "rom-data/ccm/sky.png",
         JollyRogerBay,
+        true,
         Vec3::new(Fp::from_f32(23.35), Fp::from_f32(2.0), Fp::from_f32(4.35)),
         -Vec3::unit_x(),
     );
@@ -1028,30 +1056,10 @@ fn main() {
         "LarryStage.mtl",
         "rom-data/ccm/sky.png",
         LarryStage,
+        false,
         Vec3::new(Fp::from_f32(0.99), Fp::from_f32(0.0), Fp::from_f32(0.0)),
         -Vec3::unit_x(),
     );
-    // process_stage!(
-    //     "castle.data",
-    //     "rom-data/castle",
-    //     "castle.obj",
-    //     "castle.mtl",
-    //     Castle,
-    // );
-    // process_stage!(
-    //     "castle.data",
-    //     "rom-data/Peachs_Castle_Exterior-simplify",
-    //     "Peachs Castle Exterior-simplify.obj",
-    //     "Peachs Castle Exterior-simplify.mtl",
-    //     Castle
-    // );
-    // process_stage!(
-    //     "castle.data",
-    //     "rom-data/Peach's Castle",
-    //     "Peach's Castle.obj",
-    //     "Peach's Castle.mtl",
-    //     Castle
-    // );
     process_stage!(
         "castle_exterior.data",
         "rom-data/castle_exterior",
@@ -1059,16 +1067,10 @@ fn main() {
         "castle_exterior.mtl",
         "rom-data/castle_exterior/sky.png",
         Castle,
+        true,
         Vec3::new(Fp::from_f32(4.14), Fp::from_f32(25.83), Fp::from_f32(1.0)),
         -Vec3::unit_y(),
     );
-    // process_stage!(
-    //     "castle-interior.data",
-    //     "rom-data/Peachs Castle 1F",
-    //     "Peachs Castle 1F.obj",
-    //     "Peachs Castle 1F.mtl",
-    //     CastleInterior,
-    // );
     process_stage!(
         "castle_interior.data",
         "rom-data/castle_interior",
@@ -1076,16 +1078,10 @@ fn main() {
         "castle_interior.mtl",
         "rom-data/castle_exterior/sky.png",
         CastleInterior,
+        false,
         Vec3::new(Fp::from_f32(3.55), Fp::from_f32(7.05), Fp::from_f32(0.0)),
         -Vec3::unit_y(),
     );
-    // process_stage!(
-    //     "bobomb_battlefield.data",
-    //     "rom-data/Bob-omb Battlefield",
-    //     "Bob-omb Battlefield.obj",
-    //     "Bob-omb Battlefield.mtl",
-    //     BobombBattlefield,
-    // );
     process_stage!(
         "bob.data",
         "rom-data/bob",
@@ -1093,6 +1089,7 @@ fn main() {
         "bob.mtl",
         "rom-data/castle_exterior/sky.png",
         BobombBattlefield,
+        false,
         Vec3::new(Fp::from_f32(18.93), Fp::from_f32(21.13), Fp::from_f32(0.25)),
         -Vec3::unit_x(),
     );
@@ -1103,6 +1100,7 @@ fn main() {
         "ccm.mtl",
         "rom-data/ccm/sky.png",
         CoolCoolMountain,
+        false,
         Vec3::new(Fp::from_f32(6.74), Fp::from_f32(-8.17), Fp::from_f32(9.77)),
         -Vec3::unit_x(),
     );
@@ -1113,6 +1111,7 @@ fn main() {
         "ResDarkWorll.mtl",
         "rom-data/dark_world/sky.png",
         BowserInTheDarkWorld,
+        false,
         Vec3::new(Fp::from_f32(18.93), Fp::from_f32(21.13), Fp::from_f32(0.25)),
         -Vec3::unit_x(),
     );

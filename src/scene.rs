@@ -22,6 +22,7 @@ pub struct Scene {
     pub camera: &'static mut Camera,
     pub player_id: Option<Id<Entity>>,
     pub transition: Option<Transition>,
+    pub water_level: Option<Fp>,
 
     // ECS
     pub entities: &'static mut ecs::Entities<Entity, 32>,
@@ -52,6 +53,7 @@ impl Scene {
             },
             player_id: None,
             transition: None,
+            water_level: None,
             entities: {
                 #[link_section = ".iwram"]
                 static ENTITIES: GlobalState<Option<ecs::Entities<Entity, 32>>> =
@@ -60,8 +62,7 @@ impl Scene {
             },
             pos_store: {
                 #[link_section = ".iwram"]
-                static POS_STORE: GlobalState<Option<ecs::Store<Pos, 32>>> =
-                    GlobalState::new(None);
+                static POS_STORE: GlobalState<Option<ecs::Store<Pos, 32>>> = GlobalState::new(None);
                 POS_STORE.get_mut_unchecked().insert(Default::default())
             },
             player_store: {
@@ -89,6 +90,7 @@ impl Scene {
         self.stage_id = stage_id;
 
         self.stage = stage::load(stage_id);
+        self.water_level = None;
         *self.camera = Camera::new(Vec3::new(Fp::zero(), Fp::zero(), Fp::zero()));
         self.camera.pos = self.stage.start_pos - self.stage.start_dir;
 
@@ -140,6 +142,7 @@ impl Scene {
                     .with(&mut *self.pos_store, Pos(pos))
                     .with(&mut self.figure_store, Figure::new(FigureModelId::Door))
                     .finish();
+                // self.water_level = Some(Fp::from_f32(0.0));
                 let pos = Vec3::new(-0.57, -4.1, 3.06).map(Fp::from_f32);
                 self.entities
                     .create()
@@ -334,7 +337,10 @@ impl Scene {
                 Some(SoundId::BobBg)
             }
             StageId::CoolCoolMountain => Some(SoundId::SnBg),
-            StageId::JollyRogerBay => Some(SoundId::DddBg),
+            StageId::JollyRogerBay => {
+                self.water_level = Some(Fp::from_f32(4.0));
+                Some(SoundId::DddBg)
+            }
             StageId::BowserInTheDarkWorld => Some(SoundId::KrBg),
             _ => None,
         };
@@ -450,11 +456,11 @@ impl Scene {
                     .with_scale(Vec3::broadcast(Fp::from_f32(0.065)));
             }
 
-            if (player.health == 0 || player_pos.z < Fp::from_f32(-20.0))
-                && !matches!(player.action, Some(player::Action::Goto(_, _)))
-            {
-                player.action = Some(player::Action::Goto(Fp::zero(), player::GotoKind::Death));
-                self.transition = Some(Transition {
+            if player.health == 0 || player_pos.z < Fp::from_f32(-20.0) {
+                if player.health == 0 {
+                    player.action = Some(player::Action::Goto(Fp::zero(), player::GotoKind::Death));
+                }
+                self.transition.get_or_insert_with(|| Transition {
                     length: Fp::from_f32(1.5),
                     timer: Fp::zero(),
                     enter: true,

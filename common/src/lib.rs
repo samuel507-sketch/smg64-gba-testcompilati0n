@@ -66,6 +66,7 @@ pub struct ModelTri {
     pub max: Vec3<i16>,
     pub tex_m0: u16,
     pub tex_m1: u16,
+    pub tex_water: u16,
     pub color: u16,
 }
 
@@ -192,13 +193,13 @@ pub mod stages {
 
     // stage!(Castle, 749, 868, 248, 9334);
     // stage!(Castle, 1029, 1370, 108, 11602);
-    stage!(Castle, 492, 861, 110, 5269);
+    stage!(Castle, 492, 861, 165, 5269);
     // stage!(Castle, 242, 304, 26, 1);
     stage!(CastleInterior, 252, 405, 68, 1667);
     // stage!(BobombBattlefield, 571, 962, 122, 12685);
     stage!(BobombBattlefield, 465, 834, 126, 7672);
     stage!(CoolCoolMountain, 618, 1044, 122, 8267);
-    stage!(JollyRogerBay, 377, 762, 82, 6443);
+    stage!(JollyRogerBay, 377, 762, 123, 6443);
     stage!(BowserInTheDarkWorld, 616, 1101, 154, 4306);
     stage!(LarryStage, 209, 278, 44, 1871);
 }
