@@ -289,19 +289,19 @@ pub mod figures {
     );
     figure!(
         Larry,
-        points = 2106,
+        points = 2511,
         tris = 142,
         texs = 20,
-        anims = 16,
-        keyframes = 25,
+        anims = 19,
+        keyframes = 30,
     );
     figure!(
         Yoshi,
-        points = 2470,
+        points = 2945,
         tris = 154,
         texs = 18,
-        anims = 16,
-        keyframes = 25,
+        anims = 19,
+        keyframes = 30,
     );
     figure!(
         Goomba,
