@@ -965,6 +965,9 @@ fn main() {
                 "yoshi0023.obj",
                 "yoshi0020.obj"
             ], // Got star
+            ["yoshi0028.obj"],                                   // Idle swim
+            ["yoshi0029.obj", "yoshi0030.obj"],                  // Power swim
+            ["yoshi0031.obj", "yoshi0032.obj"],                  // Kick swim
         ],
     );
     process_figure!(
@@ -1001,6 +1004,9 @@ fn main() {
                 "larry0023.obj",
                 "larry0020.obj"
             ], // Got star
+            ["larry0028.obj"],                                   // Idle swim
+            ["larry0029.obj", "larry0030.obj"],                  // Power swim
+            ["larry0031.obj", "larry0032.obj"],                  // Kick swim
         ],
     );
     process_figure!(
