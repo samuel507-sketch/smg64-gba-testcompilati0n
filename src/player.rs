@@ -51,7 +51,8 @@ pub struct Player {
     pub old_pos: Vec3<Fp>,
     pub move_dir: Option<Vec2<Fp>>,
     pub crouching: bool,
-    pub swimming: bool,
+    // Some(on_surface)
+    pub swimming: Option<bool>,
     pub turn_rate: Fp,
 }
 
@@ -74,7 +75,7 @@ impl Player {
             old_pos: Vec3::zero(),
             move_dir: None,
             crouching: false,
-            swimming: false,
+            swimming: None,
             turn_rate: Fp::zero(),
         }
     }
@@ -90,17 +91,38 @@ pub fn tick(scene: &mut Scene, dt: Fp) {
         .join((&mut *scene.player_store, &mut *scene.pos_store));
 
     for (player, pos) in join {
-        if !matches!(player.action, Some(Action::GroundPound(tick)) if tick < GROUND_POUND_FREEZE) {
-            **pos += player.vel * dt;
-        }
-
         // Player body size
         let foot = Fp::from_f32(0.025);
         let mid = Fp::from_f32(0.2);
+        let waist_depth = scene.water_level.map(|wl| wl - mid);
 
-        player.swimming = scene.water_level.map_or(false, |wl| pos.z < wl - mid);
+        if !matches!(player.action, Some(Action::GroundPound(tick)) if tick < GROUND_POUND_FREEZE) {
+            let mut vel_offset = player.vel * dt;
 
-        let (grav, terminal_vel) = if player.swimming {
+            // When swimming, clamp position due to velocity change to below the water
+            // TODO: This feels like a huge hack
+            if let Some(wd) = waist_depth
+                && player.swimming.is_some()
+                && !matches!(player.action, Some(Action::Jump(_)))
+            {
+                vel_offset.z = vel_offset.z.min((wd - pos.z).max(Fp::zero()));
+            }
+
+            **pos += vel_offset;
+        }
+
+        // Set swimming state
+        player.swimming = waist_depth.and_then(|wd| {
+            if pos.z == wd {
+                Some(true)
+            } else if pos.z < wd {
+                Some(false)
+            } else {
+                None
+            }
+        });
+
+        let (grav, terminal_vel) = if player.swimming.is_some() {
             (Fp::from_f32(0.0), None)
         } else {
             (Fp::from_f32(12.0), Some(Fp::from_f32(-10.0)))
@@ -146,7 +168,7 @@ pub fn tick(scene: &mut Scene, dt: Fp) {
                     **pos += norm * snap_dist;
                     match barrier {
                         // Swimming is special-cased: all barriers behave like ceilings
-                        _ if player.swimming => {
+                        _ if player.swimming.is_some() => {
                             // Arrest velocity relative to barrier
                             player.vel -= norm * norm.dot(player.vel);
                         }
@@ -199,13 +221,13 @@ pub fn tick(scene: &mut Scene, dt: Fp) {
 
         // Apply friction
         let friction: f32 = match player.action {
-            _ if player.swimming => 0.05,
+            _ if player.swimming.is_some() => 0.05,
             _ if !player.on_ground && player.on_wall.is_none() => 0.3,
             Some(Action::Dive) => 0.1,
             _ if player.crouching => 0.025,
             _ => 0.0005,
         };
-        player.vel *= if player.swimming || player.action == Some(Action::WallSlide) {
+        player.vel *= if player.swimming.is_some() || player.action == Some(Action::WallSlide) {
             Vec3::broadcast(Fp::from_f32(friction.powf(dt.to_f32())))
         } else {
             Vec2::broadcast(Fp::from_f32(friction.powf(dt.to_f32()))).with_z(Fp::one())
@@ -240,12 +262,14 @@ pub fn tick(scene: &mut Scene, dt: Fp) {
             Some(Action::Goto(tick, kind)) => Some(Action::Goto(tick + dt, kind)),
 
             // Special-case swimming actions
-            Some(Action::PowerSwim(tick)) if player.swimming && tick < Fp::from_f32(0.7) => {
+            Some(Action::PowerSwim(tick))
+                if player.swimming.is_some() && tick < Fp::from_f32(0.7) =>
+            {
                 Some(Action::PowerSwim(tick + dt))
             }
             Some(Action::PowerSwim(_)) => None,
             // Exit any non-swimming actions when in the water
-            Some(_) if player.swimming => None,
+            Some(_) if player.swimming.is_some() => None,
 
             Some(
                 Action::Jump(_)
@@ -362,7 +386,7 @@ pub fn animate(scene: &mut Scene, dt: Fp, config: &Config) {
         // Set up model transform
         figure.transform = Transform {
             mat: vek::row_major::Mat3::identity()
-                .rotated_x(if player.swimming {
+                .rotated_x(if player.swimming.is_some() {
                     player.ori.y
                 } else if player.action == Some(Action::Dive) {
                     player.vel.z * Fp::from_f32(0.1)
@@ -496,7 +520,7 @@ pub fn animate(scene: &mut Scene, dt: Fp, config: &Config) {
             Some(Action::PowerSwim(tick)) => {
                 (model.anims[17], (tick * Fp::from_f32(3.0)).int().min(1))
             }
-            None if player.swimming => {
+            None if player.swimming.is_some() => {
                 if player.vel.magnitude_squared() < Fp::from_f32(0.1.powi(2)) {
                     (model.anims[16], 0)
                 } else {
@@ -510,7 +534,7 @@ pub fn animate(scene: &mut Scene, dt: Fp, config: &Config) {
         };
         let blend = match player.action {
             None if is_standing => Fp::from_f32(0.01f32.powf(dt.to_f32())),
-            None if player.swimming => Fp::from_f32(0.05f32.powf(dt.to_f32())),
+            None if player.swimming.is_some() => Fp::from_f32(0.05f32.powf(dt.to_f32())),
             _ => Fp::from_f32(0.000001f32.powf(dt.to_f32())),
         };
         let point_range = model.keyframes[anim.0 as usize + frame as usize];
@@ -692,7 +716,7 @@ pub fn handle_input(scene: &mut Scene, dt: Fp, keys: KeyInput, keys_change: KeyI
         player.move_dir = None;
 
         let any_direction = keys.up() || keys.down() || keys.left() || keys.right();
-        if any_direction && !player.crouching && !player.swimming {
+        if any_direction && !player.crouching && player.swimming.is_none() {
             let dir_x = (
                 (scene.camera.ori.x.to_f32() - TAU * 0.25).sin(),
                 -(scene.camera.ori.x.to_f32() - TAU * 0.25).cos(),
@@ -729,7 +753,7 @@ pub fn handle_input(scene: &mut Scene, dt: Fp, keys: KeyInput, keys_change: KeyI
             player.vel += (move_dir * force * dt).with_z(Fp::zero());
         }
 
-        if player.swimming {
+        if let Some(on_surface) = player.swimming {
             if keys.left() {
                 player.ori.x -= Fp::from_f32(2.0) * dt;
             }
@@ -742,7 +766,7 @@ pub fn handle_input(scene: &mut Scene, dt: Fp, keys: KeyInput, keys_change: KeyI
             if keys.down() {
                 player.ori.y += Fp::from_f32(1.0) * dt;
             }
-            player.ori.y = (player.ori.y * Fp::from_f32(0.9.powf(dt.to_f32())))
+            player.ori.y = (player.ori.y * Fp::from_f32(0.8.powf(dt.to_f32())))
                 .clamp(Fp::from_f32(TAU * -0.25), Fp::from_f32(TAU * 0.25));
 
             let dir_hor = Vec2::new(
@@ -755,7 +779,19 @@ pub fn handle_input(scene: &mut Scene, dt: Fp, keys: KeyInput, keys_change: KeyI
 
             // If the player kicks within a specific interval, they get an early boost
             const BOOST_RANGE: core::ops::Range<Fp> = Fp::from_f32(0.6)..Fp::from_f32(0.7);
-            if keys_change.a()
+
+            // Jump out of water
+            if keys_change.a() && on_surface && keys.down() {
+                player.vel.z = Fp::from_f32(3.0);
+                player.anim_time = Fp::zero();
+                if let Some(sound) = figure.model_id.map_action_sfx(ActionSfx::Jump(0)) {
+                    unsafe {
+                        Audio::global().play_sfx(sound);
+                    }
+                }
+                player.action = Some(Action::Jump(0));
+            // Power swimming
+            } else if keys_change.a()
                 && (player.action.is_none()
                     || matches!(player.action, Some(Action::PowerSwim(tick)) if BOOST_RANGE.contains(&tick)))
             {
