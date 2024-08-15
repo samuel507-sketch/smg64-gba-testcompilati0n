@@ -19,6 +19,7 @@ pub enum Action {
     GroundPound(Fp),
     // Replace with `Forced`
     Goto(Fp, GotoKind),
+    PowerSwim(Fp),
 }
 
 pub const GROUND_POUND_FREEZE: Fp = Fp::from_f32(0.45);
@@ -50,6 +51,7 @@ pub struct Player {
     pub old_pos: Vec3<Fp>,
     pub move_dir: Option<Vec2<Fp>>,
     pub crouching: bool,
+    pub swimming: bool,
     pub turn_rate: Fp,
 }
 
@@ -72,6 +74,7 @@ impl Player {
             old_pos: Vec3::zero(),
             move_dir: None,
             crouching: false,
+            swimming: false,
             turn_rate: Fp::zero(),
         }
     }
@@ -91,10 +94,17 @@ pub fn tick(scene: &mut Scene, dt: Fp) {
             **pos += player.vel * dt;
         }
 
-        let (grav, terminal_vel) = (Fp::from_f32(12.0), Fp::from_f32(-10.0));
-
+        // Player body size
         let foot = Fp::from_f32(0.025);
         let mid = Fp::from_f32(0.2);
+
+        player.swimming = scene.water_level.map_or(false, |wl| pos.z < wl - mid);
+
+        let (grav, terminal_vel) = if player.swimming {
+            (Fp::from_f32(0.0), None)
+        } else {
+            (Fp::from_f32(12.0), Some(Fp::from_f32(-10.0)))
+        };
 
         // Collide with surfaces
         let was_on_ground = player.on_ground;
@@ -135,10 +145,17 @@ pub fn tick(scene: &mut Scene, dt: Fp) {
                 {
                     **pos += norm * snap_dist;
                     match barrier {
+                        // Swimming is special-cased: all barriers behave like ceilings
+                        _ if player.swimming => {
+                            // Arrest velocity relative to barrier
+                            player.vel -= norm * norm.dot(player.vel);
+                        }
                         // Floors arrest vertical velocity but maintain horizontal velocity
                         Barrier::Floor => {
                             if player.vel.z <= Fp::zero() {
-                                if player.vel.z <= terminal_vel {
+                                if let Some(terminal_vel) = terminal_vel
+                                    && player.vel.z <= terminal_vel
+                                {
                                     player.health = player.health.saturating_sub(1);
                                 }
                                 player.vel.z = Fp::zero();
@@ -159,9 +176,13 @@ pub fn tick(scene: &mut Scene, dt: Fp) {
                             {
                                 player.on_wall = Some(norm);
                             }
+                            // Arrest velocity relative to barrier
                             player.vel -= norm * norm.dot(player.vel);
                         }
-                        Barrier::Ceiling => {}
+                        Barrier::Ceiling => {
+                            // Arrest velocity relative to barrier
+                            player.vel -= norm * norm.dot(player.vel);
+                        }
                     }
                 }
             }
@@ -177,13 +198,14 @@ pub fn tick(scene: &mut Scene, dt: Fp) {
             .max();
 
         // Apply friction
-        let friction = match player.action {
+        let friction: f32 = match player.action {
+            _ if player.swimming => 0.05,
             _ if !player.on_ground && player.on_wall.is_none() => 0.3,
             Some(Action::Dive) => 0.1,
-            _ if player.crouching => 0.025f32,
-            _ => 0.0005f32,
+            _ if player.crouching => 0.025,
+            _ => 0.0005,
         };
-        player.vel *= if player.action == Some(Action::WallSlide) {
+        player.vel *= if player.swimming || player.action == Some(Action::WallSlide) {
             Vec3::broadcast(Fp::from_f32(friction.powf(dt.to_f32())))
         } else {
             Vec2::broadcast(Fp::from_f32(friction.powf(dt.to_f32()))).with_z(Fp::one())
@@ -195,7 +217,12 @@ pub fn tick(scene: &mut Scene, dt: Fp) {
 
         // Apply gravity
         if !player.on_ground {
-            player.vel.z = (player.vel.z - grav * dt).max(terminal_vel);
+            player.vel.z = player.vel.z - grav * dt;
+            if let Some(terminal_vel) = terminal_vel
+                && player.vel.z < terminal_vel
+            {
+                player.vel.z = terminal_vel;
+            }
         }
 
         // Reset actions
@@ -209,6 +236,17 @@ pub fn tick(scene: &mut Scene, dt: Fp) {
         }
 
         player.action = match player.action {
+            // Goto actions override everything
+            Some(Action::Goto(tick, kind)) => Some(Action::Goto(tick + dt, kind)),
+
+            // Special-case swimming actions
+            Some(Action::PowerSwim(tick)) if player.swimming && tick < Fp::from_f32(0.7) => {
+                Some(Action::PowerSwim(tick + dt))
+            }
+            Some(Action::PowerSwim(_)) => None,
+            // Exit any non-swimming actions when in the water
+            Some(_) if player.swimming => None,
+
             Some(
                 Action::Jump(_)
                 | Action::FlipJump
@@ -228,7 +266,6 @@ pub fn tick(scene: &mut Scene, dt: Fp) {
             }
             Some(Action::GroundPound(_)) if player.on_ground => None,
             Some(Action::GroundPound(tick)) => Some(Action::GroundPound(tick + dt)),
-            Some(Action::Goto(tick, kind)) => Some(Action::Goto(tick + dt, kind)),
             action => action,
         };
 
@@ -325,7 +362,9 @@ pub fn animate(scene: &mut Scene, dt: Fp, config: &Config) {
         // Set up model transform
         figure.transform = Transform {
             mat: vek::row_major::Mat3::identity()
-                .rotated_x(if player.action == Some(Action::Dive) {
+                .rotated_x(if player.swimming {
+                    player.ori.y
+                } else if player.action == Some(Action::Dive) {
                     player.vel.z * Fp::from_f32(0.1)
                 } else if player.action == Some(Action::FlipJump) {
                     let half_tau = Fp::from_f32(TAU * 0.5);
@@ -346,15 +385,9 @@ pub fn animate(scene: &mut Scene, dt: Fp, config: &Config) {
                     Fp::zero()
                 })
                 .rotated_y(
-                    if
-                    /*player.on_ground && player.action.is_none()*/
-                    true {
-                        player
-                            .turn_rate
-                            .clamp(Fp::from_f32(-0.3), Fp::from_f32(0.3))
-                    } else {
-                        Fp::zero()
-                    },
+                    player
+                        .turn_rate
+                        .clamp(Fp::from_f32(-0.3), Fp::from_f32(0.3)),
                 )
                 .rotated_z(
                     if let Some(Action::Goto(tick, GotoKind::Star)) = player.action {
@@ -460,10 +493,24 @@ pub fn animate(scene: &mut Scene, dt: Fp, config: &Config) {
                     }
                 }
             }
+            Some(Action::PowerSwim(tick)) => {
+                (model.anims[17], (tick * Fp::from_f32(3.0)).int().min(1))
+            }
+            None if player.swimming => {
+                if player.vel.magnitude_squared() < Fp::from_f32(0.1.powi(2)) {
+                    (model.anims[16], 0)
+                } else {
+                    (
+                        model.anims[18],
+                        (player.anim_time * Fp::from_f32(2.5)).int() % 2,
+                    )
+                }
+            }
             None => (model.anims[10], 0),
         };
         let blend = match player.action {
             None if is_standing => Fp::from_f32(0.01f32.powf(dt.to_f32())),
+            None if player.swimming => Fp::from_f32(0.05f32.powf(dt.to_f32())),
             _ => Fp::from_f32(0.000001f32.powf(dt.to_f32())),
         };
         let point_range = model.keyframes[anim.0 as usize + frame as usize];
@@ -589,10 +636,9 @@ pub fn handle_input(scene: &mut Scene, dt: Fp, keys: KeyInput, keys_change: KeyI
             && player.action == Some(Action::WallSlide)
         {
             let wall_dir = wall_norm.xy().normalized();
-            player.vel += player
-                .move_dir
-                .map_or(wall_dir, |md| md.reflected(wall_dir))
-                * Fp::from_f32(5.0);
+            player.vel += player.move_dir.map_or(wall_dir, |md| {
+                (md.reflected(wall_dir) + wall_dir).map(|e| e / 2)
+            }) * Fp::from_f32(5.0);
             player.vel.z = Fp::from_f32(5.0);
             if let Some(sound) = figure.model_id.map_action_sfx(ActionSfx::WallJump) {
                 unsafe {
@@ -644,7 +690,9 @@ pub fn handle_input(scene: &mut Scene, dt: Fp, keys: KeyInput, keys_change: KeyI
 
         let old_move_dir = player.move_dir;
         player.move_dir = None;
-        if (keys.up() || keys.down() || keys.left() || keys.right()) && !player.crouching {
+
+        let any_direction = keys.up() || keys.down() || keys.left() || keys.right();
+        if any_direction && !player.crouching && !player.swimming {
             let dir_x = (
                 (scene.camera.ori.x.to_f32() - TAU * 0.25).sin(),
                 -(scene.camera.ori.x.to_f32() - TAU * 0.25).cos(),
@@ -655,6 +703,9 @@ pub fn handle_input(scene: &mut Scene, dt: Fp, keys: KeyInput, keys_change: KeyI
             );
 
             let force = match player.action {
+                // Swimming handled elsewhere
+                Some(Action::PowerSwim(_)) => Fp::zero(),
+
                 Some(Action::Jump(_) | Action::FlipJump | Action::BackFlip) => Fp::from_f32(3.5),
                 Some(Action::LongJump) => Fp::from_f32(6.0),
                 Some(Action::WallJump) => Fp::from_f32(2.0),
@@ -676,6 +727,46 @@ pub fn handle_input(scene: &mut Scene, dt: Fp, keys: KeyInput, keys_change: KeyI
             .normalized();
             player.move_dir = Some(move_dir);
             player.vel += (move_dir * force * dt).with_z(Fp::zero());
+        }
+
+        if player.swimming {
+            if keys.left() {
+                player.ori.x -= Fp::from_f32(2.0) * dt;
+            }
+            if keys.right() {
+                player.ori.x += Fp::from_f32(2.0) * dt;
+            }
+            if keys.up() {
+                player.ori.y -= Fp::from_f32(1.0) * dt;
+            }
+            if keys.down() {
+                player.ori.y += Fp::from_f32(1.0) * dt;
+            }
+            player.ori.y = (player.ori.y * Fp::from_f32(0.9.powf(dt.to_f32())))
+                .clamp(Fp::from_f32(TAU * -0.25), Fp::from_f32(TAU * 0.25));
+
+            let dir_hor = Vec2::new(
+                -(-player.ori.x).to_f32().sin(),
+                (-player.ori.x).to_f32().cos(),
+            )
+            .map(Fp::from_f32);
+            let dir = (dir_hor * Fp::from_f32(player.ori.y.to_f32().cos()))
+                .with_z(Fp::from_f32(player.ori.y.to_f32().sin()));
+
+            // If the player kicks within a specific interval, they get an early boost
+            const BOOST_RANGE: core::ops::Range<Fp> = Fp::from_f32(0.6)..Fp::from_f32(0.7);
+            if keys_change.a()
+                && (player.action.is_none()
+                    || matches!(player.action, Some(Action::PowerSwim(tick)) if BOOST_RANGE.contains(&tick)))
+            {
+                player.action = Some(Action::PowerSwim(Fp::zero()));
+            }
+
+            if matches!(player.action, Some(Action::PowerSwim(_))) {
+                player.vel += dir * Fp::from_f32(7.0) * dt;
+            } else if keys.a() {
+                player.vel += dir * Fp::from_f32(4.0) * dt;
+            }
         }
     }
 }
