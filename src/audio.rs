@@ -130,7 +130,8 @@ pub fn load(id: SoundId) -> Sound<'static> {
 
 const VBLANK_CYCLES: u32 = 280896;
 const SAMPLE_RATE_HZ: u32 = 10512; // Chosen to line up with vblank with an integer buffer size of a multiple of 16
-const BUFFER_SIZE: usize = 176;
+const BUFFER_SIZE: usize = (SAMPLE_RATE_HZ * VBLANK_CYCLES / (1 << 24) + 1) as usize;
+const _: () = assert!(BUFFER_SIZE == 176);
 const CLOCK_HZ: u32 = 1 << 24;
 const CYCLES_PER_SAMPLE: u32 = CLOCK_HZ / SAMPLE_RATE_HZ;
 
@@ -227,6 +228,8 @@ pub fn vblank_tick() {
         DMA1_CONTROL.write(DmaControl::new());
         DMA1_SRC.write(audio.bufs[audio.buf_toggle as usize].as_ptr() as _);
         DMA1_DEST.write(FIFO_A.as_mut_ptr() as _);
+        // TODO: Should this be done?
+        // DMA1_COUNT.write(8);
         DMA1_CONTROL.write(
             DmaControl::new()
                 .with_src_addr_control(SrcAddrControl::Increment)
