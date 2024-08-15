@@ -7,8 +7,15 @@
 - [-] Rendering
     - [x] Implement basic rasterisation
     - [x] Texture support
+    - [x] Figures
+        - [x] Animation
+    - [x] Stage
+        - [-] Water
+            - [x] Water level
+            - [x] Switch palette when underwater
+            - [-] Interaction with figures
+    - [x] Translucent shadows
     - [-] Particles
-    - [-] Water
 - [x] Level geometry
     - [x] Build-time mesh processing
     - [x] Build-time flat colour derivation
@@ -18,6 +25,8 @@
     - [x] Vertex matrix transform
     - [x] Perspective transform
     - [x] Basic movement
+    - [-] Camera reorientation
+    - [-] First person
 - [-] Mario
     - [x] Basic rendering (blob)
     - [x] Basic camera-relative movement
@@ -35,6 +44,7 @@
         - [-] Kick
         - [-] Side jump
         - [-] Ledge grab
+        - [-] Swimming
     - [x] Pre-render sprites for each limb
     - [x] Animations
 - [-] Physics
@@ -43,10 +53,24 @@
     - [-] Ordered/iterative collision resolution
     - [-] Moving terrain-like objects
 - [-] Entities
-    - [x] Find a good way to store and manage enemies
+    - [x] Implement ECS
+    - [-] Objects
+        - [x] Doors
+        - [x] Stars
+        - [-] Coins
+        - [-] Trees
+    - [-] Enemies
+        - [-] Goombas
+    - [-] Characters
+        - [-] Toads
+        - [-] Koopa the Quick
 - [-] Scenes
     - [x] Stage changes
-    - [x] Doors for scene transitions
+    - [-] Scene transitions
+        - [x] Doors allow transitions
+        - [x] Allow toggling stage elements when going through transitions
+        - [x] Porthole
+        - [x] Bowser face
     - [-] Separate 'stage' and 'scene'
     - [-] Intro sequence
 - [-] Progression
@@ -57,13 +81,15 @@
     - [x] Scene changes
     - [x] Health
     - [-] Lives
-- [-] Menu
+- [-] Menu/UI
     - [x] Pause menu
     - [-] Main menu
+    - [-] Signs
 - [-] Audio
     - [x] Basic sample-based audio
     - [x] Simple additive mixer
     - [x] Support for playing sound effects through channels
+    - [x] Background music
     - [-] Sequenced music
 - [-] Debugging
     - [x] Build-time metrics switch
