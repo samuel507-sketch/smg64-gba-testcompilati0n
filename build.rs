@@ -926,6 +926,9 @@ fn main() {
                 "mario0023.obj",
                 "mario0020.obj"
             ], // Got star
+            ["mario0028.obj"],                                   // Idle swim
+            ["mario0029.obj", "mario0030.obj"],                  // Power swim
+            ["mario0031.obj", "mario0032.obj"],                  // Kick swim
         ],
     );
     process_figure!(
