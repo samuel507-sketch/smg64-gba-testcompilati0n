@@ -97,6 +97,7 @@ impl<Tri: ModelTri> ModelData<Tri> {
                         a | match attr.trim() {
                             "slide" => SurfaceKind::Slide as u16,
                             "slippery" => SurfaceKind::Slippery as u16,
+                            "unsolid" => SurfaceKind::Unsolid as u16,
                             attr => {
                                 eprintln!("Warning: Unrecognised surface attribute {attr}");
                                 0
@@ -415,7 +416,9 @@ impl<Tri: ModelTri> ModelData<Tri> {
             })?,
         })
     }
+}
 
+impl ModelData<StageTri> {
     fn generate_grid(&self) -> (Vec<u16>, [[(u16, u16); 64]; 64]) {
         let mut tri_ids = Vec::new();
         let mut grid = [[(0, 0); 64]; 64];
@@ -432,6 +435,11 @@ impl<Tri: ModelTri> ModelData<Tri> {
 
                 let tri_start = tri_ids.len();
                 for (tri_idx, tri) in self.tris.iter().enumerate() {
+                    // Only include solid surfaces
+                    if tri.surface.is(SurfaceKind::Unsolid) {
+                        continue;
+                    }
+
                     let vert_pos = |v: ModelVert| self.points[v.point as usize].pos_fixed().xy();
                     let in_cell = grid_cell.collides_with_aabr(Aabr {
                         min: Vec2::<Fp>::min(

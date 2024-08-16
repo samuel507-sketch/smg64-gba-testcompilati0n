@@ -145,3 +145,4 @@ Attributes include:
 
 - `slide`: causes the player to enter a sliding state when standing on the surface
 - `slippery`: reduces friction when moving on the surface
+- `unsolid`: Surface does not partake in collision detection
