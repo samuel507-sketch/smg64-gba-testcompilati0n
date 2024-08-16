@@ -3,7 +3,7 @@
 extern crate std;
 
 use common::{
-    figures::{Door, Goomba, Koopa, Larry, Mario, Star, Toad, Yoshi, Wario},
+    figures::{Door, Goomba, Koopa, Larry, Mario, Star, Toad, Wario, Yoshi},
     math::Fp,
     sounds::{
         BobBg, CastleBg, DddBg, KrBg, LarryHahaa, LarryHooHoo, LarryHuh, LarryYahahaha,
@@ -98,6 +98,7 @@ impl<Tri: ModelTri> ModelData<Tri> {
                             "slide" => SurfaceKind::Slide as u16,
                             "slippery" => SurfaceKind::Slippery as u16,
                             "unsolid" => SurfaceKind::Unsolid as u16,
+                            "floor" => SurfaceKind::Floor as u16,
                             attr => {
                                 eprintln!("Warning: Unrecognised surface attribute {attr}");
                                 0

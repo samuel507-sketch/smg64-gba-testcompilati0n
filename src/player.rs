@@ -143,7 +143,9 @@ pub fn tick(scene: &mut Scene, dt: Fp) {
                 const WALL_THRESHOLD: f32 = 0.2;
                 let (barrier, min_snap) = if tri.surface.is(SurfaceKind::Slide) {
                     (Barrier::Slope, Fp::zero())
-                } else if norm.z > Fp::from_f32(FLOOR_THRESHOLD) {
+                } else if tri.surface.is(SurfaceKind::Floor)
+                    || norm.z > Fp::from_f32(FLOOR_THRESHOLD)
+                {
                     // Unlike other barriers, the player can 'snap' to a floor that a little way below them, to prevent
                     // repeated falling when walking down slopes.
                     // TODO: Find a dt-independent solution to this instead
