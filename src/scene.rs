@@ -19,6 +19,7 @@ pub struct Scene {
     pub stage_id: StageId,
 
     // Singletons
+    pub time: Fp,
     pub camera: &'static mut Camera,
     pub player_id: Option<Id<Entity>>,
     pub transition: Option<Transition>,
@@ -47,6 +48,7 @@ impl Scene {
         let mut this = SCENE.get_mut_unchecked().insert(Self {
             stage: stage::load(stage_id),
             stage_id,
+            time: Fp::zero(),
             camera: {
                 #[link_section = ".iwram"]
                 static CAMERA: GlobalState<Option<Camera>> = GlobalState::new(None);
@@ -92,6 +94,7 @@ impl Scene {
         self.stage_id = stage_id;
 
         self.stage = stage::load(stage_id);
+        self.time = Fp::zero();
         self.water_level = None;
         *self.camera = Camera::new(Vec3::new(Fp::zero(), Fp::zero(), Fp::zero()));
         self.camera.pos = self.stage.start_pos - self.stage.start_dir;
@@ -401,6 +404,8 @@ impl Scene {
     }
 
     pub fn tick(&mut self, dt: Fp, config: &Config) {
+        self.time += dt;
+
         let camera_underwater = self.water_level.map_or(false, |wl| self.camera.pos.z < wl);
         if self.camera_underwater != camera_underwater {
             self.camera_underwater = camera_underwater;

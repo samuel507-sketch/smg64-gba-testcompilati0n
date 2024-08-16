@@ -92,15 +92,27 @@ impl<Tri: ModelTri> ModelData<Tri> {
 
                 let mat = tri.material().map_or("", |m| m.name());
 
+                let mut uv_anim = Vec2::<f32>::zero();
                 let surface = Surface(if let Some((_, attr)) = mat.rsplit_once(':') {
                     attr.split(',').fold(0, |a, attr| {
-                        a | match attr.trim() {
-                            "slide" => SurfaceKind::Slide as u16,
-                            "slippery" => SurfaceKind::Slippery as u16,
-                            "unsolid" => SurfaceKind::Unsolid as u16,
-                            "floor" => SurfaceKind::Floor as u16,
+                        let mut parts = attr.split('=').map(str::trim);
+                        a | match (parts.next(), parts.next()) {
+                            (Some("slide"), None) => SurfaceKind::Slide as u16,
+                            (Some("slippery"), None) => SurfaceKind::Slippery as u16,
+                            (Some("unsolid"), None) => SurfaceKind::Unsolid as u16,
+                            (Some("floor"), None) => SurfaceKind::Floor as u16,
+                            (Some("animate_u"), Some(n)) => {
+                                uv_anim.x = n.parse().unwrap();
+                                SurfaceKind::AnimateUV as u16
+                            }
+                            (Some("animate_v"), Some(n)) => {
+                                uv_anim.y = n.parse().unwrap();
+                                SurfaceKind::AnimateUV as u16
+                            }
                             attr => {
-                                eprintln!("Warning: Unrecognised surface attribute {attr}");
+                                eprintln!(
+                                    "---- WARNING ---- Unrecognised surface attribute {attr:?}"
+                                );
                                 0
                             }
                         }
@@ -276,14 +288,16 @@ impl<Tri: ModelTri> ModelData<Tri> {
                 let tex_m0 = tex.map_or(0, |e| e.0) as u16;
                 let tex_m1 = tex.map_or(0, |e| e.1) as u16;
                 let tex_water = tex.map_or(0, |e| e.2) as u16;
+                let uv_anim = uv_anim.map(|e| (e * 256.0) as i16);
                 tris.push(Tri::new(
-                    a, b, c, norm, min, max, tex_m0, tex_m1, tex_water, color, surface,
+                    a, b, c, norm, min, max, tex_m0, tex_m1, tex_water, color, surface, uv_anim,
                 ));
 
                 // If the triangle is transparent, duplicate it but reversed so it's visible from both sides
                 if tex.map_or(false, |e| e.4) {
                     tris.push(Tri::new(
                         a, c, b, -norm, min, max, tex_m0, tex_m1, tex_water, color, surface,
+                        uv_anim,
                     ));
                 }
             }
@@ -381,37 +395,37 @@ impl<Tri: ModelTri> ModelData<Tri> {
         Ok(OrderedAxes {
             pos_x: *<&[_; N]>::try_from(&self.axes.pos_x[..]).map_err(|_| {
                 println!(
-                    "---- ERROR---- {} is the wrong length",
+                    "---- ERROR ---- {} is the wrong length",
                     self.axes.pos_x.len()
                 )
             })?,
             neg_x: *<&[_; N]>::try_from(&self.axes.neg_x[..]).map_err(|_| {
                 println!(
-                    "---- ERROR---- {} is the wrong length",
+                    "---- ERROR ---- {} is the wrong length",
                     self.axes.neg_x.len()
                 )
             })?,
             pos_y: *<&[_; N]>::try_from(&self.axes.pos_y[..]).map_err(|_| {
                 println!(
-                    "---- ERROR---- {} is the wrong length",
+                    "---- ERROR ---- {} is the wrong length",
                     self.axes.pos_y.len()
                 )
             })?,
             neg_y: *<&[_; N]>::try_from(&self.axes.neg_y[..]).map_err(|_| {
                 println!(
-                    "---- ERROR---- {} is the wrong length",
+                    "---- ERROR ---- {} is the wrong length",
                     self.axes.neg_y.len()
                 )
             })?,
             pos_z: *<&[_; N]>::try_from(&self.axes.pos_z[..]).map_err(|_| {
                 println!(
-                    "---- ERROR---- {} is the wrong length",
+                    "---- ERROR ---- {} is the wrong length",
                     self.axes.pos_z.len()
                 )
             })?,
             neg_z: *<&[_; N]>::try_from(&self.axes.neg_z[..]).map_err(|_| {
                 println!(
-                    "---- ERROR---- {} is the wrong length",
+                    "---- ERROR ---- {} is the wrong length",
                     self.axes.neg_z.len()
                 )
             })?,
@@ -733,7 +747,7 @@ fn main() {
             assert_eq!(
                 iter.len(),
                 sound.samples.len(),
-                "---- ERROR---- Number of samples for {} in .wav and in asset do not match",
+                "---- ERROR ---- Number of samples for {} in .wav and in asset do not match",
                 stringify!($ty)
             );
             for (i, s) in iter.enumerate() {
@@ -813,14 +827,14 @@ fn main() {
                     Ok($ty {
                         points: *<&[_; _]>::try_from(&model.points[..]).map_err(|err| {
                             println!(
-                                "---- ERROR---- {} is the wrong length for {}.points: {err}",
+                                "---- ERROR ---- {} is the wrong length for {}.points: {err}",
                                 model.points.len(),
                                 stringify!($ty)
                             )
                         })?,
                         tris: *<&[_; _]>::try_from(&model.tris[..]).map_err(|err| {
                             println!(
-                                "---- ERROR---- {} is the wrong length for {}.tris: {err}",
+                                "---- ERROR ---- {} is the wrong length for {}.tris: {err}",
                                 model.tris.len(),
                                 stringify!($ty)
                             )
@@ -828,14 +842,14 @@ fn main() {
                         axes: model.axes_to_arrays()?,
                         textures: *<&[_; _]>::try_from(&model.textures[..]).map_err(|err| {
                             println!(
-                                "---- ERROR---- {} is the wrong length for {}.textures: {err}",
+                                "---- ERROR ---- {} is the wrong length for {}.textures: {err}",
                                 model.textures.len(),
                                 stringify!($ty)
                             )
                         })?,
                         grid_tris: *<&[_; _]>::try_from(&grid_tris[..]).map_err(|err| {
                             println!(
-                                "---- ERROR---- {} is the wrong length for {}.grid_tris: {err}",
+                                "---- ERROR ---- {} is the wrong length for {}.grid_tris: {err}",
                                 grid_tris.len(),
                                 stringify!($ty)
                             )
@@ -895,16 +909,16 @@ fn main() {
                 let model = || -> Result<_, ()> {
                     Ok($ty {
                         points: *<&[_; _]>::try_from(&model.points[..])
-                            .map_err(|err| println!("---- ERROR---- {} is the wrong length for {}.points: {err}", model.points.len(), stringify!($ty)))?,
+                            .map_err(|err| println!("---- ERROR ---- {} is the wrong length for {}.points: {err}", model.points.len(), stringify!($ty)))?,
                         keyframes: *<&[_; _]>::try_from(&keyframes[..])
-                            .map_err(|err| println!("---- ERROR---- {} is the wrong length for {}.keyframes: {err}", keyframes.len(), stringify!($ty)))?,
+                            .map_err(|err| println!("---- ERROR ---- {} is the wrong length for {}.keyframes: {err}", keyframes.len(), stringify!($ty)))?,
                         anims: *<&[_; _]>::try_from(&anims[..])
-                            .map_err(|err| println!("---- ERROR---- {} is the wrong length for {}.anims: {err}", anims.len(), stringify!($ty)))?,
+                            .map_err(|err| println!("---- ERROR ---- {} is the wrong length for {}.anims: {err}", anims.len(), stringify!($ty)))?,
                         tris: *<&[_; _]>::try_from(&model.tris[..])
-                            .map_err(|err| println!("---- ERROR---- {} is the wrong length for {}.tris: {err}", model.tris.len(), stringify!($ty)))?,
+                            .map_err(|err| println!("---- ERROR ---- {} is the wrong length for {}.tris: {err}", model.tris.len(), stringify!($ty)))?,
                         axes: model.axes_to_arrays()?,
                         textures: *<&[_; _]>::try_from(&model.textures[..])
-                            .map_err(|err| println!("---- ERROR---- {} is the wrong length for {}.textures: {err}", model.textures.len(), stringify!($ty)))?,
+                            .map_err(|err| println!("---- ERROR ---- {} is the wrong length for {}.textures: {err}", model.textures.len(), stringify!($ty)))?,
                     })
                 };
 
