@@ -10,6 +10,7 @@ pub enum FigureModelId {
     Door,
     Star,
     Yoshi,
+    Wario,
 }
 
 pub fn load(id: FigureModelId) -> FigureModel<'static> {
@@ -48,6 +49,10 @@ pub fn load(id: FigureModelId) -> FigureModel<'static> {
         FigureModelId::Yoshi => {
             static DATA: Align<[u8; 44196]> = Align(*include_bytes!("../processed/yoshi.data"));
             bytemuck::from_bytes::<common::figures::Yoshi>(&DATA.0[..]).as_figure_model()
+        }
+        FigureModelId::Wario => {
+            static DATA: Align<[u8; 85972]> = Align(*include_bytes!("../processed/wario.data"));
+            bytemuck::from_bytes::<common::figures::Wario>(&DATA.0[..]).as_figure_model()
         }
     }
 }
