@@ -55,9 +55,25 @@ impl ModelVert {
     }
 }
 
+pub trait ModelTri {
+    fn new(
+        a: ModelVert,
+        b: ModelVert,
+        c: ModelVert,
+        norm: Vec3<i16>,
+        min: Vec3<i16>,
+        max: Vec3<i16>,
+        tex_m0: u16,
+        tex_m1: u16,
+        tex_water: u16,
+        color: u16,
+    ) -> Self;
+    fn verts(&self) -> [ModelVert; 3];
+}
+
 #[derive(Copy, Clone, Debug, bytemuck::Zeroable, bytemuck::Pod)]
 #[repr(C)]
-pub struct ModelTri {
+pub struct StageTri {
     pub a: ModelVert,
     pub b: ModelVert,
     pub c: ModelVert,
@@ -70,9 +86,80 @@ pub struct ModelTri {
     pub color: u16,
 }
 
-impl ModelTri {
+impl StageTri {
     pub fn norm_fixed(&self) -> Vec3<Fp> {
         self.norm.map(|e| Fp::from_i32(e as i32).shr(8))
+    }
+}
+
+impl ModelTri for StageTri {
+    fn new(
+        a: ModelVert,
+        b: ModelVert,
+        c: ModelVert,
+        norm: Vec3<i16>,
+        min: Vec3<i16>,
+        max: Vec3<i16>,
+        tex_m0: u16,
+        tex_m1: u16,
+        tex_water: u16,
+        color: u16,
+    ) -> Self {
+        Self {
+            a,
+            b,
+            c,
+            norm,
+            min,
+            max,
+            tex_m0,
+            tex_m1,
+            tex_water,
+            color,
+        }
+    }
+    fn verts(&self) -> [ModelVert; 3] {
+        [self.a, self.b, self.c]
+    }
+}
+
+#[derive(Copy, Clone, Debug, bytemuck::Zeroable, bytemuck::Pod)]
+#[repr(C)]
+pub struct FigureTri {
+    pub a: ModelVert,
+    pub b: ModelVert,
+    pub c: ModelVert,
+    pub tex_m0: u16,
+    pub tex_m1: u16,
+    pub tex_water: u16,
+    pub color: u16,
+}
+
+impl ModelTri for FigureTri {
+    fn new(
+        a: ModelVert,
+        b: ModelVert,
+        c: ModelVert,
+        _norm: Vec3<i16>,
+        _min: Vec3<i16>,
+        _max: Vec3<i16>,
+        tex_m0: u16,
+        tex_m1: u16,
+        tex_water: u16,
+        color: u16,
+    ) -> Self {
+        Self {
+            a,
+            b,
+            c,
+            tex_m0,
+            tex_m1,
+            tex_water,
+            color,
+        }
+    }
+    fn verts(&self) -> [ModelVert; 3] {
+        [self.a, self.b, self.c]
     }
 }
 
@@ -161,7 +248,7 @@ pub mod stages {
             #[repr(C)]
             pub struct $name {
                 pub points: [ModelPoint; $points],
-                pub tris: [ModelTri; $tris],
+                pub tris: [StageTri; $tris],
                 pub axes: OrderedAxes<[AxisElem; $tris]>,
                 pub textures: [Texture; $texs],
                 // For each grid cell, a range of triangle IDs
@@ -208,7 +295,7 @@ pub mod stages {
 
 pub struct Stage<'a> {
     pub points: &'a [ModelPoint],
-    pub tris: &'a [ModelTri],
+    pub tris: &'a [StageTri],
     pub axes: OrderedAxes<&'a [AxisElem]>,
     pub textures: &'a [Texture],
     pub grid_tris: &'a [u16],
@@ -221,7 +308,7 @@ pub struct Stage<'a> {
 impl<'a> Stage<'a> {
     pub const GRID_SCALE: i32 = 3;
 
-    pub fn tris_at(&self, pos: Vec2<Fp>) -> impl ExactSizeIterator<Item = &ModelTri> {
+    pub fn tris_at(&self, pos: Vec2<Fp>) -> impl ExactSizeIterator<Item = &StageTri> {
         // TODO: Don't use a border. Instead, have this method accept an AABR
         let pos = pos
             .map(|e| ((e + Fp::from_i32(Self::GRID_SCALE * 32)).int() / Self::GRID_SCALE) as usize);
@@ -255,7 +342,7 @@ pub mod figures {
                 pub points: [ModelPoint; $points],
                 pub anims: [(u32, u32); $anims],
                 pub keyframes: [(u32, u32); $keyframes],
-                pub tris: [ModelTri; $tris],
+                pub tris: [FigureTri; $tris],
                 // TODO: Per-axis length so we can cull triangles not facing the axis
                 pub axes: OrderedAxes<[AxisElem; $tris]>,
                 pub textures: [Texture; $texs],
@@ -351,7 +438,7 @@ pub struct FigureModel<'a> {
     pub keyframes: &'a [(u32, u32)],
     // Indexes into `keyframes`
     pub anims: &'a [(u32, u32)],
-    pub tris: &'a [ModelTri],
+    pub tris: &'a [FigureTri],
     pub axes: OrderedAxes<&'a [AxisElem]>,
     pub textures: &'a [Texture],
 }

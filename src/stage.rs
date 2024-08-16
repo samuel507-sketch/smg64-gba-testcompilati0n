@@ -148,7 +148,7 @@ pub fn render(
     let mut max_tri = 0;
     for e in axis {
         if Fp::from_i32(e.axis_test as i32) / Fp::from_i32(256) < axis_test {
-            continue;
+            break;
         }
 
         let tri = unsafe { &scene.stage.tris.get_unchecked(e.tri_idx as usize) };

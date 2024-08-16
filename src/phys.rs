@@ -1,7 +1,7 @@
 use super::*;
 
 #[link_section = ".fast_text"]
-pub fn tri_z_at(p: Vec2<Fp>, stage: &Stage, tri: &ModelTri) -> Option<Fp> {
+pub fn tri_z_at(p: Vec2<Fp>, stage: &Stage, tri: &StageTri) -> Option<Fp> {
     let tri_min = tri.min.map(|e| Fp::from_i32(e as i32) / Fp::from_i32(256));
     let tri_max = tri.max.map(|e| Fp::from_i32(e as i32) / Fp::from_i32(256));
 
@@ -47,7 +47,7 @@ pub fn tri_snap_at(
     foot: Fp,
     mid: Fp,
     stage: &Stage,
-    tri: &ModelTri,
+    tri: &StageTri,
 ) -> Option<(Fp, Fp)> {
     let tri_min = tri.min.map(|e| Fp::from_i32(e as i32) / Fp::from_i32(256));
     let tri_max = tri.max.map(|e| Fp::from_i32(e as i32) / Fp::from_i32(256));
