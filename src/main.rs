@@ -48,12 +48,12 @@ use crate::{
     stage::{StageId, StageState},
     texture::TextureId,
     ui::{Text, Ui, UiElement},
-    util::{index, Align, GlobalState, Metrics},
+    util::{in_iwram, index, Align, GlobalState, Metrics},
 };
 use common::{
     math::{recip, recip_clamped, view_clip, Edge, Fp, Plane, Transform, Vertex},
     AxisElem, Background, FigureModel, FigureTri, ModelPoint, ModelVert, OrderedAxes, Sound, Stage,
-    StageTri, Texture,
+    StageTri, Surface, SurfaceKind, Texture,
 };
 
 use alloc::{boxed::Box, vec, vec::Vec};

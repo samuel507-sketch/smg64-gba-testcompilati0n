@@ -67,8 +67,25 @@ pub trait ModelTri {
         tex_m1: u16,
         tex_water: u16,
         color: u16,
+        surface: Surface,
     ) -> Self;
     fn verts(&self) -> [ModelVert; 3];
+}
+
+#[repr(u16)]
+pub enum SurfaceKind {
+    Slide = 1 << 0,
+    Slippery = 1 << 1,
+}
+
+#[derive(Copy, Clone, Debug, bytemuck::Zeroable, bytemuck::Pod)]
+#[repr(transparent)]
+pub struct Surface(pub u16);
+
+impl Surface {
+    pub fn is(&self, kind: SurfaceKind) -> bool {
+        self.0 & kind as u16 != 0
+    }
 }
 
 #[derive(Copy, Clone, Debug, bytemuck::Zeroable, bytemuck::Pod)]
@@ -84,6 +101,7 @@ pub struct StageTri {
     pub tex_m1: u16,
     pub tex_water: u16,
     pub color: u16,
+    pub surface: Surface,
 }
 
 impl StageTri {
@@ -104,6 +122,7 @@ impl ModelTri for StageTri {
         tex_m1: u16,
         tex_water: u16,
         color: u16,
+        surface: Surface,
     ) -> Self {
         Self {
             a,
@@ -116,6 +135,7 @@ impl ModelTri for StageTri {
             tex_m1,
             tex_water,
             color,
+            surface,
         }
     }
     fn verts(&self) -> [ModelVert; 3] {
@@ -147,6 +167,7 @@ impl ModelTri for FigureTri {
         tex_m1: u16,
         tex_water: u16,
         color: u16,
+        _surface: Surface,
     ) -> Self {
         Self {
             a,

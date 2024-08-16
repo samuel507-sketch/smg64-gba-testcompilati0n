@@ -14,34 +14,34 @@ pub enum StageId {
 pub fn load(id: StageId) -> StageState {
     let data = match id {
         StageId::Castle => {
-            static DATA: Align<[u8; 322944]> =
+            static DATA: Align<[u8; 324664]> =
                 Align(*include_bytes!("../processed/castle_exterior.data"));
             bytemuck::from_bytes::<common::stages::Castle>(&DATA.0[..]).as_stage()
         }
         StageId::CastleInterior => {
-            static DATA: Align<[u8; 183964]> =
+            static DATA: Align<[u8; 184772]> =
                 Align(*include_bytes!("../processed/castle_interior.data"));
             bytemuck::from_bytes::<common::stages::CastleInterior>(&DATA.0[..]).as_stage()
         }
         StageId::BobombBattlefield => {
-            static DATA: Align<[u8; 285816]> = Align(*include_bytes!("../processed/bob.data"));
+            static DATA: Align<[u8; 287484]> = Align(*include_bytes!("../processed/bob.data"));
             bytemuck::from_bytes::<common::stages::BobombBattlefield>(&DATA.0[..]).as_stage()
         }
         StageId::CoolCoolMountain => {
-            static DATA: Align<[u8; 298108]> = Align(*include_bytes!("../processed/ccm.data"));
+            static DATA: Align<[u8; 300196]> = Align(*include_bytes!("../processed/ccm.data"));
             bytemuck::from_bytes::<common::stages::CoolCoolMountain>(&DATA.0[..]).as_stage()
         }
         StageId::JollyRogerBay => {
-            static DATA: Align<[u8; 274860]> = Align(*include_bytes!("../processed/jrb.data"));
+            static DATA: Align<[u8; 276384]> = Align(*include_bytes!("../processed/jrb.data"));
             bytemuck::from_bytes::<common::stages::JollyRogerBay>(&DATA.0[..]).as_stage()
         }
         StageId::BowserInTheDarkWorld => {
-            static DATA: Align<[u8; 326816]> =
+            static DATA: Align<[u8; 329020]> =
                 Align(*include_bytes!("../processed/dark_world.data"));
             bytemuck::from_bytes::<common::stages::BowserInTheDarkWorld>(&DATA.0[..]).as_stage()
         }
         StageId::LarryStage => {
-            static DATA: Align<[u8; 150900]> =
+            static DATA: Align<[u8; 151456]> =
                 Align(*include_bytes!("../processed/LarryStage.data"));
             bytemuck::from_bytes::<common::stages::LarryStage>(&DATA.0[..]).as_stage()
         }

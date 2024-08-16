@@ -14,7 +14,7 @@ use common::{
         JollyRogerBay, LarryStage,
     },
     AxisElem, Background, ColorConstants, FigureTri, ModelPoint, ModelTri, ModelVert, OrderedAxes,
-    Stage, StageTri, Texture,
+    Stage, StageTri, Surface, SurfaceKind, Texture,
 };
 
 use gba::video::Color;
@@ -54,6 +54,7 @@ impl<Tri: ModelTri> ModelData<Tri> {
         let mut images = HashMap::new();
         let mut textures = Vec::new();
         let mut texture_map = HashMap::new();
+        let mut material_map = HashMap::new();
 
         let mut points = Vec::new();
         let mut tris = Vec::new();
@@ -91,97 +92,131 @@ impl<Tri: ModelTri> ModelData<Tri> {
 
                 let mat = tri.material().map_or("", |m| m.name());
 
+                let surface = Surface(if let Some((_, attr)) = mat.rsplit_once(':') {
+                    attr.split(',').fold(0, |a, attr| {
+                        a | match attr.trim() {
+                            "slide" => SurfaceKind::Slide as u16,
+                            "slippery" => SurfaceKind::Slippery as u16,
+                            attr => {
+                                eprintln!("Warning: Unrecognised surface attribute {attr}");
+                                0
+                            }
+                        }
+                    })
+                } else {
+                    0
+                });
+
                 // Fetch texture
                 let tex = if IS_KEYFRAME {
-                    &None
+                    None
                 } else {
-                    texture_map.entry((mat, intensity_disc)).or_insert_with(|| {
-                        let texture = mtl
-                            .lines()
-                            .skip_while(|l| !l.contains(mat))
-                            .filter_map(|l| l.strip_prefix("map_Kd ").or(l.strip_prefix("map_d ")))
-                            .next()?
-                            .replace("\\", "/");
-                        let texture = texture.trim_start_matches("/");
-                        let fname = format!("{}/{texture}", asset_dir);
-                        // println!("Attempting to open {fname:?}...");
-                        let img = images.entry(fname.clone()).or_insert_with(|| {
-                            println!("cargo::rerun-if-changed={fname}");
-                            image::open(&fname).unwrap().into_rgba8()
-                        });
+                    material_map
+                        .entry(mat)
+                        .or_insert_with(|| {
+                            let texture = mtl
+                                .lines()
+                                .skip_while(|l| !l.contains(mat))
+                                .filter_map(|l| {
+                                    l.strip_prefix("map_Kd ").or(l.strip_prefix("map_d "))
+                                })
+                                .next()?
+                                .replace("\\", "/");
+                            let texture = texture.trim_start_matches("/");
+                            Some(format!("{}/{texture}", asset_dir))
+                        })
+                        .clone()
+                        .and_then(|fname| {
+                            *texture_map
+                                .entry((fname.clone(), intensity_disc))
+                                .or_insert_with(|| {
+                                    // println!("Attempting to open {fname:?}...");
+                                    let img = images.entry(fname.clone()).or_insert_with(|| {
+                                        println!("cargo::rerun-if-changed={fname}");
+                                        image::open(&fname).unwrap().into_rgba8()
+                                    });
 
-                        let mut tex_transparent = false;
+                                    let mut tex_transparent = false;
 
-                        let mut make_mipmap = |mip: isize, underwater: bool| {
-                            let mut texels = [0; 32 * 32];
-                            for j in 0..32 {
-                                for i in 0..32 {
-                                    let px_at = |x, y| {
-                                        img.get_pixel(
-                                            ((x as f32 / 32.0).rem_euclid(1.0) * img.width() as f32)
-                                                as u32,
-                                            ((y as f32 / 32.0).rem_euclid(1.0)
-                                                * img.height() as f32)
-                                                as u32,
-                                        )
-                                        .0
-                                    };
+                                    let mut make_mipmap = |mip: isize, underwater: bool| {
+                                        let mut texels = [0; 32 * 32];
+                                        for j in 0..32 {
+                                            for i in 0..32 {
+                                                let px_at = |x, y| {
+                                                    img.get_pixel(
+                                                        ((x as f32 / 32.0).rem_euclid(1.0)
+                                                            * img.width() as f32)
+                                                            as u32,
+                                                        ((y as f32 / 32.0).rem_euclid(1.0)
+                                                            * img.height() as f32)
+                                                            as u32,
+                                                    )
+                                                    .0
+                                                };
 
-                                    let mut col = Vec3::<f32>::zero();
-                                    let mut samples = 0;
-                                    for l in -mip..mip + 1 {
-                                        for k in -mip..mip + 1 {
-                                            // TODO: Take transparency into account here!
-                                            let px = px_at(i as isize + k, j as isize + l);
-                                            if px[3] >= 128 {
-                                                col += Vec4::<u8>::from(px).xyz().as_();
-                                                samples += 1;
+                                                let mut col = Vec3::<f32>::zero();
+                                                let mut samples = 0;
+                                                for l in -mip..mip + 1 {
+                                                    for k in -mip..mip + 1 {
+                                                        // TODO: Take transparency into account here!
+                                                        let px =
+                                                            px_at(i as isize + k, j as isize + l);
+                                                        if px[3] >= 128 {
+                                                            col += Vec4::<u8>::from(px).xyz().as_();
+                                                            samples += 1;
+                                                        }
+                                                    }
+                                                }
+                                                col = col / samples as f32 * intensity;
+                                                let col = if underwater {
+                                                    Lerp::lerp(
+                                                        col,
+                                                        Vec3::new(0.0, 0.2, 1.0) * 256.0,
+                                                        0.5,
+                                                    )
+                                                } else {
+                                                    col
+                                                };
+                                                let transparent =
+                                                    px_at(i as isize, j as isize)[3] < 128;
+                                                // Texture gets flipped vertically
+                                                texels[(31 - j) * 32 + i] = if transparent {
+                                                    tex_transparent = true;
+                                                    0
+                                                } else {
+                                                    closest_palette_idx(palette, col)
+                                                };
                                             }
                                         }
-                                    }
-                                    col = col / samples as f32 * intensity;
-                                    let col = if underwater {
-                                        Lerp::lerp(col, Vec3::new(0.0, 0.2, 1.0) * 256.0, 0.5)
-                                    } else {
-                                        col
+
+                                        let texture_id = textures.len();
+                                        textures.push(Texture { texels });
+                                        texture_id
                                     };
-                                    let transparent = px_at(i as isize, j as isize)[3] < 128;
-                                    // Texture gets flipped vertically
-                                    texels[(31 - j) * 32 + i] = if transparent {
-                                        tex_transparent = true;
-                                        0
+
+                                    let texture_m0_id = make_mipmap(0, false);
+                                    let texture_m1_id = make_mipmap(1, false);
+                                    let texture_water_id = if supports_underwater {
+                                        make_mipmap(2, true)
                                     } else {
-                                        closest_palette_idx(palette, col)
+                                        texture_m0_id
                                     };
-                                }
-                            }
 
-                            let texture_id = textures.len();
-                            textures.push(Texture { texels });
-                            texture_id
-                        };
+                                    let (n, total) =
+                                        img.pixels().fold((0, Vec3::zero()), |(n, total), px| {
+                                            (n + 1, total + Vec4::<u8>::from(px.0).xyz().as_())
+                                        });
+                                    let avg_color = total / n as f32;
 
-                        let texture_m0_id = make_mipmap(0, false);
-                        let texture_m1_id = make_mipmap(1, false);
-                        let texture_water_id = if supports_underwater {
-                            make_mipmap(2, true)
-                        } else {
-                            texture_m0_id
-                        };
-
-                        let (n, total) = img.pixels().fold((0, Vec3::zero()), |(n, total), px| {
-                            (n + 1, total + Vec4::<u8>::from(px.0).xyz().as_())
-                        });
-                        let avg_color = total / n as f32;
-
-                        Some((
-                            texture_m0_id,
-                            texture_m1_id,
-                            texture_water_id,
-                            avg_color,
-                            tex_transparent,
-                        ))
-                    })
+                                    Some((
+                                        texture_m0_id,
+                                        texture_m1_id,
+                                        texture_water_id,
+                                        avg_color,
+                                        tex_transparent,
+                                    ))
+                                })
+                        })
                 };
 
                 // Find the most common colour
@@ -203,7 +238,7 @@ impl<Tri: ModelTri> ModelData<Tri> {
                 };
 
                 let obj_color = if let Some((_, _, _, avg_color, _)) = tex {
-                    *avg_color
+                    avg_color
                 } else {
                     Vec3::broadcast(255.0)
                 };
@@ -240,13 +275,13 @@ impl<Tri: ModelTri> ModelData<Tri> {
                 let tex_m1 = tex.map_or(0, |e| e.1) as u16;
                 let tex_water = tex.map_or(0, |e| e.2) as u16;
                 tris.push(Tri::new(
-                    a, b, c, norm, min, max, tex_m0, tex_m1, tex_water, color,
+                    a, b, c, norm, min, max, tex_m0, tex_m1, tex_water, color, surface,
                 ));
 
                 // If the triangle is transparent, duplicate it but reversed so it's visible from both sides
                 if tex.map_or(false, |e| e.4) {
                     tris.push(Tri::new(
-                        a, c, b, -norm, min, max, tex_m0, tex_m1, tex_water, color,
+                        a, c, b, -norm, min, max, tex_m0, tex_m1, tex_water, color, surface,
                     ));
                 }
             }

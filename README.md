@@ -136,3 +136,12 @@ Disassemble function:
 ``
 cargo asm -p sm64-gba --bin sm64-gba --rust <function name>
 ```
+
+## Material attributes
+
+Stage material attributes are applied with material names like `<name>:attr0,attr1,attr2`.
+
+Attributes include:
+
+- `slide`: causes the player to enter a sliding state when standing on the surface
+- `slippery`: reduces friction when moving on the surface
