@@ -1,4 +1,4 @@
-#![feature(generic_arg_infer)]
+#![feature(generic_arg_infer, stmt_expr_attributes)]
 
 extern crate std;
 
@@ -11,7 +11,7 @@ use common::{
     },
     stages::{
         BobombBattlefield, BowserInTheDarkWorld, Castle, CastleInterior, CoolCoolMountain,
-        JollyRogerBay, LarryStage,
+        JollyRogerBay, LarryStage, PeachsSlide,
     },
     AxisElem, Background, ColorConstants, FigureTri, ModelPoint, ModelTri, ModelVert, OrderedAxes,
     Stage, StageTri, Surface, SurfaceKind, Texture,
@@ -785,66 +785,69 @@ fn main() {
             $supports_underwater:expr,
             $start_pos:expr,
             $start_dir:expr $(,)?) => {
-            let model = ModelData::generate::<false>(
-                $asset_dir,
-                $obj_fname,
-                $mtl_fname,
-                0.0,
-                0.85,
-                sun_dir,
-                $supports_underwater,
-                &palette,
-            );
+            (#[inline(never)]
+            || {
+                let model = ModelData::generate::<false>(
+                    $asset_dir,
+                    $obj_fname,
+                    $mtl_fname,
+                    0.0,
+                    0.85,
+                    sun_dir,
+                    $supports_underwater,
+                    &palette,
+                );
 
-            let (grid_tris, grid) = model.generate_grid();
+                let (grid_tris, grid) = model.generate_grid();
 
-            let model = || -> Result<_, ()> {
-                Ok($ty {
-                    points: *<&[_; _]>::try_from(&model.points[..]).map_err(|err| {
-                        println!(
-                            "---- ERROR---- {} is the wrong length for {}.points: {err}",
-                            model.points.len(),
-                            stringify!($ty)
-                        )
-                    })?,
-                    tris: *<&[_; _]>::try_from(&model.tris[..]).map_err(|err| {
-                        println!(
-                            "---- ERROR---- {} is the wrong length for {}.tris: {err}",
-                            model.tris.len(),
-                            stringify!($ty)
-                        )
-                    })?,
-                    axes: model.axes_to_arrays()?,
-                    textures: *<&[_; _]>::try_from(&model.textures[..]).map_err(|err| {
-                        println!(
-                            "---- ERROR---- {} is the wrong length for {}.textures: {err}",
-                            model.textures.len(),
-                            stringify!($ty)
-                        )
-                    })?,
-                    grid_tris: *<&[_; _]>::try_from(&grid_tris[..]).map_err(|err| {
-                        println!(
-                            "---- ERROR---- {} is the wrong length for {}.grid_tris: {err}",
-                            grid_tris.len(),
-                            stringify!($ty)
-                        )
-                    })?,
-                    grid,
-                    start_pos: $start_pos,
-                    start_dir: $start_dir,
-                    background: generate_background($bg_fname, &palette),
-                })
-            };
+                let model = || -> Result<_, ()> {
+                    Ok($ty {
+                        points: *<&[_; _]>::try_from(&model.points[..]).map_err(|err| {
+                            println!(
+                                "---- ERROR---- {} is the wrong length for {}.points: {err}",
+                                model.points.len(),
+                                stringify!($ty)
+                            )
+                        })?,
+                        tris: *<&[_; _]>::try_from(&model.tris[..]).map_err(|err| {
+                            println!(
+                                "---- ERROR---- {} is the wrong length for {}.tris: {err}",
+                                model.tris.len(),
+                                stringify!($ty)
+                            )
+                        })?,
+                        axes: model.axes_to_arrays()?,
+                        textures: *<&[_; _]>::try_from(&model.textures[..]).map_err(|err| {
+                            println!(
+                                "---- ERROR---- {} is the wrong length for {}.textures: {err}",
+                                model.textures.len(),
+                                stringify!($ty)
+                            )
+                        })?,
+                        grid_tris: *<&[_; _]>::try_from(&grid_tris[..]).map_err(|err| {
+                            println!(
+                                "---- ERROR---- {} is the wrong length for {}.grid_tris: {err}",
+                                grid_tris.len(),
+                                stringify!($ty)
+                            )
+                        })?,
+                        grid,
+                        start_pos: $start_pos,
+                        start_dir: $start_dir,
+                        background: generate_background($bg_fname, &palette),
+                    })
+                };
 
-            if let Ok(model) = model() {
-                fs::write(
-                    format!("processed/{}", $processed),
-                    bytemuck::bytes_of(&model),
-                )
-                .unwrap();
-            } else {
-                failed = true;
-            }
+                if let Ok(model) = model() {
+                    fs::write(
+                        format!("processed/{}", $processed),
+                        bytemuck::bytes_of(&model),
+                    )
+                    .unwrap();
+                } else {
+                    failed = true;
+                }
+            })();
         };
     }
 
@@ -859,51 +862,53 @@ fn main() {
             [$([$($anim_model:literal),* $(,)?]),* $(,)?]
             $(,)?
         ) => {
-            #[allow(unused_mut)]
-            let mut model = ModelData::generate::<false>($asset_dir, $obj_fname, $mtl_fname, $shading_base, $shading, Vec3::unit_z(), false, &palette);
+            (#[inline(never)] || {
+                #[allow(unused_mut)]
+                let mut model = ModelData::generate::<false>($asset_dir, $obj_fname, $mtl_fname, $shading_base, $shading, Vec3::unit_z(), false, &palette);
 
-            #[allow(unused_mut)]
-            let mut keyframes = Vec::new();
-            #[allow(unused_mut)]
-            let mut anims = Vec::new();
-            $({
-                let anim_start = keyframes.len() as u32;
+                #[allow(unused_mut)]
+                let mut keyframes = Vec::new();
+                #[allow(unused_mut)]
+                let mut anims = Vec::new();
                 $({
-                    let mut anim = ModelData::<FigureTri>::generate::<true>($asset_dir, $anim_model, $mtl_fname, $shading_base, $shading, Vec3::unit_z(), false, &palette);
-                    let keyframe_start = model.points.len() as u32;
-                    model.points.append(&mut anim.points);
-                    let keyframe_end = model.points.len() as u32;
-                    keyframes.push((keyframe_start, keyframe_end));
+                    let anim_start = keyframes.len() as u32;
+                    $({
+                        let mut anim = ModelData::<FigureTri>::generate::<true>($asset_dir, $anim_model, $mtl_fname, $shading_base, $shading, Vec3::unit_z(), false, &palette);
+                        let keyframe_start = model.points.len() as u32;
+                        model.points.append(&mut anim.points);
+                        let keyframe_end = model.points.len() as u32;
+                        keyframes.push((keyframe_start, keyframe_end));
+                    })*
+                    let anim_end = keyframes.len() as u32;
+                    anims.push((anim_start, anim_end));
                 })*
-                let anim_end = keyframes.len() as u32;
-                anims.push((anim_start, anim_end));
-            })*
 
-            let model = || -> Result<_, ()> {
-                Ok($ty {
-                    points: *<&[_; _]>::try_from(&model.points[..])
-                        .map_err(|err| println!("---- ERROR---- {} is the wrong length for {}.points: {err}", model.points.len(), stringify!($ty)))?,
-                    keyframes: *<&[_; _]>::try_from(&keyframes[..])
-                        .map_err(|err| println!("---- ERROR---- {} is the wrong length for {}.keyframes: {err}", keyframes.len(), stringify!($ty)))?,
-                    anims: *<&[_; _]>::try_from(&anims[..])
-                        .map_err(|err| println!("---- ERROR---- {} is the wrong length for {}.anims: {err}", anims.len(), stringify!($ty)))?,
-                    tris: *<&[_; _]>::try_from(&model.tris[..])
-                        .map_err(|err| println!("---- ERROR---- {} is the wrong length for {}.tris: {err}", model.tris.len(), stringify!($ty)))?,
-                    axes: model.axes_to_arrays()?,
-                    textures: *<&[_; _]>::try_from(&model.textures[..])
-                        .map_err(|err| println!("---- ERROR---- {} is the wrong length for {}.textures: {err}", model.textures.len(), stringify!($ty)))?,
-                })
-            };
+                let model = || -> Result<_, ()> {
+                    Ok($ty {
+                        points: *<&[_; _]>::try_from(&model.points[..])
+                            .map_err(|err| println!("---- ERROR---- {} is the wrong length for {}.points: {err}", model.points.len(), stringify!($ty)))?,
+                        keyframes: *<&[_; _]>::try_from(&keyframes[..])
+                            .map_err(|err| println!("---- ERROR---- {} is the wrong length for {}.keyframes: {err}", keyframes.len(), stringify!($ty)))?,
+                        anims: *<&[_; _]>::try_from(&anims[..])
+                            .map_err(|err| println!("---- ERROR---- {} is the wrong length for {}.anims: {err}", anims.len(), stringify!($ty)))?,
+                        tris: *<&[_; _]>::try_from(&model.tris[..])
+                            .map_err(|err| println!("---- ERROR---- {} is the wrong length for {}.tris: {err}", model.tris.len(), stringify!($ty)))?,
+                        axes: model.axes_to_arrays()?,
+                        textures: *<&[_; _]>::try_from(&model.textures[..])
+                            .map_err(|err| println!("---- ERROR---- {} is the wrong length for {}.textures: {err}", model.textures.len(), stringify!($ty)))?,
+                    })
+                };
 
-            if let Ok(model) = model() {
-                fs::write(
-                    format!("processed/{}", $processed),
-                    bytemuck::bytes_of(&model),
-                )
-                .unwrap();
-            } else {
-                failed = true;
-            }
+                if let Ok(model) = model() {
+                    fs::write(
+                        format!("processed/{}", $processed),
+                        bytemuck::bytes_of(&model),
+                    )
+                    .unwrap();
+                } else {
+                    failed = true;
+                }
+            })();
         };
     }
 
@@ -1091,6 +1096,21 @@ fn main() {
         false,
         Vec3::new(Fp::from_f32(0.99), Fp::from_f32(0.0), Fp::from_f32(0.0)),
         -Vec3::unit_x(),
+    );
+    process_stage!(
+        "peachs_slide.data",
+        "rom-data/peachs_slide",
+        "peachs_slide.obj",
+        "peachs_slide.mtl",
+        "rom-data/ccm/sky.png",
+        PeachsSlide,
+        false,
+        Vec3::new(
+            Fp::from_f32(-18.3),
+            Fp::from_f32(-14.0),
+            Fp::from_f32(22.42)
+        ),
+        Vec3::unit_x(),
     );
     process_stage!(
         "castle_exterior.data",

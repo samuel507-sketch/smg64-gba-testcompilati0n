@@ -242,6 +242,30 @@ impl Scene {
                     .finish();
 
                 let goto = Goto {
+                    stage: StageId::PeachsSlide,
+                    pos: Vec3::new(-18.3, -14.0, 22.42).map(Fp::from_f32),
+                    cam_rpos: -Vec3::unit_x(),
+                };
+                self.entities
+                    .create()
+                    .with(
+                        &mut self.door_store,
+                        Door {
+                            flip: true,
+                            regen_transform: true,
+                            ori: Fp::from_f32(TAU * -0.15),
+                            goto: Some(goto),
+                            ..Default::default()
+                        },
+                    )
+                    .with(
+                        &mut *self.pos_store,
+                        Pos(Vec3::new(-2.4, -5.24, 2.34).map(Fp::from_f32)),
+                    )
+                    .with(&mut self.figure_store, Figure::new(FigureModelId::Door))
+                    .finish();
+
+                let goto = Goto {
                     stage: StageId::CoolCoolMountain,
                     pos: Vec3::new(6.74, -8.17, 9.77).map(Fp::from_f32),
                     cam_rpos: Vec3::one(),
@@ -344,6 +368,28 @@ impl Scene {
                 Some(SoundId::DddBg)
             }
             StageId::BowserInTheDarkWorld => Some(SoundId::KrBg),
+            StageId::PeachsSlide => {
+                self.entities
+                    .create()
+                    .with(
+                        &mut self.star_store,
+                        Star {
+                            goto: Some(Goto {
+                                stage: StageId::CastleInterior,
+                                pos: Vec3::new(11.0, -2.84, 0.8).map(Fp::from_f32),
+                                cam_rpos: Vec3::one(),
+                            }),
+                            ..Default::default()
+                        },
+                    )
+                    .with(
+                        &mut *self.pos_store,
+                        Pos(Vec3::new(24.10, 28.9, -17.5).map(Fp::from_f32)),
+                    )
+                    .with(&mut self.figure_store, Figure::new(FigureModelId::Star))
+                    .finish();
+                None
+            }
             _ => None,
         };
 
