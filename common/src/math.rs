@@ -450,7 +450,7 @@ impl<const B: u32> Transform<B> {
     }
 
     #[inline(always)]
-    pub fn transform_with_clip_fast(&self, v: &Vec3<Fp<B>>, out: &mut (Vec3<Fp<B>>, u8)) {
+    pub fn transform_fast(&self, v: &Vec3<Fp<B>>, out: &mut Vec3<Fp<B>>) {
         unsafe {
             let (mut ox, mut oy, mut oz) = util::load_slot0(&self.offs as *const _ as _);
             let (x, y, z) = util::load_slot1(v as *const _ as _);
@@ -460,41 +460,40 @@ impl<const B: u32> Transform<B> {
             oy = ((myx * x + myy * y + myz * z) >> B) + oy;
             let (mzx, mzy, mzz) = util::load_slot2(&self.mat.rows.z as *const _ as _);
             oz = ((mzx * x + mzy * y + mzz * z) >> B) + oz;
-            util::store_slot0(&mut out.0 as *mut _ as _, ox, oy, oz);
-
-            // Generate clip code
-            let mut code = 0;
-            if -ox > oz {
-                code |= 0b0010
-            }
-            if ox > oz {
-                code |= 0b0001
-            }
-            if -oy > oz {
-                code |= 0b0100
-            }
-            if oy > oz {
-                code |= 0b1000
-            }
-            out.1 = code;
+            util::store_slot0(out as *mut _ as _, ox, oy, oz);
         }
+    }
+
+    #[inline(always)]
+    pub fn transform_with_clip_fast(&self, v: &Vec3<Fp<B>>, out: &mut (Vec3<Fp<B>>, u8)) {
+        self.transform_fast(v, &mut out.0);
+        out.1 = view_clip(Vec3::new(out.0.x, out.0.y, out.0.z));
     }
 
     #[inline]
     pub fn transform(&self, v: Vec3<Fp<B>>) -> Vec3<Fp<B>> {
         Vec3::new(
             self.offs.x
-                + self.mat.rows.x.x * v.x
-                + self.mat.rows.x.y * v.y
-                + self.mat.rows.x.z * v.z,
+                + Fp::from_raw(
+                    (self.mat.rows.x.x.to_raw() * v.x.to_raw()
+                        + self.mat.rows.x.y.to_raw() * v.y.to_raw()
+                        + self.mat.rows.x.z.to_raw() * v.z.to_raw())
+                        >> B,
+                ),
             self.offs.y
-                + self.mat.rows.y.x * v.x
-                + self.mat.rows.y.y * v.y
-                + self.mat.rows.y.z * v.z,
+                + Fp::from_raw(
+                    (self.mat.rows.y.x.to_raw() * v.x.to_raw()
+                        + self.mat.rows.y.y.to_raw() * v.y.to_raw()
+                        + self.mat.rows.y.z.to_raw() * v.z.to_raw())
+                        >> B,
+                ),
             self.offs.z
-                + self.mat.rows.z.x * v.x
-                + self.mat.rows.z.y * v.y
-                + self.mat.rows.z.z * v.z,
+                + Fp::from_raw(
+                    (self.mat.rows.z.x.to_raw() * v.x.to_raw()
+                        + self.mat.rows.z.y.to_raw() * v.y.to_raw()
+                        + self.mat.rows.z.z.to_raw() * v.z.to_raw())
+                        >> B,
+                ),
         )
     }
 
@@ -570,7 +569,7 @@ where
 }
 
 #[inline]
-pub fn view_clip<const B: u32>(v: Vec3<Fp<B>>) -> u8 {
+pub fn view_clip<T: Copy + Ord + core::ops::Neg<Output = T>>(v: Vec3<T>) -> u8 {
     // Generate clip code
     let mut code = 0;
     if -v.x > v.z {

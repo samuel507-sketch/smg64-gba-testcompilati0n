@@ -139,7 +139,7 @@ pub fn tick(scene: &mut Scene, dt: Fp) {
             {
                 let norm = tri.norm_fixed();
 
-                const FLOOR_THRESHOLD: f32 = 0.7;
+                const FLOOR_THRESHOLD: f32 = 0.8;
                 const WALL_THRESHOLD: f32 = 0.2;
                 let (barrier, min_snap) = if tri.surface.is(SurfaceKind::Slide) {
                     (Barrier::Slope, Fp::zero())
@@ -150,7 +150,7 @@ pub fn tick(scene: &mut Scene, dt: Fp) {
                     (
                         Barrier::Floor,
                         if was_on_ground && player.vel.z <= Fp::zero() {
-                            Fp::from_f32(-0.15)
+                            Fp::from_f32(-0.25)
                         } else {
                             Fp::zero()
                         },
