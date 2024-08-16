@@ -322,7 +322,8 @@ pub fn render(
                         tex_m0: tri.tex_m0,
                         tex_m1: tri.tex_m1,
                         color: tri_mut.color,
-                        clip_mask: 0,
+                        // TODO: Generate clip mask?
+                        clip_mask: 0xFF,
                     };
                     max_tri += 1;
 
