@@ -77,6 +77,7 @@ pub enum SurfaceKind {
     Slide = 1 << 0,
     Slippery = 1 << 1,
     Unsolid = 1 << 2,
+    Floor = 1 << 3,
 }
 
 #[derive(Copy, Clone, Debug, bytemuck::Zeroable, bytemuck::Pod)]
