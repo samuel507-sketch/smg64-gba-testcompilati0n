@@ -9,6 +9,7 @@ pub enum StageId {
     JollyRogerBay,
     BowserInTheDarkWorld,
     LarryStage,
+    PeachsSlide,
 }
 
 pub fn load(id: StageId) -> StageState {
@@ -19,7 +20,7 @@ pub fn load(id: StageId) -> StageState {
             bytemuck::from_bytes::<common::stages::Castle>(&DATA.0[..]).as_stage()
         }
         StageId::CastleInterior => {
-            static DATA: Align<[u8; 184772]> =
+            static DATA: Align<[u8; 189144]> =
                 Align(*include_bytes!("../processed/castle_interior.data"));
             bytemuck::from_bytes::<common::stages::CastleInterior>(&DATA.0[..]).as_stage()
         }
@@ -44,6 +45,11 @@ pub fn load(id: StageId) -> StageState {
             static DATA: Align<[u8; 151456]> =
                 Align(*include_bytes!("../processed/LarryStage.data"));
             bytemuck::from_bytes::<common::stages::LarryStage>(&DATA.0[..]).as_stage()
+        }
+        StageId::PeachsSlide => {
+            static DATA: Align<[u8; 218108]> =
+                Align(*include_bytes!("../processed/peachs_slide.data"));
+            bytemuck::from_bytes::<common::stages::PeachsSlide>(&DATA.0[..]).as_stage()
         }
     };
 

@@ -203,7 +203,8 @@ extern "C" fn main() -> ! {
                         StageId::CoolCoolMountain => StageId::JollyRogerBay,
                         StageId::JollyRogerBay => StageId::BowserInTheDarkWorld,
                         StageId::BowserInTheDarkWorld => StageId::LarryStage,
-                        StageId::LarryStage => StageId::Castle,
+                        StageId::LarryStage => StageId::PeachsSlide,
+                        StageId::PeachsSlide => StageId::Castle,
                     });
                 }
 

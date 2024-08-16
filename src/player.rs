@@ -139,7 +139,7 @@ pub fn tick(scene: &mut Scene, dt: Fp) {
             {
                 let norm = tri.norm_fixed();
 
-                const FLOOR_THRESHOLD: f32 = 0.8;
+                const FLOOR_THRESHOLD: f32 = 0.7;
                 const WALL_THRESHOLD: f32 = 0.2;
                 let (barrier, min_snap) = if tri.surface.is(SurfaceKind::Slide) {
                     (Barrier::Slope, Fp::zero())
