@@ -15,39 +15,39 @@ pub enum StageId {
 pub fn load(id: StageId) -> StageState {
     let data = match id {
         StageId::Castle => {
-            static DATA: Align<[u8; 324664]> =
+            static DATA: Align<[u8; 328108]> =
                 Align(*include_bytes!("../processed/castle_exterior.data"));
             bytemuck::from_bytes::<common::stages::Castle>(&DATA.0[..]).as_stage()
         }
         StageId::CastleInterior => {
-            static DATA: Align<[u8; 189112]> =
+            static DATA: Align<[u8; 190748]> =
                 Align(*include_bytes!("../processed/castle_interior.data"));
             bytemuck::from_bytes::<common::stages::CastleInterior>(&DATA.0[..]).as_stage()
         }
         StageId::BobombBattlefield => {
-            static DATA: Align<[u8; 287080]> = Align(*include_bytes!("../processed/bob.data"));
+            static DATA: Align<[u8; 290416]> = Align(*include_bytes!("../processed/bob.data"));
             bytemuck::from_bytes::<common::stages::BobombBattlefield>(&DATA.0[..]).as_stage()
         }
         StageId::CoolCoolMountain => {
-            static DATA: Align<[u8; 300196]> = Align(*include_bytes!("../processed/ccm.data"));
+            static DATA: Align<[u8; 304372]> = Align(*include_bytes!("../processed/ccm.data"));
             bytemuck::from_bytes::<common::stages::CoolCoolMountain>(&DATA.0[..]).as_stage()
         }
         StageId::JollyRogerBay => {
-            static DATA: Align<[u8; 276384]> = Align(*include_bytes!("../processed/jrb.data"));
+            static DATA: Align<[u8; 279432]> = Align(*include_bytes!("../processed/jrb.data"));
             bytemuck::from_bytes::<common::stages::JollyRogerBay>(&DATA.0[..]).as_stage()
         }
         StageId::BowserInTheDarkWorld => {
-            static DATA: Align<[u8; 329020]> =
+            static DATA: Align<[u8; 333424]> =
                 Align(*include_bytes!("../processed/dark_world.data"));
             bytemuck::from_bytes::<common::stages::BowserInTheDarkWorld>(&DATA.0[..]).as_stage()
         }
         StageId::LarryStage => {
-            static DATA: Align<[u8; 151456]> =
+            static DATA: Align<[u8; 152568]> =
                 Align(*include_bytes!("../processed/LarryStage.data"));
             bytemuck::from_bytes::<common::stages::LarryStage>(&DATA.0[..]).as_stage()
         }
         StageId::PeachsSlide => {
-            static DATA: Align<[u8; 218100]> =
+            static DATA: Align<[u8; 221860]> =
                 Align(*include_bytes!("../processed/peachs_slide.data"));
             bytemuck::from_bytes::<common::stages::PeachsSlide>(&DATA.0[..]).as_stage()
         }
@@ -200,10 +200,20 @@ pub fn render(
                 }
             });
 
+            let (mut vert_a, mut vert_b, mut vert_c) = (tri.a, tri.b, tri.c);
+
+            if tri.surface.is(SurfaceKind::AnimateUV) {
+                let uv_offset = tri.uv_anim_fixed() * scene.time;
+                // logln!("Time = {:?}, uv_anim = {:?}, offset = {:?}", scene.time,  tri.uv_anim_fixed(), uv_offset);
+                vert_a.offset_uv(uv_offset);
+                vert_b.offset_uv(uv_offset);
+                vert_c.offset_uv(uv_offset);
+            }
+
             points.tris.get_unchecked_mut(max_tri).0 = GeneratedTri {
-                a: tri.a,
-                b: tri.b,
-                c: tri.c,
+                a: vert_a,
+                b: vert_b,
+                c: vert_c,
                 tex_m0: if is_underwater {
                     tri.tex_water
                 } else {

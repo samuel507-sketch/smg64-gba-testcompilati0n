@@ -53,6 +53,10 @@ impl ModelVert {
     pub fn uv_fixed(&self) -> Vec2<Fp<UV_BITS>> {
         self.uv.map(|e| Fp::from_i32(e as i32).shr(8 - 5))
     }
+
+    pub fn offset_uv(&mut self, offset: Vec2<Fp>) {
+        self.uv += offset.map(|e| e.shl(8).int() as i16)
+    }
 }
 
 pub trait ModelTri {
@@ -68,6 +72,7 @@ pub trait ModelTri {
         tex_water: u16,
         color: u16,
         surface: Surface,
+        uv_anim: Vec2<i16>,
     ) -> Self;
     fn verts(&self) -> [ModelVert; 3];
 }
@@ -78,6 +83,7 @@ pub enum SurfaceKind {
     Slippery = 1 << 1,
     Unsolid = 1 << 2,
     Floor = 1 << 3,
+    AnimateUV = 1 << 4,
 }
 
 #[derive(Copy, Clone, Debug, bytemuck::Zeroable, bytemuck::Pod)]
@@ -104,11 +110,15 @@ pub struct StageTri {
     pub tex_water: u16,
     pub color: u16,
     pub surface: Surface,
+    pub uv_anim: Vec2<i16>,
 }
 
 impl StageTri {
     pub fn norm_fixed(&self) -> Vec3<Fp> {
         self.norm.map(|e| Fp::from_i32(e as i32).shr(8))
+    }
+    pub fn uv_anim_fixed(&self) -> Vec2<Fp> {
+        self.uv_anim.map(|e| Fp::from_i32(e as i32).shr(8))
     }
 }
 
@@ -125,6 +135,7 @@ impl ModelTri for StageTri {
         tex_water: u16,
         color: u16,
         surface: Surface,
+        uv_anim: Vec2<i16>,
     ) -> Self {
         Self {
             a,
@@ -138,6 +149,7 @@ impl ModelTri for StageTri {
             tex_water,
             color,
             surface,
+            uv_anim,
         }
     }
     fn verts(&self) -> [ModelVert; 3] {
@@ -170,6 +182,7 @@ impl ModelTri for FigureTri {
         tex_water: u16,
         color: u16,
         _surface: Surface,
+        _uv_anim: Vec2<i16>,
     ) -> Self {
         Self {
             a,
