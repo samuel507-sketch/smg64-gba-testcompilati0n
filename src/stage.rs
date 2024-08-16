@@ -20,12 +20,12 @@ pub fn load(id: StageId) -> StageState {
             bytemuck::from_bytes::<common::stages::Castle>(&DATA.0[..]).as_stage()
         }
         StageId::CastleInterior => {
-            static DATA: Align<[u8; 189144]> =
+            static DATA: Align<[u8; 189112]> =
                 Align(*include_bytes!("../processed/castle_interior.data"));
             bytemuck::from_bytes::<common::stages::CastleInterior>(&DATA.0[..]).as_stage()
         }
         StageId::BobombBattlefield => {
-            static DATA: Align<[u8; 287484]> = Align(*include_bytes!("../processed/bob.data"));
+            static DATA: Align<[u8; 287080]> = Align(*include_bytes!("../processed/bob.data"));
             bytemuck::from_bytes::<common::stages::BobombBattlefield>(&DATA.0[..]).as_stage()
         }
         StageId::CoolCoolMountain => {
@@ -47,7 +47,7 @@ pub fn load(id: StageId) -> StageState {
             bytemuck::from_bytes::<common::stages::LarryStage>(&DATA.0[..]).as_stage()
         }
         StageId::PeachsSlide => {
-            static DATA: Align<[u8; 218108]> =
+            static DATA: Align<[u8; 218100]> =
                 Align(*include_bytes!("../processed/peachs_slide.data"));
             bytemuck::from_bytes::<common::stages::PeachsSlide>(&DATA.0[..]).as_stage()
         }

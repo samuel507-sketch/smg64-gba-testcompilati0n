@@ -76,6 +76,7 @@ pub trait ModelTri {
 pub enum SurfaceKind {
     Slide = 1 << 0,
     Slippery = 1 << 1,
+    Unsolid = 1 << 2,
 }
 
 #[derive(Copy, Clone, Debug, bytemuck::Zeroable, bytemuck::Pod)]
@@ -302,13 +303,13 @@ pub mod stages {
     }
 
     stage!(Castle, 492, 861, 165, 5269);
-    stage!(CastleInterior, 250, 409, 72, 1670);
-    stage!(BobombBattlefield, 465, 834, 126, 7672);
+    stage!(CastleInterior, 250, 409, 72, 1654);
+    stage!(BobombBattlefield, 465, 834, 126, 7470);
     stage!(CoolCoolMountain, 618, 1044, 122, 8267);
     stage!(JollyRogerBay, 377, 762, 123, 6443);
     stage!(BowserInTheDarkWorld, 616, 1101, 154, 4306);
     stage!(LarryStage, 209, 278, 44, 1871);
-    stage!(PeachsSlide, 646, 940, 56, 4571);
+    stage!(PeachsSlide, 646, 940, 56, 4567);
 }
 
 pub struct Stage<'a> {
