@@ -410,6 +410,14 @@ pub mod figures {
         keyframes = 30,
     );
     figure!(
+        Wario,
+        points = 2232,
+        tris = 133,
+        texs = 64,
+        anims = 19,
+        keyframes = 30,
+    );
+    figure!(
         Goomba,
         points = 23,
         tris = 24,
