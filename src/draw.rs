@@ -566,7 +566,7 @@ impl Fb {
 
     #[link_section = ".fast_text"]
     #[optimize(speed)]
-    #[inline(never)]
+    #[inline]
     #[instruction_set(arm::a32)]
     pub fn render_tri_clipped(
         self,

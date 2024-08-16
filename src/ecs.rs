@@ -201,7 +201,13 @@ where
     pub fn iter(&self) -> impl Iterator<Item = &E> + '_ {
         self.entities.iter_ids().map(|id| {
             // SAFETY: We've checked inhabitance
-            unsafe { self.entities.comps[id.idx()].assume_init_ref() }
+            // SAFETY: Must be in-bounds, we created it!
+            unsafe {
+                self.entities
+                    .comps
+                    .get_unchecked(id.idx())
+                    .assume_init_ref()
+            }
         })
     }
 }
