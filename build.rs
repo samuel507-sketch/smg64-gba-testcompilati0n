@@ -13,22 +13,22 @@ use common::{
         BobombBattlefield, BowserInTheDarkWorld, Castle, CastleInterior, CoolCoolMountain,
         JollyRogerBay, LarryStage,
     },
-    AxisElem, Background, ColorConstants, ModelPoint, ModelTri, ModelVert, OrderedAxes, Stage,
-    Texture,
+    AxisElem, Background, ColorConstants, FigureTri, ModelPoint, ModelTri, ModelVert, OrderedAxes,
+    Stage, StageTri, Texture,
 };
 
 use gba::video::Color;
 use std::{collections::HashMap, fs, io};
 use vek::*;
 
-struct ModelData {
+struct ModelData<Tri> {
     points: Vec<ModelPoint>,
-    tris: Vec<ModelTri>,
+    tris: Vec<Tri>,
     textures: Vec<Texture>,
     axes: OrderedAxes<Vec<AxisElem>>,
 }
 
-impl ModelData {
+impl<Tri: ModelTri> ModelData<Tri> {
     pub fn generate<const IS_KEYFRAME: bool>(
         asset_dir: &str,
         obj_fname: &str,
@@ -219,42 +219,35 @@ impl ModelData {
                 // let palette_idx = closest_palette_idx(palette, obj_color * intensity);
                 let palette_idx = flat_color;
 
-                let tri = ModelTri {
-                    a: vert(0),
-                    b: vert(1),
-                    c: vert(2),
-                    color: if tex.map_or(false, |e| e.4) {
-                        palette_idx as u16 | 0x8000
-                    } else {
-                        palette_idx as u16
-                    },
-                    norm: norm.map(|e| (e * 256.0) as i16),
-                    min: Vec3::new(
-                        pos(0).x.min(pos(1).x).min(pos(2).x),
-                        pos(0).y.min(pos(1).y).min(pos(2).y),
-                        pos(0).z.min(pos(1).z).min(pos(2).z),
-                    ),
-                    max: Vec3::new(
-                        pos(0).x.max(pos(1).x).max(pos(2).x),
-                        pos(0).y.max(pos(1).y).max(pos(2).y),
-                        pos(0).z.max(pos(1).z).max(pos(2).z),
-                    ),
-                    tex_m0: tex.map_or(0, |e| e.0) as u16,
-                    tex_m1: tex.map_or(0, |e| e.1) as u16,
-                    tex_water: tex.map_or(0, |e| e.2) as u16,
+                let (a, b, c) = (vert(0), vert(1), vert(2));
+                let color = if tex.map_or(false, |e| e.4) {
+                    palette_idx as u16 | 0x8000
+                } else {
+                    palette_idx as u16
                 };
-
-                tris.push(tri);
+                let min = Vec3::new(
+                    pos(0).x.min(pos(1).x).min(pos(2).x),
+                    pos(0).y.min(pos(1).y).min(pos(2).y),
+                    pos(0).z.min(pos(1).z).min(pos(2).z),
+                );
+                let max = Vec3::new(
+                    pos(0).x.max(pos(1).x).max(pos(2).x),
+                    pos(0).y.max(pos(1).y).max(pos(2).y),
+                    pos(0).z.max(pos(1).z).max(pos(2).z),
+                );
+                let norm = norm.map(|e| (e * 256.0) as i16);
+                let tex_m0 = tex.map_or(0, |e| e.0) as u16;
+                let tex_m1 = tex.map_or(0, |e| e.1) as u16;
+                let tex_water = tex.map_or(0, |e| e.2) as u16;
+                tris.push(Tri::new(
+                    a, b, c, norm, min, max, tex_m0, tex_m1, tex_water, color,
+                ));
 
                 // If the triangle is transparent, duplicate it but reversed so it's visible from both sides
                 if tex.map_or(false, |e| e.4) {
-                    tris.push(ModelTri {
-                        a: tri.a,
-                        b: tri.c,
-                        c: tri.b,
-                        norm: -tri.norm,
-                        ..tri
-                    });
+                    tris.push(Tri::new(
+                        a, c, b, -norm, min, max, tex_m0, tex_m1, tex_water, color,
+                    ));
                 }
             }
         }
@@ -272,64 +265,58 @@ impl ModelData {
 
             axis_pos_x.push(AxisElem {
                 tri_idx,
-                axis_test: pos(&tri.a).x.max(pos(&tri.b).x).max(pos(&tri.c).x),
+                axis_test: pos(&tri.verts()[0])
+                    .x
+                    .max(pos(&tri.verts()[1]).x)
+                    .max(pos(&tri.verts()[2]).x),
             });
             axis_neg_x.push(AxisElem {
                 tri_idx,
-                axis_test: -pos(&tri.a).x.min(pos(&tri.b).x).min(pos(&tri.c).x),
+                axis_test: -pos(&tri.verts()[0])
+                    .x
+                    .min(pos(&tri.verts()[1]).x)
+                    .min(pos(&tri.verts()[2]).x),
             });
             axis_pos_y.push(AxisElem {
                 tri_idx,
-                axis_test: pos(&tri.a).y.max(pos(&tri.b).y).max(pos(&tri.c).y),
+                axis_test: pos(&tri.verts()[0])
+                    .y
+                    .max(pos(&tri.verts()[1]).y)
+                    .max(pos(&tri.verts()[2]).y),
             });
             axis_neg_y.push(AxisElem {
                 tri_idx,
-                axis_test: -pos(&tri.a).y.min(pos(&tri.b).y).min(pos(&tri.c).y),
+                axis_test: -pos(&tri.verts()[0])
+                    .y
+                    .min(pos(&tri.verts()[1]).y)
+                    .min(pos(&tri.verts()[2]).y),
             });
             axis_pos_z.push(AxisElem {
                 tri_idx,
-                axis_test: pos(&tri.a).z.max(pos(&tri.b).z).max(pos(&tri.c).z),
+                axis_test: pos(&tri.verts()[0])
+                    .z
+                    .max(pos(&tri.verts()[1]).z)
+                    .max(pos(&tri.verts()[2]).z),
             });
             axis_neg_z.push(AxisElem {
                 tri_idx,
-                axis_test: -pos(&tri.a).z.min(pos(&tri.b).z).min(pos(&tri.c).z),
+                axis_test: -pos(&tri.verts()[0])
+                    .z
+                    .min(pos(&tri.verts()[1]).z)
+                    .min(pos(&tri.verts()[2]).z),
             });
         }
 
         let order = |e: &AxisElem, axis: Vec3<f32>| {
             let t = &tris[e.tri_idx as usize];
-            let a = points[t.a.point as usize].pos.as_::<f32>();
-            let b = points[t.b.point as usize].pos.as_::<f32>();
-            let c = points[t.c.point as usize].pos.as_::<f32>();
-            // a.dot(axis).max(b.dot(axis)).max(c.dot(axis)) as i32
-            (a.dot(axis) + b.dot(axis) + c.dot(axis)) as i32
-        };
-
-        let is_infront = |a: &ModelTri, b: &ModelTri, axis: Vec3<f32>| {
-            let base = points[b.a.point as usize].pos.as_::<f32>();
-            let norm = b.norm.map(|e| e as f32 / 256.0);
-
-            [a.a, a.b, a.c].iter().all(|v| {
-                let p = points[v.point as usize].pos.as_::<f32>();
-
-                (p - base).dot(norm) /* * norm.dot(axis)*/ > 0.0
-            })
+            let a = points[t.verts()[0].point as usize].pos.as_::<f32>();
+            let b = points[t.verts()[1].point as usize].pos.as_::<f32>();
+            let c = points[t.verts()[2].point as usize].pos.as_::<f32>();
+            a.dot(axis).min(b.dot(axis)).min(c.dot(axis)) as i32
+            // (a.dot(axis) + b.dot(axis) + c.dot(axis)) as i32
         };
 
         use core::cmp::Ordering;
-
-        let cmp = |a: &AxisElem, b: &AxisElem, axis: Vec3<f32>| {
-            let a_tri = &tris[a.tri_idx as usize];
-            let b_tri = &tris[b.tri_idx as usize];
-
-            if is_infront(a_tri, b_tri, axis) {
-                Ordering::Less
-            } else if is_infront(b_tri, a_tri, axis) {
-                Ordering::Greater
-            } else {
-                order(a, axis).cmp(&order(b, axis))
-            }
-        };
 
         axis_pos_x.sort_by_key(|e| order(e, -Vec3::unit_x()));
         axis_neg_x.sort_by_key(|e| order(e, Vec3::unit_x()));
@@ -337,13 +324,6 @@ impl ModelData {
         axis_neg_y.sort_by_key(|e| order(e, Vec3::unit_y()));
         axis_pos_z.sort_by_key(|e| order(e, -Vec3::unit_z()));
         axis_neg_z.sort_by_key(|e| order(e, Vec3::unit_z()));
-
-        // axis_pos_x.sort_by(|a, b| cmp(a, b, Vec3::unit_x()));
-        // axis_neg_x.sort_by(|a, b| cmp(a, b, -Vec3::unit_x()));
-        // axis_pos_y.sort_by(|a, b| cmp(a, b, Vec3::unit_y()));
-        // axis_neg_y.sort_by(|a, b| cmp(a, b, -Vec3::unit_y()));
-        // axis_pos_z.sort_by(|a, b| cmp(a, b, Vec3::unit_z()));
-        // axis_neg_z.sort_by(|a, b| cmp(a, b, -Vec3::unit_z()));
 
         ModelData {
             points,
@@ -420,13 +400,13 @@ impl ModelData {
                     let vert_pos = |v: ModelVert| self.points[v.point as usize].pos_fixed().xy();
                     let in_cell = grid_cell.collides_with_aabr(Aabr {
                         min: Vec2::<Fp>::min(
-                            Vec2::min(vert_pos(tri.a), vert_pos(tri.b)),
-                            vert_pos(tri.c),
+                            Vec2::min(vert_pos(tri.verts()[0]), vert_pos(tri.verts()[1])),
+                            vert_pos(tri.verts()[2]),
                         )
                         .map(|e| e.to_f32() - border),
                         max: Vec2::<Fp>::max(
-                            Vec2::max(vert_pos(tri.a), vert_pos(tri.b)),
-                            vert_pos(tri.c),
+                            Vec2::max(vert_pos(tri.verts()[0]), vert_pos(tri.verts()[1])),
+                            vert_pos(tri.verts()[2]),
                         )
                         .map(|e| e.to_f32() + border),
                     });
@@ -854,7 +834,7 @@ fn main() {
             $({
                 let anim_start = keyframes.len() as u32;
                 $({
-                    let mut anim = ModelData::generate::<true>($asset_dir, $anim_model, $mtl_fname, $shading_base, $shading, Vec3::unit_z(), false, &palette);
+                    let mut anim = ModelData::<FigureTri>::generate::<true>($asset_dir, $anim_model, $mtl_fname, $shading_base, $shading, Vec3::unit_z(), false, &palette);
                     let keyframe_start = model.points.len() as u32;
                     model.points.append(&mut anim.points);
                     let keyframe_end = model.points.len() as u32;

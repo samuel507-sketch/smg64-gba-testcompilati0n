@@ -685,6 +685,7 @@ pub fn handle_input(scene: &mut Scene, dt: Fp, keys: KeyInput, keys_change: KeyI
                 player.action,
                 None | Some(Action::Jump(_) | Action::WallJump)
             )
+            && player.swimming.is_none()
             && vel_xy_sq > Fp::from_f32(0.5)
         {
             // Diving
@@ -799,9 +800,9 @@ pub fn handle_input(scene: &mut Scene, dt: Fp, keys: KeyInput, keys_change: KeyI
             }
 
             if matches!(player.action, Some(Action::PowerSwim(_))) {
-                player.vel += dir * Fp::from_f32(7.0) * dt;
+                player.vel += dir * Fp::from_f32(5.5) * dt;
             } else if keys.a() {
-                player.vel += dir * Fp::from_f32(4.0) * dt;
+                player.vel += dir * Fp::from_f32(3.0) * dt;
             }
         }
     }

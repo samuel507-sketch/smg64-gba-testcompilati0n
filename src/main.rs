@@ -52,8 +52,8 @@ use crate::{
 };
 use common::{
     math::{recip, recip_clamped, view_clip, Edge, Fp, Plane, Transform, Vertex},
-    AxisElem, Background, FigureModel, ModelPoint, ModelTri, ModelVert, OrderedAxes, Sound, Stage,
-    Texture,
+    AxisElem, Background, FigureModel, FigureTri, ModelPoint, ModelVert, OrderedAxes, Sound, Stage,
+    StageTri, Texture,
 };
 
 use alloc::{boxed::Box, vec, vec::Vec};
