@@ -375,7 +375,7 @@ impl Scene {
         {
             for (door, door_pos) in self.entities.join((&mut self.door_store, &*self.pos_store)) {
                 if door_pos.distance_squared(**player_pos) < Fp::from_f32(0.75.powi(2))
-                    && player.on_ground
+                    && player.on_ground.is_some()
                     && player.action.is_none()
                 {
                     door.open_timer = Some(Fp::zero());
@@ -546,7 +546,11 @@ impl Scene {
                     .to_f32()
                     .atan2(dist_sq.to_f32().sqrt()),
             );
-            let pitch_lerp = if player.on_ground { 0.1 } else { 0.05 };
+            let pitch_lerp = if player.on_ground.is_some() {
+                0.1
+            } else {
+                0.05
+            };
             self.camera.ori.y = Lerp::lerp_unclamped(
                 self.camera.ori.y,
                 tgt_pitch,
@@ -569,7 +573,7 @@ impl Scene {
                 .with_z(self.camera.pos.z);
             }
             let tgt_z = pos.z + Fp::from_f32(0.6) + dist_sq * Fp::from_f32(0.2);
-            let z_lerp = if player.on_ground || tgt_z < self.camera.pos.z {
+            let z_lerp = if player.on_ground.is_some() || tgt_z < self.camera.pos.z {
                 0.25
             } else {
                 0.025

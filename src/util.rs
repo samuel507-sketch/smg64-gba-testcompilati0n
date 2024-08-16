@@ -284,3 +284,9 @@ pub fn closest_axis_figure<'a>(
         .max_by_key(|(_, dir)| cam_dir.dot(*dir))
         .unwrap()
 }
+
+#[inline(never)]
+#[link_section = ".fast_text"]
+pub fn in_iwram<R>(f: impl FnOnce() -> R) -> R {
+    f()
+}
