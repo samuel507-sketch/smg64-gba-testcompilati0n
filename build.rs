@@ -3,7 +3,7 @@
 extern crate std;
 
 use common::{
-    figures::{Door, Goomba, Koopa, Larry, Mario, Star, Toad, Yoshi},
+    figures::{Door, Goomba, Koopa, Larry, Mario, Star, Toad, Yoshi, Wario},
     math::Fp,
     sounds::{
         BobBg, CastleBg, DddBg, KrBg, LarryHahaa, LarryHooHoo, LarryHuh, LarryYahahaha,
@@ -1035,6 +1035,45 @@ fn main() {
             ["larry0028.obj"],                                   // Idle swim
             ["larry0029.obj", "larry0030.obj"],                  // Power swim
             ["larry0031.obj", "larry0032.obj"],                  // Kick swim
+        ],
+    );
+    process_figure!(
+        "wario.data",
+        "data/wario",
+        "wario0001.obj",
+        "wario0001.mtl",
+        Wario,
+        (0.1, 0.5),
+        [
+            [
+                "wario0002.obj",
+                "wario0025.obj",
+                "wario0026.obj",
+                "wario0027.obj"
+            ], // Stand
+            ["wario0003.obj", "wario0004.obj", "wario0005.obj"], // Run
+            ["wario0006.obj"],                                   // Jump
+            ["wario0008.obj"],                                   // Crouch
+            ["wario0009.obj"],                                   // Long jump
+            ["wario0007.obj"],                                   // Dive
+            ["wario0010.obj"],                                   // Flip
+            ["wario0011.obj"],                                   // Double jump
+            ["wario0012.obj"],                                   // Triple jump fall
+            ["wario0013.obj"],                                   // Wall slide
+            ["wario0014.obj"],                                   // Fall
+            ["wario0015.obj"],                                   // Ground pound
+            ["wario0016.obj"],                                   // Turn
+            ["wario0017.obj", "wario0018.obj"],                  // Open door
+            ["wario0019.obj"],                                   // Dead
+            [
+                "wario0022.obj",
+                "wario0021.obj",
+                "wario0023.obj",
+                "wario0020.obj"
+            ], // Got star
+            ["wario0028.obj"],                                   // Idle swim
+            ["wario0029.obj", "wario0030.obj"],                  // Power swim
+            ["wario0031.obj", "wario0032.obj"],                  // Kick swim
         ],
     );
     process_figure!(
