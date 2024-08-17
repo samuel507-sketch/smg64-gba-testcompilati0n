@@ -16,6 +16,18 @@ pub enum SoundId {
     LarryHahaa,
     LarryYahahaha,
     MarioStepGrass,
+    JoshHuh,
+    JoshDum,
+    JoshHippo,
+    JoshHahn,
+    WaggyYah,
+    WaggyHey,
+    WaggyHahawl,
+    WaggyHwaah,
+    WarloHau,
+    WarloHuh,
+    WarloWahaa,
+    WarloWuaa,
 }
 
 #[derive(Debug)]
@@ -50,6 +62,33 @@ impl FigureModelId {
             (FigureModelId::Larry, ActionSfx::Jump(_)) => Some(SoundId::LarryHahaa),
             (FigureModelId::Larry, ActionSfx::WallJump) => Some(SoundId::LarryHuh),
             (FigureModelId::Larry, ActionSfx::Dive) => Some(SoundId::LarryYahahaha),
+
+            // Yoshi
+            (FigureModelId::Yoshi, ActionSfx::LongJump) => Some(SoundId::JoshHippo),
+            (FigureModelId::Yoshi, ActionSfx::BackFlip) => Some(SoundId::JoshHuh),
+            (FigureModelId::Yoshi, ActionSfx::Jump(0)) => Some(SoundId::JoshHuh),
+            (FigureModelId::Yoshi, ActionSfx::Jump(1)) => Some(SoundId::JoshDum),
+            (FigureModelId::Yoshi, ActionSfx::Jump(_)) => Some(SoundId::JoshHippo),
+            (FigureModelId::Yoshi, ActionSfx::WallJump) => Some(SoundId::JoshHuh),
+            (FigureModelId::Yoshi, ActionSfx::Dive) => Some(SoundId::JoshHahn),
+
+            // Luigi
+            (FigureModelId::Luigi, ActionSfx::LongJump) => Some(SoundId::WaggyHahawl),
+            (FigureModelId::Luigi, ActionSfx::BackFlip) => Some(SoundId::WaggyYah),
+            (FigureModelId::Luigi, ActionSfx::Jump(0)) => Some(SoundId::WaggyYah),
+            (FigureModelId::Luigi, ActionSfx::Jump(1)) => Some(SoundId::WaggyHey),
+            (FigureModelId::Luigi, ActionSfx::Jump(_)) => Some(SoundId::WaggyHahawl),
+            (FigureModelId::Luigi, ActionSfx::WallJump) => Some(SoundId::WaggyYah),
+            (FigureModelId::Luigi, ActionSfx::Dive) => Some(SoundId::WaggyHwaah),
+            
+            // Wario
+            (FigureModelId::Wario, ActionSfx::LongJump) => Some(SoundId::WarloWahaa),
+            (FigureModelId::Wario, ActionSfx::BackFlip) => Some(SoundId::WarloHau),
+            (FigureModelId::Wario, ActionSfx::Jump(0)) => Some(SoundId::WarloHau),
+            (FigureModelId::Wario, ActionSfx::Jump(1)) => Some(SoundId::WarloHuh),
+            (FigureModelId::Wario, ActionSfx::Jump(_)) => Some(SoundId::WarloWahaa),
+            (FigureModelId::Wario, ActionSfx::WallJump) => Some(SoundId::WarloHau),
+            (FigureModelId::Wario, ActionSfx::Dive) => Some(SoundId::WarloWuaa),
 
             (_, ActionSfx::Footstep) => Some(SoundId::MarioStepGrass),
             _ => None,
@@ -124,6 +163,69 @@ pub fn load(id: SoundId) -> Sound<'static> {
             static DATA: Align<[u8; 612]> =
                 Align(*include_bytes!("../processed/mario_step_grass.data"));
             bytemuck::from_bytes::<common::sounds::MarioStepGrass>(&DATA.0[..]).as_sound()
+        }
+
+        //Josh
+        SoundId::JoshHuh => {
+            static DATA: Align<[u8; 2324]> = Align(*include_bytes!("../processed/josh_huh.data"));
+            bytemuck::from_bytes::<common::sounds::JoshHuh>(&DATA.0[..]).as_sound()
+        }
+        SoundId::JoshDum => {
+            static DATA: Align<[u8; 2092]> =
+                Align(*include_bytes!("../processed/josh_dum.data"));
+            bytemuck::from_bytes::<common::sounds::JoshDum>(&DATA.0[..]).as_sound()
+        }
+        SoundId::JoshHippo => {
+            static DATA: Align<[u8; 6276]> =
+                Align(*include_bytes!("../processed/josh_hippo.data"));
+            bytemuck::from_bytes::<common::sounds::JoshHippo>(&DATA.0[..]).as_sound()
+        }
+        SoundId::JoshHahn => {
+            static DATA: Align<[u8; 2556]> =
+                Align(*include_bytes!("../processed/josh_hahn.data"));
+            bytemuck::from_bytes::<common::sounds::JoshHahn>(&DATA.0[..]).as_sound()
+        }
+
+        //Waggy
+        SoundId::WaggyYah => {
+            static DATA: Align<[u8; 1804]> = Align(*include_bytes!("../processed/waggy_yah.data"));
+            bytemuck::from_bytes::<common::sounds::WaggyYah>(&DATA.0[..]).as_sound()
+        }
+        SoundId::WaggyHey => {
+            static DATA: Align<[u8; 3052]> =
+                Align(*include_bytes!("../processed/waggy_hey.data"));
+            bytemuck::from_bytes::<common::sounds::WaggyHey>(&DATA.0[..]).as_sound()
+        }
+        SoundId::WaggyHahawl => {
+            static DATA: Align<[u8; 5180]> =
+                Align(*include_bytes!("../processed/waggy_hahawl.data"));
+            bytemuck::from_bytes::<common::sounds::WaggyHahawl>(&DATA.0[..]).as_sound()
+        }
+        SoundId::WaggyHwaah => {
+            static DATA: Align<[u8; 3548]> =
+                Align(*include_bytes!("../processed/waggy_hwaah.data"));
+            bytemuck::from_bytes::<common::sounds::WaggyHwaah>(&DATA.0[..]).as_sound()
+        }
+
+        //Warlo
+        SoundId::WarloHau => {
+            static DATA: Align<[u8; 2156]> = Align(*include_bytes!("../processed/warlo_hau.data"));
+            bytemuck::from_bytes::<common::sounds::WarloHau>(&DATA.0[..]).as_sound()
+        }
+        SoundId::WarloHuh => {
+            static DATA: Align<[u8; 3668]> =
+                Align(*include_bytes!("../processed/warlo_huh.data"));
+            bytemuck::from_bytes::<common::sounds::WarloHuh>(&DATA.0[..]).as_sound()
+        }
+        SoundId::WarloWahaa => {
+            static DATA: Align<[u8; 6996]> =
+                Align(*include_bytes!("../processed/warlo_wahaa.data"));
+            bytemuck::from_bytes::<common::sounds::WarloWahaa>(&DATA.0[..]).as_sound()
+        }
+        SoundId::WarloWuaa => {
+            static DATA: Align<[u8; 6668]> =
+                Align(*include_bytes!("../processed/warlo_wuaa.data"));
+            bytemuck::from_bytes::<common::sounds::WarloWuaa>(&DATA.0[..]).as_sound()
         }
     }
 }
