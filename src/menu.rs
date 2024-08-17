@@ -149,6 +149,7 @@ impl Menu {
                 FigureModelId::Mario => FigureModelId::Larry,
                 FigureModelId::Larry => FigureModelId::Yoshi,
                 FigureModelId::Yoshi => FigureModelId::Wario,
+                FigureModelId::Wario => FigureModelId::Luigi,
                 _ => FigureModelId::Mario,
             };
         }
