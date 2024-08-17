@@ -3,11 +3,13 @@
 extern crate std;
 
 use common::{
-    figures::{Door, Goomba, Koopa, Larry, Mario, Star, Toad, Wario, Yoshi},
+    figures::{Door, Goomba, Koopa, Larry, Mario, Star, Toad, Yoshi, Wario, Luigi},
     math::Fp,
     sounds::{
         BobBg, CastleBg, DddBg, KrBg, LarryHahaa, LarryHooHoo, LarryHuh, LarryYahahaha,
-        MarioHooHoo, MarioStepGrass, MarioWah, MarioYah, MarioYahoo, SnBg,
+        MarioHooHoo, MarioStepGrass, MarioWah, MarioYah, JoshHuh, JoshDum, JoshHippo,
+        JoshHahn, WaggyYah, WaggyHey, WaggyHahawl, WaggyHwaah, WarloHau, WarloHuh, WarloWahaa,
+        WarloWuaa, MarioYahoo, SnBg,
     },
     stages::{
         BobombBattlefield, BowserInTheDarkWorld, Castle, CastleInterior, CoolCoolMountain,
@@ -794,6 +796,54 @@ fn main() {
         "mario_step_grass.data",
         "data/sfx/step-grass.wav"
     );
+    process_sound!(JoshHuh, "josh_huh.data", "data/sfx/Josh000HUH.wav");
+    process_sound!(
+        JoshDum,
+        "josh_dum.data",
+        "data/sfx/Josh001DUM.wav"
+    );
+    process_sound!(
+        JoshHippo,
+        "josh_hippo.data",
+        "data/sfx/Josh002YOSHI.wav"
+    );
+    process_sound!(
+        JoshHahn,
+        "josh_hahn.data",
+        "data/sfx/Josh003HAHN.wav"
+    );
+    process_sound!(WaggyYah, "waggy_yah.data", "data/sfx/LUIGI000YAH.wav");
+    process_sound!(
+        WaggyHey,
+        "waggy_hey.data",
+        "data/sfx/LUIGI001HEY.wav"
+    );
+    process_sound!(
+        WaggyHahawl,
+        "waggy_hahawl.data",
+        "data/sfx/LUIGI002HAHAWL.wav"
+    );
+    process_sound!(
+        WaggyHwaah,
+        "waggy_hwaah.data",
+        "data/sfx/LUIGI003HWAAH.wav"
+    );
+    process_sound!(WarloHau, "warlo_hau.data", "data/sfx/Wario000HAU.wav");
+    process_sound!(
+        WarloHuh,
+        "warlo_huh.data",
+        "data/sfx/Wario001HAH.wav"
+    );
+    process_sound!(
+        WarloWahaa,
+        "warlo_wahaa.data",
+        "data/sfx/Wario002WAHAA.wav"
+    );
+    process_sound!(
+        WarloWuaa,
+        "warlo_wuaa.data",
+        "data/sfx/Wario002WUAA.wav"
+    );
 
     let sun_dir = Vec3::new(0.2, -0.4, -1.0).normalized();
 
@@ -1091,6 +1141,46 @@ fn main() {
             ["wario0031.obj", "wario0032.obj"],                  // Kick swim
         ],
     );
+    process_figure!(
+        "luigi.data",
+        "data/luigi",
+        "luigi0001.obj",
+        "luigi0001.mtl",
+        Luigi,
+        (0.1, 0.5),
+        [
+            [
+                "luigi0002.obj",
+                "luigi0025.obj",
+                "luigi0026.obj",
+                "luigi0027.obj"
+            ], // Stand
+            ["luigi0003.obj", "luigi0004.obj", "luigi0005.obj"], // Run
+            ["luigi0006.obj"],                                   // Jump
+            ["luigi0008.obj"],                                   // Crouch
+            ["luigi0009.obj"],                                   // Long jump
+            ["luigi0007.obj"],                                   // Dive
+            ["luigi0010.obj"],                                   // Flip
+            ["luigi0011.obj"],                                   // Double jump
+            ["luigi0012.obj"],                                   // Triple jump fall
+            ["luigi0013.obj"],                                   // Wall slide
+            ["luigi0014.obj"],                                   // Fall
+            ["luigi0015.obj"],                                   // Ground pound
+            ["luigi0016.obj"],                                   // Turn
+            ["luigi0017.obj", "luigi0018.obj"],                  // Open door
+            ["luigi0019.obj"],                                   // Dead
+            [
+                "luigi0022.obj",
+                "luigi0021.obj",
+                "luigi0023.obj",
+                "luigi0020.obj"
+            ], // Got star
+            ["luigi0028.obj"],                                   // Idle swim
+            ["luigi0029.obj", "luigi0030.obj"],                  // Power swim
+            ["luigi0031.obj", "luigi0032.obj"],                  // Kick swim
+        ],
+    );
+    
     process_figure!(
         "goomba.data",
         "data/goomba",
