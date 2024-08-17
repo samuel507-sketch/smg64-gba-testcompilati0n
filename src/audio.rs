@@ -80,7 +80,7 @@ impl FigureModelId {
             (FigureModelId::Luigi, ActionSfx::Jump(_)) => Some(SoundId::WaggyHahawl),
             (FigureModelId::Luigi, ActionSfx::WallJump) => Some(SoundId::WaggyYah),
             (FigureModelId::Luigi, ActionSfx::Dive) => Some(SoundId::WaggyHwaah),
-            
+
             // Wario
             (FigureModelId::Wario, ActionSfx::LongJump) => Some(SoundId::WarloWahaa),
             (FigureModelId::Wario, ActionSfx::BackFlip) => Some(SoundId::WarloHau),
@@ -171,18 +171,15 @@ pub fn load(id: SoundId) -> Sound<'static> {
             bytemuck::from_bytes::<common::sounds::JoshHuh>(&DATA.0[..]).as_sound()
         }
         SoundId::JoshDum => {
-            static DATA: Align<[u8; 2092]> =
-                Align(*include_bytes!("../processed/josh_dum.data"));
+            static DATA: Align<[u8; 2092]> = Align(*include_bytes!("../processed/josh_dum.data"));
             bytemuck::from_bytes::<common::sounds::JoshDum>(&DATA.0[..]).as_sound()
         }
         SoundId::JoshHippo => {
-            static DATA: Align<[u8; 6276]> =
-                Align(*include_bytes!("../processed/josh_hippo.data"));
+            static DATA: Align<[u8; 6276]> = Align(*include_bytes!("../processed/josh_hippo.data"));
             bytemuck::from_bytes::<common::sounds::JoshHippo>(&DATA.0[..]).as_sound()
         }
         SoundId::JoshHahn => {
-            static DATA: Align<[u8; 2556]> =
-                Align(*include_bytes!("../processed/josh_hahn.data"));
+            static DATA: Align<[u8; 2556]> = Align(*include_bytes!("../processed/josh_hahn.data"));
             bytemuck::from_bytes::<common::sounds::JoshHahn>(&DATA.0[..]).as_sound()
         }
 
@@ -192,8 +189,7 @@ pub fn load(id: SoundId) -> Sound<'static> {
             bytemuck::from_bytes::<common::sounds::WaggyYah>(&DATA.0[..]).as_sound()
         }
         SoundId::WaggyHey => {
-            static DATA: Align<[u8; 3052]> =
-                Align(*include_bytes!("../processed/waggy_hey.data"));
+            static DATA: Align<[u8; 3052]> = Align(*include_bytes!("../processed/waggy_hey.data"));
             bytemuck::from_bytes::<common::sounds::WaggyHey>(&DATA.0[..]).as_sound()
         }
         SoundId::WaggyHahawl => {
@@ -213,8 +209,7 @@ pub fn load(id: SoundId) -> Sound<'static> {
             bytemuck::from_bytes::<common::sounds::WarloHau>(&DATA.0[..]).as_sound()
         }
         SoundId::WarloHuh => {
-            static DATA: Align<[u8; 3668]> =
-                Align(*include_bytes!("../processed/warlo_huh.data"));
+            static DATA: Align<[u8; 3668]> = Align(*include_bytes!("../processed/warlo_huh.data"));
             bytemuck::from_bytes::<common::sounds::WarloHuh>(&DATA.0[..]).as_sound()
         }
         SoundId::WarloWahaa => {
@@ -223,8 +218,7 @@ pub fn load(id: SoundId) -> Sound<'static> {
             bytemuck::from_bytes::<common::sounds::WarloWahaa>(&DATA.0[..]).as_sound()
         }
         SoundId::WarloWuaa => {
-            static DATA: Align<[u8; 6668]> =
-                Align(*include_bytes!("../processed/warlo_wuaa.data"));
+            static DATA: Align<[u8; 6668]> = Align(*include_bytes!("../processed/warlo_wuaa.data"));
             bytemuck::from_bytes::<common::sounds::WarloWuaa>(&DATA.0[..]).as_sound()
         }
     }
