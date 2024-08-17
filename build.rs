@@ -3,13 +3,13 @@
 extern crate std;
 
 use common::{
-    figures::{Door, Goomba, Koopa, Larry, Mario, Star, Toad, Yoshi, Wario, Luigi},
+    figures::{Door, Goomba, Koopa, Larry, Luigi, Mario, Star, Toad, Wario, Yoshi},
     math::Fp,
     sounds::{
-        BobBg, CastleBg, DddBg, KrBg, LarryHahaa, LarryHooHoo, LarryHuh, LarryYahahaha,
-        MarioHooHoo, MarioStepGrass, MarioWah, MarioYah, JoshHuh, JoshDum, JoshHippo,
-        JoshHahn, WaggyYah, WaggyHey, WaggyHahawl, WaggyHwaah, WarloHau, WarloHuh, WarloWahaa,
-        WarloWuaa, MarioYahoo, SnBg,
+        BobBg, CastleBg, DddBg, JoshDum, JoshHahn, JoshHippo, JoshHuh, KrBg, LarryHahaa,
+        LarryHooHoo, LarryHuh, LarryYahahaha, MarioHooHoo, MarioStepGrass, MarioWah, MarioYah,
+        MarioYahoo, SnBg, WaggyHahawl, WaggyHey, WaggyHwaah, WaggyYah, WarloHau, WarloHuh,
+        WarloWahaa, WarloWuaa,
     },
     stages::{
         BobombBattlefield, BowserInTheDarkWorld, Castle, CastleInterior, CoolCoolMountain,
@@ -797,53 +797,21 @@ fn main() {
         "data/sfx/step-grass.wav"
     );
     process_sound!(JoshHuh, "josh_huh.data", "data/sfx/Josh000HUH.wav");
-    process_sound!(
-        JoshDum,
-        "josh_dum.data",
-        "data/sfx/Josh001DUM.wav"
-    );
-    process_sound!(
-        JoshHippo,
-        "josh_hippo.data",
-        "data/sfx/Josh002YOSHI.wav"
-    );
-    process_sound!(
-        JoshHahn,
-        "josh_hahn.data",
-        "data/sfx/Josh003HAHN.wav"
-    );
+    process_sound!(JoshDum, "josh_dum.data", "data/sfx/Josh001DUM.wav");
+    process_sound!(JoshHippo, "josh_hippo.data", "data/sfx/Josh002YOSHI.wav");
+    process_sound!(JoshHahn, "josh_hahn.data", "data/sfx/Josh003HAHN.wav");
     process_sound!(WaggyYah, "waggy_yah.data", "data/sfx/LUIGI000YAH.wav");
-    process_sound!(
-        WaggyHey,
-        "waggy_hey.data",
-        "data/sfx/LUIGI001HEY.wav"
-    );
+    process_sound!(WaggyHey, "waggy_hey.data", "data/sfx/LUIGI001HEY.wav");
     process_sound!(
         WaggyHahawl,
         "waggy_hahawl.data",
         "data/sfx/LUIGI002HAHAWL.wav"
     );
-    process_sound!(
-        WaggyHwaah,
-        "waggy_hwaah.data",
-        "data/sfx/LUIGI003HWAAH.wav"
-    );
+    process_sound!(WaggyHwaah, "waggy_hwaah.data", "data/sfx/LUIGI003HWAAH.wav");
     process_sound!(WarloHau, "warlo_hau.data", "data/sfx/Wario000HAU.wav");
-    process_sound!(
-        WarloHuh,
-        "warlo_huh.data",
-        "data/sfx/Wario001HAH.wav"
-    );
-    process_sound!(
-        WarloWahaa,
-        "warlo_wahaa.data",
-        "data/sfx/Wario002WAHAA.wav"
-    );
-    process_sound!(
-        WarloWuaa,
-        "warlo_wuaa.data",
-        "data/sfx/Wario002WUAA.wav"
-    );
+    process_sound!(WarloHuh, "warlo_huh.data", "data/sfx/Wario001HAH.wav");
+    process_sound!(WarloWahaa, "warlo_wahaa.data", "data/sfx/Wario002WAHAA.wav");
+    process_sound!(WarloWuaa, "warlo_wuaa.data", "data/sfx/Wario002WUAA.wav");
 
     let sun_dir = Vec3::new(0.2, -0.4, -1.0).normalized();
 
@@ -1180,7 +1148,7 @@ fn main() {
             ["luigi0031.obj", "luigi0032.obj"],                  // Kick swim
         ],
     );
-    
+
     process_figure!(
         "goomba.data",
         "data/goomba",
