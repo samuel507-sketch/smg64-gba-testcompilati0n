@@ -432,6 +432,14 @@ pub mod figures {
         keyframes = 30,
     );
     figure!(
+        Luigi,
+        points = 2604,
+        tris = 158,
+        texs = 64,
+        anims = 19,
+        keyframes = 30,
+    );
+    figure!(
         Goomba,
         points = 23,
         tris = 24,
@@ -531,6 +539,18 @@ pub mod sounds {
     sounds!(LarryHahaa, 7898);
     sounds!(LarryYahahaha, 9429);
     sounds!(MarioStepGrass, 608);
+    sounds!(JoshHuh, 2320);
+    sounds!(JoshDum, 2088);
+    sounds!(JoshHippo, 6272);
+    sounds!(JoshHahn, 2552);
+    sounds!(WaggyYah, 1800);
+    sounds!(WaggyHey, 3048);
+    sounds!(WaggyHahawl, 5176);
+    sounds!(WaggyHwaah, 3544);
+    sounds!(WarloHau, 2152);
+    sounds!(WarloHuh, 3664);
+    sounds!(WarloWahaa, 6992);
+    sounds!(WarloWuaa, 6664);
 }
 
 pub struct Sound<'a> {
