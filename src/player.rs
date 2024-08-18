@@ -194,23 +194,20 @@ pub fn tick(scene: &mut Scene, dt: Fp) {
                         }
                         // Floors arrest vertical velocity but maintain horizontal velocity
                         Barrier::Floor => {
-                            if player.vel.z <= Fp::zero() {
-                                // Fall damage
-                                if let Some(terminal_vel) = terminal_vel
-                                    && player.vel.z <= terminal_vel
-                                {
-                                    player.health = player.health.saturating_sub(1);
-                                }
-
-                                if player.is_sliding() {
-                                    // Arrest velocity relative to barrier
-                                    player.vel -= norm * norm.dot(player.vel);
-                                } else {
-                                    player.vel.z = Fp::zero();
-                                }
-
-                                player.on_ground = Some(tri.surface);
+                            // Fall damage
+                            if let Some(terminal_vel) = terminal_vel
+                                && player.vel.z <= terminal_vel
+                            {
+                                player.health = player.health.saturating_sub(1);
                             }
+
+                            if player.is_sliding() {
+                                // Arrest velocity relative to barrier (ignoring z component to prevent breaking floor snapping)
+                                player.vel -= (norm * norm.dot(player.vel)).xy().with_z(Fp::zero());
+                            }
+                            player.vel.z = player.vel.z.max(Fp::zero());
+
+                            player.on_ground = Some(tri.surface);
                         }
                         // Slopes cause the player to slide
                         Barrier::Slope => {
