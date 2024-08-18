@@ -8,6 +8,7 @@ counters = []
 timers = []
 gotta_go_fast = ["common/gotta_go_fast"]
 capture_frame = []
+default = ["gotta_go_fast"]
 
 [dependencies]
 common.workspace = true
