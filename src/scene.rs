@@ -365,6 +365,29 @@ impl Scene {
 
                 Some(SoundId::BobBg)
             }
+            StageId::TallTallMountain => {
+                self.entities
+                    .create()
+                    .with(
+                        &mut self.star_store,
+                        Star {
+                            goto: Some(Goto {
+                                stage: StageId::CastleInterior,
+                                pos: Vec3::new(11.0, -2.84, 0.8).map(Fp::from_f32),
+                                cam_rpos: Vec3::one(),
+                            }),
+                            ..Default::default()
+                        },
+                    )
+                    .with(
+                        &mut *self.pos_store,
+                        Pos(Vec3::new(-11.60, -18.0, 17.0).map(Fp::from_f32)),
+                    )
+                    .with(&mut self.figure_store, Figure::new(FigureModelId::Star))
+                    .finish();
+
+                Some(SoundId::BobBg)
+            }
             StageId::CoolCoolMountain => Some(SoundId::SnBg),
             StageId::JollyRogerBay => {
                 self.water_level = Some(Fp::from_f32(4.0));
@@ -391,12 +414,15 @@ impl Scene {
                     )
                     .with(&mut self.figure_store, Figure::new(FigureModelId::Star))
                     .finish();
-                None
+
+                Some(SoundId::PssBg)
             }
             _ => None,
         };
 
         unsafe { Audio::global().set_bg(bg_music) }
+
+        
     }
 
     pub fn handle_input(&mut self, dt: Fp, keys: KeyInput, keys_change: KeyInput, config: &Config) {
