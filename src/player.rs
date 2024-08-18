@@ -79,6 +79,10 @@ impl Player {
             turn_rate: Fp::zero(),
         }
     }
+
+    pub fn is_sliding(&self) -> bool {
+        matches!(self.action, Some(Action::Dive))
+    }
 }
 
 // #[link_section = ".fast_text"]
@@ -128,6 +132,16 @@ pub fn tick(scene: &mut Scene, dt: Fp) {
             (Fp::from_f32(12.0), Some(Fp::from_f32(-10.0)))
         };
 
+        // Apply gravity
+        // if player.on_ground.is_none() {
+        player.vel.z = player.vel.z - grav * dt;
+        if let Some(terminal_vel) = terminal_vel
+            && player.vel.z < terminal_vel
+        {
+            player.vel.z = terminal_vel;
+        }
+        // }
+
         // Collide with surfaces
         let was_on_ground = player.on_ground.is_some();
         player.on_ground = None;
@@ -141,29 +155,30 @@ pub fn tick(scene: &mut Scene, dt: Fp) {
 
                 const FLOOR_THRESHOLD: f32 = 0.8;
                 const WALL_THRESHOLD: f32 = 0.2;
-                let (barrier, min_snap) = if tri.surface.is(SurfaceKind::Slide) {
-                    (Barrier::Slope, Fp::zero())
-                } else if tri.surface.is(SurfaceKind::Floor)
-                    || norm.z > Fp::from_f32(FLOOR_THRESHOLD)
-                {
-                    // Unlike other barriers, the player can 'snap' to a floor that a little way below them, to prevent
-                    // repeated falling when walking down slopes.
-                    // TODO: Find a dt-independent solution to this instead
-                    (
-                        Barrier::Floor,
-                        if was_on_ground && player.vel.z <= Fp::zero() {
-                            Fp::from_f32(-0.25)
-                        } else {
-                            Fp::zero()
-                        },
-                    )
-                } else if norm.z > Fp::from_f32(WALL_THRESHOLD) {
-                    (Barrier::Slope, Fp::zero())
-                } else if norm.z > Fp::from_f32(-WALL_THRESHOLD) {
-                    (Barrier::Wall, Fp::zero())
-                } else {
-                    (Barrier::Ceiling, Fp::zero())
-                };
+                let (barrier, min_snap) =
+                    if tri.surface.is(SurfaceKind::Slide) || player.is_sliding() {
+                        (Barrier::Slope, Fp::zero())
+                    } else if tri.surface.is(SurfaceKind::Floor)
+                        || norm.z > Fp::from_f32(FLOOR_THRESHOLD)
+                    {
+                        // Unlike other barriers, the player can 'snap' to a floor that a little way below them, to prevent
+                        // repeated falling when walking down slopes.
+                        // TODO: Find a dt-independent solution to this instead
+                        (
+                            Barrier::Floor,
+                            if was_on_ground && player.vel.z <= Fp::zero() {
+                                Fp::from_f32(-0.25)
+                            } else {
+                                Fp::zero()
+                            },
+                        )
+                    } else if norm.z > Fp::from_f32(WALL_THRESHOLD) {
+                        (Barrier::Slope, Fp::zero())
+                    } else if norm.z > Fp::from_f32(-WALL_THRESHOLD) {
+                        (Barrier::Wall, Fp::zero())
+                    } else {
+                        (Barrier::Ceiling, Fp::zero())
+                    };
 
                 // Only push out of the triangle if we were in front of it previously and are now behind it
                 if snap_dist >= min_snap && old_snap_dist <= Fp::zero()
@@ -193,12 +208,9 @@ pub fn tick(scene: &mut Scene, dt: Fp) {
                         Barrier::Slope => {
                             // TODO: Add dedicated sliding action
                             player.action = Some(Action::Dive);
-                            if norm.xy().magnitude_squared() > Fp::from_f32(0.01) {
-                                player.vel += (norm.xy().normalized() * Fp::from_f32(5.0) * dt)
-                                    .with_z(Fp::zero());
-                            }
                             // Arrest velocity relative to barrier
                             player.vel -= norm * norm.dot(player.vel);
+                            player.on_ground = Some(tri.surface);
                         }
                         // Walls and ceilings simply arrest velocity in the direction of the barrier
                         Barrier::Wall => {
@@ -237,15 +249,15 @@ pub fn tick(scene: &mut Scene, dt: Fp) {
             _ if player.on_ground.is_none() && player.on_wall.is_none() => 0.3,
             Some(Action::Dive) => {
                 if is_slippery {
-                    0.5
+                    0.75
                 } else {
-                    0.01
+                    0.025
                 }
             }
             _ if player.crouching => 0.025,
             _ => {
                 if is_slippery {
-                    0.2
+                    0.3
                 } else {
                     0.0005
                 }
@@ -259,16 +271,6 @@ pub fn tick(scene: &mut Scene, dt: Fp) {
         // To avoid precision issues, snap small velocities to zero
         if player.vel.xy().magnitude_squared() < Fp::from_f32(0.025) {
             player.vel = Vec2::zero().with_z(player.vel.z);
-        }
-
-        // Apply gravity
-        if player.on_ground.is_none() {
-            player.vel.z = player.vel.z - grav * dt;
-            if let Some(terminal_vel) = terminal_vel
-                && player.vel.z < terminal_vel
-            {
-                player.vel.z = terminal_vel;
-            }
         }
 
         // Reset actions
@@ -700,7 +702,7 @@ pub fn handle_input(scene: &mut Scene, dt: Fp, keys: KeyInput, keys_change: KeyI
         }
 
         if (keys_change.l() || keys_change.a())
-            && player.on_ground.is_some()
+            && matches!(player.on_ground, Some(surf) if !surf.is(SurfaceKind::Slide))
             && matches!(player.action, Some(Action::Dive))
         {
             // Cancel dive
@@ -763,20 +765,14 @@ pub fn handle_input(scene: &mut Scene, dt: Fp, keys: KeyInput, keys_change: KeyI
                 Some(Action::Jump(_) | Action::FlipJump | Action::BackFlip) => Fp::from_f32(3.5),
                 Some(Action::LongJump) => Fp::from_f32(6.0),
                 Some(Action::WallJump) => Fp::from_f32(2.0),
-                Some(Action::Dive) if player.on_ground.is_some() => {
-                    if is_slippery {
-                        Fp::from_f32(2.0)
-                    } else {
-                        Fp::from_f32(2.0)
-                    }
-                }
+                Some(Action::Dive) if player.on_ground.is_some() => Fp::from_f32(2.0),
                 Some(Action::Dive) => Fp::from_f32(4.0),
                 Some(Action::WallSlide) => Fp::from_f32(10.0),
                 Some(Action::GroundPound(_)) => Fp::zero(),
                 Some(Action::Goto(_, _)) => Fp::zero(),
                 None => {
                     if is_slippery {
-                        Fp::from_f32(6.0)
+                        Fp::from_f32(4.0)
                     } else {
                         Fp::from_f32(20.0)
                     }
