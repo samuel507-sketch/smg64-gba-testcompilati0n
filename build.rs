@@ -130,9 +130,10 @@ impl<Tri: ModelTri> ModelData<Tri> {
                     material_map
                         .entry(mat)
                         .or_insert_with(|| {
+                            let mat_line = format!("newmtl {mat}");
                             let texture = mtl
                                 .lines()
-                                .skip_while(|l| !l.contains(mat))
+                                .skip_while(|l| !l.contains(&mat_line))
                                 .filter_map(|l| {
                                     l.strip_prefix("map_Kd ").or(l.strip_prefix("map_d "))
                                 })

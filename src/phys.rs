@@ -2,8 +2,8 @@ use super::*;
 
 #[link_section = ".fast_text"]
 pub fn tri_z_at(p: Vec2<Fp>, stage: &Stage, tri: &StageTri) -> Option<Fp> {
-    let tri_min = tri.min.map(|e| Fp::from_i32(e as i32) / Fp::from_i32(256));
-    let tri_max = tri.max.map(|e| Fp::from_i32(e as i32) / Fp::from_i32(256));
+    let tri_min = tri.min.map(|e| Fp::from_i32(e as i32) / 256);
+    let tri_max = tri.max.map(|e| Fp::from_i32(e as i32) / 256);
 
     if p.x < tri_min.x || p.x > tri_max.x || p.y < tri_min.y || p.y > tri_max.y {
         return None;
@@ -33,9 +33,9 @@ pub fn tri_z_at(p: Vec2<Fp>, stage: &Stage, tri: &StageTri) -> Option<Fp> {
         return None;
     }
     let div = Fp::from_i32(256) / area.max(Fp::from_f32(0.01)); //unsafe { recip::<256>(area.to_raw() / 64) };
-    let wa = edge_a * div / Fp::from_i32(256);
-    let wb = edge_b * div / Fp::from_i32(256);
-    let wc = edge_c * div / Fp::from_i32(256);
+    let wa = edge_a * div / 256;
+    let wb = edge_b * div / 256;
+    let wc = edge_c * div / 256;
 
     Some(a.z * wa + b.z * wb + c.z * wc)
 }
@@ -49,18 +49,19 @@ pub fn tri_snap_at(
     stage: &Stage,
     tri: &StageTri,
 ) -> Option<(Fp, Fp)> {
-    let tri_min = tri.min.map(|e| Fp::from_i32(e as i32) / Fp::from_i32(256));
-    let tri_max = tri.max.map(|e| Fp::from_i32(e as i32) / Fp::from_i32(256));
+    // let tri_min = tri.min.map(|e| Fp::from_i32(e as i32) / 256);
+    // let tri_max = tri.max.map(|e| Fp::from_i32(e as i32) / 256);
 
-    if p0.x.max(p1.x) < tri_min.x - mid
-        || p0.x.min(p1.x) > tri_max.x + mid
-        || p0.y.max(p1.y) < tri_min.y - mid
-        || p0.y.min(p1.y) > tri_max.y + mid
-        || p0.z.max(p1.z) + mid < tri_min.z - mid
-        || p0.z.min(p1.z) + mid > tri_max.z + mid
-    {
-        return None;
-    }
+    // TODO: Make sure we don't miss things here
+    // if p0.x.max(p1.x) + Fp::one() < tri_min.x - mid
+    //     || p0.x.min(p1.x) - Fp::one() > tri_max.x + mid
+    //     || p0.y.max(p1.y) + Fp::one() < tri_min.y - mid
+    //     || p0.y.min(p1.y) - Fp::one() > tri_max.y + mid
+    //     || p0.z.max(p1.z) + Fp::one() + mid < tri_min.z - mid
+    //     || p0.z.min(p1.z) - Fp::one() + mid > tri_max.z + mid
+    // {
+    //     return None;
+    // }
 
     let (a, b, c) = (
         stage.points[tri.a.point as usize].pos_fixed(),
@@ -71,10 +72,19 @@ pub fn tri_snap_at(
     let clip = (a - (p1 + Vec3::unit_z() * mid)).dot(tri.norm_fixed()) + mid;
     let old_clip = (a - (p0 + Vec3::unit_z() * mid)).dot(tri.norm_fixed());
 
-    // A collision can be triggered if either our current or previous position lies in the triangle frustum
-    if inside_tri(p0 + Vec3::unit_z() * foot, a, b, c, tri.norm_fixed())
-        || inside_tri(p1 + Vec3::unit_z() * foot, a, b, c, tri.norm_fixed())
-    {
+    // The intersection point we care about is the foot position
+    let f0 = p0 + Vec3::unit_z() * foot;
+    let f1 = p0 + Vec3::unit_z() * foot;
+
+    // Calculate the point at which old and new position intersect the triangle
+    let ba = (f0 - f1).dot(tri.norm_fixed());
+    let t: Fp = ((f0 - a).dot(tri.norm_fixed()).conv()
+        * unsafe { recip::<{ 1 << 10 }, 4096>(ba.shl(4).int()).conv() })
+    .shr(6);
+    let intersect = Lerp::lerp_unclamped(f0, f1, t);
+
+    // A collision is triggered if the intersection point lies in the triangle frustum
+    if inside_tri(intersect, a, b, c, tri.norm_fixed()) {
         Some((clip, old_clip))
     } else {
         None
