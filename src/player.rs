@@ -272,7 +272,7 @@ pub fn tick(scene: &mut Scene, dt: Fp) {
             if surf.is(SurfaceKind::Slippery) {
                 (Fp::from_f32(1.0), Fp::zero())
             } else {
-                (Fp::from_f32(4.5), Fp::zero())
+                (Fp::from_f32(6.0), Fp::zero())
             }
         } else if let Some(surf) = player.on_slope {
             if surf.is(SurfaceKind::Slippery) {
@@ -825,7 +825,7 @@ pub fn handle_input(scene: &mut Scene, dt: Fp, keys: KeyInput, keys_change: KeyI
                     if is_slippery {
                         Fp::from_f32(3.5)
                     } else {
-                        Fp::from_f32(12.0)
+                        Fp::from_f32(14.0)
                     }
                 }
                 None => Fp::from_f32(10.0),
