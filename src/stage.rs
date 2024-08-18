@@ -203,7 +203,7 @@ pub fn render(
             let (mut vert_a, mut vert_b, mut vert_c) = (tri.a, tri.b, tri.c);
 
             if tri.surface.is(SurfaceKind::AnimateUV) {
-                let uv_offset = tri.uv_anim_fixed() * scene.time;
+                let uv_offset = (tri.uv_anim_fixed() * scene.time) % Fp::one();
                 // logln!("Time = {:?}, uv_anim = {:?}, offset = {:?}", scene.time,  tri.uv_anim_fixed(), uv_offset);
                 vert_a.offset_uv(uv_offset);
                 vert_b.offset_uv(uv_offset);

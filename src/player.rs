@@ -286,8 +286,8 @@ pub fn tick(scene: &mut Scene, dt: Fp) {
         };
         // Combine with friction due to player action
         let surf_fric = match player.action {
-            _ if player.is_sliding() => Fp::from_f32(0.45) * surf_fric,
-            _ if player.crouching => Fp::from_f32(0.4) * surf_fric,
+            _ if player.is_sliding() => Fp::from_f32(0.5) * surf_fric,
+            _ if player.crouching => Fp::from_f32(0.5) * surf_fric,
             _ => surf_fric,
         };
         // To avoid precision issues, snap small velocities to zero
