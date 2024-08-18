@@ -637,6 +637,8 @@ fn generate_background(path: impl AsRef<Path>, palette: &[exoquant::Color]) -> B
 }
 
 fn generate_ui_data() {
+    let _ = fs::create_dir("processed");
+
     let ui_tiles = image::open("data/ui_tiles.png").unwrap().into_rgba8();
     println!("cargo::rerun-if-changed=data/ui_tiles.png");
     let ui_tiles = &ui_tiles;
