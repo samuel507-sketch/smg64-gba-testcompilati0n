@@ -155,9 +155,6 @@ pub fn tick(scene: &mut Scene, dt: Fp) {
             {
                 let norm = tri.norm_fixed();
 
-                const FLOOR_THRESHOLD: f32 = 0.8;
-                const WALL_THRESHOLD: f32 = 0.2;
-
                 // Unlike other barriers, the player can 'snap' to a floor that a little way below them, to prevent
                 // repeated falling when walking down slopes.
                 // TODO: Find a dt-independent solution to this instead
@@ -167,6 +164,8 @@ pub fn tick(scene: &mut Scene, dt: Fp) {
                     Fp::zero()
                 };
 
+                const FLOOR_THRESHOLD: f32 = 0.8;
+                const WALL_THRESHOLD: f32 = 0.2;
                 let (barrier, min_snap) = if norm.z < Fp::from_f32(WALL_THRESHOLD) {
                     (Barrier::Wall, Fp::zero())
                 } else if norm.z < Fp::from_f32(-WALL_THRESHOLD) {
@@ -201,13 +200,16 @@ pub fn tick(scene: &mut Scene, dt: Fp) {
                                 player.health = player.health.saturating_sub(1);
                             }
 
-                            if player.is_sliding() {
-                                // Arrest velocity relative to barrier (ignoring z component to prevent breaking floor snapping)
-                                player.vel -= (norm * norm.dot(player.vel)).xy().with_z(Fp::zero());
-                            }
-                            player.vel.z = player.vel.z.max(Fp::zero());
+                            if player.vel.z <= Fp::zero() {
+                                if player.is_sliding() {
+                                    // Arrest velocity relative to barrier (ignoring z component to prevent breaking floor snapping)
+                                    player.vel -=
+                                        (norm * norm.dot(player.vel)).xy().with_z(Fp::zero());
+                                }
+                                player.vel.z = Fp::zero();
 
-                            player.on_ground = Some(tri.surface);
+                                player.on_ground = Some(tri.surface);
+                            }
                         }
                         // Slopes cause the player to slide
                         Barrier::Slope => {
