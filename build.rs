@@ -6,14 +6,14 @@ use common::{
     figures::{Door, Goomba, Koopa, Larry, Luigi, Mario, Star, Toad, Wario, Yoshi},
     math::Fp,
     sounds::{
-        BobBg, CastleBg, DddBg, JoshDum, JoshHahn, JoshHippo, JoshHuh, KrBg, LarryHahaa,
+        BobBg, CastleBg, DddBg, PssBg, JoshDum, JoshHahn, JoshHippo, JoshHuh, KrBg, LarryHahaa,
         LarryHooHoo, LarryHuh, LarryYahahaha, MarioHooHoo, MarioStepGrass, MarioWah, MarioYah,
         MarioYahoo, SnBg, WaggyHahawl, WaggyHey, WaggyHwaah, WaggyYah, WarloHau, WarloHuh,
         WarloWahaa, WarloWuaa,
     },
     stages::{
         BobombBattlefield, BowserInTheDarkWorld, Castle, CastleInterior, CoolCoolMountain,
-        JollyRogerBay, LarryStage, PeachsSlide,
+        JollyRogerBay, LarryStage, PeachsSlide, TallTallMountain,
     },
     AxisElem, Background, ColorConstants, FigureTri, ModelPoint, ModelTri, ModelVert, OrderedAxes,
     Stage, StageTri, Surface, SurfaceKind, Texture,
@@ -798,6 +798,7 @@ fn main() {
     process_sound!(DddBg, "ddd_bg.data", "data/music/ddd.wav");
     process_sound!(SnBg, "sn_bg.data", "data/music/sn.wav");
     process_sound!(KrBg, "kr_bg.data", "data/music/kr.wav");
+    process_sound!(PssBg, "pss_bg.data", "data/music/pss.wav");
     process_sound!(MarioYah, "mario_yah.data", "data/sfx/yah.wav");
     process_sound!(MarioWah, "mario_wah.data", "data/sfx/wah.wav");
     process_sound!(MarioYahoo, "mario_yahoo.data", "data/sfx/yahoo.wav");
@@ -1312,6 +1313,17 @@ fn main() {
         BowserInTheDarkWorld,
         false,
         Vec3::new(Fp::from_f32(18.93), Fp::from_f32(21.13), Fp::from_f32(0.25)),
+        -Vec3::unit_x(),
+    );
+    process_stage!(
+        "ttm.data",
+        "rom-data/ttm",
+        "ttm.obj",
+        "ttm.mtl",
+        "rom-data/ttm/sky.png",
+        TallTallMountain,
+        false,
+        Vec3::new(Fp::from_f32(-0.66), Fp::from_f32(21.68), Fp::from_f32(-15.00)),
         -Vec3::unit_x(),
     );
 

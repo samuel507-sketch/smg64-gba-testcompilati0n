@@ -7,6 +7,7 @@ pub enum SoundId {
     DddBg,
     SnBg,
     KrBg,
+    PssBg,
     MarioYah,
     MarioWah,
     MarioYahoo,
@@ -106,8 +107,7 @@ pub fn load(id: SoundId) -> Sound<'static> {
             bytemuck::from_bytes::<common::sounds::BobBg>(&DATA.0[..]).as_sound()
         }
         SoundId::CastleBg => {
-            static DATA: Align<[u8; 474316]> =
-                Align(*include_bytes!("../processed/castle_bg.data"));
+            static DATA: Align<[u8; 474316]> = Align(*include_bytes!("../processed/castle_bg.data"));
             bytemuck::from_bytes::<common::sounds::CastleBg>(&DATA.0[..]).as_sound()
         }
         SoundId::DddBg => {
@@ -121,6 +121,10 @@ pub fn load(id: SoundId) -> Sound<'static> {
         SoundId::KrBg => {
             static DATA: Align<[u8; 427816]> = Align(*include_bytes!("../processed/kr_bg.data"));
             bytemuck::from_bytes::<common::sounds::KrBg>(&DATA.0[..]).as_sound()
+        }
+        SoundId::PssBg => {
+            static DATA: Align<[u8; 567884]> = Align(*include_bytes!("../processed/pss_bg.data"));
+            bytemuck::from_bytes::<common::sounds::PssBg>(&DATA.0[..]).as_sound()
         }
         SoundId::MarioYah => {
             static DATA: Align<[u8; 1964]> = Align(*include_bytes!("../processed/mario_yah.data"));
