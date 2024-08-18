@@ -157,11 +157,17 @@ pub fn tick(scene: &mut Scene, dt: Fp) {
 
                 const FLOOR_THRESHOLD: f32 = 0.8;
                 const WALL_THRESHOLD: f32 = 0.2;
-                let (barrier, min_snap) = if tri.surface.is(SurfaceKind::Slide) {
-                    (Barrier::Slope, Fp::zero())
-                } else if tri.surface.is(SurfaceKind::Floor)
-                    || norm.z > Fp::from_f32(FLOOR_THRESHOLD)
+
+                let (barrier, min_snap) = if norm.z < Fp::from_f32(WALL_THRESHOLD) {
+                    (Barrier::Wall, Fp::zero())
+                } else if norm.z < Fp::from_f32(-WALL_THRESHOLD) {
+                    (Barrier::Ceiling, Fp::zero())
+                } else if (tri.surface.is(SurfaceKind::Slide)
+                    || norm.z < Fp::from_f32(FLOOR_THRESHOLD))
+                    && !tri.surface.is(SurfaceKind::Floor)
                 {
+                    (Barrier::Slope, Fp::zero())
+                } else {
                     // Unlike other barriers, the player can 'snap' to a floor that a little way below them, to prevent
                     // repeated falling when walking down slopes.
                     // TODO: Find a dt-independent solution to this instead
@@ -173,12 +179,6 @@ pub fn tick(scene: &mut Scene, dt: Fp) {
                             Fp::zero()
                         },
                     )
-                } else if norm.z > Fp::from_f32(WALL_THRESHOLD) {
-                    (Barrier::Slope, Fp::zero())
-                } else if norm.z > Fp::from_f32(-WALL_THRESHOLD) {
-                    (Barrier::Wall, Fp::zero())
-                } else {
-                    (Barrier::Ceiling, Fp::zero())
                 };
 
                 // Only push out of the triangle if we were in front of it previously and are now behind it
@@ -280,8 +280,8 @@ pub fn tick(scene: &mut Scene, dt: Fp) {
             } else {
                 (Fp::from_f32(3.0), Fp::zero())
             }
-        } else if player.on_wall.is_some() {
-            (Fp::zero(), Fp::from_f32(4.0))
+        } else if matches!(player.action, Some(Action::WallSlide)) {
+            (Fp::zero(), Fp::from_f32(6.0))
         } else {
             (Fp::from_f32(1.5), Fp::zero())
         };
