@@ -158,6 +158,15 @@ pub fn tick(scene: &mut Scene, dt: Fp) {
                 const FLOOR_THRESHOLD: f32 = 0.8;
                 const WALL_THRESHOLD: f32 = 0.2;
 
+                // Unlike other barriers, the player can 'snap' to a floor that a little way below them, to prevent
+                // repeated falling when walking down slopes.
+                // TODO: Find a dt-independent solution to this instead
+                let floor_min_snap = if was_on_ground && player.vel.z <= Fp::zero() {
+                    Fp::from_f32(-0.25)
+                } else {
+                    Fp::zero()
+                };
+
                 let (barrier, min_snap) = if norm.z < Fp::from_f32(WALL_THRESHOLD) {
                     (Barrier::Wall, Fp::zero())
                 } else if norm.z < Fp::from_f32(-WALL_THRESHOLD) {
@@ -166,19 +175,9 @@ pub fn tick(scene: &mut Scene, dt: Fp) {
                     || norm.z < Fp::from_f32(FLOOR_THRESHOLD))
                     && !tri.surface.is(SurfaceKind::Floor)
                 {
-                    (Barrier::Slope, Fp::zero())
+                    (Barrier::Slope, floor_min_snap)
                 } else {
-                    // Unlike other barriers, the player can 'snap' to a floor that a little way below them, to prevent
-                    // repeated falling when walking down slopes.
-                    // TODO: Find a dt-independent solution to this instead
-                    (
-                        Barrier::Floor,
-                        if was_on_ground && player.vel.z <= Fp::zero() {
-                            Fp::from_f32(-0.25)
-                        } else {
-                            Fp::zero()
-                        },
-                    )
+                    (Barrier::Floor, floor_min_snap)
                 };
 
                 // Only push out of the triangle if we were in front of it previously and are now behind it
@@ -802,6 +801,15 @@ pub fn handle_input(scene: &mut Scene, dt: Fp, keys: KeyInput, keys_change: KeyI
                 scene.camera.ori.x.to_f32().sin(),
                 -scene.camera.ori.x.to_f32().cos(),
             );
+            let amount_x = Fp::from_f32(keys.left() as i32 as f32 - keys.right() as i32 as f32);
+            let amount_y = Fp::from_f32(keys.down() as i32 as f32 - keys.up() as i32 as f32);
+
+            let move_dir = Vec2::new(
+                Fp::from_f32(dir_y.0) * amount_y + Fp::from_f32(dir_x.0) * amount_x,
+                Fp::from_f32(dir_y.1) * amount_y + Fp::from_f32(dir_x.1) * amount_x,
+            )
+            .normalized();
+            player.move_dir = Some(move_dir);
 
             let is_slippery =
                 matches!(player.on_ground, Some(surface) if surface.is(SurfaceKind::Slippery));
@@ -815,7 +823,11 @@ pub fn handle_input(scene: &mut Scene, dt: Fp, keys: KeyInput, keys_change: KeyI
                 Some(Action::Dive | Action::Slide)
                     if player.on_ground.or(player.on_slope).is_some() =>
                 {
-                    Fp::from_f32(1.5)
+                    // Only allow movement side to side
+                    let side = move_dir.yx() * Vec2::new(-Fp::one(), Fp::one());
+                    Fp::from_f32(0.5)
+                        + (side.dot(player.vel.xy()).abs() * Fp::from_f32(1.5))
+                            .min(Fp::from_f32(4.0))
                 }
                 Some(Action::Dive | Action::Slide) => Fp::from_f32(4.0),
                 Some(Action::WallSlide) => Fp::from_f32(10.0),
@@ -830,15 +842,7 @@ pub fn handle_input(scene: &mut Scene, dt: Fp, keys: KeyInput, keys_change: KeyI
                 }
                 None => Fp::from_f32(10.0),
             };
-            let amount_x = Fp::from_f32(keys.left() as i32 as f32 - keys.right() as i32 as f32);
-            let amount_y = Fp::from_f32(keys.down() as i32 as f32 - keys.up() as i32 as f32);
 
-            let move_dir = Vec2::new(
-                Fp::from_f32(dir_y.0) * amount_y + Fp::from_f32(dir_x.0) * amount_x,
-                Fp::from_f32(dir_y.1) * amount_y + Fp::from_f32(dir_x.1) * amount_x,
-            )
-            .normalized();
-            player.move_dir = Some(move_dir);
             player.vel += (move_dir * force * dt).with_z(Fp::zero());
         }
 
