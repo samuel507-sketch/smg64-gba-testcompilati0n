@@ -324,6 +324,7 @@ pub mod stages {
     stage!(BowserInTheDarkWorld, 616, 1101, 154, 4306);
     stage!(LarryStage, 209, 278, 44, 1871);
     stage!(PeachsSlide, 539, 805, 52, 4398);
+    stage!(TallTallMountain, 983, 1708, 146, 8338);
 }
 
 pub struct Stage<'a> {
@@ -530,6 +531,7 @@ pub mod sounds {
     sounds!(DddBg, 695496);
     sounds!(SnBg, 672526);
     sounds!(KrBg, 427809);
+    sounds!(PssBg, 567880);
     sounds!(MarioYah, 1960);
     sounds!(MarioWah, 2392);
     sounds!(MarioYahoo, 7576);
