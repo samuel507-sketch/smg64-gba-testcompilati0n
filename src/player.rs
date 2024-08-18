@@ -13,6 +13,7 @@ pub enum Action {
     LongJump,
     WallJump,
     Dive,
+    Slide,
     FlipJump,
     BackFlip,
     WallSlide,
@@ -83,7 +84,7 @@ impl Player {
     }
 
     pub fn is_sliding(&self) -> bool {
-        matches!(self.action, Some(Action::Dive))
+        matches!(self.action, Some(Action::Dive | Action::Slide))
     }
 }
 
@@ -214,8 +215,21 @@ pub fn tick(scene: &mut Scene, dt: Fp) {
                         }
                         // Slopes cause the player to slide
                         Barrier::Slope => {
-                            // TODO: Add dedicated sliding action
-                            player.action = Some(Action::Dive);
+                            use vek::num_traits::Float;
+                            player.action = match player.action {
+                                Some(Action::Dive) => Some(Action::Dive),
+                                Some(Action::Slide) => Some(Action::Slide),
+                                _ => {
+                                    if Vec2::new(player.ori.x.sin(), player.ori.x.cos())
+                                        .dot(norm.xy())
+                                        > Fp::zero()
+                                    {
+                                        Some(Action::Slide)
+                                    } else {
+                                        Some(Action::Dive)
+                                    }
+                                }
+                            };
                             // Arrest velocity relative to barrier
                             player.vel -= norm * norm.dot(player.vel);
                             player.on_slope = Some(tri.surface);
@@ -258,7 +272,7 @@ pub fn tick(scene: &mut Scene, dt: Fp) {
             if surf.is(SurfaceKind::Slippery) {
                 (Fp::from_f32(1.0), Fp::zero())
             } else {
-                (Fp::from_f32(10.0), Fp::zero())
+                (Fp::from_f32(4.5), Fp::zero())
             }
         } else if let Some(surf) = player.on_slope {
             if surf.is(SurfaceKind::Slippery) {
@@ -267,14 +281,14 @@ pub fn tick(scene: &mut Scene, dt: Fp) {
                 (Fp::from_f32(3.0), Fp::zero())
             }
         } else if player.on_wall.is_some() {
-            (Fp::zero(), Fp::from_f32(2.5))
+            (Fp::zero(), Fp::from_f32(4.0))
         } else {
-            (Fp::from_f32(1.0), Fp::zero())
+            (Fp::from_f32(1.5), Fp::zero())
         };
         // Combine with friction due to player action
         let surf_fric = match player.action {
-            Some(Action::Dive) => Fp::from_f32(0.4) * surf_fric,
-            _ if player.crouching => Fp::from_f32(0.3) * surf_fric,
+            _ if player.is_sliding() => Fp::from_f32(0.45) * surf_fric,
+            _ if player.crouching => Fp::from_f32(0.4) * surf_fric,
             _ => surf_fric,
         };
         // To avoid precision issues, snap small velocities to zero
@@ -320,7 +334,7 @@ pub fn tick(scene: &mut Scene, dt: Fp) {
                 | Action::LongJump
                 | Action::WallJump,
             ) if player.on_ground.is_some() => None,
-            Some(Action::Dive)
+            Some(Action::Dive | Action::Slide)
                 if player.on_ground.is_some()
                     && player.vel.magnitude_squared() < Fp::from_f32(0.3.powi(2)) =>
             {
@@ -433,7 +447,7 @@ pub fn animate(scene: &mut Scene, dt: Fp, config: &Config) {
             mat: vek::row_major::Mat3::identity()
                 .rotated_x(if player.swimming.is_some() {
                     player.ori.y
-                } else if player.action == Some(Action::Dive) {
+                } else if player.is_sliding() {
                     player.vel.z * Fp::from_f32(0.1)
                 } else if player.action == Some(Action::FlipJump) {
                     let half_tau = Fp::from_f32(TAU * 0.5);
@@ -503,6 +517,7 @@ pub fn animate(scene: &mut Scene, dt: Fp, config: &Config) {
             Some(Action::LongJump) => (model.anims[4], 0),
             Some(Action::WallJump) => (model.anims[10], 0),
             Some(Action::Dive) => (model.anims[5], 0),
+            Some(Action::Slide) => (model.anims[11], 0),
             Some(Action::FlipJump) => (model.anims[6], 0),
             Some(Action::BackFlip) if player.vel.z > Fp::from_f32(2.0) => (model.anims[6], 0),
             Some(Action::BackFlip) => (model.anims[8], 0),
@@ -677,11 +692,11 @@ pub fn handle_input(scene: &mut Scene, dt: Fp, keys: KeyInput, keys_change: KeyI
                     0
                 };
                 let z_vel = match jump_id {
-                    0 => 3.5,
-                    1 => 4.0,
-                    _ => 5.5,
+                    0 => Fp::from_f32(3.5),
+                    1 => Fp::from_f32(4.0),
+                    _ => Fp::from_f32(5.5),
                 };
-                player.vel.z = Fp::from_f32(z_vel);
+                player.vel.z = z_vel;
                 player.anim_time = Fp::zero();
 
                 if let Some(sound) = figure.model_id.map_action_sfx(ActionSfx::Jump(jump_id)) {
@@ -697,6 +712,22 @@ pub fn handle_input(scene: &mut Scene, dt: Fp, keys: KeyInput, keys_change: KeyI
             && player.vel.z > Fp::zero()
         {
             player.vel.z += Fp::from_f32(4.5) * dt;
+        }
+
+        // Jump out of slide
+        if keys_change.a()
+            && player.on_ground.or(player.on_slope).is_some()
+            && matches!(player.action, Some(Action::Slide))
+        {
+            player.vel.z = Fp::from_f32(3.5);
+            player.anim_time = Fp::zero();
+
+            if let Some(sound) = figure.model_id.map_action_sfx(ActionSfx::Jump(0)) {
+                unsafe {
+                    Audio::global().play_sfx(sound);
+                }
+            }
+            player.action = Some(Action::Jump(0));
         }
 
         // Wall jumping
@@ -781,10 +812,12 @@ pub fn handle_input(scene: &mut Scene, dt: Fp, keys: KeyInput, keys_change: KeyI
                 Some(Action::Jump(_) | Action::FlipJump | Action::BackFlip) => Fp::from_f32(3.5),
                 Some(Action::LongJump) => Fp::from_f32(6.0),
                 Some(Action::WallJump) => Fp::from_f32(2.0),
-                Some(Action::Dive) if player.on_ground.or(player.on_slope).is_some() => {
+                Some(Action::Dive | Action::Slide)
+                    if player.on_ground.or(player.on_slope).is_some() =>
+                {
                     Fp::from_f32(1.5)
                 }
-                Some(Action::Dive) => Fp::from_f32(4.0),
+                Some(Action::Dive | Action::Slide) => Fp::from_f32(4.0),
                 Some(Action::WallSlide) => Fp::from_f32(10.0),
                 Some(Action::GroundPound(_)) => Fp::zero(),
                 Some(Action::Goto(_, _)) => Fp::zero(),
@@ -792,7 +825,7 @@ pub fn handle_input(scene: &mut Scene, dt: Fp, keys: KeyInput, keys_change: KeyI
                     if is_slippery {
                         Fp::from_f32(3.5)
                     } else {
-                        Fp::from_f32(20.0)
+                        Fp::from_f32(12.0)
                     }
                 }
                 None => Fp::from_f32(10.0),

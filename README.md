@@ -39,7 +39,7 @@
         - [x] Crouch
         - [x] Dive
         - [x] Belly slide
-        - [-] Butt slide
+        - [x] Butt slide
         - [-] Punch
         - [-] Kick
         - [-] Side jump
