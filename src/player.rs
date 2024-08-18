@@ -254,11 +254,17 @@ pub fn tick(scene: &mut Scene, dt: Fp) {
         // Find friction due to surface/medium
         let (surf_fric, air_fric): (Fp<12>, Fp<12>) = if player.swimming.is_some() {
             (Fp::zero(), Fp::from_f32(3.0))
-        } else if let Some(surf) = player.on_ground.or(player.on_slope) {
+        } else if let Some(surf) = player.on_ground {
             if surf.is(SurfaceKind::Slippery) {
                 (Fp::from_f32(1.0), Fp::zero())
             } else {
                 (Fp::from_f32(10.0), Fp::zero())
+            }
+        } else if let Some(surf) = player.on_slope {
+            if surf.is(SurfaceKind::Slippery) {
+                (Fp::from_f32(1.0), Fp::zero())
+            } else {
+                (Fp::from_f32(3.0), Fp::zero())
             }
         } else if player.on_wall.is_some() {
             (Fp::zero(), Fp::from_f32(2.5))
@@ -267,12 +273,12 @@ pub fn tick(scene: &mut Scene, dt: Fp) {
         };
         // Combine with friction due to player action
         let surf_fric = match player.action {
-            Some(Action::Dive) => Fp::from_f32(0.3) * surf_fric,
+            Some(Action::Dive) => Fp::from_f32(0.4) * surf_fric,
             _ if player.crouching => Fp::from_f32(0.3) * surf_fric,
             _ => surf_fric,
         };
         // To avoid precision issues, snap small velocities to zero
-        if player.vel.xy().magnitude_squared() < Fp::from_f32(0.025) && player.move_dir.is_none() {
+        if player.vel.xy().magnitude_squared() < Fp::from_f32(0.1) && player.move_dir.is_none() {
             player.vel = Vec2::zero().with_z(player.vel.z);
         } else if surf_fric > Fp::zero() {
             let scale = Fp::one() / (Fp::one() + dt * surf_fric.conv());
@@ -316,7 +322,7 @@ pub fn tick(scene: &mut Scene, dt: Fp) {
             ) if player.on_ground.is_some() => None,
             Some(Action::Dive)
                 if player.on_ground.is_some()
-                    && player.vel.magnitude_squared() < Fp::from_f32(0.1) =>
+                    && player.vel.magnitude_squared() < Fp::from_f32(0.3.powi(2)) =>
             {
                 None
             }
