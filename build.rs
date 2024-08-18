@@ -95,7 +95,9 @@ impl<Tri: ModelTri> ModelData<Tri> {
                 let mat = tri.material().map_or("", |m| m.name());
 
                 let mut uv_anim = Vec2::<f32>::zero();
-                let surface = Surface(if let Some((_, attr)) = mat.rsplit_once(':') {
+                let surface = Surface(if IS_KEYFRAME {
+                    0
+                } else if let Some((_, attr)) = mat.rsplit_once(':') {
                     attr.split(',').fold(0, |a, attr| {
                         let mut parts = attr.split('=').map(str::trim);
                         a | match (parts.next(), parts.next()) {
@@ -150,7 +152,12 @@ impl<Tri: ModelTri> ModelData<Tri> {
                                     // println!("Attempting to open {fname:?}...");
                                     let img = images.entry(fname.clone()).or_insert_with(|| {
                                         println!("cargo::rerun-if-changed={fname}");
-                                        image::open(&fname).unwrap().into_rgba8()
+                                        image::load(
+                                            io::BufReader::new(fs::File::open(&fname).unwrap()),
+                                            image::ImageFormat::Png,
+                                        )
+                                        .unwrap()
+                                        .into_rgba8()
                                     });
 
                                     let mut tex_transparent = false;
@@ -237,7 +244,9 @@ impl<Tri: ModelTri> ModelData<Tri> {
                 };
 
                 // Find the most common colour
-                let flat_color = if let Some(tex) = tex.map(|t| t.0) {
+                let flat_color = if IS_KEYFRAME {
+                    0
+                } else if let Some(tex) = tex.map(|t| t.0) {
                     let mut palette_count = [0; 256];
                     // Don't include transparents
                     for texel in textures[tex].texels {
@@ -313,71 +322,73 @@ impl<Tri: ModelTri> ModelData<Tri> {
         let mut axis_pos_z = Vec::new();
         let mut axis_neg_z = Vec::new();
 
-        for (tri_idx, tri) in tris.iter().enumerate() {
-            let tri_idx = tri_idx as u16;
-            let pos = |v: &ModelVert| points[v.point as usize].pos;
+        if !IS_KEYFRAME {
+            for (tri_idx, tri) in tris.iter().enumerate() {
+                let tri_idx = tri_idx as u16;
+                let pos = |v: &ModelVert| points[v.point as usize].pos;
 
-            axis_pos_x.push(AxisElem {
-                tri_idx,
-                axis_test: pos(&tri.verts()[0])
-                    .x
-                    .max(pos(&tri.verts()[1]).x)
-                    .max(pos(&tri.verts()[2]).x),
-            });
-            axis_neg_x.push(AxisElem {
-                tri_idx,
-                axis_test: -pos(&tri.verts()[0])
-                    .x
-                    .min(pos(&tri.verts()[1]).x)
-                    .min(pos(&tri.verts()[2]).x),
-            });
-            axis_pos_y.push(AxisElem {
-                tri_idx,
-                axis_test: pos(&tri.verts()[0])
-                    .y
-                    .max(pos(&tri.verts()[1]).y)
-                    .max(pos(&tri.verts()[2]).y),
-            });
-            axis_neg_y.push(AxisElem {
-                tri_idx,
-                axis_test: -pos(&tri.verts()[0])
-                    .y
-                    .min(pos(&tri.verts()[1]).y)
-                    .min(pos(&tri.verts()[2]).y),
-            });
-            axis_pos_z.push(AxisElem {
-                tri_idx,
-                axis_test: pos(&tri.verts()[0])
-                    .z
-                    .max(pos(&tri.verts()[1]).z)
-                    .max(pos(&tri.verts()[2]).z),
-            });
-            axis_neg_z.push(AxisElem {
-                tri_idx,
-                axis_test: -pos(&tri.verts()[0])
-                    .z
-                    .min(pos(&tri.verts()[1]).z)
-                    .min(pos(&tri.verts()[2]).z),
-            });
+                axis_pos_x.push(AxisElem {
+                    tri_idx,
+                    axis_test: pos(&tri.verts()[0])
+                        .x
+                        .max(pos(&tri.verts()[1]).x)
+                        .max(pos(&tri.verts()[2]).x),
+                });
+                axis_neg_x.push(AxisElem {
+                    tri_idx,
+                    axis_test: -pos(&tri.verts()[0])
+                        .x
+                        .min(pos(&tri.verts()[1]).x)
+                        .min(pos(&tri.verts()[2]).x),
+                });
+                axis_pos_y.push(AxisElem {
+                    tri_idx,
+                    axis_test: pos(&tri.verts()[0])
+                        .y
+                        .max(pos(&tri.verts()[1]).y)
+                        .max(pos(&tri.verts()[2]).y),
+                });
+                axis_neg_y.push(AxisElem {
+                    tri_idx,
+                    axis_test: -pos(&tri.verts()[0])
+                        .y
+                        .min(pos(&tri.verts()[1]).y)
+                        .min(pos(&tri.verts()[2]).y),
+                });
+                axis_pos_z.push(AxisElem {
+                    tri_idx,
+                    axis_test: pos(&tri.verts()[0])
+                        .z
+                        .max(pos(&tri.verts()[1]).z)
+                        .max(pos(&tri.verts()[2]).z),
+                });
+                axis_neg_z.push(AxisElem {
+                    tri_idx,
+                    axis_test: -pos(&tri.verts()[0])
+                        .z
+                        .min(pos(&tri.verts()[1]).z)
+                        .min(pos(&tri.verts()[2]).z),
+                });
+            }
+
+            let order = |e: &AxisElem, axis: Vec3<f32>| {
+                let t = &tris[e.tri_idx as usize];
+                let a = points[t.verts()[0].point as usize].pos.as_::<f32>();
+                let b = points[t.verts()[1].point as usize].pos.as_::<f32>();
+                let c = points[t.verts()[2].point as usize].pos.as_::<f32>();
+                a.dot(axis).min(b.dot(axis)).min(c.dot(axis)) as i32
+                // (a.dot(axis) + b.dot(axis) + c.dot(axis)) as i32
+            };
+
+            use core::cmp::Ordering;
+
+            axis_pos_x.sort_by_key(|e| order(e, -Vec3::unit_x()));
+            axis_neg_x.sort_by_key(|e| order(e, Vec3::unit_x()));
+            axis_pos_y.sort_by_key(|e| order(e, -Vec3::unit_y()));
+            axis_neg_y.sort_by_key(|e| order(e, Vec3::unit_y()));
+            axis_pos_z.sort_by_key(|e| order(e, -Vec3::unit_z()));
+            axis_neg_z.sort_by_key(|e| order(e, Vec3::unit_z()));
         }
-
-        let order = |e: &AxisElem, axis: Vec3<f32>| {
-            let t = &tris[e.tri_idx as usize];
-            let a = points[t.verts()[0].point as usize].pos.as_::<f32>();
-            let b = points[t.verts()[1].point as usize].pos.as_::<f32>();
-            let c = points[t.verts()[2].point as usize].pos.as_::<f32>();
-            a.dot(axis).min(b.dot(axis)).min(c.dot(axis)) as i32
-            // (a.dot(axis) + b.dot(axis) + c.dot(axis)) as i32
-        };
-
-        use core::cmp::Ordering;
-
-        axis_pos_x.sort_by_key(|e| order(e, -Vec3::unit_x()));
-        axis_neg_x.sort_by_key(|e| order(e, Vec3::unit_x()));
-        axis_pos_y.sort_by_key(|e| order(e, -Vec3::unit_y()));
-        axis_neg_y.sort_by_key(|e| order(e, Vec3::unit_y()));
-        axis_pos_z.sort_by_key(|e| order(e, -Vec3::unit_z()));
-        axis_neg_z.sort_by_key(|e| order(e, Vec3::unit_z()));
 
         ModelData {
             points,
@@ -486,7 +497,12 @@ impl ModelData<StageTri> {
 
 fn make_texture(fname: &str, palette: &[exoquant::Color]) -> Texture {
     println!("Attempting to open {fname:?}...");
-    let img = image::open(&fname).unwrap().into_rgba8();
+    let img = image::load(
+        io::BufReader::new(fs::File::open(fname).unwrap()),
+        image::ImageFormat::Png,
+    )
+    .unwrap()
+    .into_rgba8();
 
     let mut tex_transparent = false;
 
@@ -545,10 +561,13 @@ fn find_colors(dir: impl AsRef<Path>, colors: &mut exoquant::Histogram) {
             .map_or(false, |e| e.to_str() == Some("png"))
         {
             // println!("Found image for palette generation: {entry_path:?}");
-            for (_, _, px) in image::open(&entry_path)
-                .unwrap_or_else(|e| panic!("Failed to open {entry_path:?}: {e}"))
-                .into_rgba8()
-                .enumerate_pixels()
+            for (_, _, px) in image::load(
+                io::BufReader::new(fs::File::open(&entry_path).unwrap()),
+                image::ImageFormat::Png,
+            )
+            .unwrap_or_else(|e| panic!("Failed to open {entry_path:?}: {e}"))
+            .into_rgba8()
+            .enumerate_pixels()
             {
                 // Light intensity variations
                 // TODO: Don't do this here, apply quantisation after lighting
@@ -577,7 +596,12 @@ fn closest_palette_idx(palette: &[exoquant::Color], col: Vec3<f32>) -> u8 {
 }
 
 fn generate_background(path: impl AsRef<Path>, palette: &[exoquant::Color]) -> Background {
-    let img = image::open(path).unwrap().into_rgb8();
+    let img = image::load(
+        io::BufReader::new(fs::File::open(path).unwrap()),
+        image::ImageFormat::Png,
+    )
+    .unwrap()
+    .into_rgb8();
     assert_eq!(
         img.dimensions(),
         (Background::DIM as u32, Background::DIM as u32)
