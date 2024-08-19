@@ -149,6 +149,18 @@ pub fn tick(scene: &mut Scene, dt: Fp) {
         player.on_slope = None;
         player.on_wall = None;
         let new_pos = **pos;
+
+        // let mut collisions = arrayvec::ArrayVec::<_, 16>::new();
+        // for tri in scene.stage.tris_at(pos.xy()) {
+        //     if let Some((snap_dist, old_snap_dist)) =
+        //         phys::tri_snap_at(player.old_pos, new_pos, foot, mid, &scene.stage, tri)
+        //     {
+        //         collisions.push((snap_dist, old_snap_dist, tri));
+        //     }
+        // }
+        // collisions.sort_by_key(|(sd, _, _)| *sd);
+
+        // for (snap_dist, old_snap_dist, tri) in collisions {
         for tri in scene.stage.tris_at(pos.xy()) {
             if let Some((snap_dist, old_snap_dist)) =
                 phys::tri_snap_at(player.old_pos, new_pos, foot, mid, &scene.stage, tri)
