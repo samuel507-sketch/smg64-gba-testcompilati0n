@@ -1018,6 +1018,9 @@ fn main() {
             ["mario0028.obj"],                                   // Idle swim
             ["mario0029.obj", "mario0030.obj"],                  // Power swim
             ["mario0031.obj", "mario0032.obj"],                  // Kick swim
+            ["mario0033.obj"],                                   // Wall stand
+            ["mario0034.obj", "mario0035.obj"],                  // Wall walk right
+            ["mario0036.obj", "mario0037.obj"],                  // Wall walk left
         ],
     );
     process_figure!(

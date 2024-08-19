@@ -234,10 +234,9 @@ pub fn tick(scene: &mut Scene, dt: Fp) {
                         }
                         // Walls and ceilings simply arrest velocity in the direction of the barrier
                         Barrier::Wall => {
-                            if player
-                                .move_dir
-                                .map_or(false, |md| md.dot(-norm.xy()) > Fp::from_f32(0.3))
-                            {
+                            if player.move_dir.map_or(false, |md| {
+                                md.dot(-norm.xy()) > Fp::from_f32(/*0.3*/ 0.0)
+                            }) {
                                 player.on_wall = Some(norm);
                             }
                             // Arrest velocity relative to barrier
@@ -285,6 +284,10 @@ pub fn tick(scene: &mut Scene, dt: Fp) {
         };
         // Combine with friction due to player action
         let surf_fric = match player.action {
+            // Wall shimmy
+            _ if player.on_wall.is_some() && player.on_ground.is_some() => {
+                Fp::from_f32(6.0) * surf_fric
+            }
             _ if player.is_sliding() => Fp::from_f32(0.5) * surf_fric,
             _ if player.crouching => Fp::from_f32(0.5) * surf_fric,
             _ => surf_fric,
@@ -369,18 +372,22 @@ pub fn tick(scene: &mut Scene, dt: Fp) {
             player.turn_rate,
             if matches!(player.action, Some(Action::Goto(_, _))) {
                 Fp::zero()
-            } else if let Some(wall_norm) = player.on_wall
-                && player.action == Some(Action::WallSlide)
-            {
-                player.ori.x = Fp::from_f32(wall_norm.x.to_f32().atan2(wall_norm.y.to_f32()));
-                Fp::zero()
-            } else if player.vel.xy().magnitude_squared() > Fp::from_f32(0.1) {
-                let tgt_ori = if player.action.is_none() {
-                    player.move_dir.map_or(player.ori.x, |md| {
-                        Fp::from_f32(md.x.to_f32().atan2(md.y.to_f32()))
-                    })
+            } else {
+                let tgt_ori = if let Some(wall_norm) = player.on_wall
+                    && (matches!(player.action, Some(Action::WallSlide))
+                        || player.on_ground.is_some())
+                {
+                    Fp::from_f32(wall_norm.x.to_f32().atan2(wall_norm.y.to_f32()))
+                } else if player.vel.xy().magnitude_squared() > Fp::from_f32(0.1) {
+                    if player.action.is_none() {
+                        player.move_dir.map_or(player.ori.x, |md| {
+                            Fp::from_f32(md.x.to_f32().atan2(md.y.to_f32()))
+                        })
+                    } else {
+                        Fp::from_f32(player.vel.x.to_f32().atan2(player.vel.y.to_f32()))
+                    }
                 } else {
-                    Fp::from_f32(player.vel.x.to_f32().atan2(player.vel.y.to_f32()))
+                    player.ori.x
                 };
                 let tgt_ori = if (tgt_ori - player.ori.x).abs() < Fp::from_f32(TAU * 0.5) {
                     tgt_ori
@@ -397,7 +404,7 @@ pub fn tick(scene: &mut Scene, dt: Fp) {
                         // (Fp::<8>::from_f32(2.0) - player.vel.xy().magnitude().shr(3))
                         .clamp(Fp::from_f32(0.25), Fp::one())
                 } else {
-                    Fp::<8>::from_f32(0.3)
+                    Fp::<8>::from_f32(1.5)
                 };
 
                 player.ori.x = Lerp::lerp_unclamped(
@@ -417,8 +424,6 @@ pub fn tick(scene: &mut Scene, dt: Fp) {
                 } else {
                     Fp::zero()
                 }
-            } else {
-                Fp::zero()
             },
             Fp::<8>::from_f32(0.3),
         );
@@ -502,7 +507,7 @@ pub fn animate(scene: &mut Scene, dt: Fp, config: &Config) {
 
         let is_standing = player.on_ground.is_some()
             && !player.crouching
-            && player.vel.magnitude_squared() < Fp::from_f32(0.1);
+            && player.vel.magnitude_squared() < Fp::from_f32(0.01);
 
         let model = figure::load(figure.model_id);
         let (anim, frame) = match player.action {
@@ -546,10 +551,14 @@ pub fn animate(scene: &mut Scene, dt: Fp, config: &Config) {
                 if player.crouching {
                     (model.anims[3], 0)
                 } else if is_standing {
-                    (
-                        model.anims[0],
-                        (player.anim_time * Fp::from_f32(1.5)).int() % 4,
-                    )
+                    if player.on_wall.is_some() {
+                        (model.anims[19], 0)
+                    } else {
+                        (
+                            model.anims[0],
+                            (player.anim_time * Fp::from_f32(1.5)).int() % 4,
+                        )
+                    }
                 } else {
                     if player
                         .move_dir
@@ -558,20 +567,33 @@ pub fn animate(scene: &mut Scene, dt: Fp, config: &Config) {
                     {
                         (model.anims[12], 0)
                     } else {
-                        if player.time_since_footstep > Fp::from_f32(0.27) {
-                            if let Some(sound) = figure.model_id.map_action_sfx(ActionSfx::Footstep)
-                            {
-                                unsafe {
-                                    Audio::global().play_sfx(sound);
+                        // Wall shimmy
+                        if let Some(wall_dir) = player.on_wall {
+                            (
+                                if wall_dir.cross(Vec3::unit_z()).dot(player.vel) > Fp::zero() {
+                                    model.anims[20]
+                                } else {
+                                    model.anims[21]
+                                },
+                                (player.anim_time * Fp::from_f32(4.5)).int() % 2,
+                            )
+                        } else {
+                            if player.time_since_footstep > Fp::from_f32(0.27) {
+                                if let Some(sound) =
+                                    figure.model_id.map_action_sfx(ActionSfx::Footstep)
+                                {
+                                    unsafe {
+                                        Audio::global().play_sfx(sound);
+                                    }
                                 }
+                                player.time_since_footstep = Fp::zero();
                             }
-                            player.time_since_footstep = Fp::zero();
-                        }
 
-                        (
-                            model.anims[1],
-                            ((player.anim_time * Fp::from_f32(7.0)).int() % 4 - 2).abs(),
-                        )
+                            (
+                                model.anims[1],
+                                ((player.anim_time * Fp::from_f32(7.0)).int() % 4 - 2).abs(),
+                            )
+                        }
                     }
                 }
             }
