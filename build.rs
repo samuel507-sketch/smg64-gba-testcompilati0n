@@ -6,9 +6,9 @@ use common::{
     figures::{Door, Goomba, Koopa, Larry, Luigi, Mario, Star, Toad, Wario, Yoshi},
     math::Fp,
     sounds::{
-        BobBg, CastleBg, DddBg, PssBg, JoshDum, JoshHahn, JoshHippo, JoshHuh, KrBg, LarryHahaa,
+        BobBg, CastleBg, DddBg, JoshDum, JoshHahn, JoshHippo, JoshHuh, KrBg, LarryHahaa,
         LarryHooHoo, LarryHuh, LarryYahahaha, MarioHooHoo, MarioStepGrass, MarioWah, MarioYah,
-        MarioYahoo, SnBg, WaggyHahawl, WaggyHey, WaggyHwaah, WaggyYah, WarloHau, WarloHuh,
+        MarioYahoo, PssBg, SnBg, WaggyHahawl, WaggyHey, WaggyHwaah, WaggyYah, WarloHau, WarloHuh,
         WarloWahaa, WarloWuaa,
     },
     stages::{
@@ -1323,7 +1323,11 @@ fn main() {
         "rom-data/ttm/sky.png",
         TallTallMountain,
         false,
-        Vec3::new(Fp::from_f32(-0.66), Fp::from_f32(21.68), Fp::from_f32(-15.00)),
+        Vec3::new(
+            Fp::from_f32(-0.66),
+            Fp::from_f32(21.68),
+            Fp::from_f32(-15.00)
+        ),
         -Vec3::unit_x(),
     );
 

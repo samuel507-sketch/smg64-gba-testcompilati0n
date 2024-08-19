@@ -99,8 +99,8 @@ pub fn tick(scene: &mut Scene, dt: Fp) {
 
     for (player, pos) in join {
         // Player body size
-        let foot = Fp::from_f32(0.025);
         let mid = Fp::from_f32(0.2);
+        let mid_offset = Vec3::unit_z() * mid;
         let waist_depth = scene.water_level.map(|wl| wl - mid);
 
         if !matches!(player.action, Some(Action::GroundPound(tick)) if tick < GROUND_POUND_FREEZE) {
@@ -149,23 +149,14 @@ pub fn tick(scene: &mut Scene, dt: Fp) {
         player.on_slope = None;
         player.on_wall = None;
         let new_pos = **pos;
-
-        // let mut collisions = arrayvec::ArrayVec::<_, 16>::new();
-        // for tri in scene.stage.tris_at(pos.xy()) {
-        //     if let Some((snap_dist, old_snap_dist)) =
-        //         phys::tri_snap_at(player.old_pos, new_pos, foot, mid, &scene.stage, tri)
-        //     {
-        //         collisions.push((snap_dist, old_snap_dist, tri));
-        //     }
-        // }
-        // collisions.sort_by_key(|(sd, _, _)| *sd);
-
-        // for (snap_dist, old_snap_dist, tri) in collisions {
         for tri in scene.stage.tris_at(pos.xy()) {
-            if let Some((snap_dist, old_snap_dist)) =
-                phys::tri_snap_at(player.old_pos, new_pos, foot, mid, &scene.stage, tri)
-            {
+            let p0 = player.old_pos + mid_offset;
+            let p1 = **pos + mid_offset;
+            if let Some((snap_new, snap_old)) = phys::tri_collision_on(p0, p1, &scene.stage, tri) {
                 let norm = tri.norm_fixed();
+
+                // Offset the new snap position by the collider width
+                let snap_new = snap_new + mid;
 
                 // Unlike other barriers, the player can 'snap' to a floor that a little way below them, to prevent
                 // repeated falling when walking down slopes.
@@ -178,10 +169,10 @@ pub fn tick(scene: &mut Scene, dt: Fp) {
 
                 const FLOOR_THRESHOLD: f32 = 0.8;
                 const WALL_THRESHOLD: f32 = 0.2;
-                let (barrier, min_snap) = if norm.z < Fp::from_f32(WALL_THRESHOLD) {
-                    (Barrier::Wall, Fp::zero())
-                } else if norm.z < Fp::from_f32(-WALL_THRESHOLD) {
+                let (barrier, min_snap) = if norm.z < Fp::from_f32(-WALL_THRESHOLD) {
                     (Barrier::Ceiling, Fp::zero())
+                } else if norm.z < Fp::from_f32(WALL_THRESHOLD) {
+                    (Barrier::Wall, Fp::zero())
                 } else if (tri.surface.is(SurfaceKind::Slide)
                     || norm.z < Fp::from_f32(FLOOR_THRESHOLD))
                     && !tri.surface.is(SurfaceKind::Floor)
@@ -192,11 +183,8 @@ pub fn tick(scene: &mut Scene, dt: Fp) {
                 };
 
                 // Only push out of the triangle if we were in front of it previously and are now behind it
-                if snap_dist >= min_snap && old_snap_dist <= Fp::zero()
-                    // Only push out of the triangle if we are moving into it
-                    && (matches!(barrier, Barrier::Floor) || (new_pos - player.old_pos).dot(norm) <= Fp::zero())
-                {
-                    **pos += norm * snap_dist;
+                if snap_new >= min_snap && snap_old <= Fp::zero() {
+                    **pos += norm * snap_new;
                     match barrier {
                         // Swimming is special-cased: all barriers behave like ceilings
                         _ if player.swimming.is_some() => {
@@ -256,8 +244,8 @@ pub fn tick(scene: &mut Scene, dt: Fp) {
                             player.vel -= norm * norm.dot(player.vel);
                         }
                         Barrier::Ceiling => {
-                            // Arrest velocity relative to barrier
-                            player.vel -= norm * norm.dot(player.vel);
+                            // Bonk!
+                            player.vel.z = player.vel.z.min(Fp::zero());
                         }
                     }
                 }
