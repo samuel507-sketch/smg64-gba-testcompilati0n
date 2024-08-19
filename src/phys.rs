@@ -68,23 +68,34 @@ pub fn tri_snap_at(
         stage.points[tri.b.point as usize].pos_fixed(),
         stage.points[tri.c.point as usize].pos_fixed(),
     );
-
-    let clip = (a - (p1 + Vec3::unit_z() * mid)).dot(tri.norm_fixed()) + mid;
-    let old_clip = (a - (p0 + Vec3::unit_z() * mid)).dot(tri.norm_fixed());
+    let norm = tri.norm_fixed();
 
     // The intersection point we care about is the foot position
     let f0 = p0 + Vec3::unit_z() * foot;
     let f1 = p1 + Vec3::unit_z() * foot;
 
+    /*
     // Calculate the point at which old and new position intersect the triangle
-    let ba = (f0 - f1).dot(tri.norm_fixed());
-    let t: Fp = ((f0 - a).dot(tri.norm_fixed()).conv()
-        * unsafe { recip::<{ 1 << 10 }, 4096>(ba.shl(4).int()).conv() })
-    .shr(6);
-    let intersect = Lerp::lerp_unclamped(f0, f1, t);
+    let ba = (f0 - f1).dot(norm);
+    let intersect = if ba == Fp::zero() {
+        f0
+    } else {
+        // let t: Fp = ((f0 - a).dot(norm).conv()
+        //     * unsafe { recip::<{ 1 << 10 }, 4096>(ba.shl(4).int()).conv() })
+        // .shr(6);
+        let t = (f0 - a).dot(norm) / ba;
+
+        Lerp::lerp_unclamped(f0, f1, t)
+    };
+    let is_inside = inside_tri(intersect, a, b, c, norm);
+    */
+
+    let is_inside = inside_tri(f0, a, b, c, norm) || inside_tri(f1, a, b, c, norm);
 
     // A collision is triggered if the intersection point lies in the triangle frustum
-    if inside_tri(intersect, a, b, c, tri.norm_fixed()) {
+    if is_inside {
+        let clip = (a - (p1 + Vec3::unit_z() * mid)).dot(norm) + mid;
+        let old_clip = (a - (p0 + Vec3::unit_z() * mid)).dot(norm);
         Some((clip, old_clip))
     } else {
         None
