@@ -421,8 +421,6 @@ impl Scene {
         };
 
         unsafe { Audio::global().set_bg(bg_music) }
-
-        
     }
 
     pub fn handle_input(&mut self, dt: Fp, keys: KeyInput, keys_change: KeyInput, config: &Config) {

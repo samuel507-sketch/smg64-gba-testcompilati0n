@@ -107,7 +107,8 @@ pub fn load(id: SoundId) -> Sound<'static> {
             bytemuck::from_bytes::<common::sounds::BobBg>(&DATA.0[..]).as_sound()
         }
         SoundId::CastleBg => {
-            static DATA: Align<[u8; 474316]> = Align(*include_bytes!("../processed/castle_bg.data"));
+            static DATA: Align<[u8; 474316]> =
+                Align(*include_bytes!("../processed/castle_bg.data"));
             bytemuck::from_bytes::<common::sounds::CastleBg>(&DATA.0[..]).as_sound()
         }
         SoundId::DddBg => {
