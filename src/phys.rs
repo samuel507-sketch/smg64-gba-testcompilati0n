@@ -74,7 +74,7 @@ pub fn tri_snap_at(
 
     // The intersection point we care about is the foot position
     let f0 = p0 + Vec3::unit_z() * foot;
-    let f1 = p0 + Vec3::unit_z() * foot;
+    let f1 = p1 + Vec3::unit_z() * foot;
 
     // Calculate the point at which old and new position intersect the triangle
     let ba = (f0 - f1).dot(tri.norm_fixed());
