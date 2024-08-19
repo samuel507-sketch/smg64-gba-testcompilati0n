@@ -177,7 +177,7 @@ pub fn tick(scene: &mut Scene, dt: Fp) {
                     || norm.z < Fp::from_f32(FLOOR_THRESHOLD))
                     && !tri.surface.is(SurfaceKind::Floor)
                 {
-                    (Barrier::Slope, floor_min_snap)
+                    (Barrier::Slope, Fp::zero())
                 } else {
                     (Barrier::Floor, floor_min_snap)
                 };
