@@ -828,8 +828,12 @@ pub fn handle_input(scene: &mut Scene, dt: Fp, keys: KeyInput, keys_change: KeyI
             let move_dir = Vec2::new(
                 Fp::from_f32(dir_y.0) * amount_y + Fp::from_f32(dir_x.0) * amount_x,
                 Fp::from_f32(dir_y.1) * amount_y + Fp::from_f32(dir_x.1) * amount_x,
-            )
-            .normalized();
+            );
+            let move_dir = if move_dir.magnitude_squared() == Fp::zero() {
+                Vec2::zero()
+            } else {
+                move_dir.normalized()
+            };
             player.move_dir = Some(move_dir);
 
             let is_slippery =
