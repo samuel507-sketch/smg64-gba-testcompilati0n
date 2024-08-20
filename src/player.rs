@@ -378,7 +378,9 @@ pub fn tick(scene: &mut Scene, dt: Fp) {
                         || player.on_ground.is_some())
                 {
                     Fp::from_f32(wall_norm.x.to_f32().atan2(wall_norm.y.to_f32()))
-                } else if player.vel.xy().magnitude_squared() > Fp::from_f32(0.1) {
+                } else if player.vel.xy().magnitude_squared() > Fp::from_f32(0.1)
+                    && player.swimming.is_none()
+                {
                     if player.action.is_none() {
                         player.move_dir.map_or(player.ori.x, |md| {
                             Fp::from_f32(md.x.to_f32().atan2(md.y.to_f32()))
