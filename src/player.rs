@@ -786,8 +786,8 @@ pub fn handle_input(scene: &mut Scene, dt: Fp, keys: KeyInput, keys_change: KeyI
         {
             // Diving
             player.action = Some(Action::Dive);
-            player.vel =
-                (player.vel.xy().normalized() * Fp::from_f32(6.5)).with_z(Fp::from_f32(3.25));
+            player.vel = (player.vel.xy().normalized() * Fp::from_f32(6.5))
+                .with_z(player.vel.z.max(Fp::from_f32(3.25)));
 
             if let Some(sound) = figure.model_id.map_action_sfx(ActionSfx::Dive) {
                 unsafe {
