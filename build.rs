@@ -45,7 +45,7 @@ impl<Tri: ModelTri> ModelData<Tri> {
         println!("cargo::rerun-if-changed={}/{}", asset_dir, mtl_fname);
 
         let obj_fname = format!("{}/{}", asset_dir, obj_fname);
-        // println!("Attempting to open {obj_fname:?}...");
+        println!("Attempting to open {obj_fname:?}...");
         let model =
             wavefront::Obj::from_reader(io::BufReader::new(fs::File::open(obj_fname).unwrap()))
                 .unwrap();
@@ -1060,6 +1060,9 @@ fn main() {
             ["yoshi0028.obj"],                                   // Idle swim
             ["yoshi0029.obj", "yoshi0030.obj"],                  // Power swim
             ["yoshi0031.obj", "yoshi0032.obj"],                  // Kick swim
+            ["yoshi0033.obj"],                                   // Wall stand
+            ["yoshi0034.obj", "yoshi0035.obj"],                  // Wall walk right
+            ["yoshi0036.obj", "yoshi0037.obj"],                  // Wall walk left
         ],
     );
     process_figure!(
@@ -1099,6 +1102,9 @@ fn main() {
             ["larry0028.obj"],                                   // Idle swim
             ["larry0029.obj", "larry0030.obj"],                  // Power swim
             ["larry0031.obj", "larry0032.obj"],                  // Kick swim
+            ["larry0033.obj"],                                   // Wall stand
+            ["larry0034.obj", "larry0035.obj"],                  // Wall walk right
+            ["larry0036.obj", "larry0037.obj"],                  // Wall walk left
         ],
     );
     process_figure!(
@@ -1138,6 +1144,9 @@ fn main() {
             ["wario0028.obj"],                                   // Idle swim
             ["wario0029.obj", "wario0030.obj"],                  // Power swim
             ["wario0031.obj", "wario0032.obj"],                  // Kick swim
+            ["wario0033.obj"],                                   // Wall stand
+            ["wario0034.obj", "wario0035.obj"],                  // Wall walk right
+            ["wario0036.obj", "wario0037.obj"],                  // Wall walk left
         ],
     );
     process_figure!(
@@ -1177,6 +1186,9 @@ fn main() {
             ["luigi0028.obj"],                                   // Idle swim
             ["luigi0029.obj", "luigi0030.obj"],                  // Power swim
             ["luigi0031.obj", "luigi0032.obj"],                  // Kick swim
+            ["luigi0033.obj"],                                   // Wall stand
+            ["luigi0034.obj", "luigi0035.obj"],                  // Wall walk right
+            ["luigi0036.obj", "luigi0037.obj"],                  // Wall walk left
         ],
     );
 
