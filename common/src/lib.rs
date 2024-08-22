@@ -410,35 +410,35 @@ pub mod figures {
     );
     figure!(
         Larry,
-        points = 2511,
+        points = 2916,
         tris = 142,
         texs = 20,
-        anims = 19,
-        keyframes = 30,
+        anims = 22,
+        keyframes = 35,
     );
     figure!(
         Yoshi,
-        points = 2945,
+        points = 3420,
         tris = 154,
         texs = 18,
-        anims = 19,
-        keyframes = 30,
+        anims = 22,
+        keyframes = 35,
     );
     figure!(
         Wario,
-        points = 2232,
+        points = 2592,
         tris = 133,
         texs = 64,
-        anims = 19,
-        keyframes = 30,
+        anims = 22,
+        keyframes = 35,
     );
     figure!(
         Luigi,
-        points = 2604,
+        points = 3024,
         tris = 158,
         texs = 64,
-        anims = 19,
-        keyframes = 30,
+        anims = 22,
+        keyframes = 35,
     );
     figure!(
         Goomba,
