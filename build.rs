@@ -696,7 +696,7 @@ fn main() {
 
     let mut colors = exoquant::Histogram::new();
     find_colors("data/", &mut colors);
-    find_colors("rom-data/", &mut colors);
+    find_colors("data/", &mut colors);
     let palette = exoquant::generate_palette(
         &colors,
         &exoquant::SimpleColorSpace::default(),
@@ -983,7 +983,7 @@ fn main() {
 
     process_figure!(
         "mario.data",
-        "data/mario3",
+        "data/mario",
         "mario0001.obj",
         "mario0001.mtl",
         Mario,
@@ -1228,10 +1228,10 @@ fn main() {
 
     process_stage!(
         "jrb.data",
-        "rom-data/jrb",
+        "data/jrb",
         "jrb.obj",
         "jrb.mtl",
-        "rom-data/ccm/sky.png",
+        "data/ccm/sky.png",
         JollyRogerBay,
         true,
         Vec3::new(Fp::from_f32(23.35), Fp::from_f32(2.0), Fp::from_f32(4.35)),
@@ -1242,7 +1242,7 @@ fn main() {
         "data/LarryStage",
         "LarryStage.obj",
         "LarryStage.mtl",
-        "rom-data/ccm/sky.png",
+        "data/ccm/sky.png",
         LarryStage,
         false,
         Vec3::new(Fp::from_f32(0.99), Fp::from_f32(0.0), Fp::from_f32(0.0)),
@@ -1250,10 +1250,10 @@ fn main() {
     );
     process_stage!(
         "peachs_slide.data",
-        "rom-data/peachs_slide",
+        "data/peachs_slide",
         "peachs_slide.obj",
         "peachs_slide.mtl",
-        "rom-data/ccm/sky.png",
+        "data/ccm/sky.png",
         PeachsSlide,
         false,
         Vec3::new(
@@ -1265,10 +1265,10 @@ fn main() {
     );
     process_stage!(
         "castle_exterior.data",
-        "rom-data/castle_exterior",
+        "data/castle_exterior",
         "castle_exterior.obj",
         "castle_exterior.mtl",
-        "rom-data/castle_exterior/sky.png",
+        "data/castle_exterior/sky.png",
         Castle,
         true,
         Vec3::new(Fp::from_f32(4.14), Fp::from_f32(25.83), Fp::from_f32(1.0)),
@@ -1276,10 +1276,10 @@ fn main() {
     );
     process_stage!(
         "castle_interior.data",
-        "rom-data/castle_interior",
+        "data/castle_interior",
         "castle_interior.obj",
         "castle_interior.mtl",
-        "rom-data/castle_exterior/sky.png",
+        "data/castle_exterior/sky.png",
         CastleInterior,
         false,
         Vec3::new(Fp::from_f32(3.55), Fp::from_f32(7.05), Fp::from_f32(0.0)),
@@ -1287,10 +1287,10 @@ fn main() {
     );
     process_stage!(
         "bob.data",
-        "rom-data/bob",
+        "data/bob",
         "bob.obj",
         "bob.mtl",
-        "rom-data/castle_exterior/sky.png",
+        "data/castle_exterior/sky.png",
         BobombBattlefield,
         false,
         Vec3::new(Fp::from_f32(18.93), Fp::from_f32(21.13), Fp::from_f32(0.25)),
@@ -1298,10 +1298,10 @@ fn main() {
     );
     process_stage!(
         "ccm.data",
-        "rom-data/ccm",
+        "data/ccm",
         "ccm.obj",
         "ccm.mtl",
-        "rom-data/ccm/sky.png",
+        "data/ccm/sky.png",
         CoolCoolMountain,
         false,
         Vec3::new(Fp::from_f32(6.74), Fp::from_f32(-8.17), Fp::from_f32(9.77)),
@@ -1309,10 +1309,10 @@ fn main() {
     );
     process_stage!(
         "dark_world.data",
-        "rom-data/dark_world",
-        "ResDarkWorll.obj",
-        "ResDarkWorll.mtl",
-        "rom-data/dark_world/sky.png",
+        "data/dark_world",
+        "dark_world.obj",
+        "dark_world.mtl",
+        "data/dark_world/sky.png",
         BowserInTheDarkWorld,
         false,
         Vec3::new(Fp::from_f32(18.93), Fp::from_f32(21.13), Fp::from_f32(0.25)),
@@ -1320,10 +1320,10 @@ fn main() {
     );
     process_stage!(
         "ttm.data",
-        "rom-data/ttm",
+        "data/ttm",
         "ttm.obj",
         "ttm.mtl",
-        "rom-data/ttm/sky.png",
+        "data/ttm/sky.png",
         TallTallMountain,
         false,
         Vec3::new(
