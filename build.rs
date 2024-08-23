@@ -596,7 +596,10 @@ fn closest_palette_idx(palette: &[exoquant::Color], col: Vec3<f32>) -> u8 {
 }
 
 fn generate_background(path: impl AsRef<Path>, palette: &[exoquant::Color]) -> Background {
-    println!("cargo::rerun-if-changed={}", path.as_ref());
+    println!(
+        "cargo::rerun-if-changed={}",
+        path.as_ref().to_str().unwrap()
+    );
     let img = image::load(
         io::BufReader::new(fs::File::open(path).unwrap()),
         image::ImageFormat::Png,
