@@ -16,7 +16,7 @@ pub enum StageId {
 pub fn load(id: StageId) -> StageState {
     let data = match id {
         StageId::Castle => {
-            static DATA: Align<[u8; 328108]> =
+            static DATA: Align<[u8; 325764]> =
                 Align(*include_bytes!("../processed/castle_exterior.data"));
             bytemuck::from_bytes::<common::stages::Castle>(&DATA.0[..]).as_stage()
         }
