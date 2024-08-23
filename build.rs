@@ -571,13 +571,15 @@ fn find_colors(dir: impl AsRef<Path>, colors: &mut exoquant::Histogram) {
             {
                 // Light intensity variations
                 // TODO: Don't do this here, apply quantisation after lighting
-                for light in 0..=3 {
-                    colors.extend([exoquant::Color {
-                        r: (px.0[0] as f32 * (0.6 + light as f32 / 3.0 * 0.4)) as u8,
-                        g: (px.0[1] as f32 * (0.6 + light as f32 / 3.0 * 0.4)) as u8,
-                        b: (px.0[2] as f32 * (0.6 + light as f32 / 3.0 * 0.4)) as u8,
-                        a: (px.0[3] as f32 * (0.6 + light as f32 / 3.0 * 0.4)) as u8,
-                    }]);
+                if px.0[3] == 255 {
+                    for light in 0..=3 {
+                        colors.extend([exoquant::Color {
+                            r: (px.0[0] as f32 * (0.6 + light as f32 / 3.0 * 0.4)) as u8,
+                            g: (px.0[1] as f32 * (0.6 + light as f32 / 3.0 * 0.4)) as u8,
+                            b: (px.0[2] as f32 * (0.6 + light as f32 / 3.0 * 0.4)) as u8,
+                            a: 255,
+                        }]);
+                    }
                 }
             }
         }
@@ -666,7 +668,7 @@ fn generate_ui_data() {
         &ui_tiles,
         128, // Width
         256, // Palette size
-        &exoquant::optimizer::KMeans,
+        &exoquant::optimizer::WeightedKMeans,
         &exoquant::ditherer::None,
     );
 
@@ -703,7 +705,7 @@ fn main() {
     let palette = exoquant::generate_palette(
         &colors,
         &exoquant::SimpleColorSpace::default(),
-        &exoquant::optimizer::KMeans,
+        &exoquant::optimizer::WeightedKMeans,
         256,
     )
     .into_iter()
@@ -719,7 +721,7 @@ fn main() {
         .iter()
         .map(|col| {
             let col = Vec3::new(col.r, col.g, col.b)
-                .map(|e| (e as f32 / 256.0 * 32.0 + 0.5).clamp(0.0, 31.0) as u16);
+                .map(|e| (e as f32 / 256.0 * 32.0 + 0.5).clamp(0.0, 31.0).round() as u16);
             Color::new()
                 .with_red(col.x)
                 .with_green(col.y)
