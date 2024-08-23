@@ -1,4 +1,4 @@
-# Super Mario 64, GBA Edition
+# ![An icon showing Mario's head](doc/icon.png) Super Mario 64, GBA Edition
 
 ![A screenshot showing Peach's Castle, the starting stage](doc/sm64-gba.png)
 
@@ -102,7 +102,7 @@
 
 Requirements:
 
-1) Install [`rustup`](http://rustup.rs/)
+1) Install [`rustup`](http://rustup.rs/).
 
 3) Install mGBA (on Ubuntu, the package is `mgba-qt`).
 
@@ -117,7 +117,7 @@ cargo run --release
 
 Requirements:
 
-1) Install [`rustup`](http://rustup.rs/)
+1) Install [`rustup`](http://rustup.rs/).
 
 2) Install the freestanding ARM version of GCC's `binutils` (on Ubuntu, the package is `binutils-arm-none-eabi`).
 
@@ -138,10 +138,16 @@ Side-load the `.gba` using your desired method, such as a flash cart.
 
 ## Debugging
 
-Disassemble function:
+Requirements:
 
-``
-cargo asm -p sm64-gba --bin sm64-gba --rust <function name>
+1) Installed `cargo-asm`, by running `cargo install cargo-show-asm`.
+
+When developing, it's often useful to disassemble a specific function to ensure that the compiler is generating good
+assembly code.
+
+```
+# Disassemble the given function with inline Rust annotations
+cargo asm -p sm64-gba --bin sm64-gba --rust --simplify <function name>
 ```
 
 ## Material attributes
