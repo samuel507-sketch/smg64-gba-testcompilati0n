@@ -696,7 +696,6 @@ fn main() {
 
     let mut colors = exoquant::Histogram::new();
     find_colors("data/", &mut colors);
-    find_colors("data/", &mut colors);
     let palette = exoquant::generate_palette(
         &colors,
         &exoquant::SimpleColorSpace::default(),
