@@ -98,32 +98,39 @@
     - [x] Metric: vertex transforms
     - [x] Metric: polygon draws
 
-## Asset preparation
+## Build & run (mGBA)
 
-*TODO*
+Requirements:
 
-## Build
+1) Install [`rustup`](http://rustup.rs/)
 
-Build the game:
+3) Install mGBA (on Ubuntu, the package is `mgba-qt`).
 
-```
-cargo build --release
-```
-
-## Run (emulator)
-
-Run the executable with mGBA:
+Run the executable with mGBA (mGBA can run ELF executables directly):
 
 ```
+# Build and run the game executable
 cargo run --release
 ```
 
-## Run (hardware)
+## Build (hardware / other emulators)
 
-Prepare the `.gba` file like so:
+Requirements:
+
+1) Install [`rustup`](http://rustup.rs/)
+
+2) Install the freestanding ARM version of GCC's `binutils` (on Ubuntu, the package is `binutils-arm-none-eabi`).
+
+3) Install `gbafix` (there are several implementations. Since you have Rust installed, `cargo install gbafix` will do).
 
 ```
+# Build the game executable
+cargo run --build
+
+# Copy the contents of the game executable's ELF into a ROM binary
 arm-none-eabi-objcopy -O binary target/thumbv4t-nintendo-agb/release/sm64-gba target/sm64-gba.gba
+
+# Fix-up the ROM header such that it is compatible with the GBA's BIOS
 gbafix target/sm64-gba.gba
 ```
 
