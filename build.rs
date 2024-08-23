@@ -496,7 +496,7 @@ impl ModelData<StageTri> {
 }
 
 fn make_texture(fname: &str, palette: &[exoquant::Color]) -> Texture {
-    println!("Attempting to open {fname:?}...");
+    println!("cargo::rerun-if-changed={}", fname);
     let img = image::load(
         io::BufReader::new(fs::File::open(fname).unwrap()),
         image::ImageFormat::Png,
@@ -596,6 +596,7 @@ fn closest_palette_idx(palette: &[exoquant::Color], col: Vec3<f32>) -> u8 {
 }
 
 fn generate_background(path: impl AsRef<Path>, palette: &[exoquant::Color]) -> Background {
+    println!("cargo::rerun-if-changed={}", path.as_ref());
     let img = image::load(
         io::BufReader::new(fs::File::open(path).unwrap()),
         image::ImageFormat::Png,
