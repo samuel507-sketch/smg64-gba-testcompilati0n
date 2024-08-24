@@ -290,3 +290,9 @@ pub fn closest_axis_figure<'a>(
 pub fn in_iwram<R>(f: impl FnOnce() -> R) -> R {
     f()
 }
+
+#[inline(never)]
+#[link_section = ".text"]
+pub fn in_rom<R>(f: impl FnOnce() -> R) -> R {
+    f()
+}

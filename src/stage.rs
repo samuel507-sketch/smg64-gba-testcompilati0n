@@ -16,7 +16,7 @@ pub enum StageId {
 pub fn load(id: StageId) -> StageState {
     let data = match id {
         StageId::Castle => {
-            static DATA: Align<[u8; 325764]> =
+            static DATA: Align<[u8; 329056]> =
                 Align(*include_bytes!("../processed/castle_exterior.data"));
             bytemuck::from_bytes::<common::stages::Castle>(&DATA.0[..]).as_stage()
         }
@@ -34,7 +34,7 @@ pub fn load(id: StageId) -> StageState {
             bytemuck::from_bytes::<common::stages::CoolCoolMountain>(&DATA.0[..]).as_stage()
         }
         StageId::JollyRogerBay => {
-            static DATA: Align<[u8; 279432]> = Align(*include_bytes!("../processed/jrb.data"));
+            static DATA: Align<[u8; 276360]> = Align(*include_bytes!("../processed/jrb.data"));
             bytemuck::from_bytes::<common::stages::JollyRogerBay>(&DATA.0[..]).as_stage()
         }
         StageId::BowserInTheDarkWorld => {
@@ -77,8 +77,7 @@ impl core::ops::Deref for StageState {
 }
 
 pub struct BillboardEntry<'a> {
-    pub texture: &'a Texture,
-    pub pos: Vec3<Fp>,
+    pub billboard: &'a Billboard,
     pub next: u16,
 }
 
@@ -415,7 +414,7 @@ pub fn render(
 
     // Sort billboards into depth bins
     for i in 0..billboards.len() {
-        let wpos = index(billboards, i).pos;
+        let wpos = index(billboards, i).billboard.origin.pos_fixed();
 
         // Cull the billboard if we're out of range
         if let Some(vd) = config.view_distance {
@@ -424,6 +423,7 @@ pub fn render(
             }
         }
 
+        // TODO: Save this information for later!
         let (view_pos, clip) = cam_output.to_screen.transform_with_clip(wpos);
         // Skip billboard outside of the view frustum
         // TODO: Take billboard size into account!
@@ -434,7 +434,6 @@ pub fn render(
 
         unsafe {
             let billboard = billboards.get_unchecked_mut(i);
-            billboard.pos = view_pos;
             match points.sorted_bins.get_unchecked_mut(z) {
                 (_, _, s) if *s == BIN_END => {
                     *s = i as u16;
@@ -494,61 +493,16 @@ pub fn render(
         // Draw billboards from bin
         let mut next = *billboard_bin;
         while next != BIN_END {
-            let billboard = index(&billboards, next as usize);
-            next = billboard.next;
+            let entry = index(&billboards, next as usize);
+            next = entry.next;
 
-            let fill = Fill::TextureAlpha(TextureFill {
-                textures: Textures::single(billboard.texture),
-                m0: 0,
-                m1: 0,
-                color: 0,
-            });
-
-            let sz = Fp::from_i32(8);
-            let tsz = Fp::from_i32(32);
-
-            let v00 = (
-                billboard.pos + Vec2::new(-sz, -sz),
-                Vec2::new(Fp::zero(), tsz),
-            );
-            let v01 = (
-                billboard.pos + Vec2::new(-sz, sz),
-                Vec2::new(Fp::zero(), Fp::zero()),
-            );
-            let v10 = (billboard.pos + Vec2::new(sz, -sz), Vec2::new(tsz, tsz));
-            let v11 = (
-                billboard.pos + Vec2::new(sz, sz),
-                Vec2::new(tsz, Fp::zero()),
-            );
-
-            let v00_clip = view_clip(v00.0);
-            let v01_clip = view_clip(v01.0);
-            let v10_clip = view_clip(v10.0);
-            let v11_clip = view_clip(v11.0);
-
-            fb.render_tri(
-                v00.0,
-                v10.0,
-                v01.0,
-                v00.1,
-                v10.1,
-                v01.1,
-                v00_clip | v10_clip | v01_clip,
-                fill,
-                0,
-                config,
-                metrics,
-            );
-            fb.render_tri(
-                v01.0,
-                v10.0,
-                v11.0,
-                v01.1,
-                v10.1,
-                v11.1,
-                v01_clip | v10_clip | v11_clip,
-                fill,
-                0,
+            billboard::draw(
+                &entry.billboard,
+                &cam_output.to_screen,
+                &cam_output,
+                Fp::one(),
+                scene.stage.textures,
+                fb,
                 config,
                 metrics,
             );

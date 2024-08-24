@@ -1,5 +1,7 @@
 use super::*;
 
+const FIGURE_RESCALE: Fp = Fp::from_f32(0.065);
+
 #[derive(Copy, Clone)]
 pub enum FigureModelId {
     Mario,
@@ -12,6 +14,7 @@ pub enum FigureModelId {
     Yoshi,
     Wario,
     Luigi,
+    Coin,
 }
 
 pub fn load(id: FigureModelId) -> FigureModel<'static> {
@@ -59,6 +62,10 @@ pub fn load(id: FigureModelId) -> FigureModel<'static> {
             static DATA: Align<[u8; 92036]> = Align(*include_bytes!("../processed/luigi.data"));
             bytemuck::from_bytes::<common::figures::Luigi>(&DATA.0[..]).as_figure_model()
         }
+        FigureModelId::Coin => {
+            static DATA: Align<[u8; 2092]> = Align(*include_bytes!("../processed/coin.data"));
+            bytemuck::from_bytes::<common::figures::Coin>(&DATA.0[..]).as_figure_model()
+        }
     }
 }
 
@@ -75,7 +82,9 @@ pub fn render(
 ) {
     let (axis, _) = util::closest_axis_figure(&model.axes, cam_output, &figure_transform);
 
-    let transform = figure_transform.apply(&cam_output.to_screen);
+    let transform = figure_transform
+        .with_scale(Vec3::broadcast(FIGURE_RESCALE))
+        .apply(&cam_output.to_screen);
 
     let textures = Textures::new(&model.textures);
 
@@ -112,6 +121,21 @@ pub fn render(
     }
 
     let mut tri_fetch_start = metrics.tri_fetch_timer.start();
+    in_rom(|| {
+        for billboard in model.billboards {
+            billboard::draw(
+                billboard,
+                &transform,
+                cam_output,
+                FIGURE_RESCALE,
+                textures,
+                fb,
+                config,
+                metrics,
+            );
+        }
+    });
+
     for e in axis {
         let tri = unsafe { &model.tris.get_unchecked(e.tri_idx as usize) };
 
