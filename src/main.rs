@@ -250,7 +250,7 @@ extern "C" fn main() -> ! {
             fb.apply_background(&scene.stage.data.background, scene.camera.ori.xy(), &config);
 
             #[cfg(feature = "capture_frame")]
-            for _ in 0..2000000 {
+            for _ in 0..20000 {
                 black_box(());
             }
 
