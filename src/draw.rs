@@ -394,7 +394,7 @@ impl Fb {
             metrics.pixels_tested.count(1);
 
             #[cfg(feature = "capture_frame")]
-            for _ in 0..20000 {
+            for _ in 0..500 {
                 black_box(());
             }
         }
@@ -564,6 +564,29 @@ impl Fb {
         }
     }
 
+    #[inline]
+    pub fn project_point(p: Vec3<Fp>, config: &Config) -> Vec2<i32> {
+        let half_h = config.screen_height as i32 / 2;
+
+        // SAFETY: We already clipped anything in front of the near plane
+        // The shifts give us extra precision
+        let stretch = unsafe {
+            Vec2::new(
+                recip::<{ Self::HALF_W << 8 }, 2048>(p.z.shl(3).int()),
+                recip::<{ 8 << 8 }, 2048>(p.z.shl(3).int()) * (half_h / 8),
+            )
+        };
+
+        let offset = Vec2::new(
+            const { Fp::from_f32(Fb::HALF_W as f32 + 0.5) },
+            Fp::from_i32(half_h),
+        );
+
+        (p.xy() * stretch)
+            .map(|e| e.shr(5))
+            .map2(offset, |e, offset| (e + offset).int())
+    }
+
     #[link_section = ".fast_text"]
     #[optimize(speed)]
     #[inline]
@@ -587,36 +610,16 @@ impl Fb {
 
         metrics.polygons_subclips.count(1);
 
-        let half_h = config.screen_height as i32 / 2;
-
-        let to_px = |p: Vec3<Fp>| {
-            // SAFETY: We already clipped anything in front of the near plane
-            // The shifts give us extra precision
-            let stretch = unsafe {
-                Vec2::new(
-                    recip::<{ Self::HALF_W << 8 }, 2048>(p.z.shl(3).int()),
-                    recip::<{ 8 << 8 }, 2048>(p.z.shl(3).int()) * (half_h / 8),
-                )
-            };
-
-            let offset = Vec2::new(
-                const { Fp::from_f32(Fb::HALF_W as f32 + 0.5) },
-                Fp::from_i32(half_h),
-            );
-
-            let p = (p.xy() * stretch)
-                .map(|e| e.shr(5))
-                .map2(offset, |e, offset| (e + offset).int());
-
+        let clamp_point = |p: Vec2<i32>| {
             p.clamped(
                 Vec2::zero(),
                 Vec2::new(Fb::W as i32, config.screen_height as i32),
             )
         };
 
-        let a = to_px(a);
-        let b = to_px(b);
-        let c = to_px(c);
+        let a = clamp_point(Self::project_point(a, config));
+        let b = clamp_point(Self::project_point(b, config));
+        let c = clamp_point(Self::project_point(c, config));
 
         unsafe {
             if false {

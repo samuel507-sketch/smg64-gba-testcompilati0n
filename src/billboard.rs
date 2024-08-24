@@ -19,7 +19,7 @@ pub fn draw(
         color: 0,
     });
 
-    let tsz = Fp::from_i32(32);
+    let tsz: Fp = Fp::from_i32(32);
     let min = cam_output.view_to_screen
         * billboard
             .bounds_min
@@ -32,43 +32,41 @@ pub fn draw(
             .with_z(Fp::zero());
     let pos = transform.transform(billboard.origin.pos_fixed());
 
-    let v00 = (
-        pos + Vec2::new(min.x, min.y),
-        Vec2::new(Fp::zero(), Fp::zero()),
-    );
-    let v01 = (pos + Vec2::new(min.x, max.y), Vec2::new(Fp::zero(), tsz));
-    let v10 = (pos + Vec2::new(max.x, min.y), Vec2::new(tsz, Fp::zero()));
-    let v11 = (pos + Vec2::new(max.x, max.y), Vec2::new(tsz, tsz));
+    // Near plane
+    if pos.z < Fp::one() {
+        return;
+    }
 
-    let v00_clip = view_clip(v00.0);
-    let v01_clip = view_clip(v01.0);
-    let v10_clip = view_clip(v10.0);
-    let v11_clip = view_clip(v11.0);
+    let v00 = Fb::project_point(pos + max, config);
+    let v11 = Fb::project_point(pos + min, config);
 
-    fb.render_tri(
-        v00.0,
-        v10.0,
-        v01.0,
-        v00.1,
-        v10.1,
-        v01.1,
-        v00_clip | v10_clip | v01_clip,
-        fill,
-        0,
-        config,
-        metrics,
-    );
-    fb.render_tri(
-        v01.0,
-        v10.0,
-        v11.0,
-        v01.1,
-        v10.1,
-        v11.1,
-        v01_clip | v10_clip | v11_clip,
-        fill,
-        0,
-        config,
-        metrics,
-    );
+    if (v11 - v00).map(|e| e <= 0).reduce_or() {
+        return;
+    }
+
+    let delta: Vec2<Fp> = Vec2::broadcast(tsz).map2(v11 - v00, |e, d| e / d);
+
+    let min: Vec2<i32> = Vec2::max(v00, Vec2::zero());
+    let max: Vec2<i32> = Vec2::min(v11, Vec2::new(Fb::W as i32, config.screen_height as i32));
+
+    let texels = unsafe { textures.get_entry(billboard.tex_m0 as usize) };
+
+    in_iwram(|| {
+        let mut ty = tsz - delta.y * Fp::from_i32((min - v00).y);
+        for y in min.y..max.y {
+            ty -= delta.y;
+            let mut tx = delta.x * Fp::from_i32((min - v00).x);
+            for x in min.x..max.x {
+                unsafe {
+                    let texel = texels
+                        .add((ty.int() * tsz.int() + tx.int()) as usize)
+                        .read();
+                    if texel != 0 {
+                        fb.ptr_at(x as usize, y as usize).cast::<u8>().write(texel);
+                    }
+                }
+                tx += delta.x;
+            }
+        }
+    })
 }
