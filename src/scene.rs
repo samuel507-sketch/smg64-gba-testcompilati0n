@@ -33,6 +33,7 @@ pub struct Scene {
     pub door_store: ecs::Store<Door>,
     pub star_store: ecs::Store<Star>,
     pub figure_store: ecs::Store<Figure>,
+    pub coin_store: ecs::Store<Coin>,
 }
 
 unsafe impl Send for Scene {}
@@ -59,7 +60,7 @@ impl Scene {
             water_level: None,
             camera_underwater: false,
             entities: {
-                #[link_section = ".ewram"]
+                #[link_section = ".iwram"]
                 static ENTITIES: GlobalState<Option<ecs::Entities<Entity>>> =
                     GlobalState::new(None);
                 ENTITIES.get_mut_unchecked().insert(Default::default())
@@ -70,7 +71,7 @@ impl Scene {
                 POS_STORE.get_mut_unchecked().insert(Default::default())
             },
             player_store: {
-                #[link_section = ".ewram"]
+                #[link_section = ".iwram"]
                 static PLAYER_STORE: GlobalState<Option<ecs::Store<Player>>> =
                     GlobalState::new(None);
                 PLAYER_STORE.get_mut_unchecked().insert(Default::default())
@@ -78,6 +79,7 @@ impl Scene {
             door_store: Default::default(),
             star_store: Default::default(),
             figure_store: Default::default(),
+            coin_store: Default::default(),
         });
 
         this.change(stage_id);
@@ -106,6 +108,7 @@ impl Scene {
             &mut self.door_store,
             &mut self.star_store,
             &mut self.figure_store,
+            &mut self.coin_store,
         );
 
         // Spawn player
@@ -779,6 +782,9 @@ pub struct Star {
     pub goto: Option<Goto>,
 }
 
+#[derive(Default)]
+pub struct Coin {}
+
 crate::make_ecs! {
     #[derive(Default)]
     pub struct Entity[32] {
@@ -787,6 +793,7 @@ crate::make_ecs! {
         door: Door[12],
         star: Star[8],
         figure: Figure[32],
+        coin: Coin[24],
     }
 }
 
