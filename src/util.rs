@@ -287,12 +287,14 @@ pub fn closest_axis_figure<'a>(
 
 #[inline(never)]
 #[link_section = ".fast_text"]
+#[instruction_set(arm::a32)]
 pub fn in_iwram<R>(f: impl FnOnce() -> R) -> R {
     f()
 }
 
 #[inline(never)]
 #[link_section = ".text"]
+#[instruction_set(arm::t32)]
 pub fn in_rom<R>(f: impl FnOnce() -> R) -> R {
     f()
 }

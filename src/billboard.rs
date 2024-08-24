@@ -1,7 +1,6 @@
 use super::*;
 
 #[inline]
-#[link_section = ".text"]
 pub fn draw(
     billboard: &Billboard,
     transform: &Transform,
@@ -12,13 +11,6 @@ pub fn draw(
     config: &Config,
     metrics: &Metrics,
 ) {
-    let fill = Fill::TextureAlpha(TextureFill {
-        textures,
-        m0: billboard.tex_m0 as usize,
-        m1: billboard.tex_m1 as usize,
-        color: 0,
-    });
-
     let tsz: Fp = Fp::from_i32(32);
     let min = cam_output.view_to_screen
         * billboard

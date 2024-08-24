@@ -83,9 +83,9 @@ pub struct BillboardEntry<'a> {
 
 const BIN_END: u16 = 0xFFFF;
 
-#[link_section = ".fast_text"]
-// #[optimize(size)]
 #[inline(never)]
+#[link_section = ".fast_text"]
+#[instruction_set(arm::a32)]
 pub fn render(
     scene: &mut Scene,
     billboards: &mut [BillboardEntry],
@@ -261,7 +261,7 @@ pub fn render(
     let z_to_index = |z: Fp| (z.shl(2).int() as usize).clamp(0, BIN_COUNT);
 
     let sort_start = metrics.sort_timer.start();
-    points.sorted_bins.fill((BIN_END, None, BIN_END));
+    in_iwram(|| points.sorted_bins.fill((BIN_END, None, BIN_END)));
 
     // Sort stage triangles into depth bins
     // Also, subdivide triangles if required
@@ -494,19 +494,21 @@ pub fn render(
         // Draw billboards from bin
         let mut next = *billboard_bin;
         while next != BIN_END {
-            let entry = index(&billboards, next as usize);
-            next = entry.next;
+            in_rom(|| {
+                let entry = index(&billboards, next as usize);
+                next = entry.next;
 
-            billboard::draw(
-                &entry.billboard,
-                &cam_output.to_screen,
-                &cam_output,
-                Fp::one(),
-                scene.stage.textures,
-                fb,
-                config,
-                metrics,
-            );
+                billboard::draw(
+                    &entry.billboard,
+                    &cam_output.to_screen,
+                    &cam_output,
+                    Fp::one(),
+                    scene.stage.textures,
+                    fb,
+                    config,
+                    metrics,
+                );
+            });
         }
 
         // Draw stage triangles from bin
