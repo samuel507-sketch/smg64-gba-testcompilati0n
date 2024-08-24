@@ -163,22 +163,22 @@ impl Scene {
                     .with(&mut *self.pos_store, Pos(pos))
                     .with(&mut self.figure_store, Figure::new(FigureModelId::Door))
                     .finish();
-                // self.entities
-                //     .create()
-                //     .with(
-                //         &mut *self.pos_store,
-                //         Pos(Vec3::new(0.0, 0.0, 3.25).map(Fp::from_f32)),
-                //     )
-                //     .with(
-                //         &mut self.figure_store,
-                //         Figure {
-                //             transform: Transform::identity()
-                //                 .with_offset(Vec3::new(0.0, 0.0, 3.25).map(Fp::from_f32))
-                //                 .with_scale(Vec3::broadcast(Fp::from_f32(0.1))),
-                //             ..Figure::new(FigureModelId::Coin)
-                //         },
-                //     )
-                //     .finish();
+                self.entities
+                    .create()
+                    .with(
+                        &mut *self.pos_store,
+                        Pos(Vec3::new(0.0, 0.0, 3.25).map(Fp::from_f32)),
+                    )
+                    .with(
+                        &mut self.figure_store,
+                        Figure {
+                            transform: Transform::identity()
+                                .with_offset(Vec3::new(0.0, 0.0, 3.25).map(Fp::from_f32))
+                                .with_scale(Vec3::broadcast(Fp::from_f32(0.1))),
+                            ..Figure::new(FigureModelId::Coin)
+                        },
+                    )
+                    .finish();
 
                 None
             }
@@ -420,6 +420,22 @@ impl Scene {
             _ => None,
         };
 
+        // Compute shadows for static entities
+        for (pos, figure) in self
+            .entities
+            .join((&*self.pos_store, &mut self.figure_store))
+        {
+            if let Some(shadow_z) = self
+                .stage
+                .tris_at(pos.xy())
+                .filter_map(|tri| phys::tri_z_at(pos.xy(), &self.stage, tri))
+                .filter(|z| *z <= pos.z)
+                .max()
+            {
+                figure.shadow = Some(pos.xy().with_z(shadow_z));
+            }
+        }
+
         unsafe { Audio::global().set_bg(bg_music) }
     }
 
@@ -658,6 +674,7 @@ impl Scene {
         }
     }
 
+    #[inline(always)]
     pub fn render(&mut self, fb: Fb, config: &Config, metrics: &Metrics) {
         let mut billboards = ArrayVec::<_, 8>::new();
         for billboard in self.stage.billboards {
