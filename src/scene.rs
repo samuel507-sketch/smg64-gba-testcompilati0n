@@ -50,7 +50,7 @@ impl Scene {
             stage_id,
             time: Fp::zero(),
             camera: {
-                #[link_section = ".iwram"]
+                #[link_section = ".ewram"]
                 static CAMERA: GlobalState<Option<Camera>> = GlobalState::new(None);
                 CAMERA.get_mut_unchecked().insert(Camera::new(Vec3::zero()))
             },
@@ -59,18 +59,18 @@ impl Scene {
             water_level: None,
             camera_underwater: false,
             entities: {
-                #[link_section = ".iwram"]
+                #[link_section = ".ewram"]
                 static ENTITIES: GlobalState<Option<ecs::Entities<Entity>>> =
                     GlobalState::new(None);
                 ENTITIES.get_mut_unchecked().insert(Default::default())
             },
             pos_store: {
-                #[link_section = ".iwram"]
+                #[link_section = ".ewram"]
                 static POS_STORE: GlobalState<Option<ecs::Store<Pos>>> = GlobalState::new(None);
                 POS_STORE.get_mut_unchecked().insert(Default::default())
             },
             player_store: {
-                #[link_section = ".iwram"]
+                #[link_section = ".ewram"]
                 static PLAYER_STORE: GlobalState<Option<ecs::Store<Player>>> =
                     GlobalState::new(None);
                 PLAYER_STORE.get_mut_unchecked().insert(Default::default())
@@ -163,22 +163,22 @@ impl Scene {
                     .with(&mut *self.pos_store, Pos(pos))
                     .with(&mut self.figure_store, Figure::new(FigureModelId::Door))
                     .finish();
-                // self.entities
-                //     .create()
-                //     .with(
-                //         &mut *self.pos_store,
-                //         Pos(Vec3::new(0.0, 0.0, 3.25).map(Fp::from_f32)),
-                //     )
-                //     .with(
-                //         &mut self.figure_store,
-                //         Figure {
-                //             transform: Transform::identity()
-                //                 .with_offset(Vec3::new(0.0, 0.0, 3.25).map(Fp::from_f32))
-                //                 .with_scale(Vec3::broadcast(Fp::from_f32(0.1))),
-                //             ..Figure::new(FigureModelId::Toad)
-                //         },
-                //     )
-                //     .finish();
+                self.entities
+                    .create()
+                    .with(
+                        &mut *self.pos_store,
+                        Pos(Vec3::new(0.0, 0.0, 3.25).map(Fp::from_f32)),
+                    )
+                    .with(
+                        &mut self.figure_store,
+                        Figure {
+                            transform: Transform::identity()
+                                .with_offset(Vec3::new(0.0, 0.0, 3.25).map(Fp::from_f32))
+                                .with_scale(Vec3::broadcast(Fp::from_f32(0.1))),
+                            ..Figure::new(FigureModelId::Coin)
+                        },
+                    )
+                    .finish();
 
                 None
             }
@@ -659,14 +659,9 @@ impl Scene {
     }
 
     pub fn render(&mut self, fb: Fb, config: &Config, metrics: &Metrics) {
-        // TODO: Move into `Figure`
         let mut billboards = ArrayVec::<_, 8>::new();
-        if self.stage_id == StageId::Castle {
-            billboards.push(stage::BillboardEntry {
-                texture: &texture::load(TextureId::Tree),
-                pos: Vec3::new(Fp::from_f32(8.57), Fp::from_f32(15.38), Fp::from_f32(3.61)),
-                next: 0,
-            });
+        for billboard in self.stage.billboards {
+            billboards.push(stage::BillboardEntry { billboard, next: 0 });
         }
 
         stage::render(self, &mut billboards, fb, config, metrics);

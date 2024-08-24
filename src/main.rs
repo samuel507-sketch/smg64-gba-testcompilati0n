@@ -20,6 +20,7 @@
 extern crate alloc;
 
 mod audio;
+mod billboard;
 mod camera;
 mod config;
 mod draw;
@@ -48,12 +49,12 @@ use crate::{
     stage::{StageId, StageState},
     texture::TextureId,
     ui::{Text, Ui, UiElement},
-    util::{in_iwram, index, Align, GlobalState, Metrics},
+    util::{in_iwram, in_rom, index, Align, GlobalState, Metrics},
 };
 use common::{
     math::{recip, recip_clamped, view_clip, Edge, Fp, Plane, Transform, Vertex},
-    AxisElem, Background, FigureModel, FigureTri, ModelPoint, ModelVert, OrderedAxes, Sound, Stage,
-    StageTri, Surface, SurfaceKind, Texture,
+    AxisElem, Background, Billboard, FigureModel, FigureTri, ModelPoint, ModelVert, OrderedAxes,
+    Sound, Stage, StageTri, Surface, SurfaceKind, Texture,
 };
 
 use alloc::{boxed::Box, vec, vec::Vec};

@@ -84,6 +84,7 @@ pub enum SurfaceKind {
     Unsolid = 1 << 2,
     Floor = 1 << 3,
     AnimateUV = 1 << 4,
+    Billboard = 1 << 5,
 }
 
 #[derive(Copy, Clone, Debug, bytemuck::Zeroable, bytemuck::Pod)]
@@ -201,10 +202,21 @@ impl ModelTri for FigureTri {
 
 #[derive(Copy, Clone, Debug, bytemuck::Zeroable, bytemuck::Pod)]
 #[repr(C)]
-// TODO: Make this an enum to allow for non-polygons like billboards?
 pub struct AxisElem {
     pub tri_idx: Idx,
     pub axis_test: i16,
+}
+
+#[derive(Copy, Clone, Debug, bytemuck::Zeroable, bytemuck::Pod)]
+#[repr(C)]
+pub struct Billboard {
+    pub origin: ModelPoint,
+    // Relative to origin point, in view space
+    pub bounds_min: Vec2<i16>,
+    pub bounds_max: Vec2<i16>,
+    pub tex_m0: u16,
+    pub tex_m1: u16,
+    pub color: u16,
 }
 
 #[derive(Copy, Clone, Debug)]
@@ -279,12 +291,13 @@ pub mod stages {
     use super::*;
 
     macro_rules! stage {
-        ($name:ident, $points:expr, $tris:expr, $texs:expr, $grid_tris:expr) => {
+        ($name:ident, $points:expr, $tris:expr, $billboards:expr, $texs:expr, $grid_tris:expr) => {
             #[derive(Copy, Clone, Debug)]
             #[repr(C)]
             pub struct $name {
                 pub points: [ModelPoint; $points],
                 pub tris: [StageTri; $tris],
+                pub billboards: [Billboard; $billboards],
                 pub axes: OrderedAxes<[AxisElem; $tris]>,
                 pub textures: [Texture; $texs],
                 // For each grid cell, a range of triangle IDs
@@ -303,6 +316,7 @@ pub mod stages {
                     Stage {
                         points: &self.points[..],
                         tris: &self.tris[..],
+                        billboards: &self.billboards[..],
                         axes: self.axes.as_slices(),
                         textures: &self.textures[..],
                         grid_tris: &self.grid_tris[..],
@@ -316,20 +330,21 @@ pub mod stages {
         };
     }
 
-    stage!(Castle, 477, 830, 165, 5288);
-    stage!(CastleInterior, 267, 400, 60, 1443);
-    stage!(BobombBattlefield, 461, 840, 128, 7467);
-    stage!(CoolCoolMountain, 617, 1042, 122, 8258);
-    stage!(JollyRogerBay, 377, 762, 123, 6443);
-    stage!(BowserInTheDarkWorld, 616, 1101, 154, 4306);
-    stage!(LarryStage, 209, 278, 44, 1871);
-    stage!(PeachsSlide, 539, 805, 52, 4398);
-    stage!(TallTallMountain, 983, 1708, 146, 8338);
+    stage!(Castle, 497, 830, 5, 168, 5288);
+    stage!(CastleInterior, 267, 400, 0, 60, 1443);
+    stage!(BobombBattlefield, 461, 840, 0, 128, 7467);
+    stage!(CoolCoolMountain, 617, 1042, 0, 122, 8258);
+    stage!(JollyRogerBay, 377, 762, 0, 120, 6443);
+    stage!(BowserInTheDarkWorld, 616, 1101, 0, 154, 4306);
+    stage!(LarryStage, 209, 278, 0, 44, 1871);
+    stage!(PeachsSlide, 539, 805, 0, 52, 4398);
+    stage!(TallTallMountain, 983, 1708, 0, 146, 8338);
 }
 
 pub struct Stage<'a> {
     pub points: &'a [ModelPoint],
     pub tris: &'a [StageTri],
+    pub billboards: &'a [Billboard],
     pub axes: OrderedAxes<&'a [AxisElem]>,
     pub textures: &'a [Texture],
     pub grid_tris: &'a [u16],
@@ -365,9 +380,10 @@ pub mod figures {
             $name:ident,
             points = $points:expr,
             tris = $tris:expr,
+            billboards = $billboards:expr,
             texs = $texs:expr,
             anims = $anims:expr,
-            keyframes = $keyframes:expr
+            keyframes = $keyframes:expr,
             $(,)?
         ) => {
             #[derive(Copy, Clone, Debug)]
@@ -377,6 +393,7 @@ pub mod figures {
                 pub anims: [(u32, u32); $anims],
                 pub keyframes: [(u32, u32); $keyframes],
                 pub tris: [FigureTri; $tris],
+                pub billboards: [Billboard; $billboards],
                 // TODO: Per-axis length so we can cull triangles not facing the axis
                 pub axes: OrderedAxes<[AxisElem; $tris]>,
                 pub textures: [Texture; $texs],
@@ -392,6 +409,7 @@ pub mod figures {
                         keyframes: &self.keyframes[..],
                         anims: &self.anims[..],
                         tris: &self.tris[..],
+                        billboards: &self.billboards[..],
                         axes: self.axes.as_slices(),
                         textures: &self.textures[..],
                     }
@@ -404,6 +422,7 @@ pub mod figures {
         Mario,
         points = 2592,
         tris = 133,
+        billboards = 0,
         texs = 58,
         anims = 22,
         keyframes = 35,
@@ -412,6 +431,7 @@ pub mod figures {
         Larry,
         points = 2916,
         tris = 142,
+        billboards = 0,
         texs = 20,
         anims = 22,
         keyframes = 35,
@@ -420,6 +440,7 @@ pub mod figures {
         Yoshi,
         points = 3420,
         tris = 154,
+        billboards = 0,
         texs = 18,
         anims = 22,
         keyframes = 35,
@@ -428,6 +449,7 @@ pub mod figures {
         Wario,
         points = 2592,
         tris = 133,
+        billboards = 0,
         texs = 64,
         anims = 22,
         keyframes = 35,
@@ -436,6 +458,7 @@ pub mod figures {
         Luigi,
         points = 3024,
         tris = 158,
+        billboards = 0,
         texs = 64,
         anims = 22,
         keyframes = 35,
@@ -444,6 +467,7 @@ pub mod figures {
         Goomba,
         points = 23,
         tris = 24,
+        billboards = 0,
         texs = 10,
         anims = 0,
         keyframes = 0,
@@ -452,6 +476,7 @@ pub mod figures {
         Toad,
         points = 56,
         tris = 68,
+        billboards = 0,
         texs = 18,
         anims = 0,
         keyframes = 0,
@@ -460,6 +485,7 @@ pub mod figures {
         Koopa,
         points = 62,
         tris = 80,
+        billboards = 0,
         texs = 28,
         anims = 0,
         keyframes = 0,
@@ -468,6 +494,7 @@ pub mod figures {
         Door,
         points = 13,
         tris = 18,
+        billboards = 0,
         texs = 12,
         anims = 0,
         keyframes = 0,
@@ -476,7 +503,17 @@ pub mod figures {
         Star,
         points = 12,
         tris = 20,
+        billboards = 0,
         texs = 4,
+        anims = 0,
+        keyframes = 0,
+    );
+    figure!(
+        Coin,
+        points = 4,
+        tris = 0,
+        billboards = 1,
+        texs = 2,
         anims = 0,
         keyframes = 0,
     );
@@ -489,6 +526,7 @@ pub struct FigureModel<'a> {
     // Indexes into `keyframes`
     pub anims: &'a [(u32, u32)],
     pub tris: &'a [FigureTri],
+    pub billboards: &'a [Billboard],
     pub axes: OrderedAxes<&'a [AxisElem]>,
     pub textures: &'a [Texture],
 }

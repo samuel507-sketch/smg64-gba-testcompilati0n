@@ -484,12 +484,7 @@ pub fn animate(scene: &mut Scene, dt: Fp, config: &Config) {
                     } else {
                         -player.ori.x
                     },
-                )
-                .scaled_3d(Vec3::new(
-                    Fp::from_f32(0.065),
-                    Fp::from_f32(0.065),
-                    Fp::from_f32(0.065),
-                )),
+                ),
             offs: **pos,
         };
 

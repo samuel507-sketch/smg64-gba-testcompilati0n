@@ -18,14 +18,15 @@ impl Camera {
         // Scaling factor that places everything nicely within clip space
         let scale = Fp::from_f32(4.0);
 
-        // TODO: Remove f32 ops
-        let mat = vek::row_major::Mat3::<Fp>::identity()
+        let to_view = vek::row_major::Mat3::<Fp>::identity()
             // Handle camera orientation
             .rotated_z(Fp::from_f32(TAU * 0.5) - self.ori.x)
             .rotated_x(self.ori.y)
             .rotated_y(self.ori.z)
             // Account for z = up
-            .rotated_x(Fp::from_f32(TAU * -0.25))
+            .rotated_x(Fp::from_f32(TAU * -0.25));
+
+        let view_to_screen = vek::row_major::Mat3::<Fp>::identity()
             // Translate to clip space
             .scaled_3d(scale)
             // Account for aspect ratio and framebuffer orientation
@@ -34,22 +35,29 @@ impl Camera {
                 -Fp::from_f32(/*Fb::W as f32*/ 120.0 / 80.0 /*Fb::H as f32*/),
                 Fp::one(),
             ));
-        let mat_inv = mat.transposed();
+        let to_screen = view_to_screen * to_view;
 
-        CameraOutput {
-            camera: self,
-            to_screen: Transform {
+        let make_transform = |mat: vek::row_major::Mat3<_>| {
+            let mat_inv = mat.transposed();
+            Transform {
                 mat,
                 // We pre-multiply the offset so that matrix transforms can take full advantage of fused mul-adds
                 offs: -self.pos * mat_inv,
-            },
-            dir: mat_inv * Vec3::unit_z(),
+            }
+        };
+
+        CameraOutput {
+            camera: self,
+            view_to_screen,
+            to_screen: make_transform(to_screen),
+            dir: to_view.transposed() * Vec3::unit_z(),
         }
     }
 }
 
 pub struct CameraOutput<'a> {
     pub camera: &'a Camera,
+    pub view_to_screen: vek::row_major::Mat3<Fp>,
     pub to_screen: Transform,
     pub dir: Vec3<Fp>,
 }

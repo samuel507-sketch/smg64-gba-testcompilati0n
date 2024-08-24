@@ -3,7 +3,7 @@
 extern crate std;
 
 use common::{
-    figures::{Door, Goomba, Koopa, Larry, Luigi, Mario, Star, Toad, Wario, Yoshi},
+    figures::{Coin, Door, Goomba, Koopa, Larry, Luigi, Mario, Star, Toad, Wario, Yoshi},
     math::Fp,
     sounds::{
         BobBg, CastleBg, DddBg, JoshDum, JoshHahn, JoshHippo, JoshHuh, KrBg, LarryHahaa,
@@ -15,17 +15,55 @@ use common::{
         BobombBattlefield, BowserInTheDarkWorld, Castle, CastleInterior, CoolCoolMountain,
         JollyRogerBay, LarryStage, PeachsSlide, TallTallMountain,
     },
-    AxisElem, Background, ColorConstants, FigureTri, ModelPoint, ModelTri, ModelVert, OrderedAxes,
-    Stage, StageTri, Surface, SurfaceKind, Texture,
+    AxisElem, Background, Billboard, ColorConstants, FigureTri, ModelPoint, ModelTri, ModelVert,
+    OrderedAxes, Stage, StageTri, Surface, SurfaceKind, Texture,
 };
 
 use gba::video::Color;
 use std::{collections::HashMap, fs, io};
 use vek::*;
 
+fn parse_mat_attr(
+    mat: &str,
+) -> (
+    Surface,
+    Option<Vec2<f32>>, // uv_anim
+) {
+    let mut uv_anim = None;
+    let surface = Surface(if let Some((_, attr)) = mat.rsplit_once(':') {
+        attr.split(',').fold(0, |a, attr| {
+            let mut parts = attr.split('=').map(str::trim);
+            a | match (parts.next(), parts.next()) {
+                (Some("slide"), None) => SurfaceKind::Slide as u16,
+                (Some("slippery"), None) => SurfaceKind::Slippery as u16,
+                (Some("unsolid"), None) => SurfaceKind::Unsolid as u16,
+                (Some("floor"), None) => SurfaceKind::Floor as u16,
+                (Some("billboard"), None) => SurfaceKind::Billboard as u16,
+                (Some("animate_u"), Some(n)) => {
+                    uv_anim.get_or_insert(Vec2::zero()).x = n.parse().unwrap();
+                    SurfaceKind::AnimateUV as u16
+                }
+                (Some("animate_v"), Some(n)) => {
+                    uv_anim.get_or_insert(Vec2::zero()).y = n.parse().unwrap();
+                    SurfaceKind::AnimateUV as u16
+                }
+                attr => {
+                    eprintln!("---- WARNING ---- Unrecognised surface attribute {attr:?}");
+                    0
+                }
+            }
+        })
+    } else {
+        0
+    });
+
+    (surface, uv_anim)
+}
+
 struct ModelData<Tri> {
     points: Vec<ModelPoint>,
     tris: Vec<Tri>,
+    billboards: Vec<Billboard>,
     textures: Vec<Texture>,
     axes: OrderedAxes<Vec<AxisElem>>,
 }
@@ -58,8 +96,135 @@ impl<Tri: ModelTri> ModelData<Tri> {
         let mut texture_map = HashMap::new();
         let mut material_map = HashMap::new();
 
+        let mut gen_texture = |mat, intensity: f32| {
+            const INTENSITY_LEVELS: u32 = 6;
+            let intensity_disc =
+                (intensity * INTENSITY_LEVELS as f32 / shading.max(0.01)).round() as u32;
+
+            material_map
+                .entry(mat)
+                .or_insert_with(|| {
+                    let mat_line = format!("newmtl {mat}");
+                    let texture = mtl
+                        .lines()
+                        .skip_while(|l| !l.contains(&mat_line))
+                        .filter_map(|l| l.strip_prefix("map_Kd ").or(l.strip_prefix("map_d ")))
+                        .next()?
+                        .replace("\\", "/");
+                    let texture = texture.trim_start_matches("/");
+                    Some(format!("{}/{texture}", asset_dir))
+                })
+                .clone()
+                .and_then(|fname| {
+                    *texture_map
+                        .entry((fname.clone(), intensity_disc))
+                        .or_insert_with(|| {
+                            // println!("Attempting to open {fname:?}...");
+                            let img = images.entry(fname.clone()).or_insert_with(|| {
+                                println!("cargo::rerun-if-changed={fname}");
+                                image::load(
+                                    io::BufReader::new(fs::File::open(&fname).unwrap()),
+                                    image::ImageFormat::Png,
+                                )
+                                .unwrap()
+                                .into_rgba8()
+                            });
+
+                            let mut tex_transparent = false;
+
+                            let mut make_mipmap = |mip: isize, underwater: bool| {
+                                let mut texels = [0; 32 * 32];
+                                for j in 0..32 {
+                                    for i in 0..32 {
+                                        let px_at = |x, y| {
+                                            img.get_pixel(
+                                                ((x as f32 / 32.0).rem_euclid(1.0)
+                                                    * img.width() as f32)
+                                                    as u32,
+                                                ((y as f32 / 32.0).rem_euclid(1.0)
+                                                    * img.height() as f32)
+                                                    as u32,
+                                            )
+                                            .0
+                                        };
+
+                                        let mut col = Vec3::<f32>::zero();
+                                        let mut samples = 0;
+                                        for l in -mip..mip + 1 {
+                                            for k in -mip..mip + 1 {
+                                                // TODO: Take transparency into account here!
+                                                let px = px_at(i as isize + k, j as isize + l);
+                                                if px[3] >= 128 {
+                                                    col += Vec4::<u8>::from(px).xyz().as_();
+                                                    samples += 1;
+                                                }
+                                            }
+                                        }
+                                        col = col / samples as f32 * intensity;
+                                        let col = if underwater {
+                                            Lerp::lerp(col, Vec3::new(0.0, 0.2, 1.0) * 256.0, 0.5)
+                                        } else {
+                                            col
+                                        };
+                                        let transparent = px_at(i as isize, j as isize)[3] < 128;
+                                        // Texture gets flipped vertically
+                                        texels[(31 - j) * 32 + i] = if transparent {
+                                            tex_transparent = true;
+                                            0
+                                        } else {
+                                            closest_palette_idx(palette, col)
+                                        };
+                                    }
+                                }
+
+                                let texture_id = textures.len();
+                                textures.push(Texture { texels });
+                                texture_id
+                            };
+
+                            let texture_m0_id = make_mipmap(0, false);
+                            let texture_m1_id = make_mipmap(1, false);
+                            let texture_water_id = if supports_underwater {
+                                make_mipmap(2, true)
+                            } else {
+                                texture_m0_id
+                            };
+
+                            let (n, total) =
+                                img.pixels().fold((0, Vec3::zero()), |(n, total), px| {
+                                    (n + 1, total + Vec4::<u8>::from(px.0).xyz().as_())
+                                });
+                            let avg_color = total / n as f32;
+
+                            // Find the most common colour
+                            let mut palette_count = [0; 256];
+                            // Don't include transparents
+                            for texel in textures[texture_m0_id].texels {
+                                palette_count[texel as usize] += 1;
+                            }
+                            let flat_color = palette_count
+                                .iter()
+                                .enumerate()
+                                .skip(1)
+                                .max_by_key(|(_, count)| *count)
+                                .unwrap()
+                                .0;
+
+                            Some((
+                                texture_m0_id,
+                                texture_m1_id,
+                                texture_water_id,
+                                avg_color,
+                                tex_transparent,
+                                flat_color as u16,
+                            ))
+                        })
+                })
+        };
+
         let mut points = Vec::new();
         let mut tris = Vec::new();
+        let mut billboards = Vec::new();
 
         for pos in model.positions() {
             let p = Vec3::<f32>::from(*pos).map(|e| (e * 1000.0) as i16);
@@ -70,247 +235,114 @@ impl<Tri: ModelTri> ModelData<Tri> {
         }
 
         for (_, obj) in model.objects() {
-            for tri in obj.triangles() {
-                let pos = |i: usize| points[tri.vertices()[i].position_index()].pos;
+            for poly in obj.polygons() {
+                let mat = poly.material().map_or("", |m| m.name());
 
-                let tri_idx = tris.len() as u16;
+                // Parse surface properties
+                let (surface, uv_anim) = parse_mat_attr(mat);
+                let uv_anim = uv_anim.unwrap_or_else(Vec2::zero);
 
-                let a = points[tri.vertices()[0].position_index()]
-                    .pos
-                    .map(|e| e as f32);
-                let b = points[tri.vertices()[1].position_index()]
-                    .pos
-                    .map(|e| e as f32);
-                let c = points[tri.vertices()[2].position_index()]
-                    .pos
-                    .map(|e| e as f32);
+                let get_pos =
+                    |i: usize| points[poly.vertices().nth(i).unwrap().position_index()].pos;
 
-                let norm = (a - b).cross(c - b).normalized();
-                let intensity =
-                    Lerp::lerp(1.0, 0.5 + norm.dot(-sun_dir) * 0.5 + shading_base, shading);
-                const INTENSITY_LEVELS: u32 = 6;
-                let intensity_disc =
-                    (intensity * INTENSITY_LEVELS as f32 / shading.max(0.01)).round() as u32;
+                // Special case: billboards
+                if surface.is(SurfaceKind::Billboard) {
+                    let tex = gen_texture(mat, 1.0);
+                    let tex_m0 = tex.map_or(0, |e| e.0) as u16;
+                    let tex_m1 = tex.map_or(0, |e| e.1) as u16;
+                    let color = tex.map_or(0, |t| t.5);
 
-                let mat = tri.material().map_or("", |m| m.name());
-
-                let mut uv_anim = Vec2::<f32>::zero();
-                let surface = Surface(if IS_KEYFRAME {
-                    0
-                } else if let Some((_, attr)) = mat.rsplit_once(':') {
-                    attr.split(',').fold(0, |a, attr| {
-                        let mut parts = attr.split('=').map(str::trim);
-                        a | match (parts.next(), parts.next()) {
-                            (Some("slide"), None) => SurfaceKind::Slide as u16,
-                            (Some("slippery"), None) => SurfaceKind::Slippery as u16,
-                            (Some("unsolid"), None) => SurfaceKind::Unsolid as u16,
-                            (Some("floor"), None) => SurfaceKind::Floor as u16,
-                            (Some("animate_u"), Some(n)) => {
-                                uv_anim.x = n.parse().unwrap();
-                                SurfaceKind::AnimateUV as u16
-                            }
-                            (Some("animate_v"), Some(n)) => {
-                                uv_anim.y = n.parse().unwrap();
-                                SurfaceKind::AnimateUV as u16
-                            }
-                            attr => {
-                                eprintln!(
-                                    "---- WARNING ---- Unrecognised surface attribute {attr:?}"
-                                );
-                                0
-                            }
-                        }
-                    })
-                } else {
-                    0
-                });
-
-                // Fetch texture
-                let tex = if IS_KEYFRAME {
-                    None
-                } else {
-                    material_map
-                        .entry(mat)
-                        .or_insert_with(|| {
-                            let mat_line = format!("newmtl {mat}");
-                            let texture = mtl
-                                .lines()
-                                .skip_while(|l| !l.contains(&mat_line))
-                                .filter_map(|l| {
-                                    l.strip_prefix("map_Kd ").or(l.strip_prefix("map_d "))
-                                })
-                                .next()?
-                                .replace("\\", "/");
-                            let texture = texture.trim_start_matches("/");
-                            Some(format!("{}/{texture}", asset_dir))
-                        })
+                    let points_iter = poly
+                        .vertices()
+                        .map(|v| points[v.position_index()].pos_fixed().map(|e| e.to_f32()));
+                    // Find average of points to calculate centre of billboard
+                    // TODO: More ways to customise this
+                    let origin: Vec3<f32> =
+                        points_iter.clone().sum::<Vec3<f32>>() / poly.vertices().len() as f32;
+                    let min = points_iter
                         .clone()
-                        .and_then(|fname| {
-                            *texture_map
-                                .entry((fname.clone(), intensity_disc))
-                                .or_insert_with(|| {
-                                    // println!("Attempting to open {fname:?}...");
-                                    let img = images.entry(fname.clone()).or_insert_with(|| {
-                                        println!("cargo::rerun-if-changed={fname}");
-                                        image::load(
-                                            io::BufReader::new(fs::File::open(&fname).unwrap()),
-                                            image::ImageFormat::Png,
-                                        )
-                                        .unwrap()
-                                        .into_rgba8()
-                                    });
+                        .fold(origin, |min, p| Vec3::partial_min(min, p));
+                    let max = points_iter
+                        .clone()
+                        .fold(origin, |max, p| Vec3::partial_max(max, p));
+                    billboards.push(Billboard {
+                        origin: ModelPoint::from_fixed(origin.map(Fp::from_f32)),
+                        bounds_min: Vec2::new(min.x - origin.x, min.z - origin.z)
+                            .map(|e| Fp::<8>::from_f32(e).to_raw() as i16),
+                        bounds_max: Vec2::new(max.x - origin.x, max.z - origin.z)
+                            .map(|e| Fp::<8>::from_f32(e).to_raw() as i16),
+                        tex_m0,
+                        tex_m1,
+                        color,
+                    });
+                } else {
+                    for tri in poly.triangles() {
+                        let tri_idx = tris.len() as u16;
 
-                                    let mut tex_transparent = false;
+                        let a = get_pos(0).map(|e| e as f32);
+                        let b = get_pos(1).map(|e| e as f32);
+                        let c = get_pos(2).map(|e| e as f32);
 
-                                    let mut make_mipmap = |mip: isize, underwater: bool| {
-                                        let mut texels = [0; 32 * 32];
-                                        for j in 0..32 {
-                                            for i in 0..32 {
-                                                let px_at = |x, y| {
-                                                    img.get_pixel(
-                                                        ((x as f32 / 32.0).rem_euclid(1.0)
-                                                            * img.width() as f32)
-                                                            as u32,
-                                                        ((y as f32 / 32.0).rem_euclid(1.0)
-                                                            * img.height() as f32)
-                                                            as u32,
-                                                    )
-                                                    .0
-                                                };
+                        let norm = (a - b).cross(c - b).normalized();
+                        let intensity =
+                            Lerp::lerp(1.0, 0.5 + norm.dot(-sun_dir) * 0.5 + shading_base, shading);
 
-                                                let mut col = Vec3::<f32>::zero();
-                                                let mut samples = 0;
-                                                for l in -mip..mip + 1 {
-                                                    for k in -mip..mip + 1 {
-                                                        // TODO: Take transparency into account here!
-                                                        let px =
-                                                            px_at(i as isize + k, j as isize + l);
-                                                        if px[3] >= 128 {
-                                                            col += Vec4::<u8>::from(px).xyz().as_();
-                                                            samples += 1;
-                                                        }
-                                                    }
-                                                }
-                                                col = col / samples as f32 * intensity;
-                                                let col = if underwater {
-                                                    Lerp::lerp(
-                                                        col,
-                                                        Vec3::new(0.0, 0.2, 1.0) * 256.0,
-                                                        0.5,
-                                                    )
-                                                } else {
-                                                    col
-                                                };
-                                                let transparent =
-                                                    px_at(i as isize, j as isize)[3] < 128;
-                                                // Texture gets flipped vertically
-                                                texels[(31 - j) * 32 + i] = if transparent {
-                                                    tex_transparent = true;
-                                                    0
-                                                } else {
-                                                    closest_palette_idx(palette, col)
-                                                };
-                                            }
-                                        }
+                        // Fetch texture
+                        let tex = if IS_KEYFRAME {
+                            None
+                        } else {
+                            gen_texture(mat, intensity)
+                        };
 
-                                        let texture_id = textures.len();
-                                        textures.push(Texture { texels });
-                                        texture_id
-                                    };
+                        let obj_color = if let Some((_, _, _, avg_color, _, _)) = tex {
+                            avg_color
+                        } else {
+                            Vec3::broadcast(255.0)
+                        };
 
-                                    let texture_m0_id = make_mipmap(0, false);
-                                    let texture_m1_id = make_mipmap(1, false);
-                                    let texture_water_id = if supports_underwater {
-                                        make_mipmap(2, true)
-                                    } else {
-                                        texture_m0_id
-                                    };
+                        let vert = |i: usize| ModelVert {
+                            point: tri.vertices()[i].position_index() as u16,
+                            uv: Vec2::new(
+                                (tri.vertices()[i].uv().unwrap_or_default()[0] * 256.0) as i16,
+                                (tri.vertices()[i].uv().unwrap_or_default()[1] * 256.0) as i16,
+                            ),
+                        };
 
-                                    let (n, total) =
-                                        img.pixels().fold((0, Vec3::zero()), |(n, total), px| {
-                                            (n + 1, total + Vec4::<u8>::from(px.0).xyz().as_())
-                                        });
-                                    let avg_color = total / n as f32;
+                        let (a, b, c) = (vert(0), vert(1), vert(2));
+                        let min = Vec3::new(
+                            get_pos(0).x.min(get_pos(1).x).min(get_pos(2).x),
+                            get_pos(0).y.min(get_pos(1).y).min(get_pos(2).y),
+                            get_pos(0).z.min(get_pos(1).z).min(get_pos(2).z),
+                        );
+                        let max = Vec3::new(
+                            get_pos(0).x.max(get_pos(1).x).max(get_pos(2).x),
+                            get_pos(0).y.max(get_pos(1).y).max(get_pos(2).y),
+                            get_pos(0).z.max(get_pos(1).z).max(get_pos(2).z),
+                        );
+                        let norm = norm.map(|e| (e * 256.0) as i16);
+                        let tex_m0 = tex.map_or(0, |e| e.0) as u16;
+                        let tex_m1 = tex.map_or(0, |e| e.1) as u16;
+                        let tex_water = tex.map_or(0, |e| e.2) as u16;
+                        let flat_color = tex.map_or(0, |t| t.5);
+                        let color = if tex.map_or(false, |e| e.4) {
+                            flat_color | 0x8000
+                        } else {
+                            flat_color
+                        };
+                        let uv_anim = uv_anim.map(|e| (e * 256.0) as i16);
+                        tris.push(Tri::new(
+                            a, b, c, norm, min, max, tex_m0, tex_m1, tex_water, color, surface,
+                            uv_anim,
+                        ));
 
-                                    Some((
-                                        texture_m0_id,
-                                        texture_m1_id,
-                                        texture_water_id,
-                                        avg_color,
-                                        tex_transparent,
-                                    ))
-                                })
-                        })
-                };
-
-                // Find the most common colour
-                let flat_color = if IS_KEYFRAME {
-                    0
-                } else if let Some(tex) = tex.map(|t| t.0) {
-                    let mut palette_count = [0; 256];
-                    // Don't include transparents
-                    for texel in textures[tex].texels {
-                        palette_count[texel as usize] += 1;
+                        // If the triangle is transparent, duplicate it but reversed so it's visible from both sides
+                        if tex.map_or(false, |e| e.4) {
+                            tris.push(Tri::new(
+                                a, c, b, -norm, min, max, tex_m0, tex_m1, tex_water, color,
+                                surface, uv_anim,
+                            ));
+                        }
                     }
-                    palette_count
-                        .iter()
-                        .enumerate()
-                        .skip(1)
-                        .max_by_key(|(_, count)| *count)
-                        .unwrap()
-                        .0
-                } else {
-                    0
-                };
-
-                let obj_color = if let Some((_, _, _, avg_color, _)) = tex {
-                    avg_color
-                } else {
-                    Vec3::broadcast(255.0)
-                };
-
-                let vert = |i: usize| ModelVert {
-                    point: tri.vertices()[i].position_index() as u16,
-                    uv: Vec2::new(
-                        (tri.vertices()[i].uv().unwrap_or_default()[0] * 256.0) as i16,
-                        (tri.vertices()[i].uv().unwrap_or_default()[1] * 256.0) as i16,
-                    ),
-                };
-
-                // let palette_idx = closest_palette_idx(palette, obj_color * intensity);
-                let palette_idx = flat_color;
-
-                let (a, b, c) = (vert(0), vert(1), vert(2));
-                let color = if tex.map_or(false, |e| e.4) {
-                    palette_idx as u16 | 0x8000
-                } else {
-                    palette_idx as u16
-                };
-                let min = Vec3::new(
-                    pos(0).x.min(pos(1).x).min(pos(2).x),
-                    pos(0).y.min(pos(1).y).min(pos(2).y),
-                    pos(0).z.min(pos(1).z).min(pos(2).z),
-                );
-                let max = Vec3::new(
-                    pos(0).x.max(pos(1).x).max(pos(2).x),
-                    pos(0).y.max(pos(1).y).max(pos(2).y),
-                    pos(0).z.max(pos(1).z).max(pos(2).z),
-                );
-                let norm = norm.map(|e| (e * 256.0) as i16);
-                let tex_m0 = tex.map_or(0, |e| e.0) as u16;
-                let tex_m1 = tex.map_or(0, |e| e.1) as u16;
-                let tex_water = tex.map_or(0, |e| e.2) as u16;
-                let uv_anim = uv_anim.map(|e| (e * 256.0) as i16);
-                tris.push(Tri::new(
-                    a, b, c, norm, min, max, tex_m0, tex_m1, tex_water, color, surface, uv_anim,
-                ));
-
-                // If the triangle is transparent, duplicate it but reversed so it's visible from both sides
-                if tex.map_or(false, |e| e.4) {
-                    tris.push(Tri::new(
-                        a, c, b, -norm, min, max, tex_m0, tex_m1, tex_water, color, surface,
-                        uv_anim,
-                    ));
                 }
             }
         }
@@ -325,49 +357,49 @@ impl<Tri: ModelTri> ModelData<Tri> {
         if !IS_KEYFRAME {
             for (tri_idx, tri) in tris.iter().enumerate() {
                 let tri_idx = tri_idx as u16;
-                let pos = |v: &ModelVert| points[v.point as usize].pos;
+                let get_pos = |v: &ModelVert| points[v.point as usize].pos;
 
                 axis_pos_x.push(AxisElem {
                     tri_idx,
-                    axis_test: pos(&tri.verts()[0])
+                    axis_test: get_pos(&tri.verts()[0])
                         .x
-                        .max(pos(&tri.verts()[1]).x)
-                        .max(pos(&tri.verts()[2]).x),
+                        .max(get_pos(&tri.verts()[1]).x)
+                        .max(get_pos(&tri.verts()[2]).x),
                 });
                 axis_neg_x.push(AxisElem {
                     tri_idx,
-                    axis_test: -pos(&tri.verts()[0])
+                    axis_test: -get_pos(&tri.verts()[0])
                         .x
-                        .min(pos(&tri.verts()[1]).x)
-                        .min(pos(&tri.verts()[2]).x),
+                        .min(get_pos(&tri.verts()[1]).x)
+                        .min(get_pos(&tri.verts()[2]).x),
                 });
                 axis_pos_y.push(AxisElem {
                     tri_idx,
-                    axis_test: pos(&tri.verts()[0])
+                    axis_test: get_pos(&tri.verts()[0])
                         .y
-                        .max(pos(&tri.verts()[1]).y)
-                        .max(pos(&tri.verts()[2]).y),
+                        .max(get_pos(&tri.verts()[1]).y)
+                        .max(get_pos(&tri.verts()[2]).y),
                 });
                 axis_neg_y.push(AxisElem {
                     tri_idx,
-                    axis_test: -pos(&tri.verts()[0])
+                    axis_test: -get_pos(&tri.verts()[0])
                         .y
-                        .min(pos(&tri.verts()[1]).y)
-                        .min(pos(&tri.verts()[2]).y),
+                        .min(get_pos(&tri.verts()[1]).y)
+                        .min(get_pos(&tri.verts()[2]).y),
                 });
                 axis_pos_z.push(AxisElem {
                     tri_idx,
-                    axis_test: pos(&tri.verts()[0])
+                    axis_test: get_pos(&tri.verts()[0])
                         .z
-                        .max(pos(&tri.verts()[1]).z)
-                        .max(pos(&tri.verts()[2]).z),
+                        .max(get_pos(&tri.verts()[1]).z)
+                        .max(get_pos(&tri.verts()[2]).z),
                 });
                 axis_neg_z.push(AxisElem {
                     tri_idx,
-                    axis_test: -pos(&tri.verts()[0])
+                    axis_test: -get_pos(&tri.verts()[0])
                         .z
-                        .min(pos(&tri.verts()[1]).z)
-                        .min(pos(&tri.verts()[2]).z),
+                        .min(get_pos(&tri.verts()[1]).z)
+                        .min(get_pos(&tri.verts()[2]).z),
                 });
             }
 
@@ -393,6 +425,7 @@ impl<Tri: ModelTri> ModelData<Tri> {
         ModelData {
             points,
             tris,
+            billboards,
             textures,
             axes: OrderedAxes {
                 pos_x: axis_pos_x,
@@ -469,16 +502,17 @@ impl ModelData<StageTri> {
                         continue;
                     }
 
-                    let vert_pos = |v: ModelVert| self.points[v.point as usize].pos_fixed().xy();
+                    let get_vert_pos =
+                        |v: ModelVert| self.points[v.point as usize].pos_fixed().xy();
                     let in_cell = grid_cell.collides_with_aabr(Aabr {
                         min: Vec2::<Fp>::min(
-                            Vec2::min(vert_pos(tri.verts()[0]), vert_pos(tri.verts()[1])),
-                            vert_pos(tri.verts()[2]),
+                            Vec2::min(get_vert_pos(tri.verts()[0]), get_vert_pos(tri.verts()[1])),
+                            get_vert_pos(tri.verts()[2]),
                         )
                         .map(|e| e.to_f32() - border),
                         max: Vec2::<Fp>::max(
-                            Vec2::max(vert_pos(tri.verts()[0]), vert_pos(tri.verts()[1])),
-                            vert_pos(tri.verts()[2]),
+                            Vec2::max(get_vert_pos(tri.verts()[0]), get_vert_pos(tri.verts()[1])),
+                            get_vert_pos(tri.verts()[2]),
                         )
                         .map(|e| e.to_f32() + border),
                     });
@@ -890,6 +924,13 @@ fn main() {
                                 stringify!($ty)
                             )
                         })?,
+                        billboards: *<&[_; _]>::try_from(&model.billboards[..]).map_err(|err| {
+                            println!(
+                                "---- ERROR ---- {} is the wrong length for {}.billboards: {err}",
+                                model.billboards.len(),
+                                stringify!($ty)
+                            )
+                        })?,
                         axes: model.axes_to_arrays()?,
                         textures: *<&[_; _]>::try_from(&model.textures[..]).map_err(|err| {
                             println!(
@@ -933,7 +974,7 @@ fn main() {
             $mtl_fname:literal,
             $ty:ident,
             ($shading_base:expr, $shading:expr),
-            [$([$($anim_model:literal),* $(,)?]),* $(,)?]
+            [$([$($anim_model:literal),* $(,)?]),* $(,)?],
             $(,)?
         ) => {
             (#[inline(never)] || {
@@ -957,7 +998,7 @@ fn main() {
                     anims.push((anim_start, anim_end));
                 })*
 
-                let model = || -> Result<_, ()> {
+                let mut model = || -> Result<_, ()> {
                     Ok($ty {
                         points: *<&[_; _]>::try_from(&model.points[..])
                             .map_err(|err| println!("---- ERROR ---- {} is the wrong length for {}.points: {err}", model.points.len(), stringify!($ty)))?,
@@ -967,6 +1008,8 @@ fn main() {
                             .map_err(|err| println!("---- ERROR ---- {} is the wrong length for {}.anims: {err}", anims.len(), stringify!($ty)))?,
                         tris: *<&[_; _]>::try_from(&model.tris[..])
                             .map_err(|err| println!("---- ERROR ---- {} is the wrong length for {}.tris: {err}", model.tris.len(), stringify!($ty)))?,
+                        billboards: *<&[_; _]>::try_from(&model.billboards[..])
+                            .map_err(|err| println!("---- ERROR ---- {} is the wrong length for {}.billboards: {err}", model.billboards.len(), stringify!($ty)))?,
                         axes: model.axes_to_arrays()?,
                         textures: *<&[_; _]>::try_from(&model.textures[..])
                             .map_err(|err| println!("---- ERROR ---- {} is the wrong length for {}.textures: {err}", model.textures.len(), stringify!($ty)))?,
@@ -1239,6 +1282,15 @@ fn main() {
         "star.obj",
         "star.mtl",
         Star,
+        (0.0, 0.0),
+        [],
+    );
+    process_figure!(
+        "coin.data",
+        "data/coin",
+        "coin.obj",
+        "coin.mtl",
+        Coin,
         (0.0, 0.0),
         [],
     );
