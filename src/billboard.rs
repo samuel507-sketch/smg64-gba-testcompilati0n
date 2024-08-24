@@ -32,11 +32,13 @@ pub fn draw(
     let v00 = Fb::project_point(pos + max, config);
     let v11 = Fb::project_point(pos + min, config);
 
-    if (v11 - v00).map(|e| e <= 0).reduce_or() {
+    // Don't draw the billboard if it is not well-formed
+    if !(v11 - v00).map(|e| (1..1024).contains(&e)).reduce_and() {
         return;
     }
 
-    let delta: Vec2<Fp> = Vec2::broadcast(tsz).map2(v11 - v00, |e, d| e / d);
+    let delta: Vec2<Fp> =
+        Vec2::broadcast(tsz).map2(v11 - v00, |e, d| e * unsafe { recip::<64, 1024>(d) } / 64);
 
     let min: Vec2<i32> = Vec2::max(v00, Vec2::zero());
     let max: Vec2<i32> = Vec2::min(v11, Vec2::new(Fb::W as i32, config.screen_height as i32));

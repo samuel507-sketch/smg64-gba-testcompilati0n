@@ -572,8 +572,8 @@ impl Fb {
         // The shifts give us extra precision
         let stretch = unsafe {
             Vec2::new(
-                recip::<{ Self::HALF_W << 8 }, 2048>(p.z.shl(3).int()),
-                recip::<{ 8 << 8 }, 2048>(p.z.shl(3).int()) * (half_h / 8),
+                recip::<{ Self::HALF_W << 4 }, 2048>(p.z.shl(3).int()),
+                recip::<{ 8 << 4 }, 2048>(p.z.shl(3).int()) * (half_h / 8),
             )
         };
 
@@ -583,7 +583,7 @@ impl Fb {
         );
 
         (p.xy() * stretch)
-            .map(|e| e.shr(5))
+            .map(|e| e.shr(1))
             .map2(offset, |e, offset| (e + offset).int())
     }
 
