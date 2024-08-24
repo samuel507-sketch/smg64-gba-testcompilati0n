@@ -102,34 +102,18 @@ impl<'a, const ALPHA: bool, const DOUBLE: bool, const FLAT: bool> Filler
         half_uv_idx_bytes: u32,
         px: *mut u16,
     ) {
-        #[inline]
-        unsafe fn load_offset(base: *const u8, mut val: u32) -> u32 {
-            #[cfg(target(arch = "arm"))]
-            {
-                core::arch::asm!(
-                    "ldrb {val}, [{base}, {val}]",
-                    base = in(reg) base,
-                    val = inlateout(reg) val,
-                    options(pure, nostack, readonly, preserves_flags),
-                );
-            }
-            #[cfg(not(target(arch = "arm")))]
-            {
-                val = base.byte_add(offset).read() as u32;
-            }
-            val
-        }
-
         // TODO: This is stupid, find another way to stop the compiler screwing codegen
-        let tx0 = core::mem::transmute::<_, u32>(load_offset(*tex, uv_idx_bytes as u32)) as u8;
+        let tx0 =
+            core::mem::transmute::<_, u32>(util::load_offset(*tex, uv_idx_bytes as u32)) as u8;
 
         if tx0 > 0 || !ALPHA {
             if FLAT {
                 px.cast::<u8>().write(*color);
             } else if DOUBLE {
-                let mut tx1 =
-                    core::mem::transmute::<_, u32>(load_offset(*tex, half_uv_idx_bytes as u32))
-                        as u8;
+                let mut tx1 = core::mem::transmute::<_, u32>(util::load_offset(
+                    *tex,
+                    half_uv_idx_bytes as u32,
+                )) as u8;
 
                 // Edge case: when the second texel is transparent, just reuse the first texel
                 if tx1 == 0 && ALPHA {

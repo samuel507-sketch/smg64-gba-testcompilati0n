@@ -42,25 +42,35 @@ pub fn draw(
 
     let min: Vec2<i32> = Vec2::max(v00, Vec2::zero());
     let max: Vec2<i32> = Vec2::min(v11, Vec2::new(Fb::W as i32, config.screen_height as i32));
+    let sz = max - min;
 
-    let texels = unsafe { textures.get_entry(billboard.tex_m0 as usize) };
+    // TODO: Too much magic here
+    in_iwram(|| unsafe {
+        let texels = textures.get_entry(billboard.tex_m0 as usize);
 
-    in_iwram(|| {
+        let tx = delta.x * Fp::from_i32((min - v00).x);
         let mut ty = tsz - delta.y * Fp::from_i32((min - v00).y);
-        for y in min.y..max.y {
+
+        let mut px_ptr = fb.ptr_at(min.x as usize, min.y as usize);
+        let area_end = px_ptr.add(Fb::W * sz.y as usize);
+        while px_ptr < area_end {
             ty -= delta.y;
-            let mut tx = delta.x * Fp::from_i32((min - v00).x);
-            for x in min.x..max.x {
-                unsafe {
-                    let texel = texels
-                        .add((ty.int() * tsz.int() + tx.int()) as usize)
-                        .read();
+            {
+                let mut tx = tx;
+                let mut px_ptr = px_ptr;
+                let tx_ptr = texels.add((ty.int() * tsz.int()) as usize);
+                let row_end = px_ptr.add(sz.x as usize);
+                while px_ptr < row_end {
+                    let texel = util::load_offset(tx_ptr, tx.int() as u32) as u8;
                     if texel != 0 {
-                        fb.ptr_at(x as usize, y as usize).cast::<u8>().write(texel);
+                        px_ptr.cast::<u8>().write(texel);
                     }
+
+                    px_ptr = px_ptr.add(1);
+                    tx += delta.x;
                 }
-                tx += delta.x;
             }
+            px_ptr = px_ptr.add(Fb::W);
         }
     })
 }

@@ -54,7 +54,7 @@ members = ["common"]
 [workspace.dependencies]
 common = { package = "sm64-gba-common", path = "common" }
 bytemuck = "1.15.0"
-derive_more = "0.99.17"
+derive_more = "0.99.18"
 gba = { git = "https://github.com/rust-console/gba.git", default-features = false, features = ["track_caller"] }
 # gba = "0.11.5"
 micromath = "2.1.0"

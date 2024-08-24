@@ -235,6 +235,24 @@ impl<T> GlobalState<T> {
     }
 }
 
+#[inline]
+pub unsafe fn load_offset(base: *const u8, mut val: u32) -> u32 {
+    #[cfg(target(arch = "arm"))]
+    {
+        core::arch::asm!(
+            "ldrb {val}, [{base}, {val}]",
+            base = in(reg) base,
+            val = inlateout(reg) val,
+            options(pure, nostack, readonly, preserves_flags),
+        );
+    }
+    #[cfg(not(target(arch = "arm")))]
+    {
+        val = base.byte_add(offset).read() as u32;
+    }
+    val
+}
+
 // Really, this function should be `unsafe` but it's too annoying
 #[inline(always)]
 #[track_caller]
