@@ -163,22 +163,22 @@ impl Scene {
                     .with(&mut *self.pos_store, Pos(pos))
                     .with(&mut self.figure_store, Figure::new(FigureModelId::Door))
                     .finish();
-                self.entities
-                    .create()
-                    .with(
-                        &mut *self.pos_store,
-                        Pos(Vec3::new(0.0, 0.0, 3.25).map(Fp::from_f32)),
-                    )
-                    .with(
-                        &mut self.figure_store,
-                        Figure {
-                            transform: Transform::identity()
-                                .with_offset(Vec3::new(0.0, 0.0, 3.25).map(Fp::from_f32))
-                                .with_scale(Vec3::broadcast(Fp::from_f32(0.1))),
-                            ..Figure::new(FigureModelId::Coin)
-                        },
-                    )
-                    .finish();
+                // self.entities
+                //     .create()
+                //     .with(
+                //         &mut *self.pos_store,
+                //         Pos(Vec3::new(0.0, 0.0, 3.25).map(Fp::from_f32)),
+                //     )
+                //     .with(
+                //         &mut self.figure_store,
+                //         Figure {
+                //             transform: Transform::identity()
+                //                 .with_offset(Vec3::new(0.0, 0.0, 3.25).map(Fp::from_f32))
+                //                 .with_scale(Vec3::broadcast(Fp::from_f32(0.1))),
+                //             ..Figure::new(FigureModelId::Coin)
+                //         },
+                //     )
+                //     .finish();
 
                 None
             }
@@ -726,6 +726,8 @@ pub struct Figure {
     // Used for bin sorting
     pub next: Option<Id<Figure>>,
 
+    // Hack for small figure models
+    pub rescale: Fp,
     pub transform: Transform,
     pub model_id: FigureModelId,
     pub shadow: Option<Vec3<Fp>>,
@@ -736,6 +738,7 @@ impl Figure {
     pub fn new(model_id: FigureModelId) -> Self {
         Self {
             next: None,
+            rescale: Fp::one(),
             transform: Transform::identity(),
             model_id,
             shadow: None,
