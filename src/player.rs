@@ -487,6 +487,8 @@ pub fn animate(scene: &mut Scene, dt: Fp, config: &Config) {
                 ),
             offs: **pos,
         };
+        // Magic!
+        figure.rescale = Fp::from_f32(0.065);
 
         let anim_dt = match player.action {
             Some(Action::Jump(2) | Action::BackFlip) => Fp::zero(),

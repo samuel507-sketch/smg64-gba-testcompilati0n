@@ -1,7 +1,5 @@
 use super::*;
 
-const FIGURE_RESCALE: Fp = Fp::from_f32(0.065);
-
 #[derive(Copy, Clone)]
 pub enum FigureModelId {
     Mario,
@@ -75,6 +73,7 @@ pub fn render(
     model: &FigureModel<'static>,
     figure_points: &[ModelPoint],
     figure_transform: &Transform,
+    rescale: Fp,
     cam_output: &CameraOutput,
     fb: Fb,
     config: &Config,
@@ -83,7 +82,7 @@ pub fn render(
     let (axis, _) = util::closest_axis_figure(&model.axes, cam_output, &figure_transform);
 
     let transform = figure_transform
-        .with_scale(Vec3::broadcast(FIGURE_RESCALE))
+        .with_scale(Vec3::broadcast(rescale))
         .apply(&cam_output.to_screen);
 
     let textures = Textures::new(&model.textures);
@@ -124,14 +123,7 @@ pub fn render(
     in_rom(|| {
         for billboard in model.billboards {
             billboard::draw(
-                billboard,
-                &transform,
-                cam_output,
-                FIGURE_RESCALE,
-                textures,
-                fb,
-                config,
-                metrics,
+                billboard, &transform, cam_output, rescale, textures, fb, config, metrics,
             );
         }
     });
