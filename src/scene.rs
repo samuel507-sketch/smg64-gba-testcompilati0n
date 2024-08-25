@@ -679,7 +679,7 @@ impl Scene {
 
     #[inline(always)]
     pub fn render(&mut self, fb: Fb, config: &Config, metrics: &Metrics) {
-        let mut billboards = ArrayVec::<_, 8>::new();
+        let mut billboards = ArrayVec::<_, 32>::new();
         for billboard in self.stage.billboards {
             billboards.push(stage::BillboardEntry { billboard, next: 0 });
         }
