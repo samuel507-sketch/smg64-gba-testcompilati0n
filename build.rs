@@ -1300,7 +1300,7 @@ fn main() {
         "data/jrb",
         "jrb.obj",
         "jrb.mtl",
-        "data/ccm/sky.png",
+        "data/jrb/sky.png",
         JollyRogerBay,
         true,
         Vec3::new(Fp::from_f32(23.35), Fp::from_f32(2.0), Fp::from_f32(4.35)),
@@ -1322,7 +1322,7 @@ fn main() {
         "data/peachs_slide",
         "peachs_slide.obj",
         "peachs_slide.mtl",
-        "data/ccm/sky.png",
+        "data/peachs_slide/sky.png",
         PeachsSlide,
         false,
         Vec3::new(
@@ -1392,7 +1392,7 @@ fn main() {
         "data/ttm",
         "ttm.obj",
         "ttm.mtl",
-        "data/ttm/sky.png",
+        "data/castle_exterior/sky.png",
         TallTallMountain,
         false,
         Vec3::new(
