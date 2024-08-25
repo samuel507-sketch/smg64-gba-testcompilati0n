@@ -1311,7 +1311,7 @@ fn main() {
         "data/LarryStage",
         "LarryStage.obj",
         "LarryStage.mtl",
-        "data/ccm/sky.png",
+        "data/castle_exterior/sky.png",
         LarryStage,
         false,
         Vec3::new(Fp::from_f32(0.99), Fp::from_f32(0.0), Fp::from_f32(0.0)),
