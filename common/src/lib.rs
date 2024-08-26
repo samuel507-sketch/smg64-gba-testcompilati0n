@@ -338,7 +338,7 @@ pub mod stages {
     stage!(BowserInTheDarkWorld, 616, 1101, 0, 154, 4306);
     stage!(LarryStage, 209, 278, 0, 44, 1871);
     stage!(PeachsSlide, 539, 805, 0, 52, 4398);
-    stage!(TallTallMountain, 983, 1708, 0, 146, 8338);
+    stage!(TallTallMountain, 719, 1227, 0, 130, 6779);
 }
 
 pub struct Stage<'a> {
