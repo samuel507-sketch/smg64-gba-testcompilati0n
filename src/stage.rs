@@ -53,7 +53,7 @@ pub fn load(id: StageId) -> StageState {
             bytemuck::from_bytes::<common::stages::PeachsSlide>(&DATA.0[..]).as_stage()
         }
         StageId::TallTallMountain => {
-            static DATA: Align<[u8; 380416]> = Align(*include_bytes!("../processed/ttm.data"));
+            static DATA: Align<[u8; 323736]> = Align(*include_bytes!("../processed/ttm.data"));
             bytemuck::from_bytes::<common::stages::TallTallMountain>(&DATA.0[..]).as_stage()
         }
     };
