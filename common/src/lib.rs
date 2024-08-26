@@ -330,15 +330,14 @@ pub mod stages {
         };
     }
 
-    stage!(Castle, 508, 820, 10, 186, 5177);
-    stage!(CastleInterior, 264, 409, 0, 58, 1473);
-    stage!(BobombBattlefield, 461, 840, 0, 142, 7467);
-    stage!(WhompsFortress, 567, 933, 0, 152, 3627);
-    stage!(CoolCoolMountain, 617, 1042, 0, 128, 8258);
-    stage!(JollyRogerBay, 377, 762, 0, 129, 6443);
-    stage!(BowserInTheDarkWorld, 616, 1101, 0, 148, 4306);
-    stage!(LarryStage, 209, 278, 0, 50, 1871);
-    stage!(PeachsSlide, 539, 805, 0, 56, 4398);
+    stage!(Castle, 508, 820, 10, 168, 5177);
+    stage!(CastleInterior, 264, 409, 0, 60, 1473);
+    stage!(BobombBattlefield, 461, 840, 0, 128, 7467);
+    stage!(CoolCoolMountain, 617, 1042, 0, 122, 8258);
+    stage!(JollyRogerBay, 377, 762, 0, 120, 6443);
+    stage!(BowserInTheDarkWorld, 616, 1101, 0, 154, 4306);
+    stage!(LarryStage, 209, 278, 0, 44, 1871);
+    stage!(PeachsSlide, 539, 805, 0, 52, 4398);
     stage!(TallTallMountain, 719, 1227, 0, 130, 6779);
 }
 
