@@ -273,7 +273,10 @@ impl Audio {
 
     pub fn play_sfx(&mut self, id: SoundId) {
         let sound = load(id);
-        if let Some(c) = self.channels[BG_CHANNEL..].iter_mut().find(|c| c.is_none()) {
+        if let Some(c) = self.channels[BG_CHANNEL + 1..]
+            .iter_mut()
+            .find(|c| c.is_none())
+        {
             *c = Some(PlayingSound {
                 samples: &sound.samples,
                 started_idx: self.sample_idx,

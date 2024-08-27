@@ -9,7 +9,6 @@ pub struct Config {
     pub screen_height: usize,
     pub game_speed: f32,
     pub view_distance: Option<i32>,
-    pub player_model: FigureModelId,
 }
 
 impl Default for Config {
@@ -23,7 +22,6 @@ impl Default for Config {
             screen_height: 80,
             game_speed: 1.0,
             view_distance: None,
-            player_model: FigureModelId::Mario,
         }
     }
 }
