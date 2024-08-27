@@ -190,7 +190,7 @@ extern "C" fn main() -> ! {
             last_keys = keys;
 
             if let Some(m) = &mut menu {
-                if !m.update(keys_change, &mut config, ui) {
+                if !m.update(keys_change, scene, &mut config, ui) {
                     menu = None;
                 }
             } else if keys_change.start() {

@@ -17,7 +17,13 @@ impl Menu {
         }
     }
 
-    pub fn update(&mut self, keys_change: KeyInput, config: &mut Config, ui: &mut Ui) -> bool {
+    pub fn update(
+        &mut self,
+        keys_change: KeyInput,
+        scene: &mut Scene,
+        config: &mut Config,
+        ui: &mut Ui,
+    ) -> bool {
         let main_items = [
             Text::<24>::from_args(format_args!("Resume")),
             Text::<24>::from_args(format_args!("Options")),
@@ -145,13 +151,19 @@ impl Menu {
         }
 
         if keys_change.select() {
-            config.player_model = match config.player_model {
-                FigureModelId::Mario => FigureModelId::Larry,
-                FigureModelId::Larry => FigureModelId::Yoshi,
-                FigureModelId::Yoshi => FigureModelId::Wario,
-                FigureModelId::Wario => FigureModelId::Luigi,
-                _ => FigureModelId::Mario,
-            };
+            if let Some(figure) = scene
+                .entities
+                .join(&mut scene.figure_store)
+                .get(scene.player_id)
+            {
+                figure.model_id = match figure.model_id {
+                    FigureModelId::Mario => FigureModelId::Larry,
+                    FigureModelId::Larry => FigureModelId::Yoshi,
+                    FigureModelId::Yoshi => FigureModelId::Wario,
+                    FigureModelId::Wario => FigureModelId::Luigi,
+                    _ => FigureModelId::Mario,
+                };
+            }
         }
 
         !keys_change.start()

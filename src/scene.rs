@@ -101,6 +101,13 @@ impl Scene {
         *self.camera = Camera::new(Vec3::new(Fp::zero(), Fp::zero(), Fp::zero()));
         self.camera.pos = self.stage.start_pos - self.stage.start_dir;
 
+        // Save some aspects of player state
+        let player_model_id = self
+            .entities
+            .join(&mut self.figure_store)
+            .get(self.player_id)
+            .map(|f| f.model_id);
+
         // Reset ECS
         self.entities.clear(
             &mut self.pos_store,
@@ -123,11 +130,26 @@ impl Scene {
         self.player_id = Some(
             self.entities
                 .create()
-                .with(&mut *self.player_store, player)
+                .with(&mut *self.player_store, player.clone())
                 .with(&mut *self.pos_store, Pos(self.stage.start_pos))
-                .with(&mut self.figure_store, Figure::new(FigureModelId::Mario))
+                .with(
+                    &mut self.figure_store,
+                    Figure::new(player_model_id.unwrap_or(FigureModelId::Mario)),
+                )
                 .finish(),
         );
+        // self.entities
+        //     .create()
+        //     .with(&mut *self.player_store, player.clone())
+        //     .with(&mut *self.pos_store, Pos(self.stage.start_pos + Vec3::new(Fp::from_f32(0.5), Fp::zero(), Fp::zero())))
+        //     .with(&mut self.figure_store, Figure::new(FigureModelId::Luigi))
+        //     .finish();
+        // self.entities
+        //     .create()
+        //     .with(&mut *self.player_store, player.clone())
+        //     .with(&mut *self.pos_store, Pos(self.stage.start_pos + Vec3::new(Fp::from_f32(-0.5), Fp::zero(), Fp::zero())))
+        //     .with(&mut self.figure_store, Figure::new(FigureModelId::Yoshi))
+        //     .finish();
 
         let bg_music = match stage_id {
             StageId::Castle => {
@@ -461,7 +483,7 @@ impl Scene {
         }
 
         player::tick(self, dt);
-        player::animate(self, dt, config);
+        player::animate(self, dt);
 
         if let Some((player, player_pos)) = self
             .entities
@@ -790,7 +812,7 @@ crate::make_ecs! {
     #[derive(Default)]
     pub struct Entity[32] {
         pos: Pos[32],
-        player: Player[1],
+        player: Player[3],
         door: Door[12],
         star: Star[8],
         figure: Figure[32],

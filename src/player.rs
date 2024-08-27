@@ -33,6 +33,7 @@ pub enum Barrier {
     Ceiling,
 }
 
+#[derive(Clone)]
 pub struct Player {
     // State
     // pub pos: Vec3<Fp>,
@@ -435,7 +436,7 @@ pub fn tick(scene: &mut Scene, dt: Fp) {
 }
 
 #[instruction_set(arm::t32)]
-pub fn animate(scene: &mut Scene, dt: Fp, config: &Config) {
+pub fn animate(scene: &mut Scene, dt: Fp) {
     let join = scene.entities.join((
         &mut *scene.player_store,
         &*scene.pos_store,
@@ -443,8 +444,6 @@ pub fn animate(scene: &mut Scene, dt: Fp, config: &Config) {
     ));
 
     for (player, pos, figure) in join {
-        figure.model_id = config.player_model;
-
         figure.shadow = player.floor_z.map(|z| pos.xy().with_z(z));
 
         // Set up model transform
