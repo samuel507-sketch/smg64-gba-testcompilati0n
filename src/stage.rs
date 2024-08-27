@@ -83,6 +83,8 @@ impl core::ops::Deref for StageState {
 
 pub struct BillboardEntry<'a> {
     pub billboard: &'a Billboard,
+    pub textures: Textures<'a>,
+    pub remap_lut: Option<&'a [u8; 256]>,
     pub next: u16,
 }
 
@@ -91,13 +93,7 @@ const BIN_END: u16 = 0xFFFF;
 #[inline(never)]
 #[link_section = ".fast_text"]
 #[instruction_set(arm::a32)]
-pub fn render(
-    scene: &mut Scene,
-    billboards: &mut [BillboardEntry],
-    fb: Fb,
-    config: &Config,
-    metrics: &Metrics,
-) {
+pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
     let cam_output = scene.camera.to_output();
 
     let (axis, _, axis_test) = util::closest_axis(&scene.stage.axes, &cam_output);
@@ -417,9 +413,28 @@ pub fn render(
         }
     }
 
+    // Generate billboard data
+    let mut billboards = ArrayVec::<_, 32>::new();
+    for billboard in scene.stage.billboards {
+        billboards.push(stage::BillboardEntry {
+            billboard,
+            textures: scene.stage.textures,
+            remap_lut: None,
+            next: 0,
+        });
+    }
+    for particle in &scene.particles.particles {
+        billboards.push(stage::BillboardEntry {
+            billboard: &particle.billboard,
+            textures: Textures::single(texture::load(TextureId::Dust)),
+            remap_lut: Some(&color_constants().lighten),
+            next: 0,
+        });
+    }
+
     // Sort billboards into depth bins
     for i in 0..billboards.len() {
-        let wpos = index(billboards, i).billboard.origin.pos_fixed();
+        let wpos = index(&*billboards, i).billboard.origin.pos_fixed();
 
         // Cull the billboard if we're out of range
         if let Some(vd) = config.view_distance {
@@ -508,7 +523,8 @@ pub fn render(
                     &cam_output.to_screen,
                     &cam_output,
                     Fp::one(),
-                    scene.stage.textures,
+                    entry.textures,
+                    entry.remap_lut,
                     fb,
                     config,
                     metrics,

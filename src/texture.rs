@@ -3,6 +3,7 @@ use super::*;
 #[derive(Copy, Clone)]
 pub enum TextureId {
     Tree,
+    Dust,
 }
 
 pub fn load(id: TextureId) -> &'static Texture {
@@ -12,6 +13,10 @@ pub fn load(id: TextureId) -> &'static Texture {
     match id {
         TextureId::Tree => {
             static DATA: Align<[u8; 1024]> = Align(*include_bytes!("../processed/tree_tex.data"));
+            bytemuck::from_bytes::<common::Texture>(&DATA.0[..])
+        }
+        TextureId::Dust => {
+            static DATA: Align<[u8; 1024]> = Align(*include_bytes!("../processed/dust_tex.data"));
             bytemuck::from_bytes::<common::Texture>(&DATA.0[..])
         }
     }

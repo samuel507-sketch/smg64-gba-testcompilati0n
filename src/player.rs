@@ -36,7 +36,6 @@ pub enum Barrier {
 #[derive(Clone)]
 pub struct Player {
     // State
-    // pub pos: Vec3<Fp>,
     pub vel: Vec3<Fp>,
     pub ori: Vec3<Fp>,
     pub action: Option<Action>,
@@ -53,6 +52,7 @@ pub struct Player {
     pub on_wall: Option<Vec3<Fp>>,
     pub old_pos: Vec3<Fp>,
     pub move_dir: Option<Vec2<Fp>>,
+    pub ori_dir: Vec2<Fp>,
     pub crouching: bool,
     // Some(on_surface)
     pub swimming: Option<bool>,
@@ -78,6 +78,7 @@ impl Player {
             on_wall: None,
             old_pos: Vec3::zero(),
             move_dir: None,
+            ori_dir: Vec2::unit_y(),
             crouching: false,
             swimming: None,
             turn_rate: Fp::zero(),
@@ -114,6 +115,7 @@ pub fn tick(scene: &mut Scene, dt: Fp) {
                 vel_offset.z = vel_offset.z.min((wd - pos.z).max(Fp::zero()));
             }
 
+            player.old_pos = **pos;
             **pos += vel_offset;
         }
 
@@ -202,6 +204,14 @@ pub fn tick(scene: &mut Scene, dt: Fp) {
                                     player.health = player.health.saturating_sub(1);
                                 }
 
+                                if !was_on_ground {
+                                    let _ = scene.particles.create_dust(
+                                        **pos,
+                                        scene.time,
+                                        Fp::from_f32(0.5),
+                                        Fp::from_f32(0.2),
+                                    );
+                                }
                                 if player.vel.z <= Fp::zero() {
                                     if player.is_sliding() {
                                         // Arrest velocity relative to barrier (ignoring z component to prevent breaking floor snapping)
@@ -220,10 +230,7 @@ pub fn tick(scene: &mut Scene, dt: Fp) {
                                     Some(Action::Dive) => Some(Action::Dive),
                                     Some(Action::Slide) => Some(Action::Slide),
                                     _ => {
-                                        if Vec2::new(player.ori.x.sin(), player.ori.x.cos())
-                                            .dot(norm.xy())
-                                            > Fp::zero()
-                                        {
+                                        if player.ori_dir.dot(norm.xy()) > Fp::zero() {
                                             Some(Action::Slide)
                                         } else {
                                             Some(Action::Dive)
@@ -252,7 +259,6 @@ pub fn tick(scene: &mut Scene, dt: Fp) {
                     }
                 }
             }
-            player.old_pos = **pos;
 
             // Find the closest floor, for our shadow
             player.floor_z = scene
@@ -432,6 +438,11 @@ pub fn tick(scene: &mut Scene, dt: Fp) {
             },
             Fp::<8>::from_f32(0.3),
         );
+
+        {
+            use vek::num_traits::Float;
+            player.ori_dir = Vec2::new(player.ori.x.sin(), player.ori.x.cos());
+        }
     }
 }
 
@@ -503,9 +514,19 @@ pub fn animate(scene: &mut Scene, dt: Fp) {
         player.anim_time += anim_dt;
         player.time_since_footstep += anim_dt;
 
-        let is_standing = player.on_ground.is_some()
-            && !player.crouching
-            && player.vel.magnitude_squared() < Fp::from_f32(0.01);
+        let is_moving = player.vel.magnitude_squared() > Fp::from_f32(0.01);
+        let is_standing = player.on_ground.is_some() && !player.crouching && !is_moving;
+
+        if player.is_sliding() && player.on_slope.or(player.on_ground).is_some() {
+            let dust_pos = player.old_pos + (**pos - player.old_pos) * rand()
+                - player.ori_dir.with_z(Fp::zero()) * Fp::from_f32(0.25);
+            let _ = scene.particles.create_dust(
+                dust_pos,
+                scene.time,
+                Fp::from_f32(0.2),
+                Fp::from_f32(0.15),
+            );
+        }
 
         let model = figure::load(figure.model_id);
         let (anim, frame) = match player.action {
@@ -522,7 +543,18 @@ pub fn animate(scene: &mut Scene, dt: Fp) {
             Some(Action::FlipJump) => (model.anims[6], 0),
             Some(Action::BackFlip) if player.vel.z > Fp::from_f32(2.0) => (model.anims[6], 0),
             Some(Action::BackFlip) => (model.anims[8], 0),
-            Some(Action::WallSlide) => (model.anims[9], 0),
+            Some(Action::WallSlide) => {
+                if false {
+                    let dust_offset = (-player.ori_dir * Fp::from_f32(0.15)).with_z(Fp::zero());
+                    let _ = scene.particles.create_dust(
+                        **pos + dust_offset,
+                        scene.time,
+                        Fp::from_f32(0.5),
+                        Fp::from_f32(0.15),
+                    );
+                }
+                (model.anims[9], 0)
+            }
             Some(Action::GroundPound(tick)) if tick < GROUND_POUND_FREEZE => (model.anims[6], 0),
             Some(Action::GroundPound(_)) => (model.anims[11], 0),
             Some(Action::Goto(tick, GotoKind::Door)) if tick < Fp::from_f32(0.3) => {
@@ -547,6 +579,14 @@ pub fn animate(scene: &mut Scene, dt: Fp) {
             }
             None if player.on_ground.is_some() => {
                 if player.crouching {
+                    if is_moving {
+                        let _ = scene.particles.create_dust(
+                            **pos - player.ori_dir.with_z(Fp::zero()) * Fp::from_f32(0.15),
+                            scene.time,
+                            Fp::from_f32(0.2),
+                            Fp::from_f32(0.15),
+                        );
+                    }
                     (model.anims[3], 0)
                 } else if is_standing {
                     if player.on_wall.is_some() {
@@ -576,6 +616,8 @@ pub fn animate(scene: &mut Scene, dt: Fp) {
                                 (player.anim_time * Fp::from_f32(4.5)).int() % 2,
                             )
                         } else {
+                            let frame =
+                                ((player.anim_time * Fp::from_f32(7.0)).int() % 4 - 2).abs();
                             if player.time_since_footstep > Fp::from_f32(0.27) {
                                 if let Some(sound) =
                                     figure.model_id.map_action_sfx(ActionSfx::Footstep)
@@ -586,11 +628,24 @@ pub fn animate(scene: &mut Scene, dt: Fp) {
                                 }
                                 player.time_since_footstep = Fp::zero();
                             }
+                            if false && player.time_since_footstep < Fp::from_f32(0.1) {
+                                let dust_offset = (player.ori_dir.yx()
+                                    * Vec2::new(0.07, -0.07).map(Fp::from_f32))
+                                .with_z(Fp::zero());
+                                let dust_offset = if (1..=2).contains(&frame) {
+                                    dust_offset
+                                } else {
+                                    -dust_offset
+                                };
+                                let _ = scene.particles.create_dust(
+                                    **pos + dust_offset,
+                                    scene.time,
+                                    Fp::from_f32(0.5),
+                                    Fp::from_f32(0.1),
+                                );
+                            }
 
-                            (
-                                model.anims[1],
-                                ((player.anim_time * Fp::from_f32(7.0)).int() % 4 - 2).abs(),
-                            )
+                            (model.anims[1], frame)
                         }
                     }
                 }
@@ -655,16 +710,15 @@ pub fn handle_input(scene: &mut Scene, dt: Fp, keys: KeyInput, keys_change: KeyI
         // Reorient camera
         if keys_change.b() {
             use vek::num_traits::Float;
-            scene.camera.pos = (pos.xy()
-                + Vec2::new(player.ori.x.sin(), player.ori.x.cos()) * Fp::from_f32(-1.0))
-            .with_z(scene.camera.pos.z);
+            scene.camera.pos =
+                (pos.xy() + player.ori_dir * Fp::from_f32(-1.0)).with_z(scene.camera.pos.z);
         }
 
         // If going through a door, forced movement
         if let Some(Action::Goto(tick, GotoKind::Door)) = player.action {
             if tick > Fp::from_f32(0.8) {
                 use vek::num_traits::Float;
-                player.vel = Vec2::new(player.ori.x.sin(), player.ori.x.cos()).with_z(Fp::zero());
+                player.vel = player.ori_dir.with_z(Fp::zero());
             }
             return;
         }
@@ -685,9 +739,7 @@ pub fn handle_input(scene: &mut Scene, dt: Fp, keys: KeyInput, keys_change: KeyI
                 } else {
                     use vek::num_traits::Float;
 
-                    player.vel = (Vec2::new(player.ori.x.sin(), player.ori.x.cos())
-                        * Fp::from_f32(-1.5))
-                    .with_z(Fp::from_f32(6.5));
+                    player.vel = (player.ori_dir * Fp::from_f32(-1.5)).with_z(Fp::from_f32(6.5));
                     player.anim_time = Fp::zero();
                     if let Some(sound) = figure.model_id.map_action_sfx(ActionSfx::BackFlip) {
                         unsafe {

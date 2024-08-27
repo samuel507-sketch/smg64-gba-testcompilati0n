@@ -45,11 +45,11 @@ use crate::{
     figure::FigureModelId,
     menu::Menu,
     player::Player,
-    scene::{Figure, Pos, Scene},
+    scene::{Figure, Particle, ParticleKind, Pos, Scene},
     stage::{StageId, StageState},
     texture::TextureId,
     ui::{Text, Ui, UiElement},
-    util::{in_iwram, in_rom, index, Align, GlobalState, Metrics},
+    util::{in_iwram, in_rom, index, rand, Align, GlobalState, Metrics},
 };
 use common::{
     math::{recip, recip_clamped, view_clip, Edge, Fp, Plane, Transform, Vertex},
@@ -200,8 +200,7 @@ extern "C" fn main() -> ! {
                     scene.change(match scene.stage_id {
                         StageId::Castle => StageId::CastleInterior,
                         StageId::CastleInterior => StageId::BobombBattlefield,
-                        StageId::BobombBattlefield => 
-StageId::WhompsFortress,
+                        StageId::BobombBattlefield => StageId::WhompsFortress,
                         StageId::WhompsFortress => StageId::CoolCoolMountain,
                         StageId::CoolCoolMountain => StageId::JollyRogerBay,
                         StageId::JollyRogerBay => StageId::BowserInTheDarkWorld,
