@@ -4,6 +4,7 @@ use super::*;
 pub enum StageId {
     Castle,
     BobombBattlefield,
+    WhompsFortress,
     CastleInterior,
     CoolCoolMountain,
     JollyRogerBay,
@@ -28,6 +29,10 @@ pub fn load(id: StageId) -> StageState {
         StageId::BobombBattlefield => {
             static DATA: Align<[u8; 307212]> = Align(*include_bytes!("../processed/bob.data"));
             bytemuck::from_bytes::<common::stages::BobombBattlefield>(&DATA.0[..]).as_stage()
+        }
+        StageId::WhompsFortress => {
+            static DATA: Align<[u8; 317292]> = Align(*include_bytes!("../processed/fortress.data"));
+            bytemuck::from_bytes::<common::stages::WhompsFortress>(&DATA.0[..]).as_stage()
         }
         StageId::CoolCoolMountain => {
             static DATA: Align<[u8; 310344]> = Align(*include_bytes!("../processed/ccm.data"));
