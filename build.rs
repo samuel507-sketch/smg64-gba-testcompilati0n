@@ -606,11 +606,11 @@ fn find_colors(dir: impl AsRef<Path>, colors: &mut exoquant::Histogram) {
                 // Light intensity variations
                 // TODO: Don't do this here, apply quantisation after lighting
                 if px.0[3] == 255 {
-                    for light in 0..=3 {
+                    for light in 0..=6 {
                         colors.extend([exoquant::Color {
-                            r: (px.0[0] as f32 * (0.6 + light as f32 / 3.0 * 0.4)) as u8,
-                            g: (px.0[1] as f32 * (0.6 + light as f32 / 3.0 * 0.4)) as u8,
-                            b: (px.0[2] as f32 * (0.6 + light as f32 / 3.0 * 0.4)) as u8,
+                            r: (px.0[0] as f32 * (0.5 + light as f32 / 6.0 * 0.5)) as u8,
+                            g: (px.0[1] as f32 * (0.5 + light as f32 / 6.0 * 0.5)) as u8,
+                            b: (px.0[2] as f32 * (0.5 + light as f32 / 6.0 * 0.5)) as u8,
                             a: 255,
                         }]);
                     }
@@ -900,7 +900,7 @@ fn main() {
                     $obj_fname,
                     $mtl_fname,
                     0.0,
-                    0.85,
+                    0.7,
                     sun_dir,
                     $supports_underwater,
                     &palette,
