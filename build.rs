@@ -1348,7 +1348,7 @@ fn main() {
         "data/castle_interior",
         "castle_interior.obj",
         "castle_interior.mtl",
-        "data/castle_exterior/sky.png",
+        "data/peachs_slide/sky.png",
         CastleInterior,
         false,
         Vec3::new(Fp::from_f32(3.55), Fp::from_f32(7.05), Fp::from_f32(0.0)),
