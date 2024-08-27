@@ -12,7 +12,7 @@ use common::{
         WarloWahaa, WarloWuaa,
     },
     stages::{
-        BobombBattlefield, BowserInTheDarkWorld, Castle, CastleInterior, CoolCoolMountain,
+        BobombBattlefield, WhompsFortress, BowserInTheDarkWorld, Castle, CastleInterior, CoolCoolMountain,
         JollyRogerBay, LarryStage, PeachsSlide, TallTallMountain,
     },
     AxisElem, Background, Billboard, ColorConstants, FigureTri, ModelPoint, ModelTri, ModelVert,
@@ -1363,6 +1363,17 @@ fn main() {
         BobombBattlefield,
         false,
         Vec3::new(Fp::from_f32(18.93), Fp::from_f32(21.13), Fp::from_f32(0.25)),
+        -Vec3::unit_x(),
+    );
+    process_stage!(
+        "fortress.data",
+        "data/fortress",
+        "fortress.obj",
+        "fortress.mtl",
+        "data/castle_exterior/sky.png",
+        WhompsFortress,
+        false,
+        Vec3::new(Fp::from_f32(-11.30), Fp::from_f32(18.30), Fp::from_f32(1.0)),
         -Vec3::unit_x(),
     );
     process_stage!(

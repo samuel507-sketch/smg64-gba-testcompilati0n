@@ -391,6 +391,7 @@ impl Scene {
 
                 Some(SoundId::BobBg)
             }
+            StageId::WhompsFortress => Some(SoundId::BobBg),
             StageId::CoolCoolMountain => Some(SoundId::SnBg),
             StageId::JollyRogerBay => {
                 self.water_level = Some(Fp::from_f32(4.0));
