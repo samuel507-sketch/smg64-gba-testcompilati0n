@@ -12,8 +12,8 @@ use common::{
         WarloWahaa, WarloWuaa,
     },
     stages::{
-        BobombBattlefield, WhompsFortress, BowserInTheDarkWorld, Castle, CastleInterior, CoolCoolMountain,
-        JollyRogerBay, LarryStage, PeachsSlide, TallTallMountain,
+        BobombBattlefield, BowserInTheDarkWorld, Castle, CastleInterior, CoolCoolMountain,
+        JollyRogerBay, LarryStage, PeachsSlide, TallTallMountain, WhompsFortress,
     },
     AxisElem, Background, Billboard, ColorConstants, FigureTri, ModelPoint, ModelTri, ModelVert,
     OrderedAxes, Stage, StageTri, Surface, SurfaceKind, Texture,
@@ -729,6 +729,21 @@ fn generate_ui_data() {
     fs::write("processed/ui_palette.data", bytemuck::bytes_of(&ui_palette)).unwrap();
 }
 
+fn generate_lut_map(
+    remap: impl Fn(Vec3<f32>) -> Vec3<f32>,
+    palette: &[exoquant::Color],
+) -> [u8; 256] {
+    let mut mapper = [0; 256];
+    for i in 0..mapper.len() {
+        let col = palette[i];
+        mapper[i] = closest_palette_idx(
+            &palette,
+            remap(Vec3::new(col.r, col.g, col.b).map(|e| e as f32)),
+        );
+    }
+    mapper
+}
+
 fn main() {
     let mut failed = false;
 
@@ -773,23 +788,19 @@ fn main() {
         bytemuck::bytes_of(&make_texture("data/sprites/tree.png", &palette)),
     )
     .unwrap();
+    fs::write(
+        "processed/dust_tex.data",
+        bytemuck::bytes_of(&make_texture("data/sprites/dust.png", &palette)),
+    )
+    .unwrap();
 
     fs::write(
         "processed/color_constants.data",
         bytemuck::bytes_of(&ColorConstants {
             sky: closest_palette_idx(&palette, Vec3::new(0.5, 0.9, 1.0) * 256.0),
             black: closest_palette_idx(&palette, Vec3::zero()),
-            darken: {
-                let mut mapper = [0; 256];
-                for i in 0..mapper.len() {
-                    let col = palette[i];
-                    mapper[i] = closest_palette_idx(
-                        &palette,
-                        Vec3::new(col.r, col.g, col.b).map(|e| e as f32 * 0.5),
-                    );
-                }
-                mapper
-            },
+            darken: generate_lut_map(|col| col * 0.5, &palette),
+            lighten: generate_lut_map(|col| Lerp::lerp(col, Vec3::broadcast(200.0), 0.4), &palette),
             palette: palette_data,
             water_palette: palette_data.map(|col| {
                 let col = Color(col);

@@ -316,3 +316,13 @@ pub fn in_iwram<R>(f: impl FnOnce() -> R) -> R {
 pub fn in_rom<R>(f: impl FnOnce() -> R) -> R {
     f()
 }
+
+pub fn rand() -> Fp {
+    #[link_section = ".iwram"]
+    static RAND: GbaCell<u32> = GbaCell::new(12345);
+
+    let new = ((RAND.read() * 1103515245 + 12345) >> 16) % (1 << 16);
+    RAND.write(new);
+
+    Fp::from_i32(new as i32 % 256) / 256
+}

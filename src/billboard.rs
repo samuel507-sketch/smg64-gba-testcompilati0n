@@ -7,6 +7,7 @@ pub fn draw(
     cam_output: &CameraOutput,
     rescale: Fp,
     textures: Textures,
+    remap_lut: Option<&[u8; 256]>,
     fb: Fb,
     config: &Config,
     metrics: &Metrics,
@@ -37,40 +38,83 @@ pub fn draw(
         return;
     }
 
-    let delta: Vec2<Fp> =
+    let delta =
         Vec2::broadcast(tsz).map2(v11 - v00, |e, d| e * unsafe { recip::<64, 1024>(d) } / 64);
 
-    let min: Vec2<i32> = Vec2::max(v00, Vec2::zero());
-    let max: Vec2<i32> = Vec2::min(v11, Vec2::new(Fb::W as i32, config.screen_height as i32));
+    let min = Vec2::max(v00, Vec2::zero());
+    let max = Vec2::min(v11, Vec2::new(Fb::W as i32, config.screen_height as i32));
     let sz = max - min;
 
     // TODO: Too much magic here
     in_iwram(|| unsafe {
         let texels = textures.get_entry(billboard.tex_m0 as usize);
 
-        let tx = delta.x * Fp::from_i32((min - v00).x);
-        let mut ty = tsz - delta.y * Fp::from_i32((min - v00).y);
+        #[inline]
+        unsafe fn draw_billboard(
+            delta: Vec2<Fp>,
+            min: Vec2<i32>,
+            max: Vec2<i32>,
+            sz: Vec2<i32>,
+            v00: Vec2<i32>,
+            v11: Vec2<i32>,
+            tsz: Fp,
+            fb: Fb,
+            texels: *const u8,
+            shader: impl Fn(u8, u8) -> u8,
+        ) {
+            let tx = delta.x * Fp::from_i32((min - v00).x);
+            let mut ty = tsz - delta.y * Fp::from_i32((min - v00).y);
 
-        let mut px_ptr = fb.ptr_at(min.x as usize, min.y as usize);
-        let area_end = px_ptr.add(Fb::W * sz.y as usize);
-        while px_ptr < area_end {
-            ty -= delta.y;
-            {
-                let mut tx = tx;
-                let mut px_ptr = px_ptr;
-                let tx_ptr = texels.add((ty.int() * tsz.int()) as usize);
-                let row_end = px_ptr.add(sz.x as usize);
-                while px_ptr < row_end {
-                    let texel = util::load_offset(tx_ptr, tx.int() as u32) as u8;
-                    if texel != 0 {
-                        px_ptr.cast::<u8>().write(texel);
+            let mut px_ptr = fb.ptr_at(min.x as usize, min.y as usize);
+            let area_end = px_ptr.add(Fb::W * sz.y as usize);
+            while px_ptr < area_end {
+                ty -= delta.y;
+                {
+                    let mut tx = tx;
+                    let mut px_ptr = px_ptr;
+                    let tx_ptr = texels.add((ty.int() * tsz.int()) as usize);
+                    let row_end = px_ptr.add(sz.x as usize);
+                    while px_ptr < row_end {
+                        let texel = util::load_offset(tx_ptr, tx.int() as u32) as u8;
+                        if texel != 0 {
+                            let old_px = px_ptr.cast::<u8>().read();
+                            px_ptr.cast::<u8>().write(shader(texel, old_px));
+                        }
+
+                        px_ptr = px_ptr.add(1);
+                        tx += delta.x;
                     }
-
-                    px_ptr = px_ptr.add(1);
-                    tx += delta.x;
                 }
+                px_ptr = px_ptr.add(Fb::W);
             }
-            px_ptr = px_ptr.add(Fb::W);
+        }
+
+        if let Some(remap_lut) = remap_lut {
+            draw_billboard(
+                delta,
+                min,
+                max,
+                sz,
+                v00,
+                v11,
+                tsz,
+                fb,
+                texels,
+                |texel, old_px| remap_lut[old_px as usize],
+            );
+        } else {
+            draw_billboard(
+                delta,
+                min,
+                max,
+                sz,
+                v00,
+                v11,
+                tsz,
+                fb,
+                texels,
+                |texel, old_px| texel,
+            );
         }
     })
 }

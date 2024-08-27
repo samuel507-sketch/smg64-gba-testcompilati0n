@@ -25,6 +25,7 @@ pub struct Scene {
     pub transition: Option<Transition>,
     pub water_level: Option<Fp>,
     pub camera_underwater: bool,
+    pub particles: ParticleMgr,
 
     // ECS
     pub entities: &'static mut ecs::Entities<Entity>,
@@ -59,6 +60,7 @@ impl Scene {
             transition: None,
             water_level: None,
             camera_underwater: false,
+            particles: Default::default(),
             entities: {
                 #[link_section = ".iwram"]
                 static ENTITIES: GlobalState<Option<ecs::Entities<Entity>>> =
@@ -472,6 +474,8 @@ impl Scene {
     pub fn tick(&mut self, dt: Fp, config: &Config) {
         self.time += dt;
 
+        self.particles.tick(dt);
+
         let camera_underwater = self.water_level.map_or(false, |wl| self.camera.pos.z < wl);
         if self.camera_underwater != camera_underwater {
             self.camera_underwater = camera_underwater;
@@ -702,12 +706,7 @@ impl Scene {
 
     #[inline(always)]
     pub fn render(&mut self, fb: Fb, config: &Config, metrics: &Metrics) {
-        let mut billboards = ArrayVec::<_, 32>::new();
-        for billboard in self.stage.billboards {
-            billboards.push(stage::BillboardEntry { billboard, next: 0 });
-        }
-
-        stage::render(self, &mut billboards, fb, config, metrics);
+        stage::render(self, fb, config, metrics);
 
         // Draw transition
         if let Some(trans) = &self.transition {
@@ -832,4 +831,50 @@ impl core::ops::DerefMut for Pos {
     fn deref_mut(&mut self) -> &mut Self::Target {
         &mut self.0
     }
+}
+
+#[derive(Default)]
+pub struct ParticleMgr {
+    pub particles: ArrayVec<Particle, 8>,
+}
+
+impl ParticleMgr {
+    pub fn create_dust(&mut self, pos: Vec3<Fp>, time: Fp, lifetime: Fp, size: Fp) {
+        let sz = size.to_raw() as i16;
+        let _ = self.particles.try_push(Particle {
+            lifetime,
+            initial_size: size,
+            billboard: Billboard {
+                origin: ModelPoint::from_fixed(pos),
+                bounds_min: Vec2::new(-sz, -sz),
+                bounds_max: Vec2::new(sz, sz),
+                tex_m0: 0,
+                tex_m1: 0,
+                color: 0,
+            },
+            kind: ParticleKind::Dust,
+        });
+    }
+
+    pub fn tick(&mut self, dt: Fp) {
+        // Remove expired particles
+        self.particles.retain(|p| {
+            p.lifetime -= dt;
+            let sz = p.initial_size.min(p.lifetime).to_raw() as i16;
+            p.billboard.bounds_min = Vec2::new(-sz, -sz);
+            p.billboard.bounds_max = Vec2::new(sz, sz);
+            p.lifetime > Fp::zero()
+        });
+    }
+}
+
+pub struct Particle {
+    pub lifetime: Fp,
+    pub billboard: Billboard,
+    pub kind: ParticleKind,
+    pub initial_size: Fp,
+}
+
+pub enum ParticleKind {
+    Dust,
 }
