@@ -289,7 +289,7 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
         fn should_subdivide_range(min_z: Fp, max_z: Fp, config: &Config) -> bool {
             true
                 // Relative test
-                && max_z - min_z > min_z.max(Fp::zero()) + Fp::from_i32(3)
+                && max_z - min_z > min_z.max(Fp::zero()) + Fp::from_f32(3.0)
                 // Don't need to subdivide, textureless polygons don't experience texture warping
                 && config.stage_textures
         }
