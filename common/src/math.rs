@@ -99,6 +99,12 @@ impl<const B: u32> Fp<B> {
     }
 }
 
+impl<const B: u32> vek::Clamp for Fp<B> {
+    fn clamped(self, lower: Self, upper: Self) -> Self {
+        self.max(lower).min(upper)
+    }
+}
+
 impl<const B: u32> vek::num_traits::Zero for Fp<B> {
     #[inline(always)]
     fn zero() -> Self {
@@ -398,6 +404,13 @@ impl<const B: u32> core::ops::Shr<i32> for Fp<B> {
     type Output = Self;
     fn shr(self, other: i32) -> Self::Output {
         Self::from_raw(self.to_raw() >> other)
+    }
+}
+
+impl<const B: u32> core::ops::Shl<i32> for Fp<B> {
+    type Output = Self;
+    fn shl(self, other: i32) -> Self::Output {
+        Self::from_raw(self.to_raw() << other)
     }
 }
 

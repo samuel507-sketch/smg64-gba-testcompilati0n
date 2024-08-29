@@ -149,7 +149,7 @@ pub fn tick(scene: &mut Scene, dt: Fp) {
         player.on_ground = None;
         player.on_slope = None;
         player.on_wall = None;
-        in_iwram(|| {
+        in_default(|| {
             let new_pos = **pos;
             for tri in scene.stage.tris_at(pos.xy()) {
                 let p0 = player.old_pos + mid_offset;
@@ -204,7 +204,7 @@ pub fn tick(scene: &mut Scene, dt: Fp) {
                                     player.health = player.health.saturating_sub(1);
                                 }
 
-                                if !was_on_ground {
+                                if !was_on_ground && player.vel.z < Fp::zero() {
                                     let _ = scene.particles.create_dust(
                                         **pos,
                                         scene.time,
