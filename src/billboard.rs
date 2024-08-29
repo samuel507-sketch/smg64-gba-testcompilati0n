@@ -34,15 +34,24 @@ pub fn draw(
     let v11 = Fb::project_point(pos + min, config);
 
     // Don't draw the billboard if it is not well-formed
-    if !(v11 - v00).map(|e| (1..1024).contains(&e)).reduce_and() {
+    if !(v11 - v00)
+        .map(|e| (1..1024).contains(&e.int()))
+        .reduce_and()
+    {
         return;
     }
 
-    let delta =
-        Vec2::broadcast(tsz).map2(v11 - v00, |e, d| e * unsafe { recip::<64, 1024>(d) } / 64);
+    let delta = Vec2::broadcast(tsz).map2(v11 - v00, |e, d| {
+        e * unsafe { recip::<64, 1024>(d.int()) } / 64
+    });
 
-    let min = Vec2::max(v00, Vec2::zero());
-    let max = Vec2::min(v11, Vec2::new(Fb::W as i32, config.screen_height as i32));
+    use vek::num_traits::Float;
+    let min = Vec2::max(v00, Vec2::zero()).map(|e: Fp| e.ceil());
+    let max = Vec2::min(
+        v11,
+        Vec2::new(Fb::W as i32, config.screen_height as i32).map(Fp::from_i32),
+    )
+    .map(|e: Fp| e.floor());
     let sz = max - min;
 
     // TODO: Too much magic here
@@ -52,28 +61,27 @@ pub fn draw(
         #[inline]
         unsafe fn draw_billboard(
             delta: Vec2<Fp>,
-            min: Vec2<i32>,
-            max: Vec2<i32>,
-            sz: Vec2<i32>,
-            v00: Vec2<i32>,
-            v11: Vec2<i32>,
+            min: Vec2<Fp>,
+            max: Vec2<Fp>,
+            sz: Vec2<Fp>,
+            v00: Vec2<Fp>,
+            v11: Vec2<Fp>,
             tsz: Fp,
             fb: Fb,
             texels: *const u8,
             shader: impl Fn(u8, u8) -> u8,
         ) {
-            let tx = delta.x * Fp::from_i32((min - v00).x);
-            let mut ty = tsz - delta.y * Fp::from_i32((min - v00).y);
+            let tx = delta.x * (min - v00).x;
+            let mut ty = tsz - delta.y * (min - v00).y;
 
-            let mut px_ptr = fb.ptr_at(min.x as usize, min.y as usize);
-            let area_end = px_ptr.add(Fb::W * sz.y as usize);
+            let mut px_ptr = fb.ptr_at(min.x.int() as usize, min.y.int() as usize);
+            let area_end = px_ptr.add(Fb::W * sz.y.int() as usize);
             while px_ptr < area_end {
-                ty -= delta.y;
                 {
                     let mut tx = tx;
                     let mut px_ptr = px_ptr;
                     let tx_ptr = texels.add((ty.int() * tsz.int()) as usize);
-                    let row_end = px_ptr.add(sz.x as usize);
+                    let row_end = px_ptr.add(sz.x.int() as usize);
                     while px_ptr < row_end {
                         let texel = util::load_offset(tx_ptr, tx.int() as u32) as u8;
                         if texel != 0 {
@@ -85,6 +93,7 @@ pub fn draw(
                         tx += delta.x;
                     }
                 }
+                ty -= delta.y;
                 px_ptr = px_ptr.add(Fb::W);
             }
         }

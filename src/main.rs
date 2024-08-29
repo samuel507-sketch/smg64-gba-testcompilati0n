@@ -49,7 +49,7 @@ use crate::{
     stage::{StageId, StageState},
     texture::TextureId,
     ui::{Text, Ui, UiElement},
-    util::{in_iwram, in_rom, index, rand, Align, GlobalState, Metrics},
+    util::{in_default, in_iwram, in_rom, index, rand, Align, GlobalState, Metrics},
 };
 use common::{
     math::{recip, recip_clamped, view_clip, Edge, Fp, Plane, Transform, Vertex},
