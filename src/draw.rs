@@ -305,7 +305,7 @@ impl Fb {
             T: core::ops::Div<Fp, Output = T>,
         {
             // (end - start) / span.max(Fp::from_f32(0.01))
-            (end - start) * recip::<{ 1 << 3 }, 4096>(span.shl(3).int())
+            (end - start) * recip::<{ 1 << 3 }, 8192>(span.shl(3).int())
         }
 
         let b_to_a = a.y - b.y;
