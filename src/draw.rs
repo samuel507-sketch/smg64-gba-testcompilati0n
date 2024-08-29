@@ -321,22 +321,22 @@ impl Fb {
         let ba_subpx = if a.y.int() <= b.y.int() + 1 {
             Fp::zero()
         } else {
-            (Fp::one() - b.y % Fp::one())
+            Fp::one() - b.y % Fp::one()
         };
         let bc_subpx = if c.y.int() <= b.y.int() + 1 {
             Fp::zero()
         } else {
-            (Fp::one() - b.y % Fp::one())
+            Fp::one() - b.y % Fp::one()
         };
         let ca_subpx = if a.y.int() <= c.y.int() + 1 {
             Fp::zero()
         } else {
-            (Fp::one() - c.y % Fp::one())
+            Fp::one() - c.y % Fp::one()
         };
         let ac_subpx = if c.y.int() <= a.y.int() + 1 {
             Fp::zero()
         } else {
-            (Fp::one() - a.y % Fp::one())
+            Fp::one() - a.y % Fp::one()
         };
 
         // + sub-pixel offset
@@ -346,20 +346,23 @@ impl Fb {
 
         let uv_row = delta(uv_b, uv_a, b_to_a);
         let (uv_dx, uv_dy) = {
-            let (dx_c, dy_c) = (a.y - b.y, b.x - a.x);
-            let (dx_a, dy_a) = (b.y - c.y, c.x - b.x);
-            let (dx_b, dy_b) = (c.y - a.y, a.x - c.x);
+            // Prevent overflows
+            const PREC: u32 = 2;
+            let (dx_c, dy_c) = ((a.y - b.y).shr(PREC), (b.x - a.x).shr(PREC));
+            let (dx_a, dy_a) = ((b.y - c.y).shr(PREC), (c.x - b.x).shr(PREC));
+            let (dx_b, dy_b) = ((c.y - a.y).shr(PREC), (a.x - c.x).shr(PREC));
 
             // TODO: Don't round `area`?
             let div_inv = recip::<{ 1 << 7 }, 8192>(area.int().clamp(1, 8191));
             (
-                (uv_a * dx_a + uv_b * dx_b + uv_c * dx_c).map(|e| (e * div_inv).shr(7)),
-                (uv_a * dx_a + uv_b * dx_b + uv_c * dx_c).map(|e| (e * div_inv).shr(7)),
+                (uv_a * dx_a + uv_b * dx_b + uv_c * dx_c).map(|e| (e * div_inv).shr(7 - PREC)),
+                (uv_a * dy_a + uv_b * dy_b + uv_c * dy_c).map(|e| (e * div_inv).shr(7 - PREC)),
             )
         };
 
         // Select the texture mipmap
-        let mut selection = fill.select(uv_dx, uv_dy);
+        // TODO: Actually, we don't use uv_dy to save some time. This is not good.
+        let mut selection = fill.select(uv_dx, uv_dx /*uv_dy*/);
 
         // Flatten the texture deltas into a single register
         let uv_dx_half = to_combined_uv(uv_dx.map(|e| e / 2));
@@ -572,7 +575,7 @@ impl Fb {
         // SAFETY: We already clipped anything in front of the near plane
         // The shifts give us extra precision
         let stretch = unsafe {
-            let z = p.z.shl(3).int();
+            let z = p.z.shl(3).int().min(2047);
             Vec2::new(
                 recip::<{ Self::HALF_W << 3 }, 2048>(z),
                 recip::<{ 16 << 3 }, 2048>(z) * half_h / 16,
@@ -815,7 +818,7 @@ fn intersect(edge: Edge<Vec3<Fp>, Vec2<Fp>>, plane: &Plane) -> Vertex<Vec3<Fp>, 
         edge.a
     } else {
         let t = ((edge.a.pos - plane.pos).dot(plane.dir).conv()
-            * unsafe { recip::<{ 1 << 10 }, 4096>(ba.shl(4).int()).conv() })
+            * unsafe { recip::<{ 1 << 10 }, 8192>(ba.shl(4).int().min(8191)).conv() })
         .shr(6);
         // let t = (edge.a.pos - plane.pos).dot(plane.dir).conv() / ba.conv();
         // let t = t.clamp(Fp::zero(), Fp::one());
