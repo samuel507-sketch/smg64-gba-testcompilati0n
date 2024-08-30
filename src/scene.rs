@@ -652,8 +652,6 @@ impl Scene {
                 pos.z + Fp::from_f32(0.4),
             );
 
-            self.camera.pos += player.vel.xy().with_z(Fp::zero()) * dt * Fp::from_f32(0.5);
-
             // Orient camera toward player
             self.camera.ori.x = Fp::from_f32(
                 (self.camera.pos.x - focus.x)

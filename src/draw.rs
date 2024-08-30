@@ -575,10 +575,10 @@ impl Fb {
         // SAFETY: We already clipped anything in front of the near plane
         // The shifts give us extra precision
         let stretch = unsafe {
-            let z = p.z.shl(3).int().min(2047);
+            let z = p.z.shl(4).int().min(4095);
             Vec2::new(
-                recip::<{ Self::HALF_W << 3 }, 2048>(z),
-                recip::<{ 16 << 3 }, 2048>(z) * half_h / 16,
+                recip::<{ Self::HALF_W << 4 }, 4096>(z),
+                recip::<{ 16 << 4 }, 4096>(z) * half_h / 16,
             )
         };
 
