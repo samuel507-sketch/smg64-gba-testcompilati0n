@@ -334,7 +334,7 @@ pub mod stages {
     stage!(Castle, 508, 820, 10, 186, 5177);
     stage!(CastleInterior, 264, 409, 0, 58, 1473);
     stage!(BobombBattlefield, 461, 840, 0, 142, 7467);
-    stage!(WhompsFortress, 567, 933, 0, 164, 3627);
+    stage!(WhompsFortress, 428, 675, 1, 154, 3255);
     stage!(CoolCoolMountain, 617, 1042, 0, 128, 8258);
     stage!(JollyRogerBay, 377, 762, 0, 129, 6443);
     stage!(BowserInTheDarkWorld, 616, 1101, 0, 148, 4306);
