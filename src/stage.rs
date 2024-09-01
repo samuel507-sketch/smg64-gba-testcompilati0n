@@ -31,7 +31,7 @@ pub fn load(id: StageId) -> StageState {
             bytemuck::from_bytes::<common::stages::BobombBattlefield>(&DATA.0[..]).as_stage()
         }
         StageId::WhompsFortress => {
-            static DATA: Align<[u8; 329580]> = Align(*include_bytes!("../processed/fortress.data"));
+            static DATA: Align<[u8; 298688]> = Align(*include_bytes!("../processed/fortress.data"));
             bytemuck::from_bytes::<common::stages::WhompsFortress>(&DATA.0[..]).as_stage()
         }
         StageId::CoolCoolMountain => {
