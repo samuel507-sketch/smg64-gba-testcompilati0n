@@ -9,30 +9,33 @@ use core::{
 // TODO: Make `Mask` an associated type of `Component` to allow for different mask sizes for each component
 type Mask = u32;
 
-#[repr(transparent)]
-pub struct Id<T>(NonZeroU8, PhantomData<T>);
+pub struct Id<T: Storable>(NonZeroU8, T::Gen, PhantomData<T>);
 
-impl<T> Copy for Id<T> {}
-impl<T> Clone for Id<T> {
+impl<T: Storable> Copy for Id<T> {}
+impl<T: Storable> Clone for Id<T> {
     fn clone(&self) -> Self {
         *self
     }
 }
-impl<T> PartialEq for Id<T> {
+impl<T: Storable> PartialEq for Id<T> {
     fn eq(&self, other: &Self) -> bool {
-        self.0 == other.0
+        self.0 == other.0 && self.1 == other.1
     }
 }
 
-impl<T> Id<T> {
-    fn new(idx: usize) -> Self {
+impl<T: Storable> Id<T> {
+    fn new(idx: usize, gen: T::Gen) -> Self {
         debug_assert!(idx <= 254);
         // SAFETY: Checked in debug mode
-        unsafe { Self(NonZeroU8::new_unchecked(idx as u8 + 1), PhantomData) }
+        unsafe { Self(NonZeroU8::new_unchecked(idx as u8 + 1), gen, PhantomData) }
     }
 
     fn idx(&self) -> usize {
         self.0.get() as usize - 1
+    }
+
+    fn gen(&self) -> T::Gen {
+        self.1
     }
 }
 
@@ -64,14 +67,14 @@ where
     const WITNESS_MASK_LIMIT: () = assert!(C::MAX <= size_of::<Mask>() * 8);
 
     #[inline]
-    fn insert(&mut self, comp: C) -> Id<C> {
+    fn insert(&mut self, comp: C) -> usize {
         let _ = Self::WITNESS_MASK_LIMIT;
 
         let free_idx = self.bitmap.trailing_ones() as usize;
         if free_idx < C::MAX {
             self.comps[free_idx].write(comp);
             self.bitmap |= 1 << free_idx;
-            Id::new(free_idx)
+            free_idx
         } else {
             panic!(
                 "No space to insert a new `{}` component",
@@ -81,14 +84,14 @@ where
     }
 
     #[inline]
-    fn remove(&mut self, id: Id<C>) -> Option<C> {
+    fn remove(&mut self, idx: usize) -> Option<C> {
         let _ = Self::WITNESS_MASK_LIMIT;
 
-        let mask = 1 << id.idx() as u32;
+        let mask = 1 << idx as u32;
         if self.bitmap & mask != 0 {
             self.bitmap &= !mask;
             // SAFETY: We've just checked inhabitance
-            unsafe { Some(self.comps[id.idx()].assume_init_read()) }
+            unsafe { Some(self.comps[idx].assume_init_read()) }
         } else {
             None
         }
@@ -108,12 +111,12 @@ where
         self.comps.get_unchecked_mut(id.idx()).assume_init_mut()
     }
 
-    pub fn iter_ids(&self) -> impl Iterator<Item = Id<C>> {
+    pub fn iter_indices(&self) -> impl Iterator<Item = usize> {
         let _ = Self::WITNESS_MASK_LIMIT;
         let bitmap = self.bitmap;
         (0..C::MAX).filter_map(move |i| {
             if bitmap & (1 << i) != 0 {
-                Some(Id::new(i))
+                Some(i)
             } else {
                 None
             }
@@ -121,8 +124,8 @@ where
     }
 
     pub fn clear(&mut self) {
-        self.iter_ids().for_each(|id| {
-            self.remove(id);
+        self.iter_indices().for_each(|idx| {
+            self.remove(idx);
         });
     }
 }
@@ -130,9 +133,10 @@ where
 pub trait Storable: Sized {
     /// The maximum number of components of this type that may be present.
     const MAX: usize;
+    type Gen: Default + Copy + PartialEq;
 }
 
-pub trait Component<E>: Sized {
+pub trait Component<E>: Storable<Gen = ()> + Sized {
     fn get_id(entity: &E) -> Option<Id<Self>>;
     fn get_id_mut(entity: &mut E) -> &mut Option<Id<Self>>;
 }
@@ -144,6 +148,7 @@ where
     // TODO: Don't use `Store`, use something that tracks generation too
     // TODO: Also, store a bit array for each component that allows us to very quickly skip entities that don't have certain components via a LSB LUT
     pub(crate) entities: Store<E>,
+    pub(crate) gens: [E::Gen; E::MAX],
 }
 
 impl<E: Storable> Default for Entities<E>
@@ -153,17 +158,21 @@ where
     fn default() -> Self {
         Self {
             entities: Default::default(),
+            gens: [E::Gen::default(); E::MAX],
         }
     }
 }
 
-impl<E: Storable + Default> Entities<E>
+impl<E: Storable<Gen = u8> + Default> Entities<E>
 where
     [(); E::MAX]:,
 {
     #[inline]
     pub fn create(&mut self) -> EntityBuilder<E> {
-        let id = self.entities.insert(E::default());
+        let idx = self.entities.insert(E::default());
+        self.gens[idx] += 1;
+        assert!(self.gens[idx] != 0, "entity generations exhausted!");
+        let id = Id::new(idx, self.gens[idx]);
         EntityBuilder { entities: self, id }
     }
 }
@@ -172,13 +181,16 @@ impl<E: Storable> Entities<E>
 where
     [(); E::MAX]:,
 {
+    pub fn join<'a, J: Joinable<E> + 'a>(&'a self, mut join: J) -> Join<'a, E, J> {
+        Join(self, join)
+    }
+
     pub fn comp<'a, C>(&self, store: &'a Store<C>, id: impl Into<Option<Id<E>>>) -> Option<&'a C>
     where
         [(); C::MAX]:,
-        C: Storable + Component<E>,
+        C: Component<E>,
     {
-        // SAFETY: Component must exist if we created it
-        unsafe { Some(store.get(C::get_id(self.entities.get(id.into()?))?)) }
+        self.join(store).get(id)
     }
 
     pub fn comp_mut<'a, C>(
@@ -188,26 +200,16 @@ where
     ) -> Option<&'a mut C>
     where
         [(); C::MAX]:,
-        C: Storable + Component<E>,
+        C: Component<E>,
     {
-        // SAFETY: Component must exist if we created it
-        unsafe { Some(store.get_mut(C::get_id(self.entities.get(id.into()?))?)) }
-    }
-
-    pub fn join<'a, J: Joinable<E> + 'a>(&'a self, mut join: J) -> Join<'a, E, J> {
-        Join(self, join)
+        self.join(store).get(id)
     }
 
     pub fn iter(&self) -> impl Iterator<Item = &E> + '_ {
-        self.entities.iter_ids().map(|id| {
+        self.entities.iter_indices().map(|idx| {
             // SAFETY: We've checked inhabitance
             // SAFETY: Must be in-bounds, we created it!
-            unsafe {
-                self.entities
-                    .comps
-                    .get_unchecked(id.idx())
-                    .assume_init_ref()
-            }
+            unsafe { self.entities.comps.get_unchecked(idx).assume_init_ref() }
         })
     }
 }
@@ -222,8 +224,13 @@ where
     J: Joinable<E> + 'a,
 {
     pub fn get(&mut self, id: impl Into<Option<Id<E>>>) -> Option<J::Item> {
+        let id = id.into()?;
+        // Check that the entity still exists first!
+        if id.gen() != self.0.gens[id.idx()] {
+            return None;
+        }
         // SAFETY: Component must exist if we created them
-        unsafe { self.1.fetch(self.0.entities.get(id.into()?)) }
+        unsafe { self.1.fetch(self.0.entities.get(id)) }
     }
 }
 
@@ -260,12 +267,12 @@ where
     pub fn with<C>(mut self, store: &mut Store<C>, comp: C) -> Self
     where
         [(); C::MAX]:,
-        C: Storable + Component<E>,
+        C: Component<E>,
     {
         let comp_id = store.insert(comp);
         // Safety: ID originates from within ECS
         unsafe {
-            *C::get_id_mut(self.entities.entities.get_mut(self.id)) = Some(comp_id);
+            *C::get_id_mut(self.entities.entities.get_mut(self.id)) = Some(Id::new(comp_id, ()));
         }
         self
     }
@@ -281,7 +288,7 @@ pub trait Joinable<E> {
     unsafe fn fetch(&mut self, entity: &E) -> Option<Self::Item>;
 }
 
-impl<'a, E, C: Storable + Component<E>> Joinable<E> for &'a mut Store<C>
+impl<'a, E, C: Component<E>> Joinable<E> for &'a mut Store<C>
 where
     [(); C::MAX]:,
 {
@@ -293,7 +300,7 @@ where
     }
 }
 
-impl<'a, E, C: Storable + Component<E>> Joinable<E> for &'a Store<C>
+impl<'a, E, C: Component<E>> Joinable<E> for &'a Store<C>
 where
     [(); C::MAX]:,
 {
@@ -350,6 +357,7 @@ macro_rules! make_ecs {
 
         impl $crate::ecs::Storable for $entity_name {
             const MAX: usize = $entity_max;
+            type Gen = u8;
         }
 
         impl $crate::ecs::Entities<$entity_name> {
@@ -362,6 +370,7 @@ macro_rules! make_ecs {
         $(
             impl $crate::ecs::Storable for $comp_ty {
                 const MAX: usize = $comp_max;
+                type Gen = ();
             }
             impl $crate::ecs::Component<$entity_name> for $comp_ty {
                 fn get_id(entity: &$entity_name) -> Option<$crate::ecs::Id<Self>> { entity.$comp }
