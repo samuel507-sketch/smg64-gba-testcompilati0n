@@ -202,7 +202,7 @@ impl Scene {
                             transform: Transform::identity()
                                 .with_offset(Vec3::new(0.0, 0.0, 3.25).map(Fp::from_f32))
                                 .with_scale(Vec3::broadcast(Fp::from_f32(0.1))),
-                            ..Figure::new(FigureModelId::Goomba)
+                            ..Figure::new(FigureModelId::Coin)
                         },
                     )
                     .with(&mut self.coin_store, Coin {})
