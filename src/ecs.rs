@@ -84,7 +84,7 @@ where
     }
 
     #[inline]
-    fn remove(&mut self, idx: usize) -> Option<C> {
+    pub fn remove(&mut self, idx: usize) -> Option<C> {
         let _ = Self::WITNESS_MASK_LIMIT;
 
         let mask = 1 << idx as u32;
@@ -149,6 +149,7 @@ where
     // TODO: Also, store a bit array for each component that allows us to very quickly skip entities that don't have certain components via a LSB LUT
     pub(crate) entities: Store<E>,
     pub(crate) gens: [E::Gen; E::MAX],
+    pub(crate) to_delete: Mask,
 }
 
 impl<E: Storable> Default for Entities<E>
@@ -159,6 +160,7 @@ where
         Self {
             entities: Default::default(),
             gens: [E::Gen::default(); E::MAX],
+            to_delete: 0,
         }
     }
 }
@@ -205,11 +207,22 @@ where
         self.join(store).get(id)
     }
 
-    pub fn iter(&self) -> impl Iterator<Item = &E> + '_ {
+    #[track_caller]
+    pub fn delete(&mut self, id: Id<E>) {
+        if self.gens[id.idx()] == id.gen() {
+            self.to_delete |= 1 << id.idx();
+        } else {
+            panic!("Tried to delete already-deleted entity");
+        }
+    }
+
+    fn iter(&self) -> impl Iterator<Item = (Id<E>, &E)> + '_ {
         self.entities.iter_indices().map(|idx| {
+            let id = Id::new(idx, self.gens[idx]);
             // SAFETY: We've checked inhabitance
             // SAFETY: Must be in-bounds, we created it!
-            unsafe { self.entities.comps.get_unchecked(idx).assume_init_ref() }
+            let e = unsafe { self.entities.comps.get_unchecked(idx).assume_init_ref() };
+            (id, e)
         })
     }
 }
@@ -230,7 +243,7 @@ where
             return None;
         }
         // SAFETY: Component must exist if we created them
-        unsafe { self.1.fetch(self.0.entities.get(id)) }
+        unsafe { self.1.fetch(id, self.0.entities.get(id)) }
     }
 }
 
@@ -246,7 +259,7 @@ where
         self.0
             .iter()
             // SAFETY: We never revisit this entity
-            .filter_map(move |e| unsafe { self.1.fetch(e) })
+            .filter_map(move |(id, e)| unsafe { self.1.fetch(id, e) })
     }
 }
 
@@ -283,29 +296,42 @@ where
     }
 }
 
-pub trait Joinable<E> {
+pub trait Joinable<E: Storable> {
     type Item;
-    unsafe fn fetch(&mut self, entity: &E) -> Option<Self::Item>;
+    unsafe fn fetch(&mut self, entity_id: Id<E>, entity: &E) -> Option<Self::Item>;
 }
 
-impl<'a, E, C: Component<E>> Joinable<E> for &'a mut Store<C>
+impl<'a, E: Storable> Joinable<E> for &'a Entities<E>
+where
+    [(); E::MAX]:,
+{
+    type Item = Id<E>;
+    #[inline]
+    unsafe fn fetch(&mut self, entity_id: Id<E>, entity: &E) -> Option<Self::Item> {
+        Some(entity_id)
+    }
+}
+
+impl<'a, E: Storable, C: Component<E>> Joinable<E> for &'a mut Store<C>
 where
     [(); C::MAX]:,
 {
     type Item = &'a mut C;
-    unsafe fn fetch(&mut self, entity: &E) -> Option<Self::Item> {
+    #[inline]
+    unsafe fn fetch(&mut self, entity_id: Id<E>, entity: &E) -> Option<Self::Item> {
         let r = self.get_mut(C::get_id(entity)?);
         // SAFETY: Lifetime extension is permitted because we never revisit this component
         Some(&mut *(r as *mut _))
     }
 }
 
-impl<'a, E, C: Component<E>> Joinable<E> for &'a Store<C>
+impl<'a, E: Storable, C: Component<E>> Joinable<E> for &'a Store<C>
 where
     [(); C::MAX]:,
 {
     type Item = &'a C;
-    unsafe fn fetch(&mut self, entity: &E) -> Option<Self::Item> {
+    #[inline]
+    unsafe fn fetch(&mut self, entity_id: Id<E>, entity: &E) -> Option<Self::Item> {
         Some(self.get(C::get_id(entity)?))
     }
 }
@@ -318,9 +344,10 @@ impl<C> Ids<C> {
     }
 }
 
-impl<C: Component<E>, E> Joinable<E> for Ids<C> {
+impl<C: Component<E>, E: Storable> Joinable<E> for Ids<C> {
     type Item = Id<C>;
-    unsafe fn fetch(&mut self, entity: &E) -> Option<Self::Item> {
+    #[inline]
+    unsafe fn fetch(&mut self, entity_id: Id<E>, entity: &E) -> Option<Self::Item> {
         C::get_id(entity)
     }
 }
@@ -333,11 +360,12 @@ macro_rules! impl_join_for_tuple {
     };
     (~ $($X:ident)*) => {
         #[allow(non_snake_case)]
-        impl<$($X: Joinable<E>),*, E> Joinable<E> for ($($X,)*) {
+        impl<$($X: Joinable<E>),*, E: Storable> Joinable<E> for ($($X,)*) {
             type Item = ($($X::Item,)*);
-            unsafe fn fetch(&mut self, entity: &E) -> Option<Self::Item> {
+            #[inline]
+            unsafe fn fetch(&mut self, entity_id: Id<E>, entity: &E) -> Option<Self::Item> {
                 let ($($X,)*) = self;
-                let ($($X,)*) = ($($X.fetch(entity)?,)*);
+                let ($($X,)*) = ($($X.fetch(entity_id, entity)?,)*);
                 Some(($($X,)*))
             }
         }
@@ -364,6 +392,21 @@ macro_rules! make_ecs {
             pub fn clear(&mut self, $($comp: &mut $crate::ecs::Store<$comp_ty>),*) {
                 self.entities.clear();
                 $($comp.clear();)*
+            }
+
+            pub fn maintain(&mut self, $($comp: &mut $crate::ecs::Store<$comp_ty>),*) {
+                let mut idx = 0;
+                while self.to_delete != 0 {
+                    let mask = 1 << idx;
+                    if self.to_delete & mask != 0 {
+                        self.entities.remove(idx);
+                        $(
+                            $comp.remove(idx);
+                        )*
+                        self.to_delete ^= mask;
+                    }
+                    idx += 1;
+                }
             }
         }
 

@@ -13,17 +13,24 @@ pub fn draw(
     metrics: &Metrics,
 ) {
     let tsz: Fp = Fp::from_i32(32);
+    let pos = transform.transform(billboard.origin.pos_fixed());
+
+    // let angle = Fp::from_f32(Float::atan2(pos.z.to_f32(), pos.y.to_f32())) - billboard.angle + cam_output.camera.ori.y;
+    // let scale_y = Fp::from_f32(Float::cos(angle.to_f32()));
+    let scale = Vec2::new(Fp::one(), Fp::one() /*scale_y*/);
+
     let min = cam_output.view_to_screen
-        * billboard
+        * (billboard
             .bounds_min
             .map(|e| Fp::from_raw(e as i32) * rescale)
+            * scale)
             .with_z(Fp::zero());
     let max = cam_output.view_to_screen
-        * billboard
+        * (billboard
             .bounds_max
             .map(|e| Fp::from_raw(e as i32) * rescale)
+            * scale)
             .with_z(Fp::zero());
-    let pos = transform.transform(billboard.origin.pos_fixed());
 
     // Near plane
     if pos.z < Fp::one() {

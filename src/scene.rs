@@ -202,9 +202,10 @@ impl Scene {
                             transform: Transform::identity()
                                 .with_offset(Vec3::new(0.0, 0.0, 3.25).map(Fp::from_f32))
                                 .with_scale(Vec3::broadcast(Fp::from_f32(0.1))),
-                            ..Figure::new(FigureModelId::Coin)
+                            ..Figure::new(FigureModelId::Goomba)
                         },
                     )
+                    .with(&mut self.coin_store, Coin {})
                     .finish();
 
                 None
@@ -524,7 +525,7 @@ impl Scene {
             }
 
             for (star, star_pos) in self.entities.join((&self.star_store, &*self.pos_store)) {
-                if star_pos.distance_squared(**player_pos + Vec3::unit_z() * Fp::from_f32(0.75))
+                if star_pos.distance_squared(**player_pos + Vec3::unit_z() * Fp::from_f32(0.2))
                     < Fp::from_f32(0.6.powi(2))
                     && !matches!(player.action, Some(player::Action::Goto(_, _)))
                 {
@@ -544,6 +545,21 @@ impl Scene {
                     player.vel *= Vec2::zero().with_z(Fp::one());
                     break;
                 }
+            }
+
+            let mut to_delete = ArrayVec::<_, 8>::new();
+            for (entity_id, coin, coin_pos) in
+                self.entities
+                    .join((&*self.entities, &self.coin_store, &*self.pos_store))
+            {
+                if coin_pos.distance_squared(**player_pos + Vec3::unit_z() * Fp::from_f32(0.2))
+                    < Fp::from_f32(0.25.powi(2))
+                {
+                    to_delete.push(entity_id);
+                }
+            }
+            for entity_id in to_delete {
+                self.entities.delete(entity_id);
             }
 
             for (door, door_pos, door_figure) in self.entities.join((
@@ -637,6 +653,15 @@ impl Scene {
                 });
             }
         }
+
+        self.entities.maintain(
+            &mut self.pos_store,
+            &mut self.player_store,
+            &mut self.door_store,
+            &mut self.star_store,
+            &mut self.figure_store,
+            &mut self.coin_store,
+        );
     }
 
     fn tick_camera(&mut self, dt: Fp, config: &Config) {
@@ -844,6 +869,7 @@ impl ParticleMgr {
             initial_size: size,
             billboard: Billboard {
                 origin: ModelPoint::from_fixed(pos),
+                angle: Fp::zero(),
                 bounds_min: Vec2::new(-sz, -sz),
                 bounds_max: Vec2::new(sz, sz),
                 tex_m0: 0,

@@ -61,7 +61,7 @@ pub fn load(id: FigureModelId) -> FigureModel<'static> {
             bytemuck::from_bytes::<common::figures::Luigi>(&DATA.0[..]).as_figure_model()
         }
         FigureModelId::Coin => {
-            static DATA: Align<[u8; 2092]> = Align(*include_bytes!("../processed/coin.data"));
+            static DATA: Align<[u8; 2096]> = Align(*include_bytes!("../processed/coin.data"));
             bytemuck::from_bytes::<common::figures::Coin>(&DATA.0[..]).as_figure_model()
         }
     }

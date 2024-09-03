@@ -266,6 +266,7 @@ impl<Tri: ModelTri> ModelData<Tri> {
                         .clone()
                         .fold(origin, |max, p| Vec3::partial_max(max, p));
                     billboards.push(Billboard {
+                        angle: Fp::from_f32(std::f32::consts::TAU * 0.25),
                         origin: ModelPoint::from_fixed(origin.map(Fp::from_f32)),
                         bounds_min: Vec2::new(min.x - origin.x, min.z - origin.z)
                             .map(|e| Fp::<8>::from_f32(e).to_raw() as i16),
@@ -791,6 +792,11 @@ fn main() {
     fs::write(
         "processed/dust_tex.data",
         bytemuck::bytes_of(&make_texture("data/sprites/dust.png", &palette)),
+    )
+    .unwrap();
+    fs::write(
+        "processed/shadow_tex.data",
+        bytemuck::bytes_of(&make_texture("data/sprites/shadow.png", &palette)),
     )
     .unwrap();
 
