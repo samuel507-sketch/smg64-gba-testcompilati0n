@@ -17,21 +17,21 @@ pub enum StageId {
 pub fn load(id: StageId) -> StageState {
     let data = match id {
         StageId::Castle => {
-            static DATA: Align<[u8; 346692]> =
+            static DATA: Align<[u8; 346732]> =
                 Align(*include_bytes!("../processed/castle_exterior.data"));
             bytemuck::from_bytes::<common::stages::Castle>(&DATA.0[..]).as_stage()
         }
         StageId::CastleInterior => {
-            static DATA: Align<[u8; 176132]> =
+            static DATA: Align<[u8; 176136]> =
                 Align(*include_bytes!("../processed/castle_interior.data"));
             bytemuck::from_bytes::<common::stages::CastleInterior>(&DATA.0[..]).as_stage()
         }
         StageId::BobombBattlefield => {
-            static DATA: Align<[u8; 307212]> = Align(*include_bytes!("../processed/bob.data"));
+            static DATA: Align<[u8; 307216]> = Align(*include_bytes!("../processed/bob.data"));
             bytemuck::from_bytes::<common::stages::BobombBattlefield>(&DATA.0[..]).as_stage()
         }
         StageId::WhompsFortress => {
-            static DATA: Align<[u8; 298688]> = Align(*include_bytes!("../processed/fortress.data"));
+            static DATA: Align<[u8; 298696]> = Align(*include_bytes!("../processed/fortress.data"));
             bytemuck::from_bytes::<common::stages::WhompsFortress>(&DATA.0[..]).as_stage()
         }
         StageId::CoolCoolMountain => {
@@ -39,7 +39,7 @@ pub fn load(id: StageId) -> StageState {
             bytemuck::from_bytes::<common::stages::CoolCoolMountain>(&DATA.0[..]).as_stage()
         }
         StageId::JollyRogerBay => {
-            static DATA: Align<[u8; 285576]> = Align(*include_bytes!("../processed/jrb.data"));
+            static DATA: Align<[u8; 285580]> = Align(*include_bytes!("../processed/jrb.data"));
             bytemuck::from_bytes::<common::stages::JollyRogerBay>(&DATA.0[..]).as_stage()
         }
         StageId::BowserInTheDarkWorld => {
@@ -48,7 +48,7 @@ pub fn load(id: StageId) -> StageState {
             bytemuck::from_bytes::<common::stages::BowserInTheDarkWorld>(&DATA.0[..]).as_stage()
         }
         StageId::LarryStage => {
-            static DATA: Align<[u8; 158712]> =
+            static DATA: Align<[u8; 158716]> =
                 Align(*include_bytes!("../processed/LarryStage.data"));
             bytemuck::from_bytes::<common::stages::LarryStage>(&DATA.0[..]).as_stage()
         }
@@ -480,23 +480,30 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
 
             metrics.tri_fetch_timer.stop(tri_fetch_start);
 
-            if let Some(shadow) = figure.shadow {
-                let shadow_scr = cam_output.to_screen.transform(shadow);
-                fb.render_tri(
-                    shadow_scr + Vec3::unit_y() * Fp::from_f32(0.7),
-                    shadow_scr - Vec3::unit_x() * Fp::from_f32(0.7),
-                    shadow_scr + Vec3::unit_x() * Fp::from_f32(0.7),
-                    Vec2::zero(), // TODO
-                    Vec2::zero(), // TODO
-                    Vec2::zero(), // TODO
-                    // TODO: Generate clip mask
-                    0,
-                    Fill::Map(MapFill(&color_constants().darken)),
-                    color_constants().black as u16,
-                    &config,
-                    &metrics,
+            if let Some(shadow_pos) = figure.shadow {
+                let sz = 40;
+                let billboard = Billboard {
+                    origin: ModelPoint::from_fixed(shadow_pos),
+                    bounds_min: Vec2::new(-sz, -sz),
+                    bounds_max: Vec2::new(sz, sz),
+                    angle: Fp::from_f32(0.0),
+                    tex_m0: 0,
+                    tex_m1: 0,
+                    color: 0,
+                };
+                billboard::draw(
+                    &billboard,
+                    &cam_output.to_screen,
+                    &cam_output,
+                    Fp::one(),
+                    Textures::single(texture::load(TextureId::Shadow)),
+                    Some(&color_constants().darken),
+                    fb,
+                    config,
+                    metrics,
                 );
             }
+
             let model = figure::load(figure.model_id);
             figure::render(
                 &model,

@@ -4,6 +4,7 @@ use super::*;
 pub enum TextureId {
     Tree,
     Dust,
+    Shadow,
 }
 
 pub fn load(id: TextureId) -> &'static Texture {
@@ -17,6 +18,10 @@ pub fn load(id: TextureId) -> &'static Texture {
         }
         TextureId::Dust => {
             static DATA: Align<[u8; 1024]> = Align(*include_bytes!("../processed/dust_tex.data"));
+            bytemuck::from_bytes::<common::Texture>(&DATA.0[..])
+        }
+        TextureId::Shadow => {
+            static DATA: Align<[u8; 1024]> = Align(*include_bytes!("../processed/shadow_tex.data"));
             bytemuck::from_bytes::<common::Texture>(&DATA.0[..])
         }
     }

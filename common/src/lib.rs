@@ -210,6 +210,8 @@ pub struct AxisElem {
 #[derive(Copy, Clone, Debug, bytemuck::Zeroable, bytemuck::Pod)]
 #[repr(C)]
 pub struct Billboard {
+    // Relative to horizontal
+    pub angle: Fp,
     pub origin: ModelPoint,
     // Relative to origin point, in view space
     pub bounds_min: Vec2<i16>,
