@@ -126,7 +126,8 @@ pub fn render(
     for billboard in model.billboards {
         in_rom(|| {
             billboard::draw(
-                billboard, &transform, cam_output, rescale, textures, None, fb, config, metrics,
+                billboard, &transform, cam_output, rescale, textures, None, false, fb, config,
+                metrics,
             );
         });
     }

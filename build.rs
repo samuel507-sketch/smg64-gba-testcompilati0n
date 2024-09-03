@@ -266,7 +266,7 @@ impl<Tri: ModelTri> ModelData<Tri> {
                         .clone()
                         .fold(origin, |max, p| Vec3::partial_max(max, p));
                     billboards.push(Billboard {
-                        angle: Fp::from_f32(std::f32::consts::TAU * 0.25),
+                        angle: Fp::zero(),
                         origin: ModelPoint::from_fixed(origin.map(Fp::from_f32)),
                         bounds_min: Vec2::new(min.x - origin.x, min.z - origin.z)
                             .map(|e| Fp::<8>::from_f32(e).to_raw() as i16),

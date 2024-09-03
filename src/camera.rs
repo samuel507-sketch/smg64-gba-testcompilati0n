@@ -49,6 +49,7 @@ impl Camera {
         CameraOutput {
             camera: self,
             view_to_screen,
+            to_view: make_transform(to_view),
             to_screen: make_transform(to_screen),
             dir: to_view.transposed() * Vec3::unit_z(),
         }
@@ -58,6 +59,7 @@ impl Camera {
 pub struct CameraOutput<'a> {
     pub camera: &'a Camera,
     pub view_to_screen: vek::row_major::Mat3<Fp>,
+    pub to_view: Transform,
     pub to_screen: Transform,
     pub dir: Vec3<Fp>,
 }

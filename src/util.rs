@@ -322,6 +322,7 @@ pub fn in_default<R>(f: impl FnOnce() -> R) -> R {
     f()
 }
 
+#[inline]
 pub fn rand() -> Fp {
     #[link_section = ".iwram"]
     static RAND: GbaCell<u32> = GbaCell::new(12345);

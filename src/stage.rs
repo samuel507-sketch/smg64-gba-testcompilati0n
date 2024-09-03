@@ -85,6 +85,7 @@ pub struct BillboardEntry<'a> {
     pub billboard: &'a Billboard,
     pub textures: Textures<'a>,
     pub remap_lut: Option<&'a [u8; 256]>,
+    pub is_angled: bool,
     pub next: u16,
 }
 
@@ -420,6 +421,7 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
             billboard,
             textures: scene.stage.textures,
             remap_lut: None,
+            is_angled: true,
             next: 0,
         });
     }
@@ -428,6 +430,7 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
             billboard: &particle.billboard,
             textures: Textures::single(texture::load(TextureId::Dust)),
             remap_lut: Some(&color_constants().lighten),
+            is_angled: false,
             next: 0,
         });
     }
@@ -486,7 +489,7 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
                     origin: ModelPoint::from_fixed(shadow_pos),
                     bounds_min: Vec2::new(-sz, -sz),
                     bounds_max: Vec2::new(sz, sz),
-                    angle: Fp::from_f32(0.0),
+                    angle: Fp::from_f32(TAU * 0.25),
                     tex_m0: 0,
                     tex_m1: 0,
                     color: 0,
@@ -498,6 +501,7 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
                     Fp::one(),
                     Textures::single(texture::load(TextureId::Shadow)),
                     Some(&color_constants().darken),
+                    true,
                     fb,
                     config,
                     metrics,
@@ -532,6 +536,7 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
                     Fp::one(),
                     entry.textures,
                     entry.remap_lut,
+                    entry.is_angled,
                     fb,
                     config,
                     metrics,
