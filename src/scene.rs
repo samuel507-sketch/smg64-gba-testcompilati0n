@@ -716,7 +716,7 @@ impl Scene {
                     + (self.camera.pos.xy() - focus).normalized() * Fp::from_f32(dist_range.start))
                 .with_z(self.camera.pos.z);
             }
-            let tgt_z = pos.z + Fp::from_f32(0.6) + dist_sq * Fp::from_f32(0.2);
+            let tgt_z = pos.z + Fp::from_f32(0.6) + dist_sq * Fp::from_f32(0.2); // + Fp::from_f32(self.time.to_f32().sin()) * 1 + Fp::from_f32(0.75);
             let z_lerp = if player.on_ground.is_some() || tgt_z < self.camera.pos.z {
                 0.25
             } else {

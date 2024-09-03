@@ -8,6 +8,7 @@ pub fn draw(
     rescale: Fp,
     textures: Textures,
     remap_lut: Option<&[u8; 256]>,
+    is_angled: bool,
     fb: Fb,
     config: &Config,
     metrics: &Metrics,
@@ -15,9 +16,17 @@ pub fn draw(
     let tsz: Fp = Fp::from_i32(32);
     let pos = transform.transform(billboard.origin.pos_fixed());
 
-    // let angle = Fp::from_f32(Float::atan2(pos.z.to_f32(), pos.y.to_f32())) - billboard.angle + cam_output.camera.ori.y;
-    // let scale_y = Fp::from_f32(Float::cos(angle.to_f32()));
-    let scale = Vec2::new(Fp::one(), Fp::one() /*scale_y*/);
+    let scale = if is_angled {
+        // TODO: Make this fast!
+        let pos_view = cam_output.to_view.transform(billboard.origin.pos_fixed());
+        let angle = Fp::from_f32(Float::atan2(pos_view.y.to_f32(), pos_view.z.to_f32()))
+            + billboard.angle
+            + cam_output.camera.ori.y;
+        let scale_y = Fp::from_f32(Float::cos(angle.to_f32()));
+        Vec2::new(Fp::one(), scale_y)
+    } else {
+        Vec2::one()
+    };
 
     let min = cam_output.view_to_screen
         * (billboard
@@ -37,8 +46,9 @@ pub fn draw(
         return;
     }
 
-    let v00 = Fb::project_point(pos + max, config);
-    let v11 = Fb::project_point(pos + min, config);
+    // Sub-pixel correction
+    let v00 = Fb::project_point(pos + max, config) - Fp::from_f32(0.5);
+    let v11 = Fb::project_point(pos + min, config) - Fp::from_f32(0.5);
 
     // Don't draw the billboard if it is not well-formed
     if !(v11 - v00)
