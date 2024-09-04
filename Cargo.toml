@@ -6,12 +6,13 @@ edition = "2021"
 [features]
 counters = []
 timers = []
-gotta_go_fast = ["common/gotta_go_fast"]
+gotta_go_fast = ["common/gotta_go_fast", "math/gotta_go_fast"]
 capture_frame = []
 default = ["gotta_go_fast"]
 
 [dependencies]
 common.workspace = true
+math.workspace = true
 bytemuck.workspace = true
 gba = { workspace = true, features = ["on_gba"] }
 micromath.workspace = true
@@ -39,6 +40,7 @@ opt-level = 2
 
 [build-dependencies]
 common.workspace = true
+math.workspace = true
 bytemuck.workspace = true
 wavefront = { git = "https://github.com/zesterer/wavefront.git", branch = "mtl-support" }
 #wavefront = { path = "../wavefront" }
@@ -49,13 +51,15 @@ exoquant = "0.2"
 hound = "3.5"
 
 [workspace]
-members = ["common"]
+members = ["common", "math"]
 
 [workspace.dependencies]
 common = { package = "sm64-gba-common", path = "common" }
+math = { package = "sm64-gba-math", path = "math" }
 bytemuck = "1.15.0"
 derive_more = "0.99.18"
+num-traits = { version = "0.2.15", default-features = false }
 gba = { git = "https://github.com/rust-console/gba.git", default-features = false, features = ["track_caller"] }
 # gba = "0.11.5"
 micromath = "2.1.0"
-vek = { version = "0.16.1", default-features = false, features = ["libm", "bytemuck"] }
+vek = { version = "0.17.0", default-features = false, features = ["libm", "bytemuck"] }

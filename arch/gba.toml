@@ -3,8 +3,8 @@ build-std = ["core", "alloc"]
 build-std-features = ["compiler-builtins-mem", "compiler-builtins-weak-intrinsics"]
 
 [build]
-target = "thumbv4t-nintendo-agb.json"
+target = "arch/gba.json"
 
-[target.thumbv4t-nintendo-agb]
+[target.gba]
 rustflags = ["-Clinker=arm-none-eabi-ld", "-Clink-arg=-Tlinker_scripts/mono_boot.ld", "-Ctarget-cpu=arm7tdmi", "-Cllvm-args=-cost-kind=latency"]
 runner = ["mgba-qt", "-C", "logToStdout=1", "-C", "logLevel.gba.debug=127"]

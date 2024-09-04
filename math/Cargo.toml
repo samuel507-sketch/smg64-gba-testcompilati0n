@@ -1,0 +1,15 @@
+[package]
+name = "sm64-gba-math"
+version = "0.1.0"
+edition = "2021"
+
+[features]
+gotta_go_fast = []
+
+[dependencies]
+bytemuck = { workspace = true, features = ["derive"] }
+num-traits.workspace = true
+#gba.workspace = true
+#derive_more.workspace = true
+#micromath.workspace = true
+vek.workspace = true
