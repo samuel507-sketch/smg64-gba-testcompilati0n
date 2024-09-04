@@ -110,7 +110,7 @@ Run the executable with mGBA (mGBA can run ELF executables directly):
 
 ```
 # Build and run the game executable
-cargo run --release
+cargo --config arch/gba.toml run --release
 ```
 
 ## Build (hardware / other emulators)
@@ -125,7 +125,7 @@ Requirements:
 
 ```
 # Build the game executable
-cargo run --build
+cargo --config arch/gba.toml run --build
 
 # Copy the contents of the game executable's ELF into a ROM binary
 arm-none-eabi-objcopy -O binary target/thumbv4t-nintendo-agb/release/sm64-gba target/sm64-gba.gba
@@ -147,7 +147,17 @@ assembly code.
 
 ```
 # Disassemble the given function with inline Rust annotations
-cargo asm -p sm64-gba --bin sm64-gba --rust --simplify <function name>
+cargo --config arch/gba.toml asm -p sm64-gba --bin sm64-gba --rust --simplify <function name>
+```
+
+## Testing
+
+```
+# Enter library directory
+cd math
+
+# Run workspace tests
+cargo test --target x86_64-unknown-linux-gnu
 ```
 
 ## Material attributes
