@@ -11,5 +11,5 @@ bytemuck = { workspace = true, features = ["derive"] }
 num-traits.workspace = true
 #gba.workspace = true
 #derive_more.workspace = true
-#micromath.workspace = true
+# micromath.workspace = true
 vek.workspace = true

@@ -21,11 +21,9 @@ pub fn draw(
         let pos_view = cam_output
             .to_view
             .transform(billboard.origin.pos_fixed().map(from_fp));
-        let angle = F32::from_f32(Float::atan2(pos_view.y.to_f32(), pos_view.z.to_f32()))
-            + from_fp(billboard.angle)
-            + cam_output.camera.ori.y;
-        let scale_y = F32::from_f32(Float::cos(angle.to_f32()));
-        Vec2::new(F32::one(), scale_y)
+        let angle =
+            pos_view.y.atan2_fast(pos_view.z) + from_fp(billboard.angle) + cam_output.camera.ori.y;
+        Vec2::new(F32::one(), angle.cos())
     } else {
         Vec2::one()
     };
@@ -64,7 +62,6 @@ pub fn draw(
         e * unsafe { recip::<64, 1024>(d.int()) } / 64
     });
 
-    use vek::num_traits::Float;
     let min = Vec2::max(v00, Vec2::zero()).map(|e: F32| e.ceil());
     let max = Vec2::min(
         v11,
