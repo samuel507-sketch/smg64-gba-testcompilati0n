@@ -327,11 +327,11 @@ macro_rules! impl_fixed_repr {
                 Self::from_f32(self.to_f32().sqrt())
             }
 
-            const fn generate_sincos_lut<const SIZE: usize>(is_sin: bool) -> [F<$ty, N>; 1 << SIZE]
+            const fn generate_sincos_lut<const SIZE: usize>() -> [Vec2<F<$ty, N>>; 1 << SIZE]
             where
                 [(); 1 << SIZE]:,
             {
-                let mut arr = [F(0); 1 << SIZE];
+                let mut arr = [Vec2::new(F(0), F(0)); 1 << SIZE];
                 let mut i = 0;
                 while i < 1 << SIZE {
                     const fn sincos(is_sin: bool, x: f32) -> f32 {
@@ -353,15 +353,17 @@ macro_rules! impl_fixed_repr {
                         sum
                     }
 
-                    arr[i] =
-                        F::<$ty, N>::from_f32(sincos(is_sin, i as f32 / (1 << SIZE) as f32 * TAU));
+                    arr[i] = Vec2::new(
+                        F::<$ty, N>::from_f32(sincos(true, i as f32 / (1 << SIZE) as f32 * TAU)),
+                        F::<$ty, N>::from_f32(sincos(false, i as f32 / (1 << SIZE) as f32 * TAU)),
+                    );
                     i += 1;
                 }
                 arr
             }
 
             #[inline]
-            pub const fn sin(self) -> Self {
+            pub const fn sin_cos(self) -> Vec2<Self> {
                 const SIZE: usize = 10;
                 const PREC: i64 = 6;
                 let scale = F::<$ty, { SIZE as i64 }>::from_f32(
@@ -370,24 +372,57 @@ macro_rules! impl_fixed_repr {
                 let offset = (self * scale).shr(PREC).0.to_bits() as usize & ((1 << SIZE) - 1);
                 // TODO: Why can't we use `SIZE` here too?
                 let lut = const {
-                    Self::generate_sincos_lut::<10 /*SIZE*/>(true)
+                    Self::generate_sincos_lut::<10 /*SIZE*/>()
                 };
                 lut[offset]
             }
 
             #[inline]
+            pub const fn sin(self) -> Self {
+                self.sin_cos().x
+            }
+
+            #[inline]
             pub const fn cos(self) -> Self {
-                const SIZE: usize = 10;
-                const PREC: i64 = 6;
-                let scale = F::<$ty, { SIZE as i64 }>::from_f32(
-                    const { (1 << SIZE) as f32 / (1 << N) as f32 * (1 << PREC) as f32 / TAU },
-                );
-                let offset = (self * scale).shr(PREC).0.to_bits() as usize & ((1 << SIZE) - 1);
-                // TODO: Why can't we use `SIZE` here too?
-                let lut = const {
-                    Self::generate_sincos_lut::<10 /*SIZE*/>(false)
-                };
-                lut[offset]
+                self.sin_cos().y
+            }
+
+            #[inline]
+            pub fn atan2(self, y: Self) -> Self {
+                // TODO: Make this faster
+                use num_traits::Float;
+                Self::from_f32(self.to_f32().atan2(y.to_f32()))
+            }
+
+            #[inline]
+            pub fn atan2_fast(self, y: Self) -> Self {
+                #[repr(align(4))]
+                pub struct Align<T>(pub T);
+                const LUT: Align<[u8; 16384]> = Align(*include_bytes!("../../processed/lut_atan2.data"));
+                const _: () = assert!(core::mem::size_of::<[[F32; 64]; 64]>() == LUT.0.len());
+
+                let lut = bytemuck::try_from_bytes::<[[F32; 64]; 64]>(&LUT.0[..])
+                    .unwrap_or_else(|_| unsafe { core::hint::unreachable_unchecked() });
+
+                let mut scale = self.0.abs().max(y.0.abs());
+                let (mut x, mut y) = (self.0, y.0);
+
+                while scale >= 32 {
+                    x >>= 1;
+                    y >>= 1;
+                    scale >>= 1;
+                }
+
+                Self(unsafe { lut.get_unchecked((x + 32) as usize).get_unchecked((y + 32) as usize).0 as $ty << (8 - N) })
+
+                // Self::from_f32(self.to_f32().atan2(y.to_f32()))
+            }
+        }
+
+        impl<const N: i64> From<$ty> for F<$ty, N> {
+            #[inline]
+            fn from(x: $ty) -> Self {
+                Self::from_int(x)
             }
         }
 
@@ -406,12 +441,14 @@ macro_rules! impl_fixed_repr {
 
         impl<const N: i64> core::ops::Mul<$ty> for F<$ty, N> {
             type Output = Self;
+            #[inline]
             fn mul(self, other: $ty) -> Self::Output {
                 F((self.0 * other))
             }
         }
 
         impl<const N: i64> core::ops::MulAssign<$ty> for F<$ty, N> {
+            #[inline]
             fn mul_assign(&mut self, other: $ty) {
                 *self = *self * other;
             }
@@ -419,12 +456,14 @@ macro_rules! impl_fixed_repr {
 
         impl<const N: i64> core::ops::Div<$ty> for F<$ty, N> {
             type Output = Self;
+            #[inline]
             fn div(self, other: $ty) -> Self::Output {
                 F((self.0 / other))
             }
         }
 
         impl<const N: i64> core::ops::DivAssign<$ty> for F<$ty, N> {
+            #[inline]
             fn div_assign(&mut self, other: $ty) {
                 *self = *self / other;
             }
@@ -570,6 +609,8 @@ macro_rules! impl_fixed_repr {
             fn sqrt(self) -> Self {
                 self.sqrt()
             }
+            #[inline]
+            fn atan2(self, y: Self) -> Self { self.atan2(y) }
 
             fn exp(self) -> Self {
                 todo!()
@@ -616,9 +657,6 @@ macro_rules! impl_fixed_repr {
             fn atan(self) -> Self {
                 todo!()
             }
-            fn atan2(self, _: Self) -> Self {
-                todo!()
-            }
             fn sin_cos(self) -> (Self, Self) {
                 todo!()
             }
@@ -654,7 +692,10 @@ impl_fixed_repr!(i16, u16, 16, i32);
 impl_fixed_repr!(i32, u32, 32, i64);
 impl_fixed_repr!(i64, u64, 64, i128);
 
-#[derive(Copy, Clone, Default, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(
+    Copy, Clone, Default, Debug, PartialEq, Eq, PartialOrd, Ord, bytemuck::Pod, bytemuck::Zeroable,
+)]
+#[repr(transparent)]
 pub struct F<T = i32, const N: i64 = 8>(T);
 
 pub type F32 = F<i32>;
@@ -960,6 +1001,11 @@ pub fn recip(x: F32) -> F32 {
 #[no_mangle]
 pub fn sin(x: F32) -> F32 {
     x.sin()
+}
+
+#[no_mangle]
+pub fn atan2(x: F32, y: F32) -> F32 {
+    x.atan2(y)
 }
 
 #[no_mangle]

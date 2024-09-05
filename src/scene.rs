@@ -122,13 +122,7 @@ impl Scene {
 
         // Spawn player
         let mut player = Player::new();
-        player.ori.x = F32::from_f32(
-            self.stage
-                .start_dir
-                .x
-                .to_f32()
-                .atan2(self.stage.start_dir.y.to_f32()),
-        );
+        player.ori.x = from_fp(self.stage.start_dir.x).atan2(from_fp(self.stage.start_dir.y));
         self.player_id = Some(
             self.entities
                 .create()
@@ -686,18 +680,10 @@ impl Scene {
             );
 
             // Orient camera toward player
-            self.camera.ori.x = F32::from_f32(
-                (self.camera.pos.x - focus.x)
-                    .to_f32()
-                    .atan2((focus.y - self.camera.pos.y).to_f32()),
-            );
+            self.camera.ori.x = (self.camera.pos.x - focus.x).atan2(focus.y - self.camera.pos.y);
             let dist_sq = (self.camera.pos.xy() - focus).magnitude_squared();
 
-            let tgt_pitch = F32::from_f32(
-                (focus_z - self.camera.pos.z)
-                    .to_f32()
-                    .atan2(dist_sq.to_f32().sqrt()),
-            );
+            let tgt_pitch = (focus_z - self.camera.pos.z).atan2(dist_sq.sqrt());
             let pitch_lerp = if player.on_ground.is_some() {
                 0.1
             } else {
@@ -784,7 +770,6 @@ impl Scene {
                 if (row as i32 - config.screen_height as i32 / 2).abs() >= hole_radius {
                     blackout(0, w);
                 } else {
-                    use vek::num_traits::Float;
                     let y_offset = (row as i32 - hole_pos.y) * y_scale;
                     let hole_w = F32::from_int(hole_radius * hole_radius - y_offset * y_offset)
                         .sqrt()

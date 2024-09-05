@@ -222,7 +222,6 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                             }
                             // Slopes cause the player to slide
                             Barrier::Slope => {
-                                use vek::num_traits::Float;
                                 player.action = match player.action {
                                     Some(Action::Dive) => Some(Action::Dive),
                                     Some(Action::Slide) => Some(Action::Slide),
@@ -384,16 +383,14 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                     && (matches!(player.action, Some(Action::WallSlide))
                         || player.on_ground.is_some())
                 {
-                    F32::from_f32(wall_norm.x.to_f32().atan2(wall_norm.y.to_f32()))
+                    wall_norm.x.atan2(wall_norm.y)
                 } else if player.vel.xy().magnitude_squared() > F32::from_f32(0.1)
                     && player.swimming.is_none()
                 {
                     if player.action.is_none() {
-                        player.move_dir.map_or(player.ori.x, |md| {
-                            F32::from_f32(md.x.to_f32().atan2(md.y.to_f32()))
-                        })
+                        player.move_dir.map_or(player.ori.x, |md| md.x.atan2(md.y))
                     } else {
-                        F32::from_f32(player.vel.x.to_f32().atan2(player.vel.y.to_f32()))
+                        player.vel.x.atan2(player.vel.y)
                     }
                 } else {
                     player.ori.x
@@ -437,10 +434,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
             F32::from_f32(0.3),
         );
 
-        {
-            use vek::num_traits::Float;
-            player.ori_dir = Vec2::new(player.ori.x.sin(), player.ori.x.cos());
-        }
+        player.ori_dir = Vec2::new(player.ori.x.sin(), player.ori.x.cos());
     }
 }
 
@@ -708,7 +702,6 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
     for (player, pos, figure) in join {
         // Reorient camera
         if keys_change.b() {
-            use vek::num_traits::Float;
             scene.camera.pos =
                 (pos.xy() + player.ori_dir * F32::from_f32(-1.0)).with_z(scene.camera.pos.z);
         }
@@ -716,7 +709,6 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
         // If going through a door, forced movement
         if let Some(Action::Goto(tick, GotoKind::Door)) = player.action {
             if tick > F32::from_f32(0.8) {
-                use vek::num_traits::Float;
                 player.vel = player.ori_dir.with_z(F32::zero());
             }
             return;
@@ -736,8 +728,6 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
                     }
                     Some(Action::LongJump)
                 } else {
-                    use vek::num_traits::Float;
-
                     player.vel = (player.ori_dir * F32::from_f32(-1.5)).with_z(F32::from_f32(6.5));
                     player.anim_time = F32::zero();
                     if let Some(sound) = figure.model_id.map_action_sfx(ActionSfx::BackFlip) {
@@ -865,21 +855,13 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
 
         let any_direction = keys.up() || keys.down() || keys.left() || keys.right();
         if any_direction && !player.crouching && player.swimming.is_none() {
-            let dir_x = (
-                (scene.camera.ori.x.to_f32() - TAU * 0.25).sin(),
-                -(scene.camera.ori.x.to_f32() - TAU * 0.25).cos(),
-            );
-            let dir_y = (
-                scene.camera.ori.x.to_f32().sin(),
-                -scene.camera.ori.x.to_f32().cos(),
-            );
+            let dir_x = (scene.camera.ori.x + F32::from_f32(TAU * -0.25)).sin_cos()
+                * Vec2::new(F32::one(), -F32::one());
+            let dir_y = scene.camera.ori.x.sin_cos() * Vec2::new(F32::one(), -F32::one());
             let amount_x = F32::from_int(keys.left() as i32 - keys.right() as i32);
             let amount_y = F32::from_int(keys.down() as i32 - keys.up() as i32);
 
-            let move_dir = Vec2::new(
-                F32::from_f32(dir_y.0) * amount_y + F32::from_f32(dir_x.0) * amount_x,
-                F32::from_f32(dir_y.1) * amount_y + F32::from_f32(dir_x.1) * amount_x,
-            );
+            let move_dir = dir_y * amount_y + dir_x * amount_x;
             let move_dir = if move_dir.magnitude_squared() == F32::zero() {
                 Vec2::zero()
             } else {
@@ -938,13 +920,8 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
             player.ori.y = (player.ori.y * F32::from_f32(0.8.powf(dt.to_f32())))
                 .clamp(F32::from_f32(TAU * -0.25), F32::from_f32(TAU * 0.25));
 
-            let dir_hor = Vec2::new(
-                -(-player.ori.x).to_f32().sin(),
-                (-player.ori.x).to_f32().cos(),
-            )
-            .map(F32::from_f32);
-            let dir = (dir_hor * F32::from_f32(player.ori.y.to_f32().cos()))
-                .with_z(F32::from_f32(player.ori.y.to_f32().sin()));
+            let dir_hor = (-player.ori.x).sin_cos() * Vec2::new(-F32::one(), F32::one());
+            let dir = (dir_hor * player.ori.y.cos()).with_z(player.ori.y.sin());
 
             // If the player kicks within a specific interval, they get an early boost
             const BOOST_RANGE: core::ops::Range<F32> = F32::from_f32(0.6)..F32::from_f32(0.7);
