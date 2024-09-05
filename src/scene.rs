@@ -3,13 +3,13 @@ use super::*;
 #[derive(Copy, Clone, PartialEq)]
 pub struct Goto {
     pub stage: StageId,
-    pub pos: Vec3<Fp>,
-    pub cam_rpos: Vec3<Fp>,
+    pub pos: Vec3<F32>,
+    pub cam_rpos: Vec3<F32>,
 }
 
 pub struct Transition {
-    length: Fp,
-    timer: Fp,
+    length: F32,
+    timer: F32,
     enter: bool,
     goto: Option<Goto>,
 }
@@ -19,11 +19,11 @@ pub struct Scene {
     pub stage_id: StageId,
 
     // Singletons
-    pub time: Fp,
+    pub time: F32,
     pub camera: &'static mut Camera,
     pub player_id: Option<Id<Entity>>,
     pub transition: Option<Transition>,
-    pub water_level: Option<Fp>,
+    pub water_level: Option<F32>,
     pub camera_underwater: bool,
     pub particles: ParticleMgr,
 
@@ -50,7 +50,7 @@ impl Scene {
         let mut this = SCENE.get_mut_unchecked().insert(Self {
             stage: stage::load(stage_id),
             stage_id,
-            time: Fp::zero(),
+            time: F32::zero(),
             camera: {
                 #[link_section = ".ewram"]
                 static CAMERA: GlobalState<Option<Camera>> = GlobalState::new(None);
@@ -98,10 +98,10 @@ impl Scene {
         self.stage_id = stage_id;
 
         self.stage = stage::load(stage_id);
-        self.time = Fp::zero();
+        self.time = F32::zero();
         self.water_level = None;
-        *self.camera = Camera::new(Vec3::new(Fp::zero(), Fp::zero(), Fp::zero()));
-        self.camera.pos = self.stage.start_pos - self.stage.start_dir;
+        *self.camera = Camera::new(Vec3::zero());
+        self.camera.pos = (self.stage.start_pos - self.stage.start_dir).map(from_fp);
 
         // Save some aspects of player state
         let player_model_id = self
@@ -122,7 +122,7 @@ impl Scene {
 
         // Spawn player
         let mut player = Player::new();
-        player.ori.x = Fp::from_f32(
+        player.ori.x = F32::from_f32(
             self.stage
                 .start_dir
                 .x
@@ -133,7 +133,7 @@ impl Scene {
             self.entities
                 .create()
                 .with(&mut *self.player_store, player.clone())
-                .with(&mut *self.pos_store, Pos(self.stage.start_pos))
+                .with(&mut *self.pos_store, Pos(self.stage.start_pos.map(from_fp)))
                 .with(
                     &mut self.figure_store,
                     Figure::new(player_model_id.unwrap_or(FigureModelId::Mario)),
@@ -143,13 +143,13 @@ impl Scene {
         // self.entities
         //     .create()
         //     .with(&mut *self.player_store, player.clone())
-        //     .with(&mut *self.pos_store, Pos(self.stage.start_pos + Vec3::new(Fp::from_f32(0.5), Fp::zero(), Fp::zero())))
+        //     .with(&mut *self.pos_store, Pos(self.stage.start_pos + Vec3::new(F32::from_f32(0.5), F32::zero(), F32::zero())))
         //     .with(&mut self.figure_store, Figure::new(FigureModelId::Luigi))
         //     .finish();
         // self.entities
         //     .create()
         //     .with(&mut *self.player_store, player.clone())
-        //     .with(&mut *self.pos_store, Pos(self.stage.start_pos + Vec3::new(Fp::from_f32(-0.5), Fp::zero(), Fp::zero())))
+        //     .with(&mut *self.pos_store, Pos(self.stage.start_pos + Vec3::new(F32::from_f32(-0.5), F32::zero(), F32::zero())))
         //     .with(&mut self.figure_store, Figure::new(FigureModelId::Yoshi))
         //     .finish();
 
@@ -157,10 +157,10 @@ impl Scene {
             StageId::Castle => {
                 let goto = Goto {
                     stage: StageId::CastleInterior,
-                    pos: Vec3::new(3.77, 7.35, 0.0).map(Fp::from_f32),
+                    pos: Vec3::new(3.77, 7.35, 0.0).map(F32::from_f32),
                     cam_rpos: Vec3::one(),
                 };
-                let pos = Vec3::new(0.58, -4.1, 3.06).map(Fp::from_f32);
+                let pos = Vec3::new(0.58, -4.1, 3.06).map(F32::from_f32);
                 self.entities
                     .create()
                     .with(
@@ -174,8 +174,8 @@ impl Scene {
                     .with(&mut *self.pos_store, Pos(pos))
                     .with(&mut self.figure_store, Figure::new(FigureModelId::Door))
                     .finish();
-                // self.water_level = Some(Fp::from_f32(0.0));
-                let pos = Vec3::new(-0.57, -4.1, 3.06).map(Fp::from_f32);
+                // self.water_level = Some(F32::from_f32(0.0));
+                let pos = Vec3::new(-0.57, -4.1, 3.06).map(F32::from_f32);
                 self.entities
                     .create()
                     .with(
@@ -194,14 +194,14 @@ impl Scene {
                     .create()
                     .with(
                         &mut *self.pos_store,
-                        Pos(Vec3::new(0.0, 0.0, 3.25).map(Fp::from_f32)),
+                        Pos(Vec3::new(0.0, 0.0, 3.25).map(F32::from_f32)),
                     )
                     .with(
                         &mut self.figure_store,
                         Figure {
                             transform: Transform::identity()
-                                .with_offset(Vec3::new(0.0, 0.0, 3.25).map(Fp::from_f32))
-                                .with_scale(Vec3::broadcast(Fp::from_f32(0.1))),
+                                .with_offset(Vec3::new(0.0, 0.0, 3.25).map(F32::from_f32))
+                                .with_scale(Vec3::broadcast(F32::from_f32(0.1))),
                             ..Figure::new(FigureModelId::Coin)
                         },
                     )
@@ -213,10 +213,10 @@ impl Scene {
             StageId::CastleInterior => {
                 let goto = Goto {
                     stage: StageId::Castle,
-                    pos: Vec3::new(0.0, -3.41, 3.1).map(Fp::from_f32),
+                    pos: Vec3::new(0.0, -3.41, 3.1).map(F32::from_f32),
                     cam_rpos: Vec3::one(),
                 };
-                let pos = Vec3::new(4.44, 8.2, 0.0).map(Fp::from_f32);
+                let pos = Vec3::new(4.44, 8.2, 0.0).map(F32::from_f32);
                 self.entities
                     .create()
                     .with(
@@ -224,7 +224,7 @@ impl Scene {
                         Door {
                             flip: true,
                             regen_transform: true,
-                            ori: Fp::from_f32(TAU * 0.5),
+                            ori: F32::from_f32(TAU * 0.5),
                             goto: Some(goto),
                             ..Default::default()
                         },
@@ -232,14 +232,14 @@ impl Scene {
                     .with(&mut *self.pos_store, Pos(pos))
                     .with(&mut self.figure_store, Figure::new(FigureModelId::Door))
                     .finish();
-                let pos = Vec3::new(3.32, 8.2, 0.0).map(Fp::from_f32);
+                let pos = Vec3::new(3.32, 8.2, 0.0).map(F32::from_f32);
                 self.entities
                     .create()
                     .with(
                         &mut self.door_store,
                         Door {
                             regen_transform: true,
-                            ori: Fp::from_f32(TAU * 0.5),
+                            ori: F32::from_f32(TAU * 0.5),
                             goto: Some(goto),
                             ..Default::default()
                         },
@@ -250,7 +250,7 @@ impl Scene {
 
                 let goto = Goto {
                     stage: StageId::BobombBattlefield,
-                    pos: Vec3::new(18.92, 21.13, 0.24).map(Fp::from_f32),
+                    pos: Vec3::new(18.92, 21.13, 0.24).map(F32::from_f32),
                     cam_rpos: Vec3::one(),
                 };
                 self.entities
@@ -260,21 +260,21 @@ impl Scene {
                         Door {
                             flip: true,
                             regen_transform: true,
-                            ori: Fp::from_f32(TAU * 0.25),
+                            ori: F32::from_f32(TAU * 0.25),
                             goto: Some(goto),
                             ..Default::default()
                         },
                     )
                     .with(
                         &mut *self.pos_store,
-                        Pos(Vec3::new(11.68, -3.27, 0.78).map(Fp::from_f32)),
+                        Pos(Vec3::new(11.68, -3.27, 0.78).map(F32::from_f32)),
                     )
                     .with(&mut self.figure_store, Figure::new(FigureModelId::Door))
                     .finish();
 
                 let goto = Goto {
                     stage: StageId::PeachsSlide,
-                    pos: Vec3::new(-18.3, -14.0, 22.42).map(Fp::from_f32),
+                    pos: Vec3::new(-18.3, -14.0, 22.42).map(F32::from_f32),
                     cam_rpos: -Vec3::unit_x(),
                 };
                 self.entities
@@ -284,21 +284,21 @@ impl Scene {
                         Door {
                             flip: true,
                             regen_transform: true,
-                            ori: Fp::from_f32(TAU * -0.15),
+                            ori: F32::from_f32(TAU * -0.15),
                             goto: Some(goto),
                             ..Default::default()
                         },
                     )
                     .with(
                         &mut *self.pos_store,
-                        Pos(Vec3::new(-2.4, -5.24, 2.34).map(Fp::from_f32)),
+                        Pos(Vec3::new(-2.4, -5.24, 2.34).map(F32::from_f32)),
                     )
                     .with(&mut self.figure_store, Figure::new(FigureModelId::Door))
                     .finish();
 
                 let goto = Goto {
                     stage: StageId::CoolCoolMountain,
-                    pos: Vec3::new(6.74, -8.17, 9.77).map(Fp::from_f32),
+                    pos: Vec3::new(6.74, -8.17, 9.77).map(F32::from_f32),
                     cam_rpos: Vec3::one(),
                 };
                 self.entities
@@ -308,21 +308,21 @@ impl Scene {
                         Door {
                             flip: true,
                             regen_transform: true,
-                            ori: Fp::from_f32(TAU * 0.0),
+                            ori: F32::from_f32(TAU * 0.0),
                             goto: Some(goto),
                             ..Default::default()
                         },
                     )
                     .with(
                         &mut *self.pos_store,
-                        Pos(Vec3::new(8.48, -3.9, 0.0).map(Fp::from_f32)),
+                        Pos(Vec3::new(8.48, -3.9, 0.0).map(F32::from_f32)),
                     )
                     .with(&mut self.figure_store, Figure::new(FigureModelId::Door))
                     .finish();
 
                 let goto = Goto {
                     stage: StageId::JollyRogerBay,
-                    pos: Vec3::new(23.35, 2.0, 4.35).map(Fp::from_f32),
+                    pos: Vec3::new(23.35, 2.0, 4.35).map(F32::from_f32),
                     cam_rpos: Vec3::one(),
                 };
                 self.entities
@@ -332,14 +332,14 @@ impl Scene {
                         Door {
                             flip: true,
                             regen_transform: true,
-                            ori: Fp::from_f32(TAU * -0.25),
+                            ori: F32::from_f32(TAU * -0.25),
                             goto: Some(goto),
                             ..Default::default()
                         },
                     )
                     .with(
                         &mut *self.pos_store,
-                        Pos(Vec3::new(-3.9, -0.6, 0.78).map(Fp::from_f32)),
+                        Pos(Vec3::new(-3.9, -0.6, 0.78).map(F32::from_f32)),
                     )
                     .with(&mut self.figure_store, Figure::new(FigureModelId::Door))
                     .finish();
@@ -352,9 +352,9 @@ impl Scene {
                             goto: Some(Goto {
                                 stage: StageId::CastleInterior,
                                 pos: Vec3::new(
-                                    Fp::from_f32(11.0),
-                                    Fp::from_f32(-2.84),
-                                    Fp::from_f32(0.8),
+                                    F32::from_f32(11.0),
+                                    F32::from_f32(-2.84),
+                                    F32::from_f32(0.8),
                                 ),
                                 cam_rpos: Vec3::one(),
                             }),
@@ -363,7 +363,7 @@ impl Scene {
                     )
                     .with(
                         &mut *self.pos_store,
-                        Pos(Vec3::new(0.6, 0.0, 0.65).map(Fp::from_f32)),
+                        Pos(Vec3::new(0.6, 0.0, 0.65).map(F32::from_f32)),
                     )
                     .with(&mut self.figure_store, Figure::new(FigureModelId::Star))
                     .finish();
@@ -378,7 +378,7 @@ impl Scene {
                         Star {
                             goto: Some(Goto {
                                 stage: StageId::CastleInterior,
-                                pos: Vec3::new(11.0, -2.84, 0.8).map(Fp::from_f32),
+                                pos: Vec3::new(11.0, -2.84, 0.8).map(F32::from_f32),
                                 cam_rpos: Vec3::one(),
                             }),
                             ..Default::default()
@@ -386,7 +386,7 @@ impl Scene {
                     )
                     .with(
                         &mut *self.pos_store,
-                        Pos(Vec3::new(-11.60, -18.0, 17.0).map(Fp::from_f32)),
+                        Pos(Vec3::new(-11.60, -18.0, 17.0).map(F32::from_f32)),
                     )
                     .with(&mut self.figure_store, Figure::new(FigureModelId::Star))
                     .finish();
@@ -401,7 +401,7 @@ impl Scene {
                         Star {
                             goto: Some(Goto {
                                 stage: StageId::CastleInterior,
-                                pos: Vec3::new(11.0, -2.84, 0.8).map(Fp::from_f32),
+                                pos: Vec3::new(11.0, -2.84, 0.8).map(F32::from_f32),
                                 cam_rpos: Vec3::one(),
                             }),
                             ..Default::default()
@@ -409,7 +409,7 @@ impl Scene {
                     )
                     .with(
                         &mut *self.pos_store,
-                        Pos(Vec3::new(-11.60, -18.0, 17.0).map(Fp::from_f32)),
+                        Pos(Vec3::new(-11.60, -18.0, 17.0).map(F32::from_f32)),
                     )
                     .with(&mut self.figure_store, Figure::new(FigureModelId::Star))
                     .finish();
@@ -419,7 +419,7 @@ impl Scene {
             StageId::WhompsFortress => Some(SoundId::BobBg),
             StageId::CoolCoolMountain => Some(SoundId::SnBg),
             StageId::JollyRogerBay => {
-                self.water_level = Some(Fp::from_f32(4.0));
+                self.water_level = Some(F32::from_f32(4.0));
                 Some(SoundId::DddBg)
             }
             StageId::BowserInTheDarkWorld => Some(SoundId::KrBg),
@@ -431,7 +431,7 @@ impl Scene {
                         Star {
                             goto: Some(Goto {
                                 stage: StageId::CastleInterior,
-                                pos: Vec3::new(11.0, -2.84, 0.8).map(Fp::from_f32),
+                                pos: Vec3::new(11.0, -2.84, 0.8).map(F32::from_f32),
                                 cam_rpos: Vec3::one(),
                             }),
                             ..Default::default()
@@ -439,7 +439,7 @@ impl Scene {
                     )
                     .with(
                         &mut *self.pos_store,
-                        Pos(Vec3::new(24.10, 28.9, -17.5).map(Fp::from_f32)),
+                        Pos(Vec3::new(24.10, 28.9, -17.5).map(F32::from_f32)),
                     )
                     .with(&mut self.figure_store, Figure::new(FigureModelId::Star))
                     .finish();
@@ -456,7 +456,7 @@ impl Scene {
         {
             if let Some(shadow_z) = self
                 .stage
-                .tris_at(pos.xy())
+                .tris_at(pos.xy().map(to_fp))
                 .filter_map(|tri| phys::tri_z_at(pos.xy(), &self.stage, tri))
                 .filter(|z| *z <= pos.z)
                 .max()
@@ -468,11 +468,17 @@ impl Scene {
         unsafe { Audio::global().set_bg(bg_music) }
     }
 
-    pub fn handle_input(&mut self, dt: Fp, keys: KeyInput, keys_change: KeyInput, config: &Config) {
+    pub fn handle_input(
+        &mut self,
+        dt: F32,
+        keys: KeyInput,
+        keys_change: KeyInput,
+        config: &Config,
+    ) {
         player::handle_input(self, dt, keys, keys_change);
     }
 
-    pub fn tick(&mut self, dt: Fp, config: &Config) {
+    pub fn tick(&mut self, dt: F32, config: &Config) {
         self.time += dt;
 
         self.particles.tick(dt);
@@ -496,53 +502,53 @@ impl Scene {
             .get(self.player_id)
         {
             for (door, door_pos) in self.entities.join((&mut self.door_store, &*self.pos_store)) {
-                if door_pos.distance_squared(**player_pos) < Fp::from_f32(0.75.powi(2))
+                if door_pos.distance_squared(**player_pos) < F32::from_f32(0.75.powi(2))
                     && player.on_ground.is_some()
                     && player.action.is_none()
                 {
-                    door.open_timer = Some(Fp::zero());
-                    player.action = Some(player::Action::Goto(Fp::zero(), player::GotoKind::Door));
+                    door.open_timer = Some(F32::zero());
+                    player.action = Some(player::Action::Goto(F32::zero(), player::GotoKind::Door));
                     self.transition = Some(Transition {
-                        length: Fp::from_f32(2.0),
-                        timer: Fp::zero(),
+                        length: F32::from_f32(2.0),
+                        timer: F32::zero(),
                         enter: true,
                         goto: door.goto,
                     });
-                    let flip = if door.flip { -Fp::one() } else { Fp::one() };
+                    let flip = if door.flip { -F32::one() } else { F32::one() };
                     player.ori = Vec3::new(
-                        (door.ori + Fp::from_f32(TAU * 0.5)) * flip,
-                        Fp::zero(),
-                        Fp::zero(),
+                        (door.ori + F32::from_f32(TAU * 0.5)) * flip,
+                        F32::zero(),
+                        F32::zero(),
                     );
                     // TODO
                     // new_player_pos = Some(door.transform.transform(Vec3::new(
-                    //     Fp::from_f32(-5.0),
-                    //     Fp::from_f32(10.0),
-                    //     Fp::zero(),
+                    //     F32::from_f32(-5.0),
+                    //     F32::from_f32(10.0),
+                    //     F32::zero(),
                     // )));
                     return;
                 }
             }
 
             for (star, star_pos) in self.entities.join((&self.star_store, &*self.pos_store)) {
-                if star_pos.distance_squared(**player_pos + Vec3::unit_z() * Fp::from_f32(0.2))
-                    < Fp::from_f32(0.6.powi(2))
+                if star_pos.distance_squared(**player_pos + Vec3::unit_z() * F32::from_f32(0.2))
+                    < F32::from_f32(0.6.powi(2))
                     && !matches!(player.action, Some(player::Action::Goto(_, _)))
                 {
-                    player.action = Some(player::Action::Goto(Fp::zero(), player::GotoKind::Star));
+                    player.action = Some(player::Action::Goto(F32::zero(), player::GotoKind::Star));
                     self.transition = Some(Transition {
-                        length: Fp::from_f32(2.5),
-                        timer: Fp::zero(),
+                        length: F32::from_f32(2.5),
+                        timer: F32::zero(),
                         enter: true,
                         goto: star.goto,
                     });
-                    player.anim_time = Fp::zero();
+                    player.anim_time = F32::zero();
                     player.ori = Vec3::new(
-                        -self.camera.ori.x + Fp::from_f32(TAU * 0.5),
-                        Fp::zero(),
-                        Fp::zero(),
+                        -self.camera.ori.x + F32::from_f32(TAU * 0.5),
+                        F32::zero(),
+                        F32::zero(),
                     );
-                    player.vel *= Vec2::zero().with_z(Fp::one());
+                    player.vel *= Vec2::zero().with_z(F32::one());
                     break;
                 }
             }
@@ -552,8 +558,8 @@ impl Scene {
                 self.entities
                     .join((&*self.entities, &self.coin_store, &*self.pos_store))
             {
-                if coin_pos.distance_squared(**player_pos + Vec3::unit_z() * Fp::from_f32(0.2))
-                    < Fp::from_f32(0.25.powi(2))
+                if coin_pos.distance_squared(**player_pos + Vec3::unit_z() * F32::from_f32(0.2))
+                    < F32::from_f32(0.25.powi(2))
                 {
                     to_delete.push(entity_id);
                 }
@@ -573,22 +579,23 @@ impl Scene {
                 }
 
                 if door.regen_transform {
-                    let flip = if door.flip { Fp::one() } else { -Fp::one() };
+                    let flip = if door.flip { F32::one() } else { -F32::one() };
                     let open_angle = if let Some(open_timer) = door.open_timer {
-                        flip * vek::num_traits::Float::sqrt(open_timer * Fp::from_f32(3.5))
-                            .min(Fp::from_f32(TAU) / 4)
+                        flip * (open_timer * F32::from_f32(3.5))
+                            .sqrt()
+                            .min(F32::from_f32(TAU) / 4)
                     } else {
-                        Fp::zero()
+                        F32::zero()
                     };
                     door_figure.transform = Transform::identity()
                         .with_offset(**door_pos)
                         .with_scale(Vec3::new(
-                            if door.flip { -Fp::one() } else { Fp::one() },
-                            Fp::one(),
-                            Fp::one(),
+                            if door.flip { -F32::one() } else { F32::one() },
+                            F32::one(),
+                            F32::one(),
                         ))
                         .with_rotation_z(door.ori + open_angle)
-                        .with_scale(Vec3::broadcast(Fp::from_f32(0.065)));
+                        .with_scale(Vec3::broadcast(F32::from_f32(0.065)));
                     door.regen_transform = false;
                 }
             }
@@ -598,24 +605,25 @@ impl Scene {
                 &*self.pos_store,
                 &mut self.figure_store,
             )) {
-                star.ori += dt * Fp::from_i32(4);
+                star.ori += dt * F32::from_int(4);
                 star_figure.transform = Transform::identity()
                     .with_offset(**star_pos)
                     .with_rotation_z(star.ori)
-                    .with_scale(Vec3::broadcast(Fp::from_f32(0.065)));
+                    .with_scale(Vec3::broadcast(F32::from_f32(0.065)));
             }
 
-            if player.health == 0 || player_pos.z < Fp::from_f32(-20.0) {
+            if player.health == 0 || player_pos.z < F32::from_f32(-20.0) {
                 if player.health == 0 {
-                    player.action = Some(player::Action::Goto(Fp::zero(), player::GotoKind::Death));
+                    player.action =
+                        Some(player::Action::Goto(F32::zero(), player::GotoKind::Death));
                 }
                 self.transition.get_or_insert_with(|| Transition {
-                    length: Fp::from_f32(1.5),
-                    timer: Fp::zero(),
+                    length: F32::from_f32(1.5),
+                    timer: F32::zero(),
                     enter: true,
                     goto: Some(Goto {
                         stage: StageId::CastleInterior,
-                        pos: Vec3::new(3.77, 7.35, 0.0).map(Fp::from_f32),
+                        pos: Vec3::new(3.77, 7.35, 0.0).map(F32::from_f32),
                         cam_rpos: Vec3::one(),
                     }),
                 });
@@ -646,8 +654,8 @@ impl Scene {
                 self.camera.pos = goto.pos + goto.cam_rpos;
                 // After changing stage, we reverse the transition
                 self.transition = Some(Transition {
-                    length: Fp::from_f32(1.5),
-                    timer: Fp::zero(),
+                    length: F32::from_f32(1.5),
+                    timer: F32::zero(),
                     enter: false,
                     goto: None,
                 });
@@ -664,7 +672,7 @@ impl Scene {
         );
     }
 
-    fn tick_camera(&mut self, dt: Fp, config: &Config) {
+    fn tick_camera(&mut self, dt: F32, config: &Config) {
         let dt_pow = 1.0.powf(dt.to_f32());
 
         if let Some((player, pos)) = self
@@ -673,19 +681,19 @@ impl Scene {
             .get(self.player_id)
         {
             let (focus, focus_z) = (
-                pos.xy(), // + player.vel.xy() * Fp::from_f32(0.1)
-                pos.z + Fp::from_f32(0.4),
+                pos.xy(), // + player.vel.xy() * F32::from_f32(0.1)
+                pos.z + F32::from_f32(0.4),
             );
 
             // Orient camera toward player
-            self.camera.ori.x = Fp::from_f32(
+            self.camera.ori.x = F32::from_f32(
                 (self.camera.pos.x - focus.x)
                     .to_f32()
                     .atan2((focus.y - self.camera.pos.y).to_f32()),
             );
             let dist_sq = (self.camera.pos.xy() - focus).magnitude_squared();
 
-            let tgt_pitch = Fp::from_f32(
+            let tgt_pitch = F32::from_f32(
                 (focus_z - self.camera.pos.z)
                     .to_f32()
                     .atan2(dist_sq.to_f32().sqrt()),
@@ -698,32 +706,33 @@ impl Scene {
             self.camera.ori.y = Lerp::lerp_unclamped(
                 self.camera.ori.y,
                 tgt_pitch,
-                Fp::<8>::from_f32(dt_pow * pitch_lerp),
+                F32::from_f32(dt_pow * pitch_lerp),
             )
             .clamp(
-                tgt_pitch - Fp::from_f32(0.5),
-                tgt_pitch + Fp::from_f32(0.25),
+                tgt_pitch - F32::from_f32(0.5),
+                tgt_pitch + F32::from_f32(0.25),
             );
 
             let dist_range = 0.8..1.25;
-            if dist_sq > Fp::from_f32(dist_range.end.powi(2)) {
+            if dist_sq > F32::from_f32(dist_range.end.powi(2)) {
                 self.camera.pos = (focus
-                    + (self.camera.pos.xy() - focus).normalized() * Fp::from_f32(dist_range.end))
+                    + (self.camera.pos.xy() - focus).normalized() * F32::from_f32(dist_range.end))
                 .with_z(self.camera.pos.z);
             }
-            if dist_sq < Fp::from_f32(dist_range.start.powi(2)) {
+            if dist_sq < F32::from_f32(dist_range.start.powi(2)) {
                 self.camera.pos = (focus
-                    + (self.camera.pos.xy() - focus).normalized() * Fp::from_f32(dist_range.start))
+                    + (self.camera.pos.xy() - focus).normalized()
+                        * F32::from_f32(dist_range.start))
                 .with_z(self.camera.pos.z);
             }
-            let tgt_z = pos.z + Fp::from_f32(0.6) + dist_sq * Fp::from_f32(0.2); // + Fp::from_f32(self.time.to_f32().sin()) * 1 + Fp::from_f32(0.75);
+            let tgt_z = pos.z + F32::from_f32(0.6) + dist_sq * F32::from_f32(0.2); // + F32::from_f32(self.time.to_f32().sin()) * 1 + F32::from_f32(0.75);
             let z_lerp = if player.on_ground.is_some() || tgt_z < self.camera.pos.z {
                 0.25
             } else {
                 0.025
             };
             self.camera.pos.z =
-                Lerp::lerp_unclamped(self.camera.pos.z, tgt_z, Fp::<8>::from_f32(dt_pow * z_lerp));
+                Lerp::lerp_unclamped(self.camera.pos.z, tgt_z, F32::from_f32(dt_pow * z_lerp));
         }
     }
 
@@ -739,10 +748,12 @@ impl Scene {
                 trans.timer
             };
             let y_scale = 160 / config.screen_height as i32;
-            let hole_radius =
-                ((time - Fp::zero()) * 3 * y_scale * Fp::from_i32(config.screen_height as i32 / 2))
-                    .int()
-                    .max(0);
+            let hole_radius = ((time - F32::zero())
+                * 3
+                * y_scale
+                * F32::from_int(config.screen_height as i32 / 2))
+            .int()
+            .max(0);
             let hole_pos = Vec2::new(Fb::W as i32 / 2, config.screen_height as i32 / 2);
 
             for row in 0..config.screen_height {
@@ -775,7 +786,7 @@ impl Scene {
                 } else {
                     use vek::num_traits::Float;
                     let y_offset = (row as i32 - hole_pos.y) * y_scale;
-                    let hole_w = Fp::<8>::from_i32(hole_radius * hole_radius - y_offset * y_offset)
+                    let hole_w = F32::from_int(hole_radius * hole_radius - y_offset * y_offset)
                         .sqrt()
                         .int()
                         / 2;
@@ -792,10 +803,10 @@ pub struct Figure {
     pub next: Option<Id<Figure>>,
 
     // Hack for small figure models
-    pub rescale: Fp,
+    pub rescale: F32,
     pub transform: Transform,
     pub model_id: FigureModelId,
-    pub shadow: Option<Vec3<Fp>>,
+    pub shadow: Option<Vec3<F32>>,
     pub points: Option<Box<[ModelPoint]>>,
 }
 
@@ -803,7 +814,7 @@ impl Figure {
     pub fn new(model_id: FigureModelId) -> Self {
         Self {
             next: None,
-            rescale: Fp::one(),
+            rescale: F32::one(),
             transform: Transform::identity(),
             model_id,
             shadow: None,
@@ -814,16 +825,16 @@ impl Figure {
 
 #[derive(Default)]
 pub struct Door {
-    pub ori: Fp,
+    pub ori: F32,
     pub regen_transform: bool,
     pub flip: bool,
     pub goto: Option<Goto>,
-    pub open_timer: Option<Fp>,
+    pub open_timer: Option<F32>,
 }
 
 #[derive(Default)]
 pub struct Star {
-    pub ori: Fp,
+    pub ori: F32,
     pub goto: Option<Goto>,
 }
 
@@ -842,10 +853,10 @@ crate::make_ecs! {
     }
 }
 
-pub struct Pos(Vec3<Fp>);
+pub struct Pos(Vec3<F32>);
 
 impl core::ops::Deref for Pos {
-    type Target = Vec3<Fp>;
+    type Target = Vec3<F32>;
     fn deref(&self) -> &Self::Target {
         &self.0
     }
@@ -862,14 +873,14 @@ pub struct ParticleMgr {
 }
 
 impl ParticleMgr {
-    pub fn create_dust(&mut self, pos: Vec3<Fp>, time: Fp, lifetime: Fp, size: Fp) {
+    pub fn create_dust(&mut self, pos: Vec3<F32>, time: F32, lifetime: F32, size: F32) {
         let sz = size.to_raw() as i16;
         let _ = self.particles.try_push(Particle {
             lifetime,
             initial_size: size,
             billboard: Billboard {
-                origin: ModelPoint::from_fixed(pos),
-                angle: Fp::zero(),
+                origin: ModelPoint::from_fixed(pos.map(to_fp)),
+                angle: to_fp(F32::zero()),
                 bounds_min: Vec2::new(-sz, -sz),
                 bounds_max: Vec2::new(sz, sz),
                 tex_m0: 0,
@@ -880,23 +891,23 @@ impl ParticleMgr {
         });
     }
 
-    pub fn tick(&mut self, dt: Fp) {
+    pub fn tick(&mut self, dt: F32) {
         // Remove expired particles
         self.particles.retain(|p| {
             p.lifetime -= dt;
             let sz = p.initial_size.min(p.lifetime).to_raw() as i16;
             p.billboard.bounds_min = Vec2::new(-sz, -sz);
             p.billboard.bounds_max = Vec2::new(sz, sz);
-            p.lifetime > Fp::zero()
+            p.lifetime > F32::zero()
         });
     }
 }
 
 pub struct Particle {
-    pub lifetime: Fp,
+    pub lifetime: F32,
     pub billboard: Billboard,
     pub kind: ParticleKind,
-    pub initial_size: Fp,
+    pub initial_size: F32,
 }
 
 pub enum ParticleKind {

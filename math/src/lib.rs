@@ -11,22 +11,23 @@
 #![allow(incomplete_features, internal_features)]
 #![cfg_attr(not(test), no_std)]
 
-use core::{
-    f32::consts::TAU,
-    intrinsics::likely,
-    ops::{Add, Div, Mul, Neg, Rem, Sub},
-};
-use num_traits::{cast, One, Zero};
+pub mod transform;
+
+use core::{f32::consts::TAU, intrinsics::likely};
+use num_traits::cast;
+use vek::*;
 
 pub trait FixedRepr:
     Sized
     + Copy
-    + Add<Self, Output = Self>
-    + Sub<Self, Output = Self>
-    + Mul<Self, Output = Self>
-    + Div<Self, Output = Self>
-    + Rem<Self, Output = Self>
-    + Neg<Output = Self>
+    + core::ops::Add<Self, Output = Self>
+    + core::ops::Sub<Self, Output = Self>
+    + core::ops::Mul<Self, Output = Self>
+    + core::ops::Div<Self, Output = Self>
+    + core::ops::Rem<Self, Output = Self>
+    + core::ops::Shl<i64, Output = Self>
+    + core::ops::Shr<i64, Output = Self>
+    + core::ops::Neg<Output = Self>
     + PartialEq
     + Eq
 {
@@ -35,8 +36,6 @@ pub trait FixedRepr:
     const BITS: i64;
     type Bits: Copy;
 
-    fn shl(self, n: i64) -> Self;
-    fn shr(self, n: i64) -> Self;
     fn shr_const<const N: i64>(self) -> Self;
     fn to_bits(self) -> Self::Bits;
     fn from_bits(bits: Self::Bits) -> Self;
@@ -53,14 +52,6 @@ macro_rules! impl_fixed_repr {
             const BITS: i64 = $BITS;
             type Bits = $bits;
 
-            #[inline]
-            fn shl(self, n: i64) -> Self {
-                self << n
-            }
-            #[inline]
-            fn shr(self, n: i64) -> Self {
-                self >> n
-            }
             #[inline]
             fn shr_const<const N: i64>(self) -> Self {
                 if const { N > 0 } {
@@ -80,15 +71,27 @@ macro_rules! impl_fixed_repr {
                 <$ty>::from_le_bytes(bits.to_le_bytes())
             }
 
+            #[inline]
             fn div<const N: i64, const M: i64>(x: F<Self, N>, y: F<Self, M>) -> F<Self, N> {
                 x.div(y)
             }
+            #[inline]
             fn div_euclid<const N: i64, const M: i64>(x: F<Self, N>, y: F<Self, M>) -> F<Self, N> {
                 x.div_euclid(y)
             }
         }
 
         impl<const N: i64> F<$ty, N> {
+            #[inline]
+            pub const fn zero() -> Self {
+                Self(0 << N)
+            }
+
+            #[inline]
+            pub const fn one() -> Self {
+                Self(1 << N)
+            }
+
             #[inline]
             pub const fn from_degrees(x: f32) -> Self {
                 Self::from_f32(x * const { 1.0 / 360.0 })
@@ -108,6 +111,25 @@ macro_rules! impl_fixed_repr {
             #[inline]
             pub const fn to_f32(self) -> f32 {
                 self.0 as f32 * const { 1.0 / (1 << N) as f32 }
+            }
+
+            #[inline]
+            pub const fn from_int(x: $ty) -> Self {
+                Self(x << N)
+            }
+
+            #[inline]
+            pub const fn int(self) -> $ty {
+                self.0 >> N
+            }
+
+            #[inline]
+            pub const fn shl(self, n: i64) -> Self {
+                Self(self.0 << n)
+            }
+            #[inline]
+            pub const fn shr(self, n: i64) -> Self {
+                Self(self.0 >> n)
             }
 
             #[inline]
@@ -201,7 +223,7 @@ macro_rules! impl_fixed_repr {
                 }
 
                 if self.0 <= -(1 << SIZE) || self.0 >= (1 << SIZE) {
-                    F::zero()
+                    Self::zero()
                 } else {
                     let offset = ((1 << SIZE) + self.0 as isize) as usize;
                     let lut = const { generate_lut::<N>() };
@@ -210,14 +232,24 @@ macro_rules! impl_fixed_repr {
             }
 
             #[inline]
+            pub const fn add(self, other: Self) -> Self {
+                F(self.0 + other.0)
+            }
+
+            #[inline]
+            pub const fn mul<const M: i64>(self, other: F<$ty, M>) -> Self {
+                F((self.0 * other.0) >> M)
+            }
+
+            #[inline]
             pub const fn div<const M: i64>(self, other: F<$ty, M>) -> Self {
                 // `div_euclid` is used here because it's faster
-                F(self.0.shl(M).div_euclid(other.0))
+                F(self.shl(M).0.div_euclid(other.0))
             }
 
             #[inline]
             pub const fn div_euclid<const M: i64>(self, other: F<$ty, M>) -> Self {
-                F(self.0.div_euclid(other.0).shl(M))
+                F(self.0.div_euclid(other.0)).shl(M)
             }
 
             #[inline]
@@ -233,7 +265,7 @@ macro_rules! impl_fixed_repr {
 
                 let lhs = self.0 >> (M / 2);
                 let rhs = other.0 >> (M / 2);
-                F((lhs * rhs).shr(const { N - M }))
+                F(lhs * rhs).shr(const { N - M })
             }
 
             /// Perform a division, with `M` extra bits of range at the cost of precision.
@@ -244,7 +276,7 @@ macro_rules! impl_fixed_repr {
 
                 let lhs = self.0 << (M / 2);
                 let rhs = other.0 >> (M / 2);
-                F((lhs / rhs).shl(const { N - M }))
+                F(lhs / rhs).shl(const { N - M })
             }
 
             /// Perform a euclidean division, with `M` extra bits of range at the cost of precision.
@@ -255,12 +287,12 @@ macro_rules! impl_fixed_repr {
 
                 let lhs = self.0 << (M / 2);
                 let rhs = other.0 >> (M / 2);
-                F((lhs.div_euclid(rhs)).shl(const { N - M }))
+                F(lhs.div_euclid(rhs)).shl(const { N - M })
             }
 
             #[inline]
             pub const fn mul_add(self, a: Self, b: Self) -> Self {
-                F((self.0 * a.0).shr(N) + b.0)
+                self.mul(a).add(b)
             }
 
             #[inline]
@@ -273,13 +305,20 @@ macro_rules! impl_fixed_repr {
                     }
                     acc
                 } else {
-                    let mut acc = F::one();
+                    let mut acc = Self::one();
                     while x != 0 {
                         acc = acc * self;
                         x += 1;
                     }
                     acc.recip()
                 }
+            }
+
+            #[inline]
+            pub fn sqrt(self) -> Self {
+                // TODO: Make this faster
+                use num_traits::Float;
+                Self::from_f32(self.to_f32().sqrt())
             }
 
             const fn generate_sincos_lut<const SIZE: usize>(is_sin: bool) -> [F<$ty, N>; 1 << SIZE]
@@ -322,7 +361,7 @@ macro_rules! impl_fixed_repr {
                 let scale = F::<$ty, { SIZE as i64 }>::from_f32(
                     const { (1 << SIZE) as f32 / (1 << N) as f32 * (1 << PREC) as f32 / TAU },
                 );
-                let offset = (self * scale).0.shr(PREC).to_bits() as usize & ((1 << SIZE) - 1);
+                let offset = (self * scale).shr(PREC).0.to_bits() as usize & ((1 << SIZE) - 1);
                 // TODO: Why can't we use `SIZE` here too?
                 let lut = const {
                     Self::generate_sincos_lut::<10 /*SIZE*/>(true)
@@ -337,7 +376,7 @@ macro_rules! impl_fixed_repr {
                 let scale = F::<$ty, { SIZE as i64 }>::from_f32(
                     const { (1 << SIZE) as f32 / (1 << N) as f32 * (1 << PREC) as f32 / TAU },
                 );
-                let offset = (self * scale).0.shr(PREC).to_bits() as usize & ((1 << SIZE) - 1);
+                let offset = (self * scale).shr(PREC).0.to_bits() as usize & ((1 << SIZE) - 1);
                 // TODO: Why can't we use `SIZE` here too?
                 let lut = const {
                     Self::generate_sincos_lut::<10 /*SIZE*/>(false)
@@ -356,6 +395,40 @@ macro_rules! impl_fixed_repr {
             #[inline]
             fn from(x: F<$ty, N>) -> Self {
                 F::<$ty, N>::to_f32(x)
+            }
+        }
+
+        impl<const N: i64> core::ops::Mul<$ty> for F<$ty, N> {
+            type Output = Self;
+            fn mul(self, other: $ty) -> Self::Output {
+                F((self.0 * other))
+            }
+        }
+
+        impl<const N: i64> core::ops::MulAssign<$ty> for F<$ty, N> {
+            fn mul_assign(&mut self, other: $ty) {
+                *self = *self * other;
+            }
+        }
+
+        impl<const N: i64> core::ops::Div<$ty> for F<$ty, N> {
+            type Output = Self;
+            fn div(self, other: $ty) -> Self::Output {
+                F((self.0 / other))
+            }
+        }
+
+        impl<const N: i64> core::ops::DivAssign<$ty> for F<$ty, N> {
+            fn div_assign(&mut self, other: $ty) {
+                *self = *self / other;
+            }
+        }
+
+        impl<const N: i64> Lerp<Self> for F<$ty, N> {
+            type Output = Self;
+            #[inline]
+            fn lerp_unclamped(from: Self, to: Self, factor: Self) -> Self::Output {
+                Self::mul_add(factor, to - from, from)
             }
         }
 
@@ -392,6 +465,14 @@ macro_rules! impl_fixed_repr {
             #[inline]
             fn rem_euclid(&self, other: &Self) -> Self {
                 (*self).rem_euclid(*other)
+            }
+        }
+
+        impl<const N: i64> num_traits::MulAdd for F<$ty, N> {
+            type Output = Self;
+            #[inline]
+            fn mul_add(self, a: Self, b: Self) -> Self {
+                self.mul_add(a, b)
             }
         }
 
@@ -479,10 +560,11 @@ macro_rules! impl_fixed_repr {
             fn cos(self) -> Self {
                 self.cos()
             }
-
+            #[inline]
             fn sqrt(self) -> Self {
-                todo!()
+                self.sqrt()
             }
+
             fn exp(self) -> Self {
                 todo!()
             }
@@ -566,16 +648,20 @@ impl_fixed_repr!(i16, u16, 16, i32);
 impl_fixed_repr!(i32, u32, 32, i64);
 impl_fixed_repr!(i64, u64, 64, i128);
 
-#[derive(Copy, Clone, Default, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Copy, Clone, Default, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct F<T = i32, const N: i64 = 8>(T);
 
 pub type F32 = F<i32>;
 pub type F16 = F<i16>;
 
 impl<T: FixedRepr, const N: i64> F<T, N> {
+    pub const FRAC: i64 = N;
+
+    #[inline]
     pub fn from_raw(x: T) -> Self {
         Self(x)
     }
+    #[inline]
     pub fn to_raw(self) -> T {
         self.0
     }
@@ -615,67 +701,94 @@ impl<T: FixedRepr, const N: i64> F<T, N> {
     {
         F(self.0 / other.0)
     }
-
-    #[inline]
-    pub const fn int(self) -> T {
-        self.0.shr_const::<N>()
-    }
 }
 
-impl<T: FixedRepr, const N: i64> Zero for F<T, N> {
+impl<T: FixedRepr, const N: i64> num_traits::Zero for F<T, N> {
     fn zero() -> Self {
-        Self(T::ZERO.shl(N))
+        Self(T::ZERO << N)
     }
     fn is_zero(&self) -> bool {
         self.0 == T::ZERO.shr_const::<N>()
     }
 }
 
-impl<T: FixedRepr, const N: i64> One for F<T, N> {
+impl<T: FixedRepr, const N: i64> num_traits::One for F<T, N> {
     fn one() -> Self {
-        Self(T::ONE.shl(N))
+        Self(T::ONE << N)
     }
 }
 
-impl<T: FixedRepr, const N: i64> Neg for F<T, N> {
+impl<T: FixedRepr, const N: i64> core::ops::Neg for F<T, N> {
     type Output = Self;
     fn neg(self) -> Self::Output {
         F(-self.0)
     }
 }
 
-impl<T: FixedRepr, const N: i64> Add for F<T, N> {
+impl<T: FixedRepr, const N: i64> core::ops::Add for F<T, N> {
     type Output = Self;
+    #[track_caller]
     fn add(self, other: Self) -> Self::Output {
         F(self.0 + other.0)
     }
 }
 
-impl<T: FixedRepr, const N: i64> Sub for F<T, N> {
+impl<T: FixedRepr, const N: i64> core::ops::AddAssign for F<T, N> {
+    #[track_caller]
+    fn add_assign(&mut self, other: Self) {
+        *self = *self + other;
+    }
+}
+
+impl<T: FixedRepr, const N: i64> core::ops::Sub for F<T, N> {
     type Output = Self;
+    #[track_caller]
     fn sub(self, other: Self) -> Self::Output {
         F(self.0 - other.0)
     }
 }
 
-impl<T: FixedRepr, const N: i64, const M: i64> Mul<F<T, M>> for F<T, N> {
+impl<T: FixedRepr, const N: i64> core::ops::SubAssign for F<T, N> {
+    #[track_caller]
+    fn sub_assign(&mut self, other: Self) {
+        *self = *self - other;
+    }
+}
+
+impl<T: FixedRepr, const N: i64, const M: i64> core::ops::Mul<F<T, M>> for F<T, N> {
     type Output = Self;
+    #[track_caller]
     fn mul(self, other: F<T, M>) -> Self::Output {
         F((self.0 * other.0).shr(M))
     }
 }
 
-impl<T: FixedRepr, const N: i64, const M: i64> Div<F<T, M>> for F<T, N> {
-    type Output = Self;
-    fn div(self, other: F<T, M>) -> Self::Output {
-        T::div_euclid(self, other)
+impl<T: FixedRepr, const N: i64, const M: i64> core::ops::MulAssign<F<T, M>> for F<T, N> {
+    #[track_caller]
+    fn mul_assign(&mut self, other: F<T, M>) {
+        *self = *self * other;
     }
 }
 
-impl<T: FixedRepr, const N: i64> Rem for F<T, N> {
+impl<T: FixedRepr, const N: i64, const M: i64> core::ops::Div<F<T, M>> for F<T, N> {
     type Output = Self;
+    #[track_caller]
+    fn div(self, other: F<T, M>) -> Self::Output {
+        <T as FixedRepr>::div(self, other)
+    }
+}
+
+impl<T: FixedRepr, const N: i64> core::ops::Rem for F<T, N> {
+    type Output = Self;
+    #[track_caller]
     fn rem(self, other: Self) -> Self::Output {
         F(self.0 % other.0)
+    }
+}
+
+impl<T: FixedRepr + Ord, const N: i64> Clamp for F<T, N> {
+    fn clamped(self, lower: Self, upper: Self) -> Self {
+        self.max(lower).min(upper)
     }
 }
 

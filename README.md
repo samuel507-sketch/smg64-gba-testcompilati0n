@@ -128,7 +128,7 @@ Requirements:
 cargo --config arch/gba.toml run --build
 
 # Copy the contents of the game executable's ELF into a ROM binary
-arm-none-eabi-objcopy -O binary target/thumbv4t-nintendo-agb/release/sm64-gba target/sm64-gba.gba
+arm-none-eabi-objcopy -O binary target/gba/release/sm64-gba target/sm64-gba.gba
 
 # Fix-up the ROM header such that it is compatible with the GBA's BIOS
 gbafix target/sm64-gba.gba

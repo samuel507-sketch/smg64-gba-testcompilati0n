@@ -1,27 +1,27 @@
 use super::*;
 
 #[inline]
-pub fn tri_z_at(p: Vec2<Fp>, stage: &Stage, tri: &StageTri) -> Option<Fp> {
-    let tri_min = tri.min.map(|e| Fp::from_i32(e as i32) / 256);
-    let tri_max = tri.max.map(|e| Fp::from_i32(e as i32) / 256);
+pub fn tri_z_at(p: Vec2<F32>, stage: &Stage, tri: &StageTri) -> Option<F32> {
+    let tri_min = tri.min.map(|e| F32::from_int(e as i32) / 256);
+    let tri_max = tri.max.map(|e| F32::from_int(e as i32) / 256);
 
     if p.x < tri_min.x || p.x > tri_max.x || p.y < tri_min.y || p.y > tri_max.y {
         return None;
     }
 
-    fn edge(a: Vec2<Fp>, b: Vec2<Fp>, c: Vec2<Fp>) -> Fp {
+    fn edge(a: Vec2<F32>, b: Vec2<F32>, c: Vec2<F32>) -> F32 {
         (c.y - b.y) * (a.x - b.x) - (c.x - b.x) * (a.y - b.y)
     }
 
     let (a, b, c) = (
-        stage.points[tri.a.point as usize].pos_fixed(),
-        stage.points[tri.b.point as usize].pos_fixed(),
-        stage.points[tri.c.point as usize].pos_fixed(),
+        stage.points[tri.a.point as usize].pos_fixed().map(from_fp),
+        stage.points[tri.b.point as usize].pos_fixed().map(from_fp),
+        stage.points[tri.c.point as usize].pos_fixed().map(from_fp),
     );
 
     let area = edge(a.xy(), b.xy(), c.xy());
 
-    if area <= Fp::zero() {
+    if area <= F32::zero() {
         return None;
     }
 
@@ -29,10 +29,10 @@ pub fn tri_z_at(p: Vec2<Fp>, stage: &Stage, tri: &StageTri) -> Option<Fp> {
     let edge_b = edge(c.xy(), a.xy(), p);
     let edge_c = edge(a.xy(), b.xy(), p);
 
-    if edge_a <= Fp::zero() || edge_b <= Fp::zero() || edge_c <= Fp::zero() {
+    if edge_a <= F32::zero() || edge_b <= F32::zero() || edge_c <= F32::zero() {
         return None;
     }
-    let div = Fp::from_i32(256) / area.max(Fp::from_f32(0.01)); //unsafe { recip::<256>(area.to_raw() / 64) };
+    let div = F32::from_int(256) / area.max(F32::from_f32(0.01)); //unsafe { recip::<256>(area.to_raw() / 64) };
     let wa = edge_a * div / 256;
     let wb = edge_b * div / 256;
     let wc = edge_c * div / 256;
@@ -42,31 +42,31 @@ pub fn tri_z_at(p: Vec2<Fp>, stage: &Stage, tri: &StageTri) -> Option<Fp> {
 
 #[inline]
 pub fn tri_collision_on(
-    p0: Vec3<Fp>,
-    p1: Vec3<Fp>,
+    p0: Vec3<F32>,
+    p1: Vec3<F32>,
     stage: &Stage,
     tri: &StageTri,
-) -> Option<(Fp, Fp)> {
-    // let tri_min = tri.min.map(|e| Fp::from_i32(e as i32) / 256);
-    // let tri_max = tri.max.map(|e| Fp::from_i32(e as i32) / 256);
+) -> Option<(F32, F32)> {
+    // let tri_min = tri.min.map(|e| F32::from_int(e as i32) / 256);
+    // let tri_max = tri.max.map(|e| F32::from_int(e as i32) / 256);
 
     // TODO: Make sure we don't miss things here
-    // if p0.x.max(p1.x) + Fp::one() < tri_min.x - mid
-    //     || p0.x.min(p1.x) - Fp::one() > tri_max.x + mid
-    //     || p0.y.max(p1.y) + Fp::one() < tri_min.y - mid
-    //     || p0.y.min(p1.y) - Fp::one() > tri_max.y + mid
-    //     || p0.z.max(p1.z) + Fp::one() + mid < tri_min.z - mid
-    //     || p0.z.min(p1.z) - Fp::one() + mid > tri_max.z + mid
+    // if p0.x.max(p1.x) + F32::one() < tri_min.x - mid
+    //     || p0.x.min(p1.x) - F32::one() > tri_max.x + mid
+    //     || p0.y.max(p1.y) + F32::one() < tri_min.y - mid
+    //     || p0.y.min(p1.y) - F32::one() > tri_max.y + mid
+    //     || p0.z.max(p1.z) + F32::one() + mid < tri_min.z - mid
+    //     || p0.z.min(p1.z) - F32::one() + mid > tri_max.z + mid
     // {
     //     return None;
     // }
 
     let (a, b, c) = (
-        stage.points[tri.a.point as usize].pos_fixed(),
-        stage.points[tri.b.point as usize].pos_fixed(),
-        stage.points[tri.c.point as usize].pos_fixed(),
+        stage.points[tri.a.point as usize].pos_fixed().map(from_fp),
+        stage.points[tri.b.point as usize].pos_fixed().map(from_fp),
+        stage.points[tri.c.point as usize].pos_fixed().map(from_fp),
     );
-    let norm = tri.norm_fixed();
+    let norm = tri.norm_fixed().map(from_fp);
 
     let is_inside = inside_tri(p0, a, b, c, norm) || inside_tri(p1, a, b, c, norm);
 
@@ -79,8 +79,8 @@ pub fn tri_collision_on(
 }
 
 #[inline]
-pub fn inside_tri(p: Vec3<Fp>, a: Vec3<Fp>, b: Vec3<Fp>, c: Vec3<Fp>, norm: Vec3<Fp>) -> bool {
-    norm.cross(a - c).dot(p - a) <= Fp::zero()
-        && norm.cross(b - a).dot(p - b) <= Fp::zero()
-        && norm.cross(c - b).dot(p - c) <= Fp::zero()
+pub fn inside_tri(p: Vec3<F32>, a: Vec3<F32>, b: Vec3<F32>, c: Vec3<F32>, norm: Vec3<F32>) -> bool {
+    norm.cross(a - c).dot(p - a) <= F32::zero()
+        && norm.cross(b - a).dot(p - b) <= F32::zero()
+        && norm.cross(c - b).dot(p - c) <= F32::zero()
 }

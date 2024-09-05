@@ -266,7 +266,7 @@ impl Audio {
                 samples: &sound.samples,
                 started_idx: self.sample_idx,
                 ending_idx: None,
-                skip_rate: sound.freq / Fp::from_i32(SAMPLE_RATE_HZ as i32),
+                skip_rate: from_fp(sound.freq) / SAMPLE_RATE_HZ as i32,
             }
         });
     }
@@ -284,7 +284,7 @@ impl Audio {
                     self.sample_idx
                         + sound.samples.len() * SAMPLE_RATE_HZ as usize / sound.freq.int() as usize,
                 ),
-                skip_rate: sound.freq / Fp::from_i32(SAMPLE_RATE_HZ as i32),
+                skip_rate: from_fp(sound.freq) / SAMPLE_RATE_HZ as i32,
             });
         }
     }
@@ -295,7 +295,7 @@ struct PlayingSound {
     samples: &'static [i8],
     started_idx: usize,
     ending_idx: Option<usize>,
-    skip_rate: Fp,
+    skip_rate: F32,
 }
 
 pub fn init() {
@@ -353,8 +353,8 @@ pub fn vblank_tick() {
     new_samples.fill(0);
 
     for chan in audio.channels.iter().filter_map(|c| c.as_ref()) {
-        let mut sound_pos =
-            Fp::<4>::from_i32((audio.sample_idx - chan.started_idx) as i32) * chan.skip_rate.conv();
+        let mut sound_pos = F::<i32, 4>::from_int((audio.sample_idx - chan.started_idx) as i32)
+            * chan.skip_rate.conv::<4>();
 
         // Work out how many samples we need to mix from the source buffer
         let n = if chan.ending_idx.is_some() {
@@ -364,7 +364,7 @@ pub fn vblank_tick() {
             // For sounds that loop, we need to modulo the sound position around to the front of the source buffer.
             // TODO: Find a faster way of doing this, perhaps resetting the sound start time?
             // TODO: Fix issue where looping over the end needs to happen in two steps
-            sound_pos = sound_pos % (chan.skip_rate.conv() * chan.samples.len() as i32);
+            sound_pos = sound_pos % (chan.skip_rate * chan.samples.len() as i32).conv();
 
             debug_assert!(
                 chan.samples.len() >= (chan.skip_rate * BUFFER_SIZE as i32).int() as usize,

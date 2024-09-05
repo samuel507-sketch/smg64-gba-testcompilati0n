@@ -268,7 +268,7 @@ pub fn index<T>(slice: &[T], index: usize) -> &T {
 pub fn closest_axis<'a>(
     axes: &'a OrderedAxes<&'static [AxisElem]>,
     cam_output: &CameraOutput,
-) -> (&'a [AxisElem], Vec3<Fp>, Fp) {
+) -> (&'a [AxisElem], Vec3<F32>, F32) {
     let axes = [
         (axes.neg_x, -Vec3::unit_x(), -cam_output.camera.pos.x),
         (axes.pos_x, Vec3::unit_x(), cam_output.camera.pos.x),
@@ -287,7 +287,7 @@ pub fn closest_axis_figure<'a>(
     axes: &'a OrderedAxes<&'static [AxisElem]>,
     cam_output: &CameraOutput,
     transform: &Transform,
-) -> (&'a [AxisElem], Vec3<Fp>) {
+) -> (&'a [AxisElem], Vec3<F32>) {
     let cam_dir = transform.transform_dir_rev(cam_output.dir);
     let axes = [
         (axes.neg_x, -Vec3::unit_x()),
@@ -323,12 +323,12 @@ pub fn in_default<R>(f: impl FnOnce() -> R) -> R {
 }
 
 #[inline]
-pub fn rand() -> Fp {
+pub fn rand() -> F32 {
     #[link_section = ".iwram"]
     static RAND: GbaCell<u32> = GbaCell::new(12345);
 
     let new = ((RAND.read() * 1103515245 + 12345) >> 16) % (1 << 16);
     RAND.write(new);
 
-    Fp::from_i32(new as i32 % 256) / 256
+    F32::from_int(new as i32 % 256) / 256
 }

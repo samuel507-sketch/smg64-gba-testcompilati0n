@@ -52,16 +52,18 @@ use crate::{
     util::{in_default, in_iwram, in_rom, index, rand, Align, GlobalState, Metrics},
 };
 use common::{
-    math::{recip, recip_clamped, view_clip, Edge, Fp, Plane, Transform, Vertex},
     AxisElem, Background, Billboard, FigureModel, FigureTri, ModelPoint, ModelVert, OrderedAxes,
     Sound, Stage, StageTri, Surface, SurfaceKind, Texture,
 };
-use math::F32;
+use math::{
+    transform::{recip, recip_clamped, view_clip, Edge, Plane, Transform, Vertex},
+    F, F32,
+};
 
-pub fn to_fp(x: F32) -> Fp {
-    Fp::from_raw(x.to_raw())
+pub fn to_fp(x: F32) -> common::math::Fp {
+    common::math::Fp::from_raw(x.to_raw())
 }
-pub fn from_fp(x: Fp) -> F32 {
+pub fn from_fp(x: common::math::Fp) -> F32 {
     F32::from_raw(x.to_raw())
 }
 
@@ -174,7 +176,7 @@ extern "C" fn main() -> ! {
 
     draw::set_palette(&color_constants().palette);
 
-    let mut dt = Fp::from_f32(1.0 / 30.0); // Optimistic!
+    let mut dt = F32::from_f32(1.0 / 30.0); // Optimistic!
 
     // SAFETY: Only called once
     let scene = unsafe { Scene::global(StageId::Castle) };
@@ -284,7 +286,7 @@ extern "C" fn main() -> ! {
 
         let mut row = 0;
         if config.show_fps {
-            let fps = Fp::<12>::from_i32(16_780_000 / 1024) / frame_end.max(1) as i32;
+            let fps = F::<i32, 12>::from_int(16_780_000 / 1024) / frame_end.max(1) as i32;
 
             let mut text = Text::<16>::new();
             write!(&mut text, "FPS {:.2}", fps.to_f32()).unwrap();
@@ -322,8 +324,9 @@ extern "C" fn main() -> ! {
         // Cycle counter is in units of 1024 = (1 << 10)
         // Fixed-point requires left shift of 8
         // So, right shift of 24 - 8 - 10 = 16
-        dt = (Fp::from_i32(frame_end as i32 >> 6) / Fp::from_i32(256)).min(Fp::from_f32(1.0 / 8.0))
-            * Fp::from_f32(config.game_speed);
+        dt = (F32::from_int(frame_end as i32 >> 6) / F32::from_int(256))
+            .min(F32::from_f32(1.0 / 8.0))
+            * F32::from_f32(config.game_speed);
 
         tick += 1;
     }

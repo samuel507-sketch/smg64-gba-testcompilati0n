@@ -5,7 +5,7 @@ pub fn draw(
     billboard: &Billboard,
     transform: &Transform,
     cam_output: &CameraOutput,
-    rescale: Fp,
+    rescale: F32,
     textures: Textures,
     remap_lut: Option<&[u8; 256]>,
     is_angled: bool,
@@ -13,17 +13,19 @@ pub fn draw(
     config: &Config,
     metrics: &Metrics,
 ) {
-    let tsz: Fp = Fp::from_i32(32);
-    let pos = transform.transform(billboard.origin.pos_fixed());
+    let tsz = F32::from_int(32);
+    let pos = transform.transform(billboard.origin.pos_fixed().map(from_fp));
 
     let scale = if is_angled {
         // TODO: Make this fast!
-        let pos_view = cam_output.to_view.transform(billboard.origin.pos_fixed());
-        let angle = Fp::from_f32(Float::atan2(pos_view.y.to_f32(), pos_view.z.to_f32()))
-            + billboard.angle
+        let pos_view = cam_output
+            .to_view
+            .transform(billboard.origin.pos_fixed().map(from_fp));
+        let angle = F32::from_f32(Float::atan2(pos_view.y.to_f32(), pos_view.z.to_f32()))
+            + from_fp(billboard.angle)
             + cam_output.camera.ori.y;
-        let scale_y = Fp::from_f32(Float::cos(angle.to_f32()));
-        Vec2::new(Fp::one(), scale_y)
+        let scale_y = F32::from_f32(Float::cos(angle.to_f32()));
+        Vec2::new(F32::one(), scale_y)
     } else {
         Vec2::one()
     };
@@ -31,24 +33,24 @@ pub fn draw(
     let min = cam_output.view_to_screen
         * (billboard
             .bounds_min
-            .map(|e| Fp::from_raw(e as i32) * rescale)
+            .map(|e| F32::from_raw(e as i32) * rescale)
             * scale)
-            .with_z(Fp::zero());
+            .with_z(F32::zero());
     let max = cam_output.view_to_screen
         * (billboard
             .bounds_max
-            .map(|e| Fp::from_raw(e as i32) * rescale)
+            .map(|e| F32::from_raw(e as i32) * rescale)
             * scale)
-            .with_z(Fp::zero());
+            .with_z(F32::zero());
 
     // Near plane
-    if pos.z < Fp::one() {
+    if pos.z < F32::one() {
         return;
     }
 
     // Sub-pixel correction
-    let v00 = Fb::project_point(pos + max, config) - Fp::from_f32(0.5);
-    let v11 = Fb::project_point(pos + min, config) - Fp::from_f32(0.5);
+    let v00 = Fb::project_point(pos + max, config) - F32::from_f32(0.5);
+    let v11 = Fb::project_point(pos + min, config) - F32::from_f32(0.5);
 
     // Don't draw the billboard if it is not well-formed
     if !(v11 - v00)
@@ -63,12 +65,12 @@ pub fn draw(
     });
 
     use vek::num_traits::Float;
-    let min = Vec2::max(v00, Vec2::zero()).map(|e: Fp| e.ceil());
+    let min = Vec2::max(v00, Vec2::zero()).map(|e: F32| e.ceil());
     let max = Vec2::min(
         v11,
-        Vec2::new(Fb::W as i32, config.screen_height as i32).map(Fp::from_i32),
+        Vec2::new(Fb::W as i32, config.screen_height as i32).map(F32::from_int),
     )
-    .map(|e: Fp| e.floor());
+    .map(|e: F32| e.floor());
     let sz = max - min;
 
     // TODO: Too much magic here
@@ -77,13 +79,13 @@ pub fn draw(
 
         #[inline]
         unsafe fn draw_billboard(
-            delta: Vec2<Fp>,
-            min: Vec2<Fp>,
-            max: Vec2<Fp>,
-            sz: Vec2<Fp>,
-            v00: Vec2<Fp>,
-            v11: Vec2<Fp>,
-            tsz: Fp,
+            delta: Vec2<F32>,
+            min: Vec2<F32>,
+            max: Vec2<F32>,
+            sz: Vec2<F32>,
+            v00: Vec2<F32>,
+            v11: Vec2<F32>,
+            tsz: F32,
             fb: Fb,
             texels: *const u8,
             shader: impl Fn(u8, u8) -> u8,

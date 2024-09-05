@@ -72,7 +72,7 @@ pub fn render(
     model: &FigureModel<'static>,
     figure_points: &[ModelPoint],
     figure_transform: &Transform,
-    rescale: Fp,
+    rescale: F32,
     cam_output: &CameraOutput,
     fb: Fb,
     config: &Config,
@@ -87,13 +87,13 @@ pub fn render(
     let textures = Textures::new(&model.textures);
 
     struct PointBuf {
-        entries: [(Vec3<Fp>, u8); MAX_POINTS],
+        entries: [(Vec3<F32>, u8); MAX_POINTS],
     }
 
     const MAX_POINTS: usize = 128;
     #[link_section = ".ewram"]
     static POINTS: GlobalState<PointBuf> = GlobalState::new(PointBuf {
-        entries: [(Vec3::new(Fp::zero(), Fp::zero(), Fp::zero()), 0); MAX_POINTS],
+        entries: [(Vec3::new(F32::zero(), F32::zero(), F32::zero()), 0); MAX_POINTS],
     });
     let points = unsafe { POINTS.get_mut_unchecked() };
 
@@ -109,7 +109,7 @@ pub fn render(
         in_iwram(|| {
             for point_idx in 0..figure_points.len() {
                 // Transform vertices to screen space, compute clip code
-                let pos = index(&figure_points, point_idx).pos_fixed();
+                let pos = index(&figure_points, point_idx).pos_fixed().map(from_fp);
                 unsafe {
                     transform.transform_with_clip_fast(
                         &pos,
@@ -145,7 +145,11 @@ pub fn render(
                 continue;
             }
 
-            let (uv_a, uv_b, uv_c) = (tri.a.uv_fixed(), tri.c.uv_fixed(), tri.b.uv_fixed());
+            let (uv_a, uv_b, uv_c) = (
+                tri.a.uv_fixed().map(from_fp),
+                tri.c.uv_fixed().map(from_fp),
+                tri.b.uv_fixed().map(from_fp),
+            );
 
             let fill = if config.figure_textures {
                 if tri.color & 0x8000 != 0 {
