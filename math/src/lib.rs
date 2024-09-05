@@ -44,6 +44,40 @@ pub trait FixedRepr:
     fn div_euclid<const N: i64, const M: i64>(x: F<Self, N>, y: F<Self, M>) -> F<Self, N>;
 }
 
+const fn generate_sincos_lut<const SIZE: usize>() -> [Vec2<i16>; 1 << SIZE]
+where
+    [(); 1 << SIZE]:,
+{
+    let mut arr = [Vec2::new(0, 0); 1 << SIZE];
+    let mut i = 0;
+    while i < 1 << SIZE {
+        const fn sincos(is_sin: bool, x: f32) -> f32 {
+            let (mut fraction, mut current_fac) = if is_sin { (x, 1.0) } else { (1.0, 0.0) };
+
+            let neg_x_squared = -(x * x);
+
+            let mut sum = 0.0;
+            let mut i = 0;
+            while i < 25 {
+                let calculated = fraction;
+                fraction *= neg_x_squared;
+                fraction /= (current_fac + 1.0) * (current_fac + 2.0);
+                current_fac += 2.0;
+                sum += calculated;
+                i += 1;
+            }
+            sum
+        }
+
+        arr[i] = Vec2::new(
+            (sincos(true, i as f32 / (1 << SIZE) as f32 * TAU) * (1 << 8) as f32) as i16,
+            (sincos(false, i as f32 / (1 << SIZE) as f32 * TAU) * (1 << 8) as f32) as i16,
+        );
+        i += 1;
+    }
+    arr
+}
+
 macro_rules! impl_fixed_repr {
     ($ty:ty, $bits:ty, $BITS:expr, $high_ty:ty) => {
         impl FixedRepr for $ty {
@@ -327,41 +361,6 @@ macro_rules! impl_fixed_repr {
                 Self::from_f32(self.to_f32().sqrt())
             }
 
-            const fn generate_sincos_lut<const SIZE: usize>() -> [Vec2<F<$ty, N>>; 1 << SIZE]
-            where
-                [(); 1 << SIZE]:,
-            {
-                let mut arr = [Vec2::new(F(0), F(0)); 1 << SIZE];
-                let mut i = 0;
-                while i < 1 << SIZE {
-                    const fn sincos(is_sin: bool, x: f32) -> f32 {
-                        let (mut fraction, mut current_fac) =
-                            if is_sin { (x, 1.0) } else { (1.0, 0.0) };
-
-                        let neg_x_squared = -(x * x);
-
-                        let mut sum = 0.0;
-                        let mut i = 0;
-                        while i < 25 {
-                            let calculated = fraction;
-                            fraction *= neg_x_squared;
-                            fraction /= (current_fac + 1.0) * (current_fac + 2.0);
-                            current_fac += 2.0;
-                            sum += calculated;
-                            i += 1;
-                        }
-                        sum
-                    }
-
-                    arr[i] = Vec2::new(
-                        F::<$ty, N>::from_f32(sincos(true, i as f32 / (1 << SIZE) as f32 * TAU)),
-                        F::<$ty, N>::from_f32(sincos(false, i as f32 / (1 << SIZE) as f32 * TAU)),
-                    );
-                    i += 1;
-                }
-                arr
-            }
-
             #[inline]
             pub const fn sin_cos(self) -> Vec2<Self> {
                 const SIZE: usize = 10;
@@ -372,9 +371,13 @@ macro_rules! impl_fixed_repr {
                 let offset = (self * scale).shr(PREC).0.to_bits() as usize & ((1 << SIZE) - 1);
                 // TODO: Why can't we use `SIZE` here too?
                 let lut = const {
-                    Self::generate_sincos_lut::<10 /*SIZE*/>()
+                    generate_sincos_lut::<10 /*SIZE*/>()
                 };
-                lut[offset]
+                let out = lut[offset];
+                Vec2::new(
+                    Self((out.x as $ty) << (N - 8)),
+                    Self((out.y as $ty) << (N - 8)),
+                )
             }
 
             #[inline]
