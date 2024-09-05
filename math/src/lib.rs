@@ -260,8 +260,10 @@ macro_rules! impl_fixed_repr {
             /// Perform a multiplication, with `M` extra bits of range at the cost of precision.
             #[inline]
             pub const fn mul_extend<const M: i64>(self, other: Self) -> Self {
-                const CHECK: () = assert!(M % 2 == 0, "extra range bits must be divisible by 2");
-                let _ = CHECK::<M>;
+                const fn check<const M: i64>() {
+                    assert!(M % 2 == 0, "extra range bits must be divisible by 2");
+                }
+                let _ = const { check::<M>() };
 
                 let lhs = self.0 >> (M / 2);
                 let rhs = other.0 >> (M / 2);
@@ -271,8 +273,10 @@ macro_rules! impl_fixed_repr {
             /// Perform a division, with `M` extra bits of range at the cost of precision.
             #[inline]
             pub const fn div_extend<const M: i64>(self, other: Self) -> Self {
-                const CHECK: () = assert!(M % 2 == 0, "extra range bits must be divisible by 2");
-                let _ = CHECK::<M>;
+                const fn check<const M: i64>() {
+                    assert!(M % 2 == 0, "extra range bits must be divisible by 2");
+                }
+                let _ = const { check::<M>() };
 
                 let lhs = self.0 << (M / 2);
                 let rhs = other.0 >> (M / 2);
@@ -282,8 +286,10 @@ macro_rules! impl_fixed_repr {
             /// Perform a euclidean division, with `M` extra bits of range at the cost of precision.
             #[inline]
             pub const fn div_euclid_extend<const M: i64>(self, other: Self) -> Self {
-                const CHECK: () = assert!(M % 2 == 0, "extra range bits must be divisible by 2");
-                let _ = CHECK::<M>;
+                const fn check<const M: i64>() {
+                    assert!(M % 2 == 0, "extra range bits must be divisible by 2");
+                }
+                let _ = const { check::<M>() };
 
                 let lhs = self.0 << (M / 2);
                 let rhs = other.0 >> (M / 2);
