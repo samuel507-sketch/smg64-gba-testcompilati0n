@@ -3,13 +3,20 @@
     inline_const,
     const_fn_floating_point_arithmetic,
     const_trait_impl,
-    effects
+    effects,
+    generic_const_items,
+    core_intrinsics,
+    const_likely
 )]
-#![allow(incomplete_features)]
+#![allow(incomplete_features, internal_features)]
 #![cfg_attr(not(test), no_std)]
 
-use core::ops::{Add, Div, Mul, Neg, Rem, Sub};
-use num_traits::{cast, real::Real, Euclid, Num, One, Zero};
+use core::{
+    f32::consts::TAU,
+    intrinsics::likely,
+    ops::{Add, Div, Mul, Neg, Rem, Sub},
+};
+use num_traits::{cast, One, Zero};
 
 pub trait FixedRepr:
     Sized
@@ -33,10 +40,13 @@ pub trait FixedRepr:
     fn shr_const<const N: i64>(self) -> Self;
     fn to_bits(self) -> Self::Bits;
     fn from_bits(bits: Self::Bits) -> Self;
+
+    fn div<const N: i64, const M: i64>(x: F<Self, N>, y: F<Self, M>) -> F<Self, N>;
+    fn div_euclid<const N: i64, const M: i64>(x: F<Self, N>, y: F<Self, M>) -> F<Self, N>;
 }
 
 macro_rules! impl_fixed_repr {
-    ($ty:ty, $bits:ty, $BITS:expr) => {
+    ($ty:ty, $bits:ty, $BITS:expr, $high_ty:ty) => {
         impl FixedRepr for $ty {
             const ZERO: Self = 0;
             const ONE: Self = 1;
@@ -69,6 +79,13 @@ macro_rules! impl_fixed_repr {
             fn from_bits(bits: Self::Bits) -> Self {
                 <$ty>::from_le_bytes(bits.to_le_bytes())
             }
+
+            fn div<const N: i64, const M: i64>(x: F<Self, N>, y: F<Self, M>) -> F<Self, N> {
+                x.div(y)
+            }
+            fn div_euclid<const N: i64, const M: i64>(x: F<Self, N>, y: F<Self, M>) -> F<Self, N> {
+                x.div_euclid(y)
+            }
         }
 
         impl<const N: i64> F<$ty, N> {
@@ -78,7 +95,7 @@ macro_rules! impl_fixed_repr {
             }
             #[inline]
             pub const fn from_radians(x: f32) -> Self {
-                Self::from_f32(x * const { 1.0 / core::f32::consts::TAU })
+                Self::from_f32(x * const { 1.0 / TAU })
             }
 
             // Cast a 32-bit floating-point number to a fixed-point number.
@@ -94,6 +111,15 @@ macro_rules! impl_fixed_repr {
             }
 
             #[inline]
+            pub const fn min_value() -> Self {
+                F(<$ty>::MIN)
+            }
+            #[inline]
+            pub const fn max_value() -> Self {
+                F(<$ty>::MAX)
+            }
+
+            #[inline]
             pub const fn trunc_euclid(self) -> Self {
                 F(self.int() << N)
             }
@@ -103,83 +129,25 @@ macro_rules! impl_fixed_repr {
             }
 
             #[inline]
-            pub const fn div_euclid_l2(self, div: u32) -> Self {
-                F(self.0 >> div)
-            }
-        }
-
-        impl<const N: i64> From<f32> for F<$ty, N> {
-            fn from(x: f32) -> Self {
-                Self::from_f32(x)
-            }
-        }
-        impl<const N: i64> From<F<$ty, N>> for f32 {
-            fn from(x: F<$ty, N>) -> Self {
-                F::<$ty, N>::to_f32(x)
-            }
-        }
-
-        impl<const N: i64> cast::ToPrimitive for F<$ty, N> {
-            fn to_i64(&self) -> Option<i64> {
-                self.int().to_i64()
-            }
-            fn to_u64(&self) -> Option<u64> {
-                self.int().to_u64()
-            }
-        }
-
-        impl<const N: i64> Num for F<$ty, N> {
-            type FromStrRadixErr = ();
-            fn from_str_radix(_s: &str, _radix: u32) -> Result<Self, Self::FromStrRadixErr> {
-                todo!()
-            }
-        }
-
-        impl<const N: i64> cast::NumCast for F<$ty, N> {
-            fn from<T: cast::ToPrimitive>(x: T) -> Option<Self> {
-                x.to_f32().map(Self::from_f32)
-            }
-        }
-
-        impl<const N: i64> Euclid for F<$ty, N> {
-            fn div_euclid(&self, other: &Self) -> Self {
-                F(self.0.div_euclid(other.0).shl(N))
-            }
-            fn rem_euclid(&self, other: &Self) -> Self {
-                F(self.0.rem_euclid(other.0))
-            }
-        }
-
-        impl<const N: i64> Real for F<$ty, N> {
-            fn min_value() -> Self {
-                F(<$ty>::min_value())
-            }
-            fn min_positive_value() -> Self {
-                F(1)
-            }
-            fn max_value() -> Self {
-                F(<$ty>::max_value())
-            }
-            fn floor(self) -> Self {
+            pub const fn floor(self) -> Self {
                 F(self.0 >> N << N)
             }
-            fn ceil(self) -> Self {
+            #[inline]
+            pub const fn ceil(self) -> Self {
                 F((self.0 + ((1 << N) - 1)) >> N << N)
             }
-            fn trunc(self) -> Self {
+            #[inline]
+            pub const fn trunc(self) -> Self {
                 F((self.0 + if self.0 < 0 { ((1 << N) - 1) } else { 0 }) >> N << N)
             }
-            fn fract(self) -> Self {
+            #[inline]
+            pub const fn fract(self) -> Self {
                 F(self.0 % (1 << N))
             }
-            fn epsilon() -> Self {
-                Self::min_positive_value()
-            }
-            fn round(self) -> Self {
-                let frac = ((self.0.to_bits().rotate_left(1) ^ 1) & ((1 << (N + 1)) - 1));
 
-                // println!("Mask = {:b}", ((1 << (N + 1)) - 1));
-                // println!("Test = {:b}", (1 << (N + 1) - 1));
+            #[inline]
+            pub const fn round(self) -> Self {
+                // let frac = ((self.0.to_bits().rotate_left(1) ^ 1) & ((1 << (N + 1)) - 1));
                 // println!("frac = {:b}", frac);
                 // if frac > (1 << (N + 1) - 1) {
                 //     self.ceil()
@@ -196,30 +164,322 @@ macro_rules! impl_fixed_repr {
                 }
             }
 
+            #[inline]
+            pub const fn abs(self) -> Self {
+                if self.0 < 0 {
+                    -self
+                } else {
+                    self
+                }
+            }
+
+            #[inline]
+            pub const fn signum(self) -> Self {
+                if self.0 > 0 {
+                    Self::one()
+                } else if self.0 < 0 {
+                    -Self::one()
+                } else {
+                    Self::zero()
+                }
+            }
+
+            #[inline]
+            pub const fn recip(self) -> Self {
+                const SIZE: usize = 14;
+
+                const fn generate_lut<const N: i64>() -> [F<$ty, N>; 2 << SIZE] {
+                    let mut arr = [F(0); 2 << SIZE];
+                    let mut i = 0;
+                    while i < 2 << SIZE {
+                        arr[i] = F::<$ty, N>::from_f32(
+                            (1 << N) as f32 / (i as f32 - (1 << SIZE) as f32),
+                        );
+                        i += 1;
+                    }
+                    arr
+                }
+
+                if self.0 <= -(1 << SIZE) || self.0 >= (1 << SIZE) {
+                    F::zero()
+                } else {
+                    let offset = ((1 << SIZE) + self.0 as isize) as usize;
+                    let lut = const { generate_lut::<N>() };
+                    lut[offset]
+                }
+            }
+
+            #[inline]
+            pub const fn div<const M: i64>(self, other: F<$ty, M>) -> Self {
+                // `div_euclid` is used here because it's faster
+                F(self.0.shl(M).div_euclid(other.0))
+            }
+
+            #[inline]
+            pub const fn div_euclid<const M: i64>(self, other: F<$ty, M>) -> Self {
+                F(self.0.div_euclid(other.0).shl(M))
+            }
+
+            #[inline]
+            pub const fn rem_euclid(self, other: Self) -> Self {
+                F(self.0.rem_euclid(other.0))
+            }
+
+            /// Perform a multiplication, with `M` extra bits of range at the cost of precision.
+            #[inline]
+            pub const fn mul_extend<const M: i64>(self, other: Self) -> Self {
+                const CHECK: () = assert!(M % 2 == 0, "extra range bits must be divisible by 2");
+                let _ = CHECK::<M>;
+
+                let lhs = self.0 >> (M / 2);
+                let rhs = other.0 >> (M / 2);
+                F((lhs * rhs).shr(const { N - M }))
+            }
+
+            /// Perform a division, with `M` extra bits of range at the cost of precision.
+            #[inline]
+            pub const fn div_extend<const M: i64>(self, other: Self) -> Self {
+                const CHECK: () = assert!(M % 2 == 0, "extra range bits must be divisible by 2");
+                let _ = CHECK::<M>;
+
+                let lhs = self.0 << (M / 2);
+                let rhs = other.0 >> (M / 2);
+                F((lhs / rhs).shl(const { N - M }))
+            }
+
+            /// Perform a euclidean division, with `M` extra bits of range at the cost of precision.
+            #[inline]
+            pub const fn div_euclid_extend<const M: i64>(self, other: Self) -> Self {
+                const CHECK: () = assert!(M % 2 == 0, "extra range bits must be divisible by 2");
+                let _ = CHECK::<M>;
+
+                let lhs = self.0 << (M / 2);
+                let rhs = other.0 >> (M / 2);
+                F((lhs.div_euclid(rhs)).shl(const { N - M }))
+            }
+
+            #[inline]
+            pub const fn mul_add(self, a: Self, b: Self) -> Self {
+                F((self.0 * a.0).shr(N) + b.0)
+            }
+
+            #[inline]
+            pub const fn powi(self, mut x: i32) -> Self {
+                if likely(x >= 0) {
+                    let mut acc = Self::one();
+                    while x != 0 {
+                        acc = acc * self;
+                        x -= 1;
+                    }
+                    acc
+                } else {
+                    let mut acc = F::one();
+                    while x != 0 {
+                        acc = acc * self;
+                        x += 1;
+                    }
+                    acc.recip()
+                }
+            }
+
+            const fn generate_sincos_lut<const SIZE: usize>(is_sin: bool) -> [F<$ty, N>; 1 << SIZE]
+            where
+                [(); 1 << SIZE]:,
+            {
+                let mut arr = [F(0); 1 << SIZE];
+                let mut i = 0;
+                while i < 1 << SIZE {
+                    const fn sincos(is_sin: bool, x: f32) -> f32 {
+                        let (mut fraction, mut current_fac) =
+                            if is_sin { (x, 1.0) } else { (1.0, 0.0) };
+
+                        let neg_x_squared = -(x * x);
+
+                        let mut sum = 0.0;
+                        let mut i = 0;
+                        while i < 25 {
+                            let calculated = fraction;
+                            fraction *= neg_x_squared;
+                            fraction /= (current_fac + 1.0) * (current_fac + 2.0);
+                            current_fac += 2.0;
+                            sum += calculated;
+                            i += 1;
+                        }
+                        sum
+                    }
+
+                    arr[i] =
+                        F::<$ty, N>::from_f32(sincos(is_sin, i as f32 / (1 << SIZE) as f32 * TAU));
+                    i += 1;
+                }
+                arr
+            }
+
+            #[inline]
+            pub const fn sin(self) -> Self {
+                const SIZE: usize = 10;
+                const PREC: i64 = 6;
+                let scale = F::<$ty, { SIZE as i64 }>::from_f32(
+                    const { (1 << SIZE) as f32 / (1 << N) as f32 * (1 << PREC) as f32 / TAU },
+                );
+                let offset = (self * scale).0.shr(PREC).to_bits() as usize & ((1 << SIZE) - 1);
+                // TODO: Why can't we use `SIZE` here too?
+                let lut = const {
+                    Self::generate_sincos_lut::<10 /*SIZE*/>(true)
+                };
+                lut[offset]
+            }
+
+            #[inline]
+            pub const fn cos(self) -> Self {
+                const SIZE: usize = 10;
+                const PREC: i64 = 6;
+                let scale = F::<$ty, { SIZE as i64 }>::from_f32(
+                    const { (1 << SIZE) as f32 / (1 << N) as f32 * (1 << PREC) as f32 / TAU },
+                );
+                let offset = (self * scale).0.shr(PREC).to_bits() as usize & ((1 << SIZE) - 1);
+                // TODO: Why can't we use `SIZE` here too?
+                let lut = const {
+                    Self::generate_sincos_lut::<10 /*SIZE*/>(false)
+                };
+                lut[offset]
+            }
+        }
+
+        impl<const N: i64> From<f32> for F<$ty, N> {
+            #[inline]
+            fn from(x: f32) -> Self {
+                Self::from_f32(x)
+            }
+        }
+        impl<const N: i64> From<F<$ty, N>> for f32 {
+            #[inline]
+            fn from(x: F<$ty, N>) -> Self {
+                F::<$ty, N>::to_f32(x)
+            }
+        }
+
+        impl<const N: i64> cast::ToPrimitive for F<$ty, N> {
+            #[inline]
+            fn to_i64(&self) -> Option<i64> {
+                self.int().to_i64()
+            }
+            #[inline]
+            fn to_u64(&self) -> Option<u64> {
+                self.int().to_u64()
+            }
+        }
+
+        impl<const N: i64> num_traits::Num for F<$ty, N> {
+            type FromStrRadixErr = ();
+            fn from_str_radix(_s: &str, _radix: u32) -> Result<Self, Self::FromStrRadixErr> {
+                todo!()
+            }
+        }
+
+        impl<const N: i64> cast::NumCast for F<$ty, N> {
+            #[inline]
+            fn from<T: cast::ToPrimitive>(x: T) -> Option<Self> {
+                x.to_f32().map(Self::from_f32)
+            }
+        }
+
+        impl<const N: i64> num_traits::Euclid for F<$ty, N> {
+            #[inline]
+            fn div_euclid(&self, other: &Self) -> Self {
+                (*self).div_euclid(*other)
+            }
+            #[inline]
+            fn rem_euclid(&self, other: &Self) -> Self {
+                (*self).rem_euclid(*other)
+            }
+        }
+
+        impl<const N: i64> num_traits::real::Real for F<$ty, N> {
+            #[inline]
+            fn min_value() -> Self {
+                F(<$ty>::min_value())
+            }
+            #[inline]
+            fn min_positive_value() -> Self {
+                F(1)
+            }
+            #[inline]
+            fn max_value() -> Self {
+                Self::max_value()
+            }
+            #[inline]
+            fn floor(self) -> Self {
+                self.floor()
+            }
+            #[inline]
+            fn ceil(self) -> Self {
+                self.ceil()
+            }
+            #[inline]
+            fn trunc(self) -> Self {
+                self.trunc()
+            }
+            #[inline]
+            fn fract(self) -> Self {
+                self.fract()
+            }
+            fn epsilon() -> Self {
+                Self::min_positive_value()
+            }
+            #[inline]
+            fn round(self) -> Self {
+                self.round()
+            }
+            #[inline]
             fn abs(self) -> Self {
-                todo!()
+                self.abs()
             }
+            #[inline]
             fn signum(self) -> Self {
-                todo!()
+                self.signum()
             }
+            #[inline]
             fn is_sign_positive(self) -> bool {
                 self.0 >= 0
             }
+            #[inline]
             fn is_sign_negative(self) -> bool {
                 self.0 <= 0
             }
-            fn mul_add(self, _: Self, _: Self) -> Self {
-                todo!()
+            #[inline]
+            fn mul_add(self, a: Self, b: Self) -> Self {
+                self.mul_add(a, b)
             }
+            #[inline]
             fn recip(self) -> Self {
-                todo!()
+                self.recip()
             }
-            fn powi(self, _: i32) -> Self {
-                todo!()
+            #[inline]
+            fn powi(self, x: i32) -> Self {
+                self.powi(x)
             }
-            fn powf(self, _: Self) -> Self {
-                todo!()
+            #[inline]
+            fn powf(self, x: Self) -> Self {
+                (x * self.ln()).exp()
             }
+            #[inline]
+            fn max(self, rhs: Self) -> Self {
+                Ord::max(self, rhs)
+            }
+            #[inline]
+            fn min(self, rhs: Self) -> Self {
+                Ord::min(self, rhs)
+            }
+            #[inline]
+            fn sin(self) -> Self {
+                self.sin()
+            }
+            #[inline]
+            fn cos(self) -> Self {
+                self.cos()
+            }
+
             fn sqrt(self) -> Self {
                 todo!()
             }
@@ -247,12 +507,6 @@ macro_rules! impl_fixed_repr {
             fn to_radians(self) -> Self {
                 todo!()
             }
-            fn max(self, _: Self) -> Self {
-                todo!()
-            }
-            fn min(self, _: Self) -> Self {
-                todo!()
-            }
             fn abs_sub(self, _: Self) -> Self {
                 todo!()
             }
@@ -260,12 +514,6 @@ macro_rules! impl_fixed_repr {
                 todo!()
             }
             fn hypot(self, _: Self) -> Self {
-                todo!()
-            }
-            fn sin(self) -> Self {
-                todo!()
-            }
-            fn cos(self) -> Self {
                 todo!()
             }
             fn tan(self) -> Self {
@@ -314,17 +562,24 @@ macro_rules! impl_fixed_repr {
     };
 }
 
-impl_fixed_repr!(i16, u16, 16);
-impl_fixed_repr!(i32, u32, 32);
-impl_fixed_repr!(i64, u64, 64);
-
-pub type F32 = F<i32>;
-pub type F16 = F<i16>;
+impl_fixed_repr!(i16, u16, 16, i32);
+impl_fixed_repr!(i32, u32, 32, i64);
+impl_fixed_repr!(i64, u64, 64, i128);
 
 #[derive(Copy, Clone, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub struct F<T = i32, const N: i64 = 8>(T);
 
+pub type F32 = F<i32>;
+pub type F16 = F<i16>;
+
 impl<T: FixedRepr, const N: i64> F<T, N> {
+    pub fn from_raw(x: T) -> Self {
+        Self(x)
+    }
+    pub fn to_raw(self) -> T {
+        self.0
+    }
+
     /// Cast this fixed-point number to another representation using the same number of fractional bits.
     #[inline]
     pub fn cast<U>(self) -> F<U, N>
@@ -413,7 +668,7 @@ impl<T: FixedRepr, const N: i64, const M: i64> Mul<F<T, M>> for F<T, N> {
 impl<T: FixedRepr, const N: i64, const M: i64> Div<F<T, M>> for F<T, N> {
     type Output = Self;
     fn div(self, other: F<T, M>) -> Self::Output {
-        F((self.0 / other.0).shl(M))
+        T::div_euclid(self, other)
     }
 }
 
@@ -436,44 +691,89 @@ mod tests {
         assert_eq!(z, 5.25);
     }
 
-    fn test_unary(f: impl Fn(F32) -> F32, g: impl Fn(f32) -> f32) {
-        let cases = [
-            2.0, -2.0, 2.25, -2.25, 2.75, -2.75, 3.0, -3.0, 2.515625, -2.515625, 2.484375,
-            -2.484375, 2.5, -2.5,
-        ];
+    #[track_caller]
+    fn test_unary(
+        f: impl Fn(F32) -> F32,
+        g: impl Fn(f32) -> f32,
+        cases: &[f32],
+        check: impl Fn(f32, f32) -> bool,
+    ) {
         for case in cases {
-            assert_eq!(f(F32::from(case)).to_f32(), g(case), "input: {case}");
+            let lhs = f(F32::from(*case)).to_f32();
+            let rhs = g(F32::from(*case).to_f32());
+            assert!(
+                check(lhs, rhs),
+                "input {case} resulted in outputs {lhs} and {rhs}"
+            );
         }
     }
 
+    fn equal(x: f32, y: f32) -> bool {
+        x == y
+    }
+    fn close(frac: f32, epsilon: f32) -> impl Fn(f32, f32) -> bool {
+        move |x, y| (x - y).abs() <= x.abs().max(y.abs()) * frac + epsilon
+    }
+
+    const TRUNC_CASES: &[f32] = &[
+        2.0, -2.0, 2.25, -2.25, 2.75, -2.75, 3.0, -3.0, 2.515625, -2.515625, 2.484375, -2.484375,
+        2.5, -2.5,
+    ];
+
     #[test]
     fn trunc() {
-        test_unary(F32::trunc, f32::trunc)
+        test_unary(F32::trunc, f32::trunc, TRUNC_CASES, equal)
     }
     #[test]
     fn fract() {
-        test_unary(F32::fract, f32::fract)
+        test_unary(F32::fract, f32::fract, TRUNC_CASES, equal)
     }
     #[test]
     fn floor() {
-        test_unary(F32::floor, f32::floor)
+        test_unary(F32::floor, f32::floor, TRUNC_CASES, equal)
     }
     #[test]
     fn ceil() {
-        test_unary(F32::ceil, f32::ceil)
+        test_unary(F32::ceil, f32::ceil, TRUNC_CASES, equal)
     }
     #[test]
     fn round() {
-        test_unary(F32::round, f32::round)
+        test_unary(F32::round, f32::round, TRUNC_CASES, equal)
     }
-
     #[test]
     fn trunc_euclid() {
-        test_unary(F32::trunc_euclid, |x| x.div_euclid(1.0))
+        test_unary(F32::trunc_euclid, |x| x.div_euclid(1.0), TRUNC_CASES, equal)
     }
     #[test]
     fn fract_euclid() {
-        test_unary(F32::fract_euclid, |x| x.rem_euclid(1.0))
+        test_unary(F32::fract_euclid, |x| x.rem_euclid(1.0), TRUNC_CASES, equal)
+    }
+
+    #[test]
+    fn recip() {
+        let cases = (0..1000_000)
+            .map(|x| (x as f32 / 1000.0).recip())
+            .flat_map(|x| [x, -x])
+            .collect::<Vec<_>>();
+        test_unary(F32::recip, f32::recip, &cases, close(0.01, 0.015))
+    }
+
+    #[test]
+    fn sin() {
+        let cases = (0..10000)
+            .map(|x| x as f32 / 10000.0 * TAU * 30.0)
+            .flat_map(|x| [x, -x])
+            .collect::<Vec<_>>();
+        test_unary(F32::sin, f32::sin, &cases, close(0.01, 0.025))
+    }
+
+    #[test]
+    fn cos() {
+        let cases = (0..10000)
+            .map(|x| x as f32 / 10000.0 * TAU * 30.0)
+            .flat_map(|x| [x, -x])
+            .collect::<Vec<_>>();
+        test_unary(F32::cos, f32::cos, &cases, close(0.01, 0.025))
     }
 
     fn test_binary(f: impl Fn(F32, F32) -> F32, g: impl Fn(f32, f32) -> f32) {
@@ -492,7 +792,7 @@ mod tests {
         for (case0, case1) in cases {
             assert_eq!(
                 f(F32::from(case0), F32::from(case1)).to_f32(),
-                g(case0, case1),
+                g(F32::from(case0).to_f32(), F32::from(case1).to_f32()),
                 "input: {case0}, {case1}"
             );
         }
@@ -500,11 +800,11 @@ mod tests {
 
     #[test]
     fn div_euclid() {
-        test_binary(|x, y| x.div_euclid(&y), f32::div_euclid)
+        test_binary(F32::div_euclid, f32::div_euclid)
     }
     #[test]
     fn rem_euclid() {
-        test_binary(|x, y| x.rem_euclid(&y), f32::rem_euclid)
+        test_binary(F32::rem_euclid, f32::rem_euclid)
     }
 }
 
@@ -529,18 +829,35 @@ pub fn fract_euclid(x: F32) -> F32 {
 }
 
 #[no_mangle]
+pub fn powi(x: F32, y: i32) -> F32 {
+    x.powi(3)
+}
+
+#[no_mangle]
+pub fn recip(x: F32) -> F32 {
+    x.recip()
+}
+
+#[no_mangle]
+pub fn sin(x: F32) -> F32 {
+    x.sin()
+}
+
+#[no_mangle]
+pub fn mul(x: F32, y: F32) -> F32 {
+    x.mul_extend::<4>(y)
+}
+
+#[no_mangle]
 pub fn div(x: F32) -> F32 {
     x / F32::from(8.0)
 }
 
 #[no_mangle]
-pub fn div_euclid(x: F32) -> F32 {
-    x.div_euclid(&F32::from(8.0))
-}
-
-#[no_mangle]
-pub fn div_euclid_l2(x: F32) -> F32 {
-    x.div_euclid_l2(3)
+pub fn div_euclid(x: F32, y: F32) -> F32 {
+    // x.div_euclid_extend::<2>(F32::from(8.0))
+    x.div_euclid(F32::from(8.0))
+    // x.div_euclid(&y)
 }
 
 #[no_mangle]
@@ -549,6 +866,11 @@ pub fn rem(x: F32) -> F32 {
 }
 
 #[no_mangle]
+pub fn abs(x: F32) -> F32 {
+    x.abs()
+}
+
+#[no_mangle]
 pub fn rem_euclid(x: F32) -> F32 {
-    x.rem_euclid(&F32::from(8.0))
+    x.rem_euclid(F32::from(8.0))
 }

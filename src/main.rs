@@ -56,6 +56,14 @@ use common::{
     AxisElem, Background, Billboard, FigureModel, FigureTri, ModelPoint, ModelVert, OrderedAxes,
     Sound, Stage, StageTri, Surface, SurfaceKind, Texture,
 };
+use math::F32;
+
+pub fn to_fp(x: F32) -> Fp {
+    Fp::from_raw(x.to_raw())
+}
+pub fn from_fp(x: Fp) -> F32 {
+    F32::from_raw(x.to_raw())
+}
 
 use alloc::{boxed::Box, vec, vec::Vec};
 use arrayvec::ArrayVec;

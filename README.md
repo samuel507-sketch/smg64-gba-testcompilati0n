@@ -153,11 +153,8 @@ cargo --config arch/gba.toml asm -p sm64-gba --bin sm64-gba --rust --simplify <f
 ## Testing
 
 ```
-# Enter library directory
-cd math
-
-# Run workspace tests
-cargo test --target x86_64-unknown-linux-gnu
+# Run tests
+cargo test -p sm64-gba-math
 ```
 
 ## Material attributes
