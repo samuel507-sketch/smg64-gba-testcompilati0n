@@ -134,7 +134,7 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
     }
 
     struct PointBuf {
-        entries: [(Vec3<Fp>, u8); MAX_POINTS],
+        entries: [(Vec3<F32>, u8); MAX_POINTS],
         // (triangle index, next_bin_idx)
         tris: [(GeneratedTri, u16); MAX_TRIS],
         // (tri_idx, figure_idx, billboard_idx)
@@ -148,7 +148,7 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
     const IS_INACTIVE: u8 = 0xFF;
     #[link_section = ".ewram"]
     static POINTS: GlobalState<PointBuf> = GlobalState::new(PointBuf {
-        entries: [(Vec3::new(Fp::zero(), Fp::zero(), Fp::zero()), 0); MAX_POINTS],
+        entries: [(Vec3::new(F32::zero(), F32::zero(), F32::zero()), 0); MAX_POINTS],
         tris: [(GeneratedTri::zero(), 0); MAX_TRIS],
         sorted_bins: [(BIN_END, None, BIN_END); BIN_COUNT],
     });
@@ -159,7 +159,7 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
 
     let mut max_tri = 0;
     for e in axis {
-        if Fp::from_i32(e.axis_test as i32) / Fp::from_i32(256) < axis_test {
+        if F32::from_int(e.axis_test as i32) / F32::from_int(256) < axis_test {
             break;
         }
 
@@ -167,24 +167,25 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
 
         // Cull the triangle if we're behind it
         let (a, b, c) = (
-            index(&scene.stage.points, tri.a.point as usize).pos_fixed(),
-            index(&scene.stage.points, tri.b.point as usize).pos_fixed(),
-            index(&scene.stage.points, tri.c.point as usize).pos_fixed(),
+            index(&scene.stage.points, tri.a.point as usize)
+                .pos_fixed()
+                .map(from_fp),
+            index(&scene.stage.points, tri.b.point as usize)
+                .pos_fixed()
+                .map(from_fp),
+            index(&scene.stage.points, tri.c.point as usize)
+                .pos_fixed()
+                .map(from_fp),
         );
-        if (a - cam_output.camera.pos).dot(tri.norm_fixed()) > Fp::zero() {
+        if (a - cam_output.camera.pos).dot(tri.norm_fixed().map(from_fp)) > F32::zero() {
             metrics.backface_culls.count(1);
             continue;
         }
 
         // Cull the triangle if we're out of range
         if let Some(vd) = config.view_distance {
-            let (b, c) = (
-                index(&scene.stage.points, tri.b.point as usize).pos_fixed(),
-                index(&scene.stage.points, tri.c.point as usize).pos_fixed(),
-            );
-
-            let in_range = |vd: i32, p: Vec3<Fp>| {
-                p.xy().distance_squared(cam_output.camera.pos.xy()) < Fp::from_i32(vd.pow(2))
+            let in_range = |vd: i32, p: Vec3<F32>| {
+                p.xy().distance_squared(cam_output.camera.pos.xy()) < F32::from_int(vd.pow(2))
             };
 
             if !(in_range(vd, a) || in_range(vd, b) || in_range(vd, c)) {
@@ -209,11 +210,11 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
             let (mut vert_a, mut vert_b, mut vert_c) = (tri.a, tri.b, tri.c);
 
             if tri.surface.is(SurfaceKind::AnimateUV) {
-                let uv_offset = (tri.uv_anim_fixed() * scene.time) % Fp::one();
+                let uv_offset = (tri.uv_anim_fixed().map(from_fp) * scene.time) % F32::one();
                 // logln!("Time = {:?}, uv_anim = {:?}, offset = {:?}", scene.time,  tri.uv_anim_fixed(), uv_offset);
-                vert_a.offset_uv(uv_offset);
-                vert_b.offset_uv(uv_offset);
-                vert_c.offset_uv(uv_offset);
+                vert_a.offset_uv(uv_offset.map(to_fp));
+                vert_b.offset_uv(uv_offset.map(to_fp));
+                vert_c.offset_uv(uv_offset.map(to_fp));
             }
 
             points.tris.get_unchecked_mut(max_tri).0 = GeneratedTri {
@@ -247,7 +248,9 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
     for point_idx in 0..scene.stage.points.len() {
         // Transform vertices to screen space, compute clip code
         if index(&points.entries, point_idx).1 == IS_ACTIVE {
-            let pos = index(&scene.stage.points, point_idx).pos_fixed();
+            let pos = index(&scene.stage.points, point_idx)
+                .pos_fixed()
+                .map(from_fp);
             unsafe {
                 cam_output
                     .to_screen
@@ -260,7 +263,7 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
 
     // Sort triangles into bins based on depth
 
-    let z_to_index = |z: Fp| (z.shl(2).int() as usize).clamp(0, BIN_COUNT);
+    let z_to_index = |z: F32| (z.shl(2).int() as usize).clamp(0, BIN_COUNT);
 
     let sort_start = metrics.sort_timer.start();
     in_iwram(|| points.sorted_bins.fill((BIN_END, None, BIN_END)));
@@ -287,10 +290,10 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
         }
 
         #[inline]
-        fn should_subdivide_range(min_z: Fp, max_z: Fp, config: &Config) -> bool {
+        fn should_subdivide_range(min_z: F32, max_z: F32, config: &Config) -> bool {
             true
                 // Relative test
-                && max_z - min_z > min_z.max(Fp::zero()) + Fp::from_f32(3.0)
+                && max_z - min_z > min_z.max(F32::zero()) + F32::from_f32(3.0)
                 // Don't need to subdivide, textureless polygons don't experience texture warping
                 && config.stage_textures
         }
@@ -387,7 +390,7 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
     )) {
         // Cull the figure if we're out of range
         if let Some(vd) = config.view_distance {
-            if pos.xy().distance_squared(cam_output.camera.pos.xy()) >= Fp::from_i32(vd.pow(2)) {
+            if pos.xy().distance_squared(cam_output.camera.pos.xy()) >= F32::from_int(vd.pow(2)) {
                 continue;
             }
         }
@@ -437,11 +440,15 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
 
     // Sort billboards into depth bins
     for i in 0..billboards.len() {
-        let wpos = index(&*billboards, i).billboard.origin.pos_fixed();
+        let wpos = index(&*billboards, i)
+            .billboard
+            .origin
+            .pos_fixed()
+            .map(from_fp);
 
         // Cull the billboard if we're out of range
         if let Some(vd) = config.view_distance {
-            if wpos.xy().distance_squared(cam_output.camera.pos.xy()) >= Fp::from_i32(vd.pow(2)) {
+            if wpos.xy().distance_squared(cam_output.camera.pos.xy()) >= F32::from_int(vd.pow(2)) {
                 continue;
             }
         }
@@ -486,10 +493,10 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
             if let Some(shadow_pos) = figure.shadow {
                 let sz = 40;
                 let billboard = Billboard {
-                    origin: ModelPoint::from_fixed(shadow_pos),
+                    origin: ModelPoint::from_fixed(shadow_pos.map(to_fp)),
                     bounds_min: Vec2::new(-sz, -sz),
                     bounds_max: Vec2::new(sz, sz),
-                    angle: Fp::from_f32(TAU * 0.25),
+                    angle: to_fp(F32::from_f32(TAU * 0.25)),
                     tex_m0: 0,
                     tex_m1: 0,
                     color: 0,
@@ -498,7 +505,7 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
                     &billboard,
                     &cam_output.to_screen,
                     &cam_output,
-                    Fp::one(),
+                    F32::one(),
                     Textures::single(texture::load(TextureId::Shadow)),
                     Some(&color_constants().darken),
                     true,
@@ -533,7 +540,7 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
                     &entry.billboard,
                     &cam_output.to_screen,
                     &cam_output,
-                    Fp::one(),
+                    F32::one(),
                     entry.textures,
                     entry.remap_lut,
                     entry.is_angled,
@@ -555,7 +562,11 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
             let b = index(&points.entries, tri.b.point as usize).0;
             let c = index(&points.entries, tri.c.point as usize).0;
 
-            let (uv_a, uv_b, uv_c) = (tri.a.uv_fixed(), tri.b.uv_fixed(), tri.c.uv_fixed());
+            let (uv_a, uv_b, uv_c) = (
+                tri.a.uv_fixed().map(from_fp),
+                tri.b.uv_fixed().map(from_fp),
+                tri.c.uv_fixed().map(from_fp),
+            );
 
             // TODO: Precompute `TextureFill` data here, just point to it!
             let fill = if config.stage_textures {

@@ -2,38 +2,38 @@ use super::*;
 
 #[derive(Default)]
 pub struct Camera {
-    pub pos: Vec3<Fp>,
-    pub ori: Vec3<Fp>, // Yaw, pitch, roll
+    pub pos: Vec3<F32>,
+    pub ori: Vec3<F32>, // Yaw, pitch, roll
 }
 
 impl Camera {
-    pub fn new(pos: Vec3<Fp>) -> Self {
+    pub fn new(pos: Vec3<F32>) -> Self {
         Self {
             pos,
-            ori: Vec3::new(Fp::zero(), Fp::from_f32(-0.3), Fp::zero()),
+            ori: Vec3::new(F32::zero(), F32::from_f32(-0.3), F32::zero()),
         }
     }
 
     pub fn to_output(&self) -> CameraOutput<'_> {
         // Scaling factor that places everything nicely within clip space
-        let scale = Fp::from_f32(4.0);
+        let scale = F32::from_f32(4.0);
 
-        let to_view = vek::row_major::Mat3::<Fp>::identity()
+        let to_view = vek::row_major::Mat3::<F32>::identity()
             // Handle camera orientation
-            .rotated_z(Fp::from_f32(TAU * 0.5) - self.ori.x)
+            .rotated_z(F32::from_f32(TAU * 0.5) - self.ori.x)
             .rotated_x(self.ori.y)
             .rotated_y(self.ori.z)
             // Account for z = up
-            .rotated_x(Fp::from_f32(TAU * -0.25));
+            .rotated_x(F32::from_f32(TAU * -0.25));
 
-        let view_to_screen = vek::row_major::Mat3::<Fp>::identity()
+        let view_to_screen = vek::row_major::Mat3::<F32>::identity()
             // Translate to clip space
             .scaled_3d(scale)
             // Account for aspect ratio and framebuffer orientation
             .scaled_3d(Vec3::new(
-                -Fp::one(),
-                -Fp::from_f32(/*Fb::W as f32*/ 120.0 / 80.0 /*Fb::H as f32*/),
-                Fp::one(),
+                -F32::one(),
+                -F32::from_f32(/*Fb::W as f32*/ 120.0 / 80.0 /*Fb::H as f32*/),
+                F32::one(),
             ));
         let to_screen = view_to_screen * to_view;
 
@@ -58,8 +58,8 @@ impl Camera {
 
 pub struct CameraOutput<'a> {
     pub camera: &'a Camera,
-    pub view_to_screen: vek::row_major::Mat3<Fp>,
+    pub view_to_screen: vek::row_major::Mat3<F32>,
     pub to_view: Transform,
     pub to_screen: Transform,
-    pub dir: Vec3<Fp>,
+    pub dir: Vec3<F32>,
 }

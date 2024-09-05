@@ -1015,7 +1015,7 @@ fn main() {
                     anims.push((anim_start, anim_end));
                 })*
 
-                let mut model = || -> Result<_, ()> {
+                let model = || -> Result<_, ()> {
                     Ok($ty {
                         points: *<&[_; _]>::try_from(&model.points[..])
                             .map_err(|err| println!("---- ERROR ---- {} is the wrong length for {}.points: {err}", model.points.len(), stringify!($ty)))?,

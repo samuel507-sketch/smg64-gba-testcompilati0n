@@ -1,6 +1,6 @@
 use super::*;
 
-use common::{ColorConstants, UV_BITS};
+use common::ColorConstants;
 
 #[derive(Copy, Clone)]
 #[repr(transparent)]
@@ -45,7 +45,7 @@ impl<'a> Textures<'a> {
 
 pub trait Filler {
     type Selected;
-    unsafe fn select(&self, uv_dx: Vec2<Fp>, uv_dy: Vec2<Fp>) -> Self::Selected;
+    unsafe fn select(&self, uv_dx: Vec2<F32>, uv_dy: Vec2<F32>) -> Self::Selected;
     unsafe fn write_pixel(
         selection: &mut Self::Selected,
         uv_idx_bytes: u32,
@@ -78,14 +78,14 @@ impl<'a, const ALPHA: bool, const DOUBLE: bool, const FLAT: bool> Filler
 {
     type Selected = (*const u8, u8);
     #[inline]
-    unsafe fn select(&self, uv_dx: Vec2<Fp>, uv_dy: Vec2<Fp>) -> Self::Selected {
+    unsafe fn select(&self, uv_dx: Vec2<F32>, uv_dy: Vec2<F32>) -> Self::Selected {
         // Choose mipmap level based on the greatest possible change in UV per pixel
         let tex = self.textures.get_entry(
             if uv_dx
-                .map(Fp::abs)
+                .map(F32::abs)
                 .reduce_max()
-                .max(uv_dy.map(Fp::abs).reduce_max())
-                < Fp::from_i32(4)
+                .max(uv_dy.map(F32::abs).reduce_max())
+                < F32::from_int(4)
             {
                 self.m0
             } else {
@@ -134,7 +134,7 @@ pub struct FlatFill(pub u16);
 impl Filler for FlatFill {
     type Selected = u8;
     #[inline]
-    unsafe fn select(&self, _uv_dx: Vec2<Fp>, _uv_dy: Vec2<Fp>) -> Self::Selected {
+    unsafe fn select(&self, _uv_dx: Vec2<F32>, _uv_dy: Vec2<F32>) -> Self::Selected {
         self.0 as u8
     }
     #[inline]
@@ -154,7 +154,7 @@ pub struct MapFill<'a>(pub &'a [u8; 256]);
 impl<'a> Filler for MapFill<'a> {
     type Selected = &'a [u8; 256];
     #[inline]
-    unsafe fn select(&self, _uv_dx: Vec2<Fp>, _uv_dy: Vec2<Fp>) -> Self::Selected {
+    unsafe fn select(&self, _uv_dx: Vec2<F32>, _uv_dy: Vec2<F32>) -> Self::Selected {
         self.0
     }
     #[inline]
@@ -214,15 +214,15 @@ impl Fb {
         }
     }
 
-    pub fn apply_background(self, background: &Background, offset: Vec2<Fp>, config: &Config) {
+    pub fn apply_background(self, background: &Background, offset: Vec2<F32>, config: &Config) {
         unsafe {
-            let scale = Fp::from_i32((Fb::ROWS / config.screen_height) as i32);
+            let scale = F32::from_int((Fb::ROWS / config.screen_height) as i32);
             for row in 0..config.screen_height {
                 let offset = Vec2::new(
-                    (offset.x * Fp::from_f32(-4.0 / TAU) * Fp::from_i32(Background::DIM as i32))
+                    (offset.x * F32::from_f32(-4.0 / TAU) * F32::from_int(Background::DIM as i32))
                         .int(),
-                    (offset.y * Fp::from_i32(-120)
-                        + Fp::from_i32(row as i32 - config.screen_height as i32 / 2) * scale)
+                    (offset.y * F32::from_int(-120)
+                        + F32::from_int(row as i32 - config.screen_height as i32 / 2) * scale)
                         .int()
                         + Background::DIM as i32 / 2,
                 );
@@ -268,12 +268,12 @@ impl Fb {
     #[instruction_set(arm::a32)]
     unsafe fn put_tri_axis<F: Filler, const X_OFFSET: usize, const Y_OFFSET: usize>(
         self,
-        a: Vec2<Fp>,
-        b: Vec2<Fp>,
-        c: Vec2<Fp>,
-        uv_a: Vec2<Fp<UV_BITS>>,
-        uv_b: Vec2<Fp<UV_BITS>>,
-        uv_c: Vec2<Fp<UV_BITS>>,
+        a: Vec2<F32>,
+        b: Vec2<F32>,
+        c: Vec2<F32>,
+        uv_a: Vec2<F32>,
+        uv_b: Vec2<F32>,
+        uv_c: Vec2<F32>,
         fill: F,
         metrics: &Metrics,
     ) {
@@ -291,20 +291,20 @@ impl Fb {
         let area = (a.y - c.y) * (a.x - b.x) - (a.x - c.x) * (a.y - b.y);
 
         // Backface culling
-        if area <= Fp::zero() {
+        if area <= F32::zero() {
             metrics.late_backface_culls.count(1);
             return;
         }
 
         #[inline]
         #[track_caller]
-        unsafe fn delta<T>(start: T, end: T, span: Fp) -> T
+        unsafe fn delta<T>(start: T, end: T, span: F32) -> T
         where
             T: core::ops::Sub<Output = T>,
-            T: core::ops::Mul<Fp, Output = T>,
-            T: core::ops::Div<Fp, Output = T>,
+            T: core::ops::Mul<F32, Output = T>,
+            T: core::ops::Div<F32, Output = T>,
         {
-            // (end - start) / span.max(Fp::from_f32(0.01))
+            // (end - start) / span.max(F32::from_f32(0.01))
             (end - start) * recip::<{ 1 << 3 }, 8192>(span.shl(3).int())
         }
 
@@ -319,24 +319,24 @@ impl Fb {
 
         // TODO: Figure out why these checks are necessary
         let ba_subpx = if a.y.int() <= b.y.int() + 1 {
-            Fp::zero()
+            F32::zero()
         } else {
-            Fp::one() - b.y % Fp::one()
+            F32::one() - b.y % F32::one()
         };
         let bc_subpx = if c.y.int() <= b.y.int() + 1 {
-            Fp::zero()
+            F32::zero()
         } else {
-            Fp::one() - b.y % Fp::one()
+            F32::one() - b.y % F32::one()
         };
         let ca_subpx = if a.y.int() <= c.y.int() + 1 {
-            Fp::zero()
+            F32::zero()
         } else {
-            Fp::one() - c.y % Fp::one()
+            F32::one() - c.y % F32::one()
         };
         let ac_subpx = if c.y.int() <= a.y.int() + 1 {
-            Fp::zero()
+            F32::zero()
         } else {
-            Fp::one() - a.y % Fp::one()
+            F32::one() - a.y % F32::one()
         };
 
         // + sub-pixel offset
@@ -347,7 +347,7 @@ impl Fb {
         let uv_row = delta(uv_b, uv_a, b_to_a);
         let (uv_dx, uv_dy) = {
             // Prevent overflows
-            const PREC: u32 = 2;
+            const PREC: i64 = 2;
             let (dx_c, dy_c) = ((a.y - b.y).shr(PREC), (b.x - a.x).shr(PREC));
             let (dx_a, dy_a) = ((b.y - c.y).shr(PREC), (c.x - b.x).shr(PREC));
             let (dx_b, dy_b) = ((c.y - a.y).shr(PREC), (a.x - c.x).shr(PREC));
@@ -372,7 +372,7 @@ impl Fb {
 
         // Places a 0.0-1.0 UV in a 32x32 texture to the top bits so that adding always wraps
         #[inline]
-        fn to_combined_uv(uv: Vec2<Fp>) -> u32 {
+        fn to_combined_uv(uv: Vec2<F32>) -> u32 {
             ((uv.x.to_raw() as u32 & 0x1FFF) << 19) | ((uv.y.to_raw() as u32 & 0x1FFF) << 5)
         }
 
@@ -413,7 +413,7 @@ impl Fb {
         #[inline]
         unsafe fn fill_scanline<F: Filler, const X_OFFSET: usize>(
             row_ptr: *mut u16,
-            mut x_range: (Fp, Fp),
+            mut x_range: (F32, F32),
             selection: &mut F::Selected,
             mut uv: u32,
             uv_dx: u32,
@@ -434,8 +434,8 @@ impl Fb {
         #[inline]
         unsafe fn fill_half<F: Filler, const X_OFFSET: usize, const Y_OFFSET: usize>(
             row_ptr: &mut *mut u16,
-            x: &mut (Fp, Fp),
-            dx: (Fp, Fp),
+            x: &mut (F32, F32),
+            dx: (F32, F32),
             selection: &mut F::Selected,
             uv: &mut u32,
             uv_row: u32,
@@ -531,12 +531,12 @@ impl Fb {
     #[instruction_set(arm::a32)]
     pub unsafe fn put_tri<F: Filler>(
         self,
-        a: Vec2<Fp>,
-        b: Vec2<Fp>,
-        c: Vec2<Fp>,
-        uv_a: Vec2<Fp<UV_BITS>>,
-        uv_b: Vec2<Fp<UV_BITS>>,
-        uv_c: Vec2<Fp<UV_BITS>>,
+        a: Vec2<F32>,
+        b: Vec2<F32>,
+        c: Vec2<F32>,
+        uv_a: Vec2<F32>,
+        uv_b: Vec2<F32>,
+        uv_c: Vec2<F32>,
         fill: F,
         metrics: &Metrics,
     ) {
@@ -569,7 +569,7 @@ impl Fb {
     }
 
     #[inline]
-    pub fn project_point(p: Vec3<Fp>, config: &Config) -> Vec2<Fp> {
+    pub fn project_point(p: Vec3<F32>, config: &Config) -> Vec2<F32> {
         let half_h = config.screen_height as i32 / 2;
 
         // SAFETY: We already clipped anything in front of the near plane
@@ -583,8 +583,8 @@ impl Fb {
         };
 
         let offset = Vec2::new(
-            const { Fp::from_f32(Fb::HALF_W as f32 + 0.5) },
-            Fp::from_i32(half_h),
+            const { F32::from_f32(Fb::HALF_W as f32 + 0.5) },
+            F32::from_int(half_h),
         );
 
         (p.xy() * stretch).map2(offset, |e, offset| e + offset)
@@ -596,12 +596,12 @@ impl Fb {
     #[instruction_set(arm::a32)]
     pub fn render_tri_clipped(
         self,
-        a: Vec3<Fp>,
-        b: Vec3<Fp>,
-        c: Vec3<Fp>,
-        uv_a: Vec2<Fp<UV_BITS>>,
-        uv_b: Vec2<Fp<UV_BITS>>,
-        uv_c: Vec2<Fp<UV_BITS>>,
+        a: Vec3<F32>,
+        b: Vec3<F32>,
+        c: Vec3<F32>,
+        uv_a: Vec2<F32>,
+        uv_b: Vec2<F32>,
+        uv_c: Vec2<F32>,
         fill: Fill,
         prng: u16,
         config: &Config,
@@ -613,12 +613,12 @@ impl Fb {
 
         metrics.polygons_subclips.count(1);
 
-        let clamp_point = |p: Vec2<Fp>| {
+        let clamp_point = |p: Vec2<F32>| {
             p.clamped(
                 Vec2::zero(),
                 Vec2::new(
-                    Fp::from_i32(Fb::W as i32),
-                    Fp::from_i32(config.screen_height as i32),
+                    F32::from_int(Fb::W as i32),
+                    F32::from_int(config.screen_height as i32),
                 ),
             )
         };
@@ -656,12 +656,12 @@ impl Fb {
     #[instruction_set(arm::a32)]
     pub fn render_tri(
         self,
-        a: Vec3<Fp>,
-        b: Vec3<Fp>,
-        c: Vec3<Fp>,
-        uv_a: Vec2<Fp<UV_BITS>>,
-        uv_b: Vec2<Fp<UV_BITS>>,
-        uv_c: Vec2<Fp<UV_BITS>>,
+        a: Vec3<F32>,
+        b: Vec3<F32>,
+        c: Vec3<F32>,
+        uv_a: Vec2<F32>,
+        uv_b: Vec2<F32>,
+        uv_c: Vec2<F32>,
         clip_mask: u8,
         fill: Fill,
         prng: u16,
@@ -679,30 +679,30 @@ impl Fb {
         };
 
         const PN: Plane = Plane {
-            pos: Vec3::new(Fp::zero(), Fp::zero(), Fp::one()),
-            dir: Vec3::new(Fp::zero(), Fp::zero(), Fp::one()),
+            pos: Vec3::new(F32::zero(), F32::zero(), F32::one()),
+            dir: Vec3::new(F32::zero(), F32::zero(), F32::one()),
         };
         const PT: Plane = Plane {
-            pos: Vec3::new(Fp::zero(), Fp::zero(), Fp::zero()),
-            dir: Vec3::new(Fp::zero(), Fp::from_i32(-1), Fp::one()),
+            pos: Vec3::new(F32::zero(), F32::zero(), F32::zero()),
+            dir: Vec3::new(F32::zero(), F32::from_int(-1), F32::one()),
         };
         const PB: Plane = Plane {
-            pos: Vec3::new(Fp::zero(), Fp::zero(), Fp::zero()),
-            dir: Vec3::new(Fp::zero(), Fp::one(), Fp::one()),
+            pos: Vec3::new(F32::zero(), F32::zero(), F32::zero()),
+            dir: Vec3::new(F32::zero(), F32::one(), F32::one()),
         };
         const PL: Plane = Plane {
-            pos: Vec3::new(Fp::zero(), Fp::zero(), Fp::zero()),
-            dir: Vec3::new(Fp::from_i32(-1), Fp::zero(), Fp::one()),
+            pos: Vec3::new(F32::zero(), F32::zero(), F32::zero()),
+            dir: Vec3::new(F32::from_int(-1), F32::zero(), F32::one()),
         };
         const PR: Plane = Plane {
-            pos: Vec3::new(Fp::zero(), Fp::zero(), Fp::zero()),
-            dir: Vec3::new(Fp::one(), Fp::zero(), Fp::one()),
+            pos: Vec3::new(F32::zero(), F32::zero(), F32::zero()),
+            dir: Vec3::new(F32::one(), F32::zero(), F32::one()),
         };
 
         let mut prng = prng;
 
         #[link_section = ".iwram"]
-        static CLIP_QUEUE: GlobalState<[Option<Tri<Vec3<Fp>, Vec2<Fp<UV_BITS>>>>; 16]> =
+        static CLIP_QUEUE: GlobalState<[Option<Tri<Vec3<F32>, Vec2<F32>>>; 16]> =
             GlobalState::new([None; 16]);
         let clip_queue = unsafe { CLIP_QUEUE.get_mut_unchecked() };
 
@@ -778,19 +778,19 @@ impl Fb {
 
         unsafe {
             // if clip_mask & 0b10000 != 0 {
-            do_clip!(PN, |p: Vec3<Fp>| p.z < Fp::one());
+            do_clip!(PN, |p: Vec3<F32>| p.z < F32::one());
             // }
             if clip_mask & 0b00100 != 0 {
-                do_clip!(PB, |p: Vec3<Fp>| -p.y > p.z);
+                do_clip!(PB, |p: Vec3<F32>| -p.y > p.z);
             }
             if clip_mask & 0b01000 != 0 {
-                do_clip!(PT, |p: Vec3<Fp>| p.y > p.z);
+                do_clip!(PT, |p: Vec3<F32>| p.y > p.z);
             }
             if clip_mask & 0b00001 != 0 {
-                do_clip!(PL, |p: Vec3<Fp>| p.x > p.z);
+                do_clip!(PL, |p: Vec3<F32>| p.x > p.z);
             }
             if clip_mask & 0b00010 != 0 {
-                do_clip!(PR, |p: Vec3<Fp>| -p.x > p.z);
+                do_clip!(PR, |p: Vec3<F32>| -p.x > p.z);
             }
         }
 
@@ -812,16 +812,16 @@ impl Fb {
 
 // The edge must intersect or touch the plane
 #[inline]
-fn intersect(edge: Edge<Vec3<Fp>, Vec2<Fp>>, plane: &Plane) -> Vertex<Vec3<Fp>, Vec2<Fp>> {
+fn intersect(edge: Edge<Vec3<F32>, Vec2<F32>>, plane: &Plane) -> Vertex<Vec3<F32>, Vec2<F32>> {
     let ba = (edge.a.pos - edge.b.pos).dot(plane.dir);
-    if ba == Fp::zero() && false {
+    if ba == F32::zero() && false {
         edge.a
     } else {
         let t = ((edge.a.pos - plane.pos).dot(plane.dir).conv()
-            * unsafe { recip::<{ 1 << 10 }, 8192>(ba.shl(4).int().min(8191)).conv() })
+            * unsafe { recip::<{ 1 << 10 }, 8192>(ba.shl(4).int().min(8191)) })
         .shr(6);
         // let t = (edge.a.pos - plane.pos).dot(plane.dir).conv() / ba.conv();
-        // let t = t.clamp(Fp::zero(), Fp::one());
+        // let t = t.clamp(F32::zero(), F32::one());
         // Lerp::lerp_unclamped(edge.a, edge.b, t)
         Vertex {
             pos: edge.a.pos + (edge.b.pos - edge.a.pos) * t,
