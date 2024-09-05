@@ -159,7 +159,7 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
 
     let mut max_tri = 0;
     for e in axis {
-        if F32::from_int(e.axis_test as i32) / F32::from_int(256) < axis_test {
+        if F32::from_int(e.axis_test as i32).shr(8) < axis_test {
             break;
         }
 
@@ -327,7 +327,7 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
                 unsafe {
                     let ab = ModelVert {
                         point: max_point as u16,
-                        uv: (tri.a.uv + tri.b.uv).map(|e| e / 2),
+                        uv: (tri.a.uv + tri.b.uv).map(|e| e >> 1),
                     };
 
                     // Replace vertex of old tri
@@ -347,7 +347,7 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
                     max_tri += 1;
 
                     // Add new vertices
-                    let ab_pos = (a + b).map(|e| e / 2);
+                    let ab_pos = (a + b).map(|e| e >> 1);
                     *points.entries.get_unchecked_mut(max_point) = (ab_pos, view_clip(ab_pos));
                     max_point += 1;
                 }

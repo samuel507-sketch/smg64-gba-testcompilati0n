@@ -416,7 +416,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                 player.ori.x = Lerp::lerp_unclamped(
                     player.ori.x,
                     tgt_ori,
-                    lerp_rate / (F32::from_f32(1.0) + (tgt_ori - player.ori.x).abs()),
+                    lerp_rate * (F32::from_f32(1.0) + (tgt_ori - player.ori.x).abs()).recip(),
                 );
                 if player.ori.x > F32::from_f32(TAU) {
                     player.ori.x -= F32::from_f32(TAU)
@@ -798,7 +798,7 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
         {
             let wall_dir = wall_norm.xy().normalized();
             player.vel += player.move_dir.map_or(wall_dir, |md| {
-                (md.reflected(wall_dir) + wall_dir).map(|e| e / 2)
+                (md.reflected(wall_dir) + wall_dir).map(|e| e >> 1)
             }) * F32::from_f32(5.0);
             player.vel.z = F32::from_f32(5.0);
             if let Some(sound) = figure.model_id.map_action_sfx(ActionSfx::WallJump) {

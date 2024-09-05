@@ -222,7 +222,7 @@ impl Fb {
                     (offset.x * F32::from_f32(-4.0 / TAU) * F32::from_int(Background::DIM as i32))
                         .int(),
                     (offset.y * F32::from_int(-120)
-                        + F32::from_int(row as i32 - config.screen_height as i32 / 2) * scale)
+                        + F32::from_int(row as i32 - (config.screen_height as i32 >> 1)) * scale)
                         .int()
                         + Background::DIM as i32 / 2,
                 );
@@ -365,7 +365,7 @@ impl Fb {
         let mut selection = fill.select(uv_dx, uv_dx /*uv_dy*/);
 
         // Flatten the texture deltas into a single register
-        let uv_dx_half = to_combined_uv(uv_dx.map(|e| e / 2));
+        let uv_dx_half = to_combined_uv(uv_dx.map(|e| e >> 1));
         let uv_dx = to_combined_uv(uv_dx);
         let mut uv = to_combined_uv(uv_b + uv_row * ba_subpx);
         let mut uv_row = to_combined_uv(uv_row);
@@ -570,7 +570,7 @@ impl Fb {
 
     #[inline]
     pub fn project_point(p: Vec3<F32>, config: &Config) -> Vec2<F32> {
-        let half_h = config.screen_height as i32 / 2;
+        let half_h = config.screen_height as i32 >> 1;
 
         // SAFETY: We already clipped anything in front of the near plane
         // The shifts give us extra precision
@@ -578,7 +578,7 @@ impl Fb {
             let z = p.z.shl(4).int().min(4095);
             Vec2::new(
                 recip::<{ Self::HALF_W << 4 }, 4096>(z),
-                recip::<{ 16 << 4 }, 4096>(z) * half_h / 16,
+                (recip::<{ 16 << 4 }, 4096>(z) * half_h) >> 4,
             )
         };
 
