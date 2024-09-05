@@ -6,6 +6,9 @@ edition = "2021"
 [features]
 gotta_go_fast = []
 
+[build-dependencies]
+bytemuck.workspace = true
+
 [dependencies]
 bytemuck = { workspace = true, features = ["derive"] }
 num-traits.workspace = true

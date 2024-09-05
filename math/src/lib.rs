@@ -401,10 +401,10 @@ macro_rules! impl_fixed_repr {
             pub fn atan2_fast(self, y: Self) -> Self {
                 #[repr(align(4))]
                 pub struct Align<T>(pub T);
-                const LUT: Align<[u8; 16384]> = Align(*include_bytes!("../../processed/lut_atan2.data"));
-                const _: () = assert!(core::mem::size_of::<[[F32; 64]; 64]>() == LUT.0.len());
+                const LUT: Align<[u8; 8192]> = Align(*include_bytes!("../lut_atan2.data"));
+                const _: () = assert!(core::mem::size_of::<[[i16; 64]; 64]>() == LUT.0.len());
 
-                let lut = bytemuck::try_from_bytes::<[[F32; 64]; 64]>(&LUT.0[..])
+                let lut = bytemuck::try_from_bytes::<[[i16; 64]; 64]>(&LUT.0[..])
                     .unwrap_or_else(|_| unsafe { core::hint::unreachable_unchecked() });
 
                 let mut scale = self.0.abs().max(y.0.abs());
@@ -416,9 +416,7 @@ macro_rules! impl_fixed_repr {
                     scale >>= 1;
                 }
 
-                Self(unsafe { lut.get_unchecked((x + 32) as usize).get_unchecked((y + 32) as usize).0 as $ty << (8 - N) })
-
-                // Self::from_f32(self.to_f32().atan2(y.to_f32()))
+                Self(unsafe { *lut.get_unchecked((x + 32) as usize).get_unchecked((y + 32) as usize) as $ty << (N - 12) })
             }
         }
 
@@ -446,7 +444,7 @@ macro_rules! impl_fixed_repr {
             type Output = Self;
             #[inline]
             fn mul(self, other: $ty) -> Self::Output {
-                F((self.0 * other))
+                F(self.0 * other)
             }
         }
 
@@ -461,7 +459,7 @@ macro_rules! impl_fixed_repr {
             type Output = Self;
             #[inline]
             fn div(self, other: $ty) -> Self::Output {
-                F((self.0 / other))
+                F(self.0.div_euclid(other))
             }
         }
 
@@ -469,6 +467,22 @@ macro_rules! impl_fixed_repr {
             #[inline]
             fn div_assign(&mut self, other: $ty) {
                 *self = *self / other;
+            }
+        }
+
+        impl<const N: i64> core::ops::Shl<i64> for F<$ty, N> {
+            type Output = Self;
+            #[inline]
+            fn shl(self, other: i64) -> Self::Output {
+                F(self.0 << other)
+            }
+        }
+
+        impl<const N: i64> core::ops::Shr<i64> for F<$ty, N> {
+            type Output = Self;
+            #[inline]
+            fn shr(self, other: i64) -> Self::Output {
+                F(self.0 >> other)
             }
         }
 

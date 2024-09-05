@@ -745,19 +745,6 @@ fn generate_lut_map(
     mapper
 }
 
-fn generate_atan2_lut() -> [[Fp; 64]; 64] {
-    let mut lut = [[Fp::zero(); 64]; 64];
-
-    for y in 0..64 {
-        for x in 0..64 {
-            let val = (x as f32 - 32.0).atan2(y as f32 - 32.0);
-            lut[x][y] = Fp::from_f32(val);
-        }
-    }
-
-    lut
-}
-
 fn main() {
     let mut failed = false;
 
@@ -830,13 +817,6 @@ fn main() {
                     .0
             }),
         }),
-    )
-    .unwrap();
-
-    // LUTs
-    fs::write(
-        "processed/lut_atan2.data",
-        bytemuck::bytes_of(&generate_atan2_lut()),
     )
     .unwrap();
 
