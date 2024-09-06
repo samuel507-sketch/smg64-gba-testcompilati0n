@@ -148,19 +148,27 @@ impl<Tri: ModelTri> ModelData<Tri> {
                                             .0
                                         };
 
-                                        let mut col = Vec3::<f32>::zero();
+                                        let mut total_col = Vec3::<f32>::zero();
+                                        let mut min_col = Vec3::<f32>::zero();
+                                        let mut max_col = Vec3::<f32>::zero();
                                         let mut samples = 0;
                                         for l in -mip..mip + 1 {
                                             for k in -mip..mip + 1 {
                                                 // TODO: Take transparency into account here!
                                                 let px = px_at(i as isize + k, j as isize + l);
                                                 if px[3] >= 128 {
-                                                    col += Vec4::<u8>::from(px).xyz().as_();
+                                                    let col = Vec4::<u8>::from(px).xyz().as_();
+                                                    total_col += col;
+                                                    min_col = Vec3::partial_min(min_col, col);
+                                                    max_col = Vec3::partial_max(max_col, col);
                                                     samples += 1;
                                                 }
                                             }
                                         }
-                                        col = col / samples as f32 * intensity;
+                                        let col = ((((total_col / samples as f32) - 128.0)
+                                            * (1.0 + mip as f32 * 0.25))
+                                            + 128.0)
+                                            * intensity;
                                         let col = if underwater {
                                             Lerp::lerp(col, Vec3::new(0.0, 0.2, 1.0) * 256.0, 0.5)
                                         } else {
