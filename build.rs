@@ -3,7 +3,9 @@
 extern crate std;
 
 use common::{
-    figures::{Coin, Door, Goomba, Koopa, Larry, Luigi, Mario, Star, Toad, Wario, Yoshi},
+    figures::{
+        BobBridge, Coin, Door, Goomba, Koopa, Larry, Luigi, Mario, Star, Toad, Wario, Yoshi,
+    },
     math::Fp,
     sounds::{
         BobBg, CastleBg, DddBg, JoshDum, JoshHahn, JoshHippo, JoshHuh, KrBg, LarryHahaa,
@@ -1323,6 +1325,15 @@ fn main() {
         "coin.obj",
         "coin.mtl",
         Coin,
+        (0.0, 0.0),
+        [],
+    );
+    process_figure!(
+        "bob_bridge.data",
+        "data/bob_bridge",
+        "bob_bridge.obj",
+        "bob_bridge.mtl",
+        BobBridge,
         (0.0, 0.0),
         [],
     );

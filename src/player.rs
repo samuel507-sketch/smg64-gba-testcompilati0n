@@ -37,7 +37,6 @@ pub enum Barrier {
 pub struct Player {
     // State
     pub vel: Vec3<F32>,
-    pub ori: Vec3<F32>,
     pub action: Option<Action>,
     pub anim_time: F32,
     pub time_since_footstep: F32,
@@ -63,7 +62,6 @@ impl Player {
     pub fn new() -> Self {
         Self {
             vel: Vec3::zero(),
-            ori: Vec3::zero(),
             action: None,
             anim_time: F32::zero(),
             time_since_footstep: F32::zero(),
@@ -90,11 +88,13 @@ impl Player {
 #[instruction_set(arm::t32)]
 #[inline(never)]
 pub fn tick(scene: &mut Scene, dt: F32) {
-    let join = scene
-        .entities
-        .join((&mut *scene.player_store, &mut *scene.pos_store));
+    let join = scene.entities.join((
+        &mut *scene.player_store,
+        &mut *scene.pos_store,
+        &mut scene.ori_store,
+    ));
 
-    for (player, pos) in join {
+    for (player, pos, ori) in join {
         // Player body size
         let mid = F32::from_f32(0.2);
         let mid_offset = Vec3::unit_z() * mid;
@@ -388,16 +388,16 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                     && player.swimming.is_none()
                 {
                     if player.action.is_none() {
-                        player.move_dir.map_or(player.ori.x, |md| md.x.atan2(md.y))
+                        player.move_dir.map_or(ori.x, |md| md.x.atan2(md.y))
                     } else {
                         player.vel.x.atan2(player.vel.y)
                     }
                 } else {
-                    player.ori.x
+                    ori.x
                 };
-                let tgt_ori = if (tgt_ori - player.ori.x).abs() < F32::from_f32(TAU * 0.5) {
+                let tgt_ori = if (tgt_ori - ori.x).abs() < F32::from_f32(TAU * 0.5) {
                     tgt_ori
-                } else if tgt_ori > player.ori.x {
+                } else if tgt_ori > ori.x {
                     tgt_ori - F32::from_f32(TAU)
                 } else {
                     tgt_ori + F32::from_f32(TAU)
@@ -406,27 +406,27 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                 let lerp_rate = if player.action == Some(Action::BackFlip) {
                     F32::zero()
                 } else if player.on_ground.is_some() {
-                    (F32::from_f32(-0.5) + (tgt_ori - player.ori.x).abs() * F32::from_f32(1.0))
+                    (F32::from_f32(-0.5) + (tgt_ori - ori.x).abs() * F32::from_f32(1.0))
                         // (F32::from_f32(2.0) - player.vel.xy().magnitude().shr(3))
                         .clamp(F32::from_f32(0.25), F32::one())
                 } else {
                     F32::from_f32(1.5)
                 };
 
-                player.ori.x = Lerp::lerp_unclamped(
-                    player.ori.x,
+                ori.x = Lerp::lerp_unclamped(
+                    ori.x,
                     tgt_ori,
-                    lerp_rate * (F32::from_f32(1.0) + (tgt_ori - player.ori.x).abs()).recip(),
+                    lerp_rate * (F32::from_f32(1.0) + (tgt_ori - ori.x).abs()).recip(),
                 );
-                if player.ori.x > F32::from_f32(TAU) {
-                    player.ori.x -= F32::from_f32(TAU)
+                if ori.x > F32::from_f32(TAU) {
+                    ori.x -= F32::from_f32(TAU)
                 }
-                if player.ori.x < F32::zero() {
-                    player.ori.x += F32::from_f32(TAU)
+                if ori.x < F32::zero() {
+                    ori.x += F32::from_f32(TAU)
                 }
 
                 if player.on_ground.is_some() {
-                    (tgt_ori - player.ori.x) * F32::from_f32(0.5)
+                    (tgt_ori - ori.x) * F32::from_f32(0.5)
                 } else {
                     F32::zero()
                 }
@@ -434,7 +434,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
             F32::from_f32(0.3),
         );
 
-        player.ori_dir = Vec2::new(player.ori.x.sin(), player.ori.x.cos());
+        player.ori_dir = Vec2::new(ori.x.sin(), ori.x.cos());
     }
 }
 
@@ -443,54 +443,48 @@ pub fn animate(scene: &mut Scene, dt: F32) {
     let join = scene.entities.join((
         &mut *scene.player_store,
         &*scene.pos_store,
+        &mut scene.ori_store,
         &mut scene.figure_store,
     ));
 
-    for (player, pos, figure) in join {
+    for (player, pos, ori, figure) in join {
         figure.shadow = player.floor_z.map(|z| pos.xy().with_z(z));
 
-        // Set up model transform
-        figure.transform = Transform {
-            mat: vek::row_major::Mat3::identity()
-                .rotated_x(if player.swimming.is_some() {
-                    player.ori.y
-                } else if player.is_sliding() {
-                    player.vel.z * F32::from_f32(0.1)
-                } else if player.action == Some(Action::FlipJump) {
-                    let half_tau = F32::from_f32(TAU * 0.5);
-                    player.vel.z.clamp(-half_tau, half_tau) + half_tau
-                } else if player.action == Some(Action::BackFlip) {
-                    let tau = F32::from_f32(TAU);
-                    (F32::from_f32(2.5) - player.vel.z).clamp(-tau, tau) + tau
-                } else if player.action == Some(Action::Jump(2)) {
-                    let half_tau = F32::from_f32(TAU * 0.5);
-                    player.vel.z.clamp(-half_tau, half_tau) + half_tau
-                } else if let Some(Action::GroundPound(tick)) = player.action {
-                    let tau = F32::from_f32(TAU);
-                    -(tick * F32::from_f32(20.0)).min(tau)
-                } else if player.on_ground.is_some() && player.action.is_none() {
-                    // F32::zero()
-                    -player.vel.magnitude_squared() * F32::from_f32(0.02)
-                } else {
-                    F32::zero()
-                })
-                .rotated_y(
-                    player
-                        .turn_rate
-                        .clamp(F32::from_f32(-0.3), F32::from_f32(0.3)),
-                )
-                .rotated_z(
-                    if let Some(Action::Goto(tick, GotoKind::Star)) = player.action {
-                        let tau = F32::from_f32(TAU);
-                        -player.ori.x + (tick * F32::from_f32(12.0)).clamp(F32::zero(), tau)
-                    } else {
-                        -player.ori.x
-                    },
-                ),
-            offs: **pos,
+        ori.y = if player.swimming.is_some() {
+            ori.y
+        } else if player.is_sliding() {
+            player.vel.z * F32::from_f32(0.1)
+        } else if player.action == Some(Action::FlipJump) {
+            let half_tau = F32::from_f32(TAU * 0.5);
+            player.vel.z.clamp(-half_tau, half_tau) + half_tau
+        } else if player.action == Some(Action::BackFlip) {
+            let tau = F32::from_f32(TAU);
+            (F32::from_f32(2.5) - player.vel.z).clamp(-tau, tau) + tau
+        } else if player.action == Some(Action::Jump(2)) {
+            let half_tau = F32::from_f32(TAU * 0.5);
+            player.vel.z.clamp(-half_tau, half_tau) + half_tau
+        } else if let Some(Action::GroundPound(tick)) = player.action {
+            let tau = F32::from_f32(TAU);
+            -(tick * F32::from_f32(20.0)).min(tau)
+        } else if player.on_ground.is_some() && player.action.is_none() {
+            // F32::zero()
+            -player.vel.magnitude_squared() * F32::from_f32(0.02)
+        } else {
+            F32::zero()
         };
+        ori.z = player
+            .turn_rate
+            .clamp(F32::from_f32(-0.3), F32::from_f32(0.3));
+
+        figure.extra_ori.x = if let Some(Action::Goto(tick, GotoKind::Star)) = player.action {
+            let tau = F32::from_f32(TAU);
+            (tick * F32::from_f32(12.0)).clamp(F32::zero(), tau)
+        } else {
+            F32::zero()
+        };
+
         // Magic!
-        figure.rescale = F32::from_f32(0.065);
+        figure.extra_scale = Vec3::broadcast(F32::from_f32(0.065));
 
         let anim_dt = match player.action {
             Some(Action::Jump(2) | Action::BackFlip) => F32::zero(),
@@ -695,11 +689,12 @@ pub fn animate(scene: &mut Scene, dt: F32) {
 pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: KeyInput) {
     let join = scene.entities.join((
         &mut *scene.player_store,
-        &mut *scene.pos_store,
+        &*scene.pos_store,
+        &mut scene.ori_store,
         &scene.figure_store,
     ));
 
-    for (player, pos, figure) in join {
+    for (player, pos, ori, figure) in join {
         // Reorient camera
         if keys_change.b() {
             scene.camera.pos =
@@ -906,22 +901,22 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
 
         if let Some(on_surface) = player.swimming {
             if keys.left() {
-                player.ori.x -= F32::from_f32(2.0) * dt;
+                ori.x -= F32::from_f32(2.0) * dt;
             }
             if keys.right() {
-                player.ori.x += F32::from_f32(2.0) * dt;
+                ori.x += F32::from_f32(2.0) * dt;
             }
             if keys.up() {
-                player.ori.y -= F32::from_f32(1.0) * dt;
+                ori.y -= F32::from_f32(1.0) * dt;
             }
             if keys.down() {
-                player.ori.y += F32::from_f32(1.0) * dt;
+                ori.y += F32::from_f32(1.0) * dt;
             }
-            player.ori.y = (player.ori.y * F32::from_f32(0.8.powf(dt.to_f32())))
+            ori.y = (ori.y * F32::from_f32(0.8.powf(dt.to_f32())))
                 .clamp(F32::from_f32(TAU * -0.25), F32::from_f32(TAU * 0.25));
 
-            let dir_hor = (-player.ori.x).sin_cos() * Vec2::new(-F32::one(), F32::one());
-            let dir = (dir_hor * player.ori.y.cos()).with_z(player.ori.y.sin());
+            let dir_hor = (-ori.x).sin_cos() * Vec2::new(-F32::one(), F32::one());
+            let dir = (dir_hor * ori.y.cos()).with_z(ori.y.sin());
 
             // If the player kicks within a specific interval, they get an early boost
             const BOOST_RANGE: core::ops::Range<F32> = F32::from_f32(0.6)..F32::from_f32(0.7);

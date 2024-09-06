@@ -25,6 +25,11 @@ impl Transform {
         self
     }
 
+    pub fn with_rotation(mut self, rot: Vec3<F32>) -> Self {
+        self.mat = self.mat.rotated_x(rot.y).rotated_y(rot.z).rotated_z(rot.x);
+        self
+    }
+
     pub fn with_rotation_z(mut self, rot: F32) -> Self {
         self.mat = self.mat.rotated_z(rot);
         self

@@ -41,7 +41,7 @@ use crate::{
     figure::FigureModelId,
     menu::Menu,
     player::Player,
-    scene::{Figure, Particle, ParticleKind, Pos, Scene},
+    scene::{Figure, Ori, Particle, ParticleKind, Pos, Scene},
     stage::{StageId, StageState},
     texture::TextureId,
     ui::{Text, Ui, UiElement},
