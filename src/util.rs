@@ -193,8 +193,16 @@ impl Metrics {
     }
 }
 
-#[repr(align(4))]
-pub struct Align<T>(pub T);
+/// An easy to use container for static assets
+pub struct Asset<T, B: ?Sized>(pub [T; 0], pub B);
+#[macro_export]
+macro_rules! asset {
+    ($path:expr => $ty:ty) => {
+        bytemuck::try_from_bytes::<$ty>(&const { &Asset::<$ty, _>([], *include_bytes!($path)) }.1)
+            .unwrap()
+    };
+}
+pub use asset;
 
 /// A generic way to encapsulate a mutable buffer as global state.
 ///

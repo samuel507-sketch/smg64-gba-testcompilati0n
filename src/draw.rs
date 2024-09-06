@@ -17,9 +17,7 @@ pub fn set_palette(palette: &[u16; 256]) {
 }
 
 pub fn color_constants() -> &'static ColorConstants {
-    static COLOUR_CONSTANTS: Align<[u8; 1538]> =
-        Align(*include_bytes!("../processed/color_constants.data"));
-    bytemuck::from_bytes(&COLOUR_CONSTANTS.0[..])
+    asset!("../processed/color_constants.data" => ColorConstants)
 }
 
 impl<'a> Textures<'a> {

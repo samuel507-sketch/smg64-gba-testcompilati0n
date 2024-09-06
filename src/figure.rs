@@ -21,48 +21,37 @@ pub fn load(id: FigureModelId) -> FigureModel<'static> {
 
     match id {
         FigureModelId::Mario => {
-            static DATA: Align<[u8; 86464]> = Align(*include_bytes!("../processed/mario.data"));
-            bytemuck::from_bytes::<common::figures::Mario>(&DATA.0[..]).as_figure_model()
+            asset!("../processed/mario.data" => common::figures::Mario).as_figure_model()
         }
         FigureModelId::Goomba => {
-            static DATA: Align<[u8; 11580]> = Align(*include_bytes!("../processed/goomba.data"));
-            bytemuck::from_bytes::<common::figures::Goomba>(&DATA.0[..]).as_figure_model()
+            asset!("../processed/goomba.data" => common::figures::Goomba).as_figure_model()
         }
         FigureModelId::Toad => {
-            static DATA: Align<[u8; 22168]> = Align(*include_bytes!("../processed/toad.data"));
-            bytemuck::from_bytes::<common::figures::Toad>(&DATA.0[..]).as_figure_model()
+            asset!("../processed/toad.data" => common::figures::Toad).as_figure_model()
         }
         FigureModelId::Koopa => {
-            static DATA: Align<[u8; 33044]> = Align(*include_bytes!("../processed/koopa.data"));
-            bytemuck::from_bytes::<common::figures::Koopa>(&DATA.0[..]).as_figure_model()
+            asset!("../processed/koopa.data" => common::figures::Koopa).as_figure_model()
         }
         FigureModelId::Larry => {
-            static DATA: Align<[u8; 45532]> = Align(*include_bytes!("../processed/larry.data"));
-            bytemuck::from_bytes::<common::figures::Larry>(&DATA.0[..]).as_figure_model()
+            asset!("../processed/larry.data" => common::figures::Larry).as_figure_model()
         }
         FigureModelId::Door => {
-            static DATA: Align<[u8; 13268]> = Align(*include_bytes!("../processed/door.data"));
-            bytemuck::from_bytes::<common::figures::Door>(&DATA.0[..]).as_figure_model()
+            asset!("../processed/door.data" => common::figures::Door).as_figure_model()
         }
         FigureModelId::Star => {
-            static DATA: Align<[u8; 5168]> = Align(*include_bytes!("../processed/star.data"));
-            bytemuck::from_bytes::<common::figures::Star>(&DATA.0[..]).as_figure_model()
+            asset!("../processed/star.data" => common::figures::Star).as_figure_model()
         }
         FigureModelId::Yoshi => {
-            static DATA: Align<[u8; 47108]> = Align(*include_bytes!("../processed/yoshi.data"));
-            bytemuck::from_bytes::<common::figures::Yoshi>(&DATA.0[..]).as_figure_model()
+            asset!("../processed/yoshi.data" => common::figures::Yoshi).as_figure_model()
         }
         FigureModelId::Wario => {
-            static DATA: Align<[u8; 88196]> = Align(*include_bytes!("../processed/wario.data"));
-            bytemuck::from_bytes::<common::figures::Wario>(&DATA.0[..]).as_figure_model()
+            asset!("../processed/wario.data" => common::figures::Wario).as_figure_model()
         }
         FigureModelId::Luigi => {
-            static DATA: Align<[u8; 92036]> = Align(*include_bytes!("../processed/luigi.data"));
-            bytemuck::from_bytes::<common::figures::Luigi>(&DATA.0[..]).as_figure_model()
+            asset!("../processed/luigi.data" => common::figures::Luigi).as_figure_model()
         }
         FigureModelId::Coin => {
-            static DATA: Align<[u8; 2096]> = Align(*include_bytes!("../processed/coin.data"));
-            bytemuck::from_bytes::<common::figures::Coin>(&DATA.0[..]).as_figure_model()
+            asset!("../processed/coin.data" => common::figures::Coin).as_figure_model()
         }
     }
 }
