@@ -84,6 +84,7 @@ where
     }
 
     #[inline]
+    #[track_caller]
     pub fn remove(&mut self, idx: usize) -> Option<C> {
         let _ = Self::WITNESS_MASK_LIMIT;
 

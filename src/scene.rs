@@ -36,6 +36,7 @@ pub struct Scene {
     pub star_store: ecs::Store<Star>,
     pub figure_store: ecs::Store<Figure>,
     pub coin_store: ecs::Store<Coin>,
+    pub platform_store: ecs::Store<Platform>,
 }
 
 unsafe impl Send for Scene {}
@@ -84,6 +85,7 @@ impl Scene {
             star_store: Default::default(),
             figure_store: Default::default(),
             coin_store: Default::default(),
+            platform_store: Default::default(),
         });
 
         this.change(stage_id);
@@ -121,6 +123,7 @@ impl Scene {
             &mut self.star_store,
             &mut self.figure_store,
             &mut self.coin_store,
+            &mut self.platform_store,
         );
 
         // Spawn player
@@ -444,13 +447,17 @@ impl Scene {
                     .create()
                     .with(
                         &mut *self.pos_store,
-                        Pos(Vec3::new(8.46, 3.91, 2.0).map(F32::from_f32)),
+                        Pos(Vec3::new(8.6, 4.0, 2.65).map(F32::from_f32)),
                     )
-                    .with(&mut self.ori_store, Ori(Vec3::zero()))
+                    .with(
+                        &mut self.ori_store,
+                        Ori(Vec3::new(F32::from_f32(0.8), F32::zero(), F32::zero())),
+                    )
                     .with(
                         &mut self.figure_store,
                         Figure::new(FigureModelId::BobBridge),
                     )
+                    .with(&mut self.platform_store, Platform::default())
                     .finish();
 
                 Some(SoundId::BobBg)
@@ -706,6 +713,14 @@ impl Scene {
             star_figure.extra_scale = Vec3::broadcast(F32::from_f32(0.065));
         }
 
+        // Move platforms
+        for (_, ori) in self
+            .entities
+            .join((self.platform_store.has(), &mut self.ori_store))
+        {
+            ori.z = self.time.sin() * F32::from_f32(0.65);
+        }
+
         // Update figure transforms
         for (pos, ori, figure) in
             self.entities
@@ -759,6 +774,7 @@ impl Scene {
             &mut self.star_store,
             &mut self.figure_store,
             &mut self.coin_store,
+            &mut self.platform_store,
         );
     }
 
@@ -933,6 +949,7 @@ crate::make_ecs! {
         star: Star[8],
         figure: Figure[32],
         coin: Coin[24],
+        platform: Platform[8],
     }
 }
 
@@ -962,6 +979,11 @@ impl core::ops::DerefMut for Ori {
     fn deref_mut(&mut self) -> &mut Self::Target {
         &mut self.0
     }
+}
+
+#[derive(Default)]
+pub struct Platform {
+    pub last_transform: Transform,
 }
 
 #[derive(Default)]

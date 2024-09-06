@@ -44,30 +44,8 @@ pub fn tri_z_at(p: Vec2<F32>, stage: &Stage, tri: &StageTri) -> Option<F32> {
 pub fn tri_collision_on(
     p0: Vec3<F32>,
     p1: Vec3<F32>,
-    stage: &Stage,
-    tri: &StageTri,
+    ([a, b, c], norm, _): ([Vec3<F32>; 3], Vec3<F32>, Surface),
 ) -> Option<(F32, F32)> {
-    // let tri_min = tri.min.map(|e| F32::from_int(e as i32) / 256);
-    // let tri_max = tri.max.map(|e| F32::from_int(e as i32) / 256);
-
-    // TODO: Make sure we don't miss things here
-    // if p0.x.max(p1.x) + F32::one() < tri_min.x - mid
-    //     || p0.x.min(p1.x) - F32::one() > tri_max.x + mid
-    //     || p0.y.max(p1.y) + F32::one() < tri_min.y - mid
-    //     || p0.y.min(p1.y) - F32::one() > tri_max.y + mid
-    //     || p0.z.max(p1.z) + F32::one() + mid < tri_min.z - mid
-    //     || p0.z.min(p1.z) - F32::one() + mid > tri_max.z + mid
-    // {
-    //     return None;
-    // }
-
-    let (a, b, c) = (
-        stage.points[tri.a.point as usize].pos_fixed().map(from_fp),
-        stage.points[tri.b.point as usize].pos_fixed().map(from_fp),
-        stage.points[tri.c.point as usize].pos_fixed().map(from_fp),
-    );
-    let norm = tri.norm_fixed().map(from_fp);
-
     let is_inside = inside_tri(p0, a, b, c, norm) || inside_tri(p1, a, b, c, norm);
 
     // A collision is triggered if the intersection point lies in the triangle frustum

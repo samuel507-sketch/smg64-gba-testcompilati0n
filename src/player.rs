@@ -85,6 +85,120 @@ impl Player {
     }
 }
 
+const PLAYER_MID: F32 = F32::from_f32(0.2);
+
+#[instruction_set(arm::t32)]
+#[inline]
+fn resolve_tri_collision(
+    tri: ([Vec3<F32>; 3], Vec3<F32>, Surface),
+    p0: Vec3<F32>,
+    p1: Vec3<F32>,
+    terminal_vel: Option<F32>,
+    was_on_ground: bool,
+    time: F32,
+    pos: &mut Pos,
+    player: &mut Player,
+    particles: &mut crate::scene::ParticleMgr,
+) {
+    let Some((snap_new, snap_old)) = phys::tri_collision_on(p0, p1, tri) else {
+        return;
+    };
+
+    let (_, norm, surface) = tri;
+
+    // Offset the new snap position by the collider width
+    let snap_new = snap_new + PLAYER_MID;
+
+    // Unlike other barriers, the player can 'snap' to a floor that a little way below them, to prevent
+    // repeated falling when walking down slopes.
+    // TODO: Find a dt-independent solution to this instead
+    let floor_min_snap = if was_on_ground && player.vel.z <= F32::zero() {
+        F32::from_f32(-0.25)
+    } else {
+        F32::zero()
+    };
+
+    const FLOOR_THRESHOLD: f32 = 0.85;
+    const WALL_THRESHOLD: f32 = 0.2;
+    let (barrier, min_snap) = if norm.z < F32::from_f32(-WALL_THRESHOLD) {
+        (Barrier::Ceiling, F32::zero())
+    } else if norm.z < F32::from_f32(WALL_THRESHOLD) {
+        (Barrier::Wall, F32::zero())
+    } else if (surface.is(SurfaceKind::Slide) || norm.z < F32::from_f32(FLOOR_THRESHOLD))
+        && !surface.is(SurfaceKind::Floor)
+    {
+        (Barrier::Slope, F32::zero())
+    } else {
+        (Barrier::Floor, floor_min_snap)
+    };
+
+    // Only push out of the triangle if we were in front of it previously and are now behind it
+    if snap_new >= min_snap && snap_old <= F32::zero() {
+        **pos += norm * snap_new;
+        match barrier {
+            // Swimming is special-cased: all barriers behave like ceilings
+            _ if player.swimming.is_some() => {
+                // Arrest velocity relative to barrier
+                player.vel -= norm * norm.dot(player.vel);
+            }
+            // Floors arrest vertical velocity but maintain horizontal velocity
+            Barrier::Floor => {
+                // Fall damage
+                if let Some(terminal_vel) = terminal_vel
+                    && player.vel.z <= terminal_vel
+                {
+                    player.health = player.health.saturating_sub(1);
+                }
+
+                if !was_on_ground && player.vel.z < F32::zero() {
+                    let _ =
+                        particles.create_dust(**pos, time, F32::from_f32(0.5), F32::from_f32(0.2));
+                }
+                if player.vel.z <= F32::zero() {
+                    if player.is_sliding() {
+                        // Arrest velocity relative to barrier (ignoring z component to prevent breaking floor snapping)
+                        player.vel -= (norm * norm.dot(player.vel)).xy().with_z(F32::zero());
+                    }
+                    player.vel.z = F32::zero();
+
+                    player.on_ground = Some(surface);
+                }
+            }
+            // Slopes cause the player to slide
+            Barrier::Slope => {
+                player.action = match player.action {
+                    Some(Action::Dive) => Some(Action::Dive),
+                    Some(Action::Slide) => Some(Action::Slide),
+                    _ => {
+                        if player.ori_dir.dot(norm.xy()) > F32::zero() {
+                            Some(Action::Slide)
+                        } else {
+                            Some(Action::Dive)
+                        }
+                    }
+                };
+                // Arrest velocity relative to barrier
+                player.vel -= norm * norm.dot(player.vel);
+                player.on_slope = Some(surface);
+            }
+            // Walls and ceilings simply arrest velocity in the direction of the barrier
+            Barrier::Wall => {
+                if player.move_dir.map_or(false, |md| {
+                    md.dot(-norm.xy()) > F32::from_f32(/*0.3*/ 0.0)
+                }) {
+                    player.on_wall = Some(norm);
+                }
+                // Arrest velocity relative to barrier
+                player.vel -= norm * norm.dot(player.vel);
+            }
+            Barrier::Ceiling => {
+                // Bonk!
+                player.vel.z = player.vel.z.min(F32::zero());
+            }
+        }
+    }
+}
+
 #[instruction_set(arm::t32)]
 #[inline(never)]
 pub fn tick(scene: &mut Scene, dt: F32) {
@@ -96,9 +210,8 @@ pub fn tick(scene: &mut Scene, dt: F32) {
 
     for (player, pos, ori) in join {
         // Player body size
-        let mid = F32::from_f32(0.2);
-        let mid_offset = Vec3::unit_z() * mid;
-        let waist_depth = scene.water_level.map(|wl| wl - mid);
+        let mid_offset = Vec3::unit_z() * PLAYER_MID;
+        let waist_depth = scene.water_level.map(|wl| wl - PLAYER_MID);
 
         if !matches!(player.action, Some(Action::GroundPound(tick)) if tick < GROUND_POUND_FREEZE) {
             let mut vel_offset = player.vel * dt;
@@ -149,110 +262,73 @@ pub fn tick(scene: &mut Scene, dt: F32) {
         in_default(|| {
             let new_pos = **pos;
             for tri in scene.stage.tris_at(pos.xy().map(to_fp)) {
+                let tri_data = (
+                    [
+                        scene.stage.points[tri.a.point as usize]
+                            .pos_fixed()
+                            .map(from_fp),
+                        scene.stage.points[tri.b.point as usize]
+                            .pos_fixed()
+                            .map(from_fp),
+                        scene.stage.points[tri.c.point as usize]
+                            .pos_fixed()
+                            .map(from_fp),
+                    ],
+                    tri.norm_fixed().map(from_fp),
+                    tri.surface,
+                );
+
                 let p0 = player.old_pos + mid_offset;
                 let p1 = **pos + mid_offset;
-                if let Some((snap_new, snap_old)) =
-                    phys::tri_collision_on(p0, p1, &scene.stage, tri)
-                {
-                    let norm = tri.norm_fixed().map(from_fp);
+                resolve_tri_collision(
+                    tri_data,
+                    p0,
+                    p1,
+                    terminal_vel,
+                    was_on_ground,
+                    scene.time,
+                    pos,
+                    player,
+                    &mut scene.particles,
+                );
+            }
 
-                    // Offset the new snap position by the collider width
-                    let snap_new = snap_new + mid;
-
-                    // Unlike other barriers, the player can 'snap' to a floor that a little way below them, to prevent
-                    // repeated falling when walking down slopes.
-                    // TODO: Find a dt-independent solution to this instead
-                    let floor_min_snap = if was_on_ground && player.vel.z <= F32::zero() {
-                        F32::from_f32(-0.25)
-                    } else {
-                        F32::zero()
+            for (platform, figure) in scene
+                .entities
+                .join((&scene.platform_store, &scene.figure_store))
+            {
+                let figure_model = figure::load(figure.model_id);
+                for tri in figure_model.tris {
+                    let get_point = |idx: usize| {
+                        figure
+                            .transform
+                            .transform(figure_model.points[idx].pos_fixed().map(from_fp))
                     };
+                    let tri_data = (
+                        [
+                            get_point(tri.a.point as usize),
+                            get_point(tri.b.point as usize),
+                            get_point(tri.c.point as usize),
+                        ],
+                        figure
+                            .transform
+                            .transform_dir(tri.norm_fixed().map(from_fp)),
+                        Surface(0),
+                    );
 
-                    const FLOOR_THRESHOLD: f32 = 0.8;
-                    const WALL_THRESHOLD: f32 = 0.2;
-                    let (barrier, min_snap) = if norm.z < F32::from_f32(-WALL_THRESHOLD) {
-                        (Barrier::Ceiling, F32::zero())
-                    } else if norm.z < F32::from_f32(WALL_THRESHOLD) {
-                        (Barrier::Wall, F32::zero())
-                    } else if (tri.surface.is(SurfaceKind::Slide)
-                        || norm.z < F32::from_f32(FLOOR_THRESHOLD))
-                        && !tri.surface.is(SurfaceKind::Floor)
-                    {
-                        (Barrier::Slope, F32::zero())
-                    } else {
-                        (Barrier::Floor, floor_min_snap)
-                    };
-
-                    // Only push out of the triangle if we were in front of it previously and are now behind it
-                    if snap_new >= min_snap && snap_old <= F32::zero() {
-                        **pos += norm * snap_new;
-                        match barrier {
-                            // Swimming is special-cased: all barriers behave like ceilings
-                            _ if player.swimming.is_some() => {
-                                // Arrest velocity relative to barrier
-                                player.vel -= norm * norm.dot(player.vel);
-                            }
-                            // Floors arrest vertical velocity but maintain horizontal velocity
-                            Barrier::Floor => {
-                                // Fall damage
-                                if let Some(terminal_vel) = terminal_vel
-                                    && player.vel.z <= terminal_vel
-                                {
-                                    player.health = player.health.saturating_sub(1);
-                                }
-
-                                if !was_on_ground && player.vel.z < F32::zero() {
-                                    let _ = scene.particles.create_dust(
-                                        **pos,
-                                        scene.time,
-                                        F32::from_f32(0.5),
-                                        F32::from_f32(0.2),
-                                    );
-                                }
-                                if player.vel.z <= F32::zero() {
-                                    if player.is_sliding() {
-                                        // Arrest velocity relative to barrier (ignoring z component to prevent breaking floor snapping)
-                                        player.vel -=
-                                            (norm * norm.dot(player.vel)).xy().with_z(F32::zero());
-                                    }
-                                    player.vel.z = F32::zero();
-
-                                    player.on_ground = Some(tri.surface);
-                                }
-                            }
-                            // Slopes cause the player to slide
-                            Barrier::Slope => {
-                                player.action = match player.action {
-                                    Some(Action::Dive) => Some(Action::Dive),
-                                    Some(Action::Slide) => Some(Action::Slide),
-                                    _ => {
-                                        if player.ori_dir.dot(norm.xy()) > F32::zero() {
-                                            Some(Action::Slide)
-                                        } else {
-                                            Some(Action::Dive)
-                                        }
-                                    }
-                                };
-                                // Arrest velocity relative to barrier
-                                player.vel -= norm * norm.dot(player.vel);
-                                player.on_slope = Some(tri.surface);
-                            }
-                            // Walls and ceilings simply arrest velocity in the direction of the barrier
-                            Barrier::Wall => {
-                                if player.move_dir.map_or(false, |md| {
-                                    md.dot(-norm.xy()) > F32::from_f32(/*0.3*/ 0.0)
-                                }) {
-                                    player.on_wall = Some(norm);
-                                }
-                                // Arrest velocity relative to barrier
-                                player.vel -= norm * norm.dot(player.vel);
-                            }
-                            Barrier::Ceiling => {
-                                // Bonk!
-                                player.vel.z = player.vel.z.min(F32::zero());
-                            }
-                        }
-                    }
+                    let p0 = player.old_pos + mid_offset;
+                    let p1 = **pos + mid_offset;
+                    resolve_tri_collision(
+                        tri_data,
+                        p0,
+                        p1,
+                        terminal_vel,
+                        was_on_ground,
+                        scene.time,
+                        pos,
+                        player,
+                        &mut scene.particles,
+                    );
                 }
             }
 
@@ -261,7 +337,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                 .stage
                 .tris_at(pos.xy().map(to_fp))
                 .filter_map(|tri| phys::tri_z_at(pos.xy(), &scene.stage, tri))
-                .filter(|z| *z <= pos.z + mid)
+                .filter(|z| *z <= pos.z + PLAYER_MID)
                 .max();
         });
 
