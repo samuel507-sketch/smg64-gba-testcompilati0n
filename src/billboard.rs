@@ -5,7 +5,6 @@ pub fn draw(
     billboard: &Billboard,
     transform: &Transform,
     cam_output: &CameraOutput,
-    rescale: F32,
     textures: Textures,
     remap_lut: Option<&[u8; 256]>,
     is_angled: bool,
@@ -29,17 +28,9 @@ pub fn draw(
     };
 
     let min = cam_output.view_to_screen
-        * (billboard
-            .bounds_min
-            .map(|e| F32::from_raw(e as i32) * rescale)
-            * scale)
-            .with_z(F32::zero());
+        * (billboard.bounds_min.map(|e| F32::from_raw(e as i32)) * scale).with_z(F32::zero());
     let max = cam_output.view_to_screen
-        * (billboard
-            .bounds_max
-            .map(|e| F32::from_raw(e as i32) * rescale)
-            * scale)
-            .with_z(F32::zero());
+        * (billboard.bounds_max.map(|e| F32::from_raw(e as i32)) * scale).with_z(F32::zero());
 
     // Near plane
     if pos.z < F32::one() {

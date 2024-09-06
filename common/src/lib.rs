@@ -519,6 +519,15 @@ pub mod figures {
         anims = 0,
         keyframes = 0,
     );
+    figure!(
+        BobBridge,
+        points = 8,
+        tris = 12,
+        billboards = 0,
+        texs = 2,
+        anims = 0,
+        keyframes = 0,
+    );
 }
 
 pub struct FigureModel<'a> {

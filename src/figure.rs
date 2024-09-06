@@ -13,6 +13,7 @@ pub enum FigureModelId {
     Wario,
     Luigi,
     Coin,
+    BobBridge,
 }
 
 pub fn load(id: FigureModelId) -> FigureModel<'static> {
@@ -53,6 +54,9 @@ pub fn load(id: FigureModelId) -> FigureModel<'static> {
         FigureModelId::Coin => {
             asset!("../processed/coin.data" => common::figures::Coin).as_figure_model()
         }
+        FigureModelId::BobBridge => {
+            asset!("../processed/bob_bridge.data" => common::figures::BobBridge).as_figure_model()
+        }
     }
 }
 
@@ -61,7 +65,6 @@ pub fn render(
     model: &FigureModel<'static>,
     figure_points: &[ModelPoint],
     figure_transform: &Transform,
-    rescale: F32,
     cam_output: &CameraOutput,
     fb: Fb,
     config: &Config,
@@ -69,9 +72,7 @@ pub fn render(
 ) {
     let (axis, _) = util::closest_axis_figure(&model.axes, cam_output, &figure_transform);
 
-    let transform = figure_transform
-        .with_scale(Vec3::broadcast(rescale))
-        .apply(&cam_output.to_screen);
+    let transform = figure_transform.apply(&cam_output.to_screen);
 
     let textures = Textures::new(&model.textures);
 
@@ -115,8 +116,7 @@ pub fn render(
     for billboard in model.billboards {
         in_rom(|| {
             billboard::draw(
-                billboard, &transform, cam_output, rescale, textures, None, false, fb, config,
-                metrics,
+                billboard, &transform, cam_output, textures, None, false, fb, config, metrics,
             );
         });
     }

@@ -128,6 +128,10 @@ where
             self.remove(idx);
         });
     }
+
+    pub fn has(&self) -> Has<C> {
+        Has(PhantomData)
+    }
 }
 
 pub trait Storable: Sized {
@@ -227,16 +231,16 @@ where
     }
 }
 
-pub struct Join<'a, E: Storable, J>(&'a Entities<E>, J)
+pub struct Join<'e, E: Storable, J>(&'e Entities<E>, J)
 where
     [(); E::MAX]:;
 
-impl<'a, E: Storable, J> Join<'a, E, J>
+impl<'e, E: Storable, J> Join<'e, E, J>
 where
     [(); E::MAX]:,
-    J: Joinable<E> + 'a,
+    J: Joinable<E> + 'e,
 {
-    pub fn get(&mut self, id: impl Into<Option<Id<E>>>) -> Option<J::Item> {
+    pub fn get(&mut self, id: impl Into<Option<Id<E>>>) -> Option<J::Item<'e>> {
         let id = id.into()?;
         // Check that the entity still exists first!
         if id.gen() != self.0.gens[id.idx()] {
@@ -247,13 +251,13 @@ where
     }
 }
 
-impl<'a, E: Storable, J> IntoIterator for Join<'a, E, J>
+impl<'e, E: Storable, J> IntoIterator for Join<'e, E, J>
 where
     [(); E::MAX]:,
-    J: Joinable<E> + 'a,
+    J: Joinable<E> + 'e,
 {
-    type Item = J::Item;
-    type IntoIter = impl Iterator<Item = J::Item> + 'a;
+    type Item = J::Item<'e>;
+    type IntoIter = impl Iterator<Item = J::Item<'e>> + 'e;
 
     fn into_iter(mut self) -> Self::IntoIter {
         self.0
@@ -297,17 +301,19 @@ where
 }
 
 pub trait Joinable<E: Storable> {
-    type Item;
-    unsafe fn fetch(&mut self, entity_id: Id<E>, entity: &E) -> Option<Self::Item>;
+    type Item<'e>
+    where
+        E: 'e;
+    unsafe fn fetch<'e>(&mut self, entity_id: Id<E>, entity: &'e E) -> Option<Self::Item<'e>>;
 }
 
 impl<'a, E: Storable> Joinable<E> for &'a Entities<E>
 where
     [(); E::MAX]:,
 {
-    type Item = Id<E>;
+    type Item<'e> = Id<E> where E: 'e;
     #[inline]
-    unsafe fn fetch(&mut self, entity_id: Id<E>, entity: &E) -> Option<Self::Item> {
+    unsafe fn fetch<'e>(&mut self, entity_id: Id<E>, entity: &'e E) -> Option<Self::Item<'e>> {
         Some(entity_id)
     }
 }
@@ -316,9 +322,9 @@ impl<'a, E: Storable, C: Component<E>> Joinable<E> for &'a mut Store<C>
 where
     [(); C::MAX]:,
 {
-    type Item = &'a mut C;
+    type Item<'e> = &'a mut C where E: 'e;
     #[inline]
-    unsafe fn fetch(&mut self, entity_id: Id<E>, entity: &E) -> Option<Self::Item> {
+    unsafe fn fetch<'e>(&mut self, entity_id: Id<E>, entity: &'e E) -> Option<Self::Item<'e>> {
         let r = self.get_mut(C::get_id(entity)?);
         // SAFETY: Lifetime extension is permitted because we never revisit this component
         Some(&mut *(r as *mut _))
@@ -329,9 +335,9 @@ impl<'a, E: Storable, C: Component<E>> Joinable<E> for &'a Store<C>
 where
     [(); C::MAX]:,
 {
-    type Item = &'a C;
+    type Item<'e> = &'a C where E: 'e;
     #[inline]
-    unsafe fn fetch(&mut self, entity_id: Id<E>, entity: &E) -> Option<Self::Item> {
+    unsafe fn fetch<'e>(&mut self, entity_id: Id<E>, entity: &'e E) -> Option<Self::Item<'e>> {
         Some(self.get(C::get_id(entity)?))
     }
 }
@@ -345,10 +351,38 @@ impl<C> Ids<C> {
 }
 
 impl<C: Component<E>, E: Storable> Joinable<E> for Ids<C> {
-    type Item = Id<C>;
+    type Item<'e> = Id<C> where E: 'e;
     #[inline]
-    unsafe fn fetch(&mut self, entity_id: Id<E>, entity: &E) -> Option<Self::Item> {
+    unsafe fn fetch<'e>(&mut self, entity_id: Id<E>, entity: &'e E) -> Option<Self::Item<'e>> {
         C::get_id(entity)
+    }
+}
+
+pub struct Has<C>(PhantomData<C>);
+
+impl<C: Component<E>, E: Storable> Joinable<E> for Has<C> {
+    type Item<'e> = HasEntry<'e, C, E> where E: 'e;
+    #[inline]
+    unsafe fn fetch<'e>(&mut self, entity_id: Id<E>, entity: &'e E) -> Option<Self::Item<'e>> {
+        Some(HasEntry(C::get_id(entity)?, entity))
+    }
+}
+pub struct HasEntry<'e, C: Storable, E>(Id<C>, &'e E);
+
+impl<'e, C: Storable, E> HasEntry<'e, C, E> {
+    pub fn get<'c>(&self, store: &'c Store<C>) -> &'c C
+    where
+        [(); C::MAX]:,
+    {
+        // SAFETY: we hold a reference to the entity, and we check that the component is present on creation
+        unsafe { store.get(self.0) }
+    }
+    pub fn get_mut<'c>(&self, store: &'c mut Store<C>) -> &'c mut C
+    where
+        [(); C::MAX]:,
+    {
+        // SAFETY: we hold a reference to the entity, and we check that the component is present on creation
+        unsafe { store.get_mut(self.0) }
     }
 }
 
@@ -361,9 +395,9 @@ macro_rules! impl_join_for_tuple {
     (~ $($X:ident)*) => {
         #[allow(non_snake_case)]
         impl<$($X: Joinable<E>),*, E: Storable> Joinable<E> for ($($X,)*) {
-            type Item = ($($X::Item,)*);
+            type Item<'e> = ($($X::Item<'e>,)*) where E: 'e;
             #[inline]
-            unsafe fn fetch(&mut self, entity_id: Id<E>, entity: &E) -> Option<Self::Item> {
+            unsafe fn fetch<'e>(&mut self, entity_id: Id<E>, entity: &'e E) -> Option<Self::Item<'e>> {
                 let ($($X,)*) = self;
                 let ($($X,)*) = ($($X.fetch(entity_id, entity)?,)*);
                 Some(($($X,)*))
