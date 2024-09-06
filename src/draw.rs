@@ -85,7 +85,7 @@ impl<'a, const ALPHA: bool, const DOUBLE: bool, const FLAT: bool> Filler
                 .map(F32::abs)
                 .reduce_max()
                 .max(uv_dy.map(F32::abs).reduce_max())
-                < F32::from_int(4)
+                < F32::from_int(6)
             {
                 self.m0
             } else {

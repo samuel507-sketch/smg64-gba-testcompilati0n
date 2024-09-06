@@ -148,6 +148,9 @@ assembly code.
 ```
 # Disassemble the given function with inline Rust annotations
 cargo --config arch/gba.toml asm -p sm64-gba --bin sm64-gba --rust --simplify <function name>
+
+# Disassemble math code
+cargo --config arch/gba.toml asm --target armv5te-unknown-linux-gnueabi --rust -p sm64-gba-math --lib
 ```
 
 ## Testing
