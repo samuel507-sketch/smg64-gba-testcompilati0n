@@ -162,10 +162,17 @@ pub struct FigureTri {
     pub a: ModelVert,
     pub b: ModelVert,
     pub c: ModelVert,
+    pub norm: Vec3<i16>,
     pub tex_m0: u16,
     pub tex_m1: u16,
     pub tex_water: u16,
     pub color: u16,
+}
+
+impl FigureTri {
+    pub fn norm_fixed(&self) -> Vec3<Fp> {
+        self.norm.map(|e| Fp::from_i32(e as i32).shr(8))
+    }
 }
 
 impl ModelTri for FigureTri {
@@ -173,7 +180,7 @@ impl ModelTri for FigureTri {
         a: ModelVert,
         b: ModelVert,
         c: ModelVert,
-        _norm: Vec3<i16>,
+        norm: Vec3<i16>,
         _min: Vec3<i16>,
         _max: Vec3<i16>,
         tex_m0: u16,
@@ -187,6 +194,7 @@ impl ModelTri for FigureTri {
             a,
             b,
             c,
+            norm,
             tex_m0,
             tex_m1,
             tex_water,

@@ -384,9 +384,9 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
         let (view_pos, clip) = cam_output.to_screen.transform_with_clip(**pos);
         // Skip figures outside of the view frustum
         // TODO: Take figure size into account!
-        if clip != 0 {
-            continue;
-        }
+        // if clip != 0 {
+        //     continue;
+        // }
         let z = z_to_index(view_pos.z);
 
         unsafe {
