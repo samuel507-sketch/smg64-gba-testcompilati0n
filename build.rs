@@ -25,11 +25,14 @@ use vek::*;
 
 fn parse_mat_attr(
     mat: &str,
+    obj_fname: &str,
 ) -> (
     Surface,
     Option<Vec2<f32>>, // uv_anim
+    bool,              // double-sided
 ) {
     let mut uv_anim = None;
+    let mut double_sided = false;
     let surface = Surface(if let Some((_, attr)) = mat.rsplit_once(':') {
         attr.split(',').fold(0, |a, attr| {
             let mut parts = attr.split('=').map(str::trim);
@@ -47,8 +50,14 @@ fn parse_mat_attr(
                     uv_anim.get_or_insert(Vec2::zero()).y = n.parse().unwrap();
                     SurfaceKind::AnimateUV as u16
                 }
+                (Some("double_sided"), None) => {
+                    double_sided = true;
+                    0
+                }
                 attr => {
-                    eprintln!("---- WARNING ---- Unrecognised surface attribute {attr:?}");
+                    eprintln!(
+                        "---- WARNING ---- Unrecognised surface attribute {attr:?} in {obj_fname}"
+                    );
                     0
                 }
             }
@@ -57,7 +66,7 @@ fn parse_mat_attr(
         0
     });
 
-    (surface, uv_anim)
+    (surface, uv_anim, double_sided)
 }
 
 struct ModelData<Tri> {
@@ -77,6 +86,7 @@ impl<Tri: ModelTri> ModelData<Tri> {
         shading: f32,
         sun_dir: Vec3<f32>,
         supports_underwater: bool,
+        is_figure: bool,
         palette: &[exoquant::Color],
     ) -> Self {
         println!("cargo::rerun-if-changed={}/{}", asset_dir, obj_fname);
@@ -85,7 +95,7 @@ impl<Tri: ModelTri> ModelData<Tri> {
         let obj_fname = format!("{}/{}", asset_dir, obj_fname);
         println!("Attempting to open {obj_fname:?}...");
         let model =
-            wavefront::Obj::from_reader(io::BufReader::new(fs::File::open(obj_fname).unwrap()))
+            wavefront::Obj::from_reader(io::BufReader::new(fs::File::open(&obj_fname).unwrap()))
                 .unwrap();
         let mtl_fname = format!("{}/{}", asset_dir, mtl_fname);
         // println!("Attempting to open {mtl_fname:?}...");
@@ -149,8 +159,6 @@ impl<Tri: ModelTri> ModelData<Tri> {
                                         };
 
                                         let mut total_col = Vec3::<f32>::zero();
-                                        let mut min_col = Vec3::<f32>::zero();
-                                        let mut max_col = Vec3::<f32>::zero();
                                         let mut samples = 0;
                                         for l in -mip..mip + 1 {
                                             for k in -mip..mip + 1 {
@@ -159,8 +167,6 @@ impl<Tri: ModelTri> ModelData<Tri> {
                                                 if px[3] >= 128 {
                                                     let col = Vec4::<u8>::from(px).xyz().as_();
                                                     total_col += col;
-                                                    min_col = Vec3::partial_min(min_col, col);
-                                                    max_col = Vec3::partial_max(max_col, col);
                                                     samples += 1;
                                                 }
                                             }
@@ -247,7 +253,7 @@ impl<Tri: ModelTri> ModelData<Tri> {
                 let mat = poly.material().map_or("", |m| m.name());
 
                 // Parse surface properties
-                let (surface, uv_anim) = parse_mat_attr(mat);
+                let (surface, uv_anim, double_sided) = parse_mat_attr(mat, &obj_fname);
                 let uv_anim = uv_anim.unwrap_or_else(Vec2::zero);
 
                 let get_pos =
@@ -344,8 +350,8 @@ impl<Tri: ModelTri> ModelData<Tri> {
                             uv_anim,
                         ));
 
-                        // If the triangle is transparent, duplicate it but reversed so it's visible from both sides
-                        if tex.map_or(false, |e| e.4) {
+                        // If the triangle is double-sided, duplicate it but reversed so it's visible from both sides
+                        if (is_figure && tex.map_or(false, |e| e.4)) || double_sided {
                             tris.push(Tri::new(
                                 a, c, b, -norm, min, max, tex_m0, tex_m1, tex_water, color,
                                 surface, uv_anim,
@@ -928,6 +934,7 @@ fn main() {
                     0.7,
                     sun_dir,
                     $supports_underwater,
+                    false,
                     &palette,
                 );
 
@@ -1004,7 +1011,7 @@ fn main() {
         ) => {
             (#[inline(never)] || {
                 #[allow(unused_mut)]
-                let mut model = ModelData::generate::<false>($asset_dir, $obj_fname, $mtl_fname, $shading_base, $shading, Vec3::unit_z(), false, &palette);
+                let mut model = ModelData::generate::<false>($asset_dir, $obj_fname, $mtl_fname, $shading_base, $shading, Vec3::unit_z(), false, true, &palette);
 
                 #[allow(unused_mut)]
                 let mut keyframes = Vec::new();
@@ -1013,7 +1020,7 @@ fn main() {
                 $({
                     let anim_start = keyframes.len() as u32;
                     $({
-                        let mut anim = ModelData::<FigureTri>::generate::<true>($asset_dir, $anim_model, $mtl_fname, $shading_base, $shading, Vec3::unit_z(), false, &palette);
+                        let mut anim = ModelData::<FigureTri>::generate::<true>($asset_dir, $anim_model, $mtl_fname, $shading_base, $shading, Vec3::unit_z(), false, true, &palette);
                         let keyframe_start = model.points.len() as u32;
                         model.points.append(&mut anim.points);
                         let keyframe_end = model.points.len() as u32;

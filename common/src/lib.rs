@@ -331,16 +331,16 @@ pub mod stages {
         };
     }
 
-    stage!(Castle, 508, 820, 10, 186, 5177);
-    stage!(CastleInterior, 264, 409, 0, 58, 1473);
-    stage!(BobombBattlefield, 461, 840, 0, 142, 7467);
-    stage!(WhompsFortress, 428, 675, 1, 154, 3255);
-    stage!(CoolCoolMountain, 617, 1042, 0, 128, 8258);
-    stage!(JollyRogerBay, 377, 762, 0, 129, 6443);
-    stage!(BowserInTheDarkWorld, 616, 1101, 0, 148, 4306);
+    stage!(Castle, 508, 780, 10, 186, 5093);
+    stage!(CastleInterior, 264, 405, 0, 58, 1473);
+    stage!(BobombBattlefield, 461, 812, 0, 142, 7467);
+    stage!(WhompsFortress, 428, 643, 1, 154, 3255);
+    stage!(CoolCoolMountain, 611, 1036, 0, 128, 8220);
+    stage!(JollyRogerBay, 377, 706, 0, 129, 5875);
+    stage!(BowserInTheDarkWorld, 616, 1079, 0, 148, 4212);
     stage!(LarryStage, 209, 278, 0, 50, 1871);
-    stage!(PeachsSlide, 539, 805, 0, 56, 4398);
-    stage!(TallTallMountain, 719, 1227, 0, 130, 6779);
+    stage!(PeachsSlide, 539, 775, 0, 56, 4356);
+    stage!(TallTallMountain, 719, 1184, 0, 130, 6661);
 }
 
 pub struct Stage<'a> {
