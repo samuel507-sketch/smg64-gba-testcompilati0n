@@ -102,129 +102,80 @@ pub fn load(id: SoundId) -> Sound<'static> {
     struct Align<T>(T);
 
     match id {
-        SoundId::BobBg => {
-            static DATA: Align<[u8; 544280]> = Align(*include_bytes!("../processed/bob_bg.data"));
-            bytemuck::from_bytes::<common::sounds::BobBg>(&DATA.0[..]).as_sound()
-        }
+        SoundId::BobBg => asset!("../processed/bob_bg.data" => common::sounds::BobBg).as_sound(),
         SoundId::CastleBg => {
-            static DATA: Align<[u8; 474316]> =
-                Align(*include_bytes!("../processed/castle_bg.data"));
-            bytemuck::from_bytes::<common::sounds::CastleBg>(&DATA.0[..]).as_sound()
+            asset!("../processed/castle_bg.data" => common::sounds::CastleBg).as_sound()
         }
-        SoundId::DddBg => {
-            static DATA: Align<[u8; 695500]> = Align(*include_bytes!("../processed/ddd_bg.data"));
-            bytemuck::from_bytes::<common::sounds::DddBg>(&DATA.0[..]).as_sound()
-        }
-        SoundId::SnBg => {
-            static DATA: Align<[u8; 672532]> = Align(*include_bytes!("../processed/sn_bg.data"));
-            bytemuck::from_bytes::<common::sounds::SnBg>(&DATA.0[..]).as_sound()
-        }
-        SoundId::KrBg => {
-            static DATA: Align<[u8; 427816]> = Align(*include_bytes!("../processed/kr_bg.data"));
-            bytemuck::from_bytes::<common::sounds::KrBg>(&DATA.0[..]).as_sound()
-        }
-        SoundId::PssBg => {
-            static DATA: Align<[u8; 567884]> = Align(*include_bytes!("../processed/pss_bg.data"));
-            bytemuck::from_bytes::<common::sounds::PssBg>(&DATA.0[..]).as_sound()
-        }
+        SoundId::DddBg => asset!("../processed/ddd_bg.data" => common::sounds::DddBg).as_sound(),
+        SoundId::SnBg => asset!("../processed/sn_bg.data" => common::sounds::SnBg).as_sound(),
+        SoundId::KrBg => asset!("../processed/kr_bg.data" => common::sounds::KrBg).as_sound(),
+        SoundId::PssBg => asset!("../processed/pss_bg.data" => common::sounds::PssBg).as_sound(),
         SoundId::MarioYah => {
-            static DATA: Align<[u8; 1964]> = Align(*include_bytes!("../processed/mario_yah.data"));
-            bytemuck::from_bytes::<common::sounds::MarioYah>(&DATA.0[..]).as_sound()
+            asset!("../processed/mario_yah.data" => common::sounds::MarioYah).as_sound()
         }
         SoundId::MarioWah => {
-            static DATA: Align<[u8; 2396]> = Align(*include_bytes!("../processed/mario_wah.data"));
-            bytemuck::from_bytes::<common::sounds::MarioWah>(&DATA.0[..]).as_sound()
+            asset!("../processed/mario_wah.data" => common::sounds::MarioWah).as_sound()
         }
         SoundId::MarioYahoo => {
-            static DATA: Align<[u8; 7580]> =
-                Align(*include_bytes!("../processed/mario_yahoo.data"));
-            bytemuck::from_bytes::<common::sounds::MarioYahoo>(&DATA.0[..]).as_sound()
+            asset!("../processed/mario_yahoo.data" => common::sounds::MarioYahoo).as_sound()
         }
         SoundId::MarioHooHoo => {
-            static DATA: Align<[u8; 4980]> =
-                Align(*include_bytes!("../processed/mario_hoohoo.data"));
-            bytemuck::from_bytes::<common::sounds::MarioHooHoo>(&DATA.0[..]).as_sound()
+            asset!("../processed/mario_hoohoo.data" => common::sounds::MarioHooHoo).as_sound()
         }
         SoundId::LarryHuh => {
-            static DATA: Align<[u8; 4020]> = Align(*include_bytes!("../processed/larry_huh.data"));
-            bytemuck::from_bytes::<common::sounds::LarryHuh>(&DATA.0[..]).as_sound()
+            asset!("../processed/larry_huh.data" => common::sounds::LarryHuh).as_sound()
         }
         SoundId::LarryHooHoo => {
-            static DATA: Align<[u8; 4580]> =
-                Align(*include_bytes!("../processed/larry_hoohoo.data"));
-            bytemuck::from_bytes::<common::sounds::LarryHooHoo>(&DATA.0[..]).as_sound()
+            asset!("../processed/larry_hoohoo.data" => common::sounds::LarryHooHoo).as_sound()
         }
         SoundId::LarryHahaa => {
-            static DATA: Align<[u8; 7904]> =
-                Align(*include_bytes!("../processed/larry_hahaa.data"));
-            bytemuck::from_bytes::<common::sounds::LarryHahaa>(&DATA.0[..]).as_sound()
+            asset!("../processed/larry_hahaa.data" => common::sounds::LarryHahaa).as_sound()
         }
         SoundId::LarryYahahaha => {
-            static DATA: Align<[u8; 9436]> =
-                Align(*include_bytes!("../processed/larry_yahahaha.data"));
-            bytemuck::from_bytes::<common::sounds::LarryYahahaha>(&DATA.0[..]).as_sound()
+            asset!("../processed/larry_yahahaha.data" => common::sounds::LarryYahahaha).as_sound()
         }
         SoundId::MarioStepGrass => {
-            static DATA: Align<[u8; 612]> =
-                Align(*include_bytes!("../processed/mario_step_grass.data"));
-            bytemuck::from_bytes::<common::sounds::MarioStepGrass>(&DATA.0[..]).as_sound()
+            asset!("../processed/mario_step_grass.data" => common::sounds::MarioStepGrass)
+                .as_sound()
         }
-
         //Josh
         SoundId::JoshHuh => {
-            static DATA: Align<[u8; 2324]> = Align(*include_bytes!("../processed/josh_huh.data"));
-            bytemuck::from_bytes::<common::sounds::JoshHuh>(&DATA.0[..]).as_sound()
+            asset!("../processed/josh_huh.data" => common::sounds::JoshHuh).as_sound()
         }
         SoundId::JoshDum => {
-            static DATA: Align<[u8; 2092]> = Align(*include_bytes!("../processed/josh_dum.data"));
-            bytemuck::from_bytes::<common::sounds::JoshDum>(&DATA.0[..]).as_sound()
+            asset!("../processed/josh_dum.data" => common::sounds::JoshDum).as_sound()
         }
         SoundId::JoshHippo => {
-            static DATA: Align<[u8; 6276]> = Align(*include_bytes!("../processed/josh_hippo.data"));
-            bytemuck::from_bytes::<common::sounds::JoshHippo>(&DATA.0[..]).as_sound()
+            asset!("../processed/josh_hippo.data" => common::sounds::JoshHippo).as_sound()
         }
         SoundId::JoshHahn => {
-            static DATA: Align<[u8; 2556]> = Align(*include_bytes!("../processed/josh_hahn.data"));
-            bytemuck::from_bytes::<common::sounds::JoshHahn>(&DATA.0[..]).as_sound()
+            asset!("../processed/josh_hahn.data" => common::sounds::JoshHahn).as_sound()
         }
-
         //Waggy
         SoundId::WaggyYah => {
-            static DATA: Align<[u8; 1804]> = Align(*include_bytes!("../processed/waggy_yah.data"));
-            bytemuck::from_bytes::<common::sounds::WaggyYah>(&DATA.0[..]).as_sound()
+            asset!("../processed/waggy_yah.data" => common::sounds::WaggyYah).as_sound()
         }
         SoundId::WaggyHey => {
-            static DATA: Align<[u8; 3052]> = Align(*include_bytes!("../processed/waggy_hey.data"));
-            bytemuck::from_bytes::<common::sounds::WaggyHey>(&DATA.0[..]).as_sound()
+            asset!("../processed/waggy_hey.data" => common::sounds::WaggyHey).as_sound()
         }
         SoundId::WaggyHahawl => {
-            static DATA: Align<[u8; 5180]> =
-                Align(*include_bytes!("../processed/waggy_hahawl.data"));
-            bytemuck::from_bytes::<common::sounds::WaggyHahawl>(&DATA.0[..]).as_sound()
+            asset!("../processed/waggy_hahawl.data" => common::sounds::WaggyHahawl).as_sound()
         }
         SoundId::WaggyHwaah => {
-            static DATA: Align<[u8; 3548]> =
-                Align(*include_bytes!("../processed/waggy_hwaah.data"));
-            bytemuck::from_bytes::<common::sounds::WaggyHwaah>(&DATA.0[..]).as_sound()
+            asset!("../processed/waggy_hwaah.data" => common::sounds::WaggyHwaah).as_sound()
         }
-
         //Warlo
         SoundId::WarloHau => {
-            static DATA: Align<[u8; 2156]> = Align(*include_bytes!("../processed/warlo_hau.data"));
-            bytemuck::from_bytes::<common::sounds::WarloHau>(&DATA.0[..]).as_sound()
+            asset!("../processed/warlo_hau.data" => common::sounds::WarloHau).as_sound()
         }
         SoundId::WarloHuh => {
-            static DATA: Align<[u8; 3668]> = Align(*include_bytes!("../processed/warlo_huh.data"));
-            bytemuck::from_bytes::<common::sounds::WarloHuh>(&DATA.0[..]).as_sound()
+            asset!("../processed/warlo_huh.data" => common::sounds::WarloHuh).as_sound()
         }
         SoundId::WarloWahaa => {
-            static DATA: Align<[u8; 6996]> =
-                Align(*include_bytes!("../processed/warlo_wahaa.data"));
-            bytemuck::from_bytes::<common::sounds::WarloWahaa>(&DATA.0[..]).as_sound()
+            asset!("../processed/warlo_wahaa.data" => common::sounds::WarloWahaa).as_sound()
         }
         SoundId::WarloWuaa => {
-            static DATA: Align<[u8; 6668]> = Align(*include_bytes!("../processed/warlo_wuaa.data"));
-            bytemuck::from_bytes::<common::sounds::WarloWuaa>(&DATA.0[..]).as_sound()
+            asset!("../processed/warlo_wuaa.data" => common::sounds::WarloWuaa).as_sound()
         }
     }
 }

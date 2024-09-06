@@ -17,49 +17,35 @@ pub enum StageId {
 pub fn load(id: StageId) -> StageState {
     let data = match id {
         StageId::Castle => {
-            static DATA: Align<[u8; 343604]> =
-                Align(*include_bytes!("../processed/castle_exterior.data"));
-            bytemuck::from_bytes::<common::stages::Castle>(&DATA.0[..]).as_stage()
+            asset!("../processed/castle_exterior.data" => common::stages::Castle).as_stage()
         }
         StageId::CastleInterior => {
-            static DATA: Align<[u8; 175840]> =
-                Align(*include_bytes!("../processed/castle_interior.data"));
-            bytemuck::from_bytes::<common::stages::CastleInterior>(&DATA.0[..]).as_stage()
+            asset!("../processed/castle_interior.data" => common::stages::CastleInterior).as_stage()
         }
         StageId::BobombBattlefield => {
-            static DATA: Align<[u8; 305144]> = Align(*include_bytes!("../processed/bob.data"));
-            bytemuck::from_bytes::<common::stages::BobombBattlefield>(&DATA.0[..]).as_stage()
+            asset!("../processed/bob.data" => common::stages::BobombBattlefield).as_stage()
         }
         StageId::WhompsFortress => {
-            static DATA: Align<[u8; 296328]> = Align(*include_bytes!("../processed/fortress.data"));
-            bytemuck::from_bytes::<common::stages::WhompsFortress>(&DATA.0[..]).as_stage()
+            asset!("../processed/fortress.data" => common::stages::WhompsFortress).as_stage()
         }
         StageId::CoolCoolMountain => {
-            static DATA: Align<[u8; 309788]> = Align(*include_bytes!("../processed/ccm.data"));
-            bytemuck::from_bytes::<common::stages::CoolCoolMountain>(&DATA.0[..]).as_stage()
+            asset!("../processed/ccm.data" => common::stages::CoolCoolMountain).as_stage()
         }
         StageId::JollyRogerBay => {
-            static DATA: Align<[u8; 280300]> = Align(*include_bytes!("../processed/jrb.data"));
-            bytemuck::from_bytes::<common::stages::JollyRogerBay>(&DATA.0[..]).as_stage()
+            asset!("../processed/jrb.data" => common::stages::JollyRogerBay).as_stage()
         }
         StageId::BowserInTheDarkWorld => {
-            static DATA: Align<[u8; 325464]> =
-                Align(*include_bytes!("../processed/dark_world.data"));
-            bytemuck::from_bytes::<common::stages::BowserInTheDarkWorld>(&DATA.0[..]).as_stage()
+            asset!("../processed/dark_world.data" => common::stages::BowserInTheDarkWorld)
+                .as_stage()
         }
         StageId::LarryStage => {
-            static DATA: Align<[u8; 158716]> =
-                Align(*include_bytes!("../processed/LarryStage.data"));
-            bytemuck::from_bytes::<common::stages::LarryStage>(&DATA.0[..]).as_stage()
+            asset!("../processed/LarryStage.data" => common::stages::LarryStage).as_stage()
         }
         StageId::PeachsSlide => {
-            static DATA: Align<[u8; 208584]> =
-                Align(*include_bytes!("../processed/peachs_slide.data"));
-            bytemuck::from_bytes::<common::stages::PeachsSlide>(&DATA.0[..]).as_stage()
+            asset!("../processed/peachs_slide.data" => common::stages::PeachsSlide).as_stage()
         }
         StageId::TallTallMountain => {
-            static DATA: Align<[u8; 320320]> = Align(*include_bytes!("../processed/ttm.data"));
-            bytemuck::from_bytes::<common::stages::TallTallMountain>(&DATA.0[..]).as_stage()
+            asset!("../processed/ttm.data" => common::stages::TallTallMountain).as_stage()
         }
     };
 

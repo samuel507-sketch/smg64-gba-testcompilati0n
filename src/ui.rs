@@ -1,9 +1,8 @@
 use super::*;
 
 fn palette() -> &'static [Color; 256] {
-    static PALETTE: Align<[u8; 512]> = Align(*include_bytes!("../processed/ui_palette.data"));
     unsafe {
-        &*bytemuck::from_bytes::<[u16; 256]>(&PALETTE.0[..])
+        &*asset!("../processed/ui_palette.data" => [u16; 256])
             .as_ptr()
             .cast()
     }
@@ -67,10 +66,9 @@ impl Ui {
         }
 
         // Set up tiles
-        static UI_TILES: Align<[u8; 16384]> = Align(*include_bytes!("../processed/ui_tiles.data"));
         unsafe {
             (*OBJ_TILES.as_slice_mut_ptr())[OBJ_TILE_START..]
-                .copy_from_slice(bytemuck::from_bytes::<[[u32; 8]; 512]>(&UI_TILES.0[..]));
+                .copy_from_slice(asset!("../processed/ui_tiles.data" => [[u32; 8]; 512]));
         }
 
         // Set up affine parameters for scaling

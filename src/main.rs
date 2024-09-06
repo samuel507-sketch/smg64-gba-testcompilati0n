@@ -1,10 +1,6 @@
 #![feature(
     generic_const_exprs,
-    core_intrinsics,
-    const_fn_floating_point_arithmetic,
     inline_const,
-    cell_update,
-    generic_arg_infer,
     cfg_target_compact,
     let_chains,
     optimize_attribute,
@@ -49,7 +45,7 @@ use crate::{
     stage::{StageId, StageState},
     texture::TextureId,
     ui::{Text, Ui, UiElement},
-    util::{in_default, in_iwram, in_rom, index, rand, Align, GlobalState, Metrics},
+    util::{in_default, in_iwram, in_rom, index, rand, Asset, GlobalState, Metrics},
 };
 use common::{
     AxisElem, Background, Billboard, FigureModel, FigureTri, ModelPoint, ModelVert, OrderedAxes,
