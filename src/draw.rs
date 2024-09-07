@@ -232,8 +232,7 @@ impl Fb {
 
     #[link_section = ".fast_text"]
     #[inline]
-    #[instruction_set(arm::a32)]
-    unsafe fn put_tri_axis<F: Filler, const X_OFFSET: usize, const Y_OFFSET: usize>(
+    unsafe fn put_tri<F: Filler>(
         self,
         a: Vec2<F32>,
         b: Vec2<F32>,
@@ -355,7 +354,7 @@ impl Fb {
         }
 
         #[inline]
-        unsafe fn fill_pixel<F: Filler, const X_OFFSET: usize>(
+        unsafe fn fill_pixel<F: Filler>(
             ptr: *mut u16,
             selection: &mut F::Selected,
             uv: u32,
@@ -378,7 +377,7 @@ impl Fb {
         }
 
         #[inline]
-        unsafe fn fill_scanline<F: Filler, const X_OFFSET: usize>(
+        unsafe fn fill_scanline<F: Filler>(
             row_ptr: *mut u16,
             mut x_range: (F32, F32),
             selection: &mut F::Selected,
@@ -387,19 +386,19 @@ impl Fb {
             uv_dx_half: u32,
             metrics: &Metrics,
         ) {
-            let mut ptr = row_ptr.add(x_range.0.int() as usize * X_OFFSET);
-            let ptr_end = row_ptr.add(x_range.1.int() as usize * X_OFFSET);
+            let mut ptr = row_ptr.add(x_range.0.int() as usize);
+            let ptr_end = row_ptr.add(x_range.1.int() as usize);
 
             while ptr < ptr_end {
-                fill_pixel::<F, X_OFFSET>(ptr, selection, uv, uv_dx_half, metrics);
+                fill_pixel::<F>(ptr, selection, uv, uv_dx_half, metrics);
 
                 uv = incr_by(uv, uv_dx);
-                ptr = ptr.add(X_OFFSET);
+                ptr = ptr.add(1);
             }
         }
 
         #[inline]
-        unsafe fn fill_half<F: Filler, const X_OFFSET: usize, const Y_OFFSET: usize>(
+        unsafe fn fill_half<F: Filler>(
             row_ptr: &mut *mut u16,
             x: &mut (F32, F32),
             dx: (F32, F32),
@@ -412,7 +411,7 @@ impl Fb {
             metrics: &Metrics,
         ) {
             while *row_ptr < row_end {
-                fill_scanline::<F, X_OFFSET>(
+                fill_scanline::<F>(
                     *row_ptr,
                     x.clone(),
                     selection,
@@ -424,15 +423,15 @@ impl Fb {
                 x.0 += dx.0;
                 x.1 += dx.1;
                 *uv = incr_by(*uv, uv_row);
-                *row_ptr = row_ptr.add(Y_OFFSET);
+                *row_ptr = row_ptr.add(Fb::STRIDE as usize);
             }
         }
 
         let raster_start = metrics.raster_timer.start();
 
-        let mut row_ptr = self.0.add(b.y.int() as usize * Y_OFFSET) as _;
+        let mut row_ptr = self.0.add(b.y.int() as usize * Fb::STRIDE as usize) as _;
         if a.y <= c.y {
-            fill_half::<F, X_OFFSET, Y_OFFSET>(
+            fill_half::<F>(
                 &mut row_ptr,
                 &mut x,
                 dx,
@@ -441,7 +440,7 @@ impl Fb {
                 uv_row,
                 uv_dx,
                 uv_dx_half,
-                self.0.add(a.y.int() as usize * Y_OFFSET) as _,
+                self.0.add(a.y.int() as usize * Fb::STRIDE as usize) as _,
                 metrics,
             );
             dx.0 = delta(a.x, c.x, a_to_c);
@@ -449,7 +448,7 @@ impl Fb {
             let uv_row_fp = delta(uv_a, uv_c, a_to_c);
             uv = to_combined_uv(uv_a + uv_row_fp * ac_subpx);
             uv_row = to_combined_uv(uv_row_fp);
-            fill_half::<F, X_OFFSET, Y_OFFSET>(
+            fill_half::<F>(
                 &mut row_ptr,
                 &mut x,
                 dx,
@@ -458,11 +457,11 @@ impl Fb {
                 uv_row,
                 uv_dx,
                 uv_dx_half,
-                self.0.add(c.y.int() as usize * Y_OFFSET) as _,
+                self.0.add(c.y.int() as usize * Fb::STRIDE as usize) as _,
                 metrics,
             );
         } else {
-            fill_half::<F, X_OFFSET, Y_OFFSET>(
+            fill_half::<F>(
                 &mut row_ptr,
                 &mut x,
                 dx,
@@ -471,12 +470,12 @@ impl Fb {
                 uv_row,
                 uv_dx,
                 uv_dx_half,
-                self.0.add(c.y.int() as usize * Y_OFFSET) as _,
+                self.0.add(c.y.int() as usize * Fb::STRIDE as usize) as _,
                 metrics,
             );
             dx.1 = delta(c.x, a.x, c_to_a);
             x.1 = c.x + dx.1 * ca_subpx;
-            fill_half::<F, X_OFFSET, Y_OFFSET>(
+            fill_half::<F>(
                 &mut row_ptr,
                 &mut x,
                 dx,
@@ -485,54 +484,12 @@ impl Fb {
                 uv_row,
                 uv_dx,
                 uv_dx_half,
-                self.0.add(a.y.int() as usize * Y_OFFSET) as _,
+                self.0.add(a.y.int() as usize * Fb::STRIDE as usize) as _,
                 metrics,
             );
         }
 
         metrics.raster_timer.stop(raster_start);
-    }
-
-    #[link_section = ".fast_text"]
-    #[inline]
-    #[instruction_set(arm::a32)]
-    pub unsafe fn put_tri<F: Filler>(
-        self,
-        a: Vec2<F32>,
-        b: Vec2<F32>,
-        c: Vec2<F32>,
-        uv_a: Vec2<F32>,
-        uv_b: Vec2<F32>,
-        uv_c: Vec2<F32>,
-        fill: F,
-        metrics: &Metrics,
-    ) {
-        // let min = Vec2::<i32>::min(Vec2::min(a, b), c);
-        // let max = Vec2::<i32>::max(Vec2::max(a, b), c);
-
-        // Don't do extra work if the polygon is OOB
-        // if min.x >= Fb::W as i32 || max.x <= 0 {
-        //     return;
-        // }
-
-        if true
-        /*max.x - min.x > max.y - min.y*/
-        {
-            self.put_tri_axis::<_, 1, { Fb::STRIDE as usize }>(
-                a, b, c, uv_a, uv_b, uv_c, fill, metrics,
-            );
-        } else {
-            self.put_tri_axis::<_, { Fb::STRIDE as usize }, 1>(
-                a.yx(),
-                c.yx(),
-                b.yx(),
-                uv_a,
-                uv_c,
-                uv_b,
-                fill,
-                metrics,
-            );
-        }
     }
 
     #[inline]
@@ -609,7 +566,7 @@ impl Fb {
                         self.put_tri(a, b, c, uv_a, uv_b, uv_c, tex, metrics)
                     }
                     Fill::TextureAlphaDouble(tex) => {
-                        self.put_tri(a, b, c, uv_a, uv_b, uv_c, tex, metrics)
+                        in_rom(|| self.put_tri(a, b, c, uv_a, uv_b, uv_c, tex, metrics))
                     }
                     Fill::Map(map) => {
                         in_rom(|| self.put_tri(a, b, c, uv_a, uv_b, uv_c, map, metrics))
@@ -620,7 +577,6 @@ impl Fb {
         metrics.draw_timer.stop(draw_start);
     }
 
-    // #[link_section = ".fast_text"]
     #[inline]
     #[instruction_set(arm::a32)]
     pub fn render_tri(

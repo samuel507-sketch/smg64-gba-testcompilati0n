@@ -7,7 +7,8 @@
     maybe_uninit_uninit_array,
     impl_trait_in_assoc_type,
     const_maybe_uninit_uninit_array,
-    option_take_if
+    option_take_if,
+    cell_update
 )]
 #![allow(incomplete_features, internal_features)]
 #![no_std]
@@ -142,10 +143,6 @@ extern "C" fn main() -> ! {
     mem::init();
 
     memory_speedup();
-
-    logln!("Starting...");
-    let x = 0;
-    logln!("Stack at {:p}", black_box(&x as *const _));
 
     let mut metrics = Metrics::default();
 

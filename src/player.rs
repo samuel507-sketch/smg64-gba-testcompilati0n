@@ -87,7 +87,6 @@ impl Player {
 
 const PLAYER_MID: F32 = F32::from_f32(0.2);
 
-#[instruction_set(arm::t32)]
 #[inline]
 fn resolve_tri_collision(
     tri: ([Vec3<F32>; 3], Vec3<F32>, Surface),
@@ -200,6 +199,7 @@ fn resolve_tri_collision(
 }
 
 #[instruction_set(arm::t32)]
+// #[link_section = ".fast_text"]
 #[inline(never)]
 pub fn tick(scene: &mut Scene, dt: F32) {
     let join = scene.entities.join((
@@ -749,14 +749,16 @@ pub fn animate(scene: &mut Scene, dt: F32) {
             )
         };
 
-        for i in 0..points_to_animate {
-            let new_point = model.points[point_range.0 as usize + i];
-            points[i] = ModelPoint::from_fixed(
-                (new_point.pos_fixed().map(from_fp)
-                    + (points[i].pos_fixed() - new_point.pos_fixed()).map(from_fp) * blend)
-                    .map(to_fp),
-            );
-        }
+        in_iwram(|| {
+            for i in 0..points_to_animate {
+                let new_point = model.points[point_range.0 as usize + i];
+                points[i] = ModelPoint::from_fixed(
+                    (new_point.pos_fixed().map(from_fp)
+                        + (points[i].pos_fixed() - new_point.pos_fixed()).map(from_fp) * blend)
+                        .map(to_fp),
+                );
+            }
+        });
     }
 }
 

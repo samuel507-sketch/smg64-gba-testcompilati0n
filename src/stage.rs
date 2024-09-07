@@ -137,18 +137,14 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
 
         let tri = unsafe { &scene.stage.tris.get_unchecked(e.tri_idx as usize) };
 
+        let get_point = |point: u16| {
+            index(&scene.stage.points, point as usize)
+                .pos_fixed()
+                .map(from_fp)
+        };
+
         // Cull the triangle if we're behind it
-        let (a, b, c) = (
-            index(&scene.stage.points, tri.a.point as usize)
-                .pos_fixed()
-                .map(from_fp),
-            index(&scene.stage.points, tri.b.point as usize)
-                .pos_fixed()
-                .map(from_fp),
-            index(&scene.stage.points, tri.c.point as usize)
-                .pos_fixed()
-                .map(from_fp),
-        );
+        let a = get_point(tri.a.point);
         if (a - cam_output.camera.pos).dot(tri.norm_fixed().map(from_fp)) > F32::zero() {
             metrics.backface_culls.count(1);
             continue;
@@ -156,6 +152,8 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
 
         // Cull the triangle if we're out of range
         if let Some(vd) = config.view_distance {
+            let b = get_point(tri.b.point);
+            let c = get_point(tri.c.point);
             let in_range = |vd: i32, p: Vec3<F32>| {
                 p.xy().distance_squared(cam_output.camera.pos.xy()) < F32::from_int(vd.pow(2))
             };
@@ -171,6 +169,9 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
             points.entries.get_unchecked_mut(tri.c.point as usize).1 = IS_ACTIVE;
 
             let is_underwater = scene.water_level.map_or(false, |wl| {
+                let b = get_point(tri.b.point);
+                let c = get_point(tri.c.point);
+
                 let max_z = a.z.max(b.z).max(c.z);
                 if scene.camera_underwater {
                     max_z >= wl
@@ -183,7 +184,6 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
 
             if tri.surface.is(SurfaceKind::AnimateUV) {
                 let uv_offset = (tri.uv_anim_fixed().map(from_fp) * scene.time) % F32::one();
-                // logln!("Time = {:?}, uv_anim = {:?}, offset = {:?}", scene.time,  tri.uv_anim_fixed(), uv_offset);
                 vert_a.offset_uv(uv_offset.map(to_fp));
                 vert_b.offset_uv(uv_offset.map(to_fp));
                 vert_c.offset_uv(uv_offset.map(to_fp));
@@ -238,7 +238,6 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
         }
     }
     let mut max_point = scene.stage.points.len();
-    metrics.transform_timer.stop(transform_start);
 
     // Sort in figures that use stage rendering
     for (pos, figure, figure_id) in scene.entities.join((
@@ -289,6 +288,7 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
 
         max_point += model.points.len();
     }
+    metrics.transform_timer.stop(transform_start);
 
     // Sort triangles into bins based on depth
 
