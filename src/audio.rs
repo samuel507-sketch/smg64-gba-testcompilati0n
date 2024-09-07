@@ -226,8 +226,6 @@ pub fn init() {
     );
 }
 
-#[link_section = ".fast_text"]
-#[inline(never)]
 pub fn vblank_tick() {
     let audio = unsafe { Audio::global() };
 

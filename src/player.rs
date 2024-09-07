@@ -196,9 +196,7 @@ fn resolve_tri_collision(
     }
 }
 
-#[instruction_set(arm::t32)]
-// #[link_section = ".fast_text"]
-#[inline(never)]
+#[inline]
 pub fn tick(scene: &mut Scene, dt: F32) {
     let join = scene.entities.join((
         &mut *scene.player_store,
@@ -511,7 +509,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
     }
 }
 
-#[instruction_set(arm::t32)]
+#[inline]
 pub fn animate(scene: &mut Scene, dt: F32) {
     let join = scene.entities.join((
         &mut *scene.player_store,
@@ -751,8 +749,7 @@ pub fn animate(scene: &mut Scene, dt: F32) {
     }
 }
 
-#[inline(never)]
-#[instruction_set(arm::t32)]
+#[inline]
 pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: KeyInput) {
     let join = scene.entities.join((
         &mut *scene.player_store,

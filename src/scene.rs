@@ -44,8 +44,6 @@ unsafe impl Sync for Scene {}
 
 impl Scene {
     /// SAFETY: Must only be called once.
-    #[inline(never)]
-    #[instruction_set(arm::t32)]
     pub unsafe fn global(stage_id: StageId) -> &'static mut Self {
         #[link_section = ".ewram"]
         static SCENE: GlobalState<Option<Scene>> = GlobalState::new(None);
@@ -96,8 +94,6 @@ impl Scene {
         self.entities.join(&*self.player_store).get(self.player_id)
     }
 
-    #[inline(never)]
-    #[instruction_set(arm::t32)]
     pub fn change(&mut self, stage_id: StageId) {
         self.stage_id = stage_id;
 
@@ -530,10 +526,12 @@ impl Scene {
         unsafe { Audio::global().set_bg(bg_music) }
     }
 
+    #[inline]
     pub fn handle_input(&mut self, dt: F32, keys: KeyInput, keys_change: KeyInput) {
         player::handle_input(self, dt, keys, keys_change);
     }
 
+    #[inline]
     pub fn tick(&mut self, dt: F32) {
         self.time += dt;
 
@@ -759,6 +757,7 @@ impl Scene {
         );
     }
 
+    #[inline]
     fn tick_camera(&mut self, dt: F32) {
         let dt_pow = 1.0.powf(dt.to_f32());
 
@@ -815,7 +814,7 @@ impl Scene {
         }
     }
 
-    #[inline(always)]
+    #[inline]
     pub fn render(&mut self, fb: Fb, config: &Config, metrics: &Metrics) {
         stage::render(self, fb, config, metrics);
 
@@ -992,14 +991,17 @@ impl ParticleMgr {
         });
     }
 
+    #[inline]
     pub fn tick(&mut self, dt: F32) {
-        // Remove expired particles
-        self.particles.retain(|p| {
-            p.lifetime -= dt;
-            let sz = p.initial_size.min(p.lifetime).to_raw() as i16;
-            p.billboard.bounds_min = Vec2::new(-sz, -sz);
-            p.billboard.bounds_max = Vec2::new(sz, sz);
-            p.lifetime > F32::zero()
+        in_iwram(|| {
+            self.particles.retain(|p| {
+                p.lifetime -= dt;
+                let sz = p.initial_size.min(p.lifetime).to_raw() as i16;
+                p.billboard.bounds_min = Vec2::new(-sz, -sz);
+                p.billboard.bounds_max = Vec2::new(sz, sz);
+                // Remove expired particles
+                p.lifetime > F32::zero()
+            });
         });
     }
 }

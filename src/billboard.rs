@@ -60,50 +60,50 @@ pub fn draw(
     )
     .map(|e: F32| e.floor());
     let sz = max - min;
+    let texels = texture.texels.as_ptr();
 
     // TODO: Too much magic here
-    in_iwram(|| unsafe {
-        let texels = texture.texels.as_ptr();
+    #[inline]
+    unsafe fn draw_billboard(
+        delta: Vec2<F32>,
+        min: Vec2<F32>,
+        sz: Vec2<F32>,
+        v00: Vec2<F32>,
+        tsz: F32,
+        fb: Fb,
+        texels: *const u8,
+        shader: impl Fn(u8, u8) -> u8,
+    ) {
+        let tx = delta.x * (min - v00).x;
+        let mut ty = tsz - delta.y * (min - v00).y;
 
-        #[inline]
-        unsafe fn draw_billboard(
-            delta: Vec2<F32>,
-            min: Vec2<F32>,
-            sz: Vec2<F32>,
-            v00: Vec2<F32>,
-            tsz: F32,
-            fb: Fb,
-            texels: *const u8,
-            shader: impl Fn(u8, u8) -> u8,
-        ) {
-            let tx = delta.x * (min - v00).x;
-            let mut ty = tsz - delta.y * (min - v00).y;
+        let mut px_ptr = fb.ptr_at(min.x.int() as usize, min.y.int() as usize);
+        let area_end = px_ptr.add(Fb::W * sz.y.int() as usize);
 
-            let mut px_ptr = fb.ptr_at(min.x.int() as usize, min.y.int() as usize);
-            let area_end = px_ptr.add(Fb::W * sz.y.int() as usize);
-            while px_ptr < area_end {
-                {
-                    let mut tx = tx;
-                    let mut px_ptr = px_ptr;
-                    let tx_ptr = texels.add((ty.int() * tsz.int()) as usize);
-                    let row_end = px_ptr.add(sz.x.int() as usize);
-                    while px_ptr < row_end {
-                        let texel = util::load_offset(tx_ptr, tx.int() as u32) as u8;
-                        if texel != 0 {
-                            let old_px = px_ptr.cast::<u8>().read();
-                            px_ptr.cast::<u8>().write(shader(texel, old_px));
-                        }
-
-                        px_ptr = px_ptr.add(1);
-                        tx += delta.x;
+        while px_ptr < area_end {
+            {
+                let mut tx = tx;
+                let mut px_ptr = px_ptr;
+                let tx_ptr = texels.add((ty.int() * tsz.int()) as usize);
+                let row_end = px_ptr.add(sz.x.int() as usize);
+                while px_ptr < row_end {
+                    let texel = util::load_offset(tx_ptr, tx.int() as u32) as u8;
+                    if texel != 0 {
+                        let old_px = px_ptr.cast::<u8>().read();
+                        px_ptr.cast::<u8>().write(shader(texel, old_px));
                     }
-                }
-                ty -= delta.y;
-                px_ptr = px_ptr.add(Fb::W);
-            }
-        }
 
-        let raster_start = metrics.raster_timer.start();
+                    px_ptr = px_ptr.add(1);
+                    tx += delta.x;
+                }
+            }
+            ty -= delta.y;
+            px_ptr = px_ptr.add(Fb::W);
+        }
+    }
+
+    let raster_start = metrics.raster_timer.start();
+    unsafe {
         if let Some(remap_lut) = remap_lut {
             draw_billboard(delta, min, sz, v00, tsz, fb, texels, |_, old_px| {
                 remap_lut[old_px as usize]
@@ -111,6 +111,6 @@ pub fn draw(
         } else {
             draw_billboard(delta, min, sz, v00, tsz, fb, texels, |texel, _| texel);
         }
-        metrics.raster_timer.stop(raster_start);
-    })
+    }
+    metrics.raster_timer.stop(raster_start);
 }

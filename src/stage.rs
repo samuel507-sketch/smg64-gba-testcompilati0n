@@ -269,7 +269,7 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
     let z_to_index = |z: F32| (z.shl(2).int() as usize).clamp(0, BIN_COUNT);
 
     let sort_start = metrics.sort_timer.start();
-    in_iwram(|| points.sorted_bins.fill((BIN_END, None, BIN_END)));
+    points.sorted_bins.fill((BIN_END, None, BIN_END));
 
     // Sort stage triangles into depth bins
     // Also, subdivide triangles if required
@@ -531,22 +531,20 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
         // Draw billboards from bin
         let mut next = *billboard_bin;
         while next != BIN_END {
-            in_rom(|| {
-                let entry = index(&billboards, next as usize);
-                next = entry.next;
+            let entry = index(&billboards, next as usize);
+            next = entry.next;
 
-                billboard::draw(
-                    &entry.billboard,
-                    &cam_output.to_screen,
-                    &cam_output,
-                    entry.texture,
-                    entry.remap_lut,
-                    entry.is_angled,
-                    fb,
-                    config,
-                    metrics,
-                );
-            });
+            billboard::draw(
+                &entry.billboard,
+                &cam_output.to_screen,
+                &cam_output,
+                entry.texture,
+                entry.remap_lut,
+                entry.is_angled,
+                fb,
+                config,
+                metrics,
+            );
         }
 
         // Draw stage triangles from bin
