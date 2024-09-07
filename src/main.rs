@@ -77,6 +77,7 @@ use micromath::F32Ext;
 use vek::*;
 
 #[panic_handler]
+#[instruction_set(arm::t32)]
 fn panic_handler(info: &core::panic::PanicInfo) -> ! {
     if let Ok(mut logger) = MgbaBufferedLogger::try_new(MgbaMessageLevel::Fatal) {
         writeln!(logger, "{info:?}").ok();
@@ -87,9 +88,11 @@ fn panic_handler(info: &core::panic::PanicInfo) -> ! {
 #[macro_export]
 macro_rules! logln {
     ($($x:tt)*) => {
-        if let Ok(mut logger) = MgbaBufferedLogger::try_new(MgbaMessageLevel::Info) {
-            writeln!(logger, $($x)*).unwrap()
-        }
+        in_rom(|| {
+            if let Ok(mut logger) = MgbaBufferedLogger::try_new(MgbaMessageLevel::Info) {
+                writeln!(logger, $($x)*).unwrap()
+            }
+        });
     };
 }
 
@@ -327,6 +330,8 @@ extern "C" fn main() -> ! {
     }
 }
 
+#[link_section = ".fast_text"]
+#[instruction_set(arm::a32)]
 unsafe extern "C" fn irq_handler(irq: IrqBits) {
     if irq.vblank() {
         audio::vblank_tick();
