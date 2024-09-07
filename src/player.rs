@@ -94,7 +94,6 @@ fn resolve_tri_collision(
     p1: Vec3<F32>,
     terminal_vel: Option<F32>,
     was_on_ground: bool,
-    time: F32,
     pos: &mut Pos,
     player: &mut Player,
     particles: &mut crate::scene::ParticleMgr,
@@ -150,8 +149,7 @@ fn resolve_tri_collision(
                 }
 
                 if !was_on_ground && player.vel.z < F32::zero() {
-                    let _ =
-                        particles.create_dust(**pos, time, F32::from_f32(0.5), F32::from_f32(0.2));
+                    let _ = particles.create_dust(**pos, F32::from_f32(0.5), F32::from_f32(0.2));
                 }
                 if player.vel.z <= F32::zero() {
                     if player.is_sliding() {
@@ -260,7 +258,6 @@ pub fn tick(scene: &mut Scene, dt: F32) {
         player.on_slope = None;
         player.on_wall = None;
         in_default(|| {
-            let new_pos = **pos;
             for tri in scene.stage.tris_at(pos.xy().map(to_fp)) {
                 let tri_data = (
                     [
@@ -286,16 +283,15 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                     p1,
                     terminal_vel,
                     was_on_ground,
-                    scene.time,
                     pos,
                     player,
                     &mut scene.particles,
                 );
             }
 
-            for (platform, figure) in scene
+            for (_, figure) in scene
                 .entities
-                .join((&scene.platform_store, &scene.figure_store))
+                .join((scene.platform_store.has(), &scene.figure_store))
             {
                 // TODO: Distance check
                 // TODO: Transform player to figure space to avoid unnecessary transformation work
@@ -326,7 +322,6 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                         p1,
                         terminal_vel,
                         was_on_ground,
-                        scene.time,
                         pos,
                         player,
                         &mut scene.particles,
@@ -583,12 +578,9 @@ pub fn animate(scene: &mut Scene, dt: F32) {
         if player.is_sliding() && player.on_slope.or(player.on_ground).is_some() {
             let dust_pos = player.old_pos + (**pos - player.old_pos) * rand()
                 - player.ori_dir.with_z(F32::zero()) * F32::from_f32(0.25);
-            let _ = scene.particles.create_dust(
-                dust_pos,
-                scene.time,
-                F32::from_f32(0.2),
-                F32::from_f32(0.15),
-            );
+            let _ = scene
+                .particles
+                .create_dust(dust_pos, F32::from_f32(0.2), F32::from_f32(0.15));
         }
 
         let model = figure::load(figure.model_id);
@@ -611,7 +603,6 @@ pub fn animate(scene: &mut Scene, dt: F32) {
                     let dust_offset = (-player.ori_dir * F32::from_f32(0.15)).with_z(F32::zero());
                     let _ = scene.particles.create_dust(
                         **pos + dust_offset,
-                        scene.time,
                         F32::from_f32(0.5),
                         F32::from_f32(0.15),
                     );
@@ -635,8 +626,8 @@ pub fn animate(scene: &mut Scene, dt: F32) {
             Some(Action::Goto(tick, GotoKind::Door)) if tick < F32::from_f32(1.5) => {
                 (model.anims[1], 2)
             }
-            Some(Action::Goto(tick, GotoKind::Door)) => (model.anims[1], 1),
-            Some(Action::Goto(tick, GotoKind::Death)) => (model.anims[14], 0),
+            Some(Action::Goto(_, GotoKind::Door)) => (model.anims[1], 1),
+            Some(Action::Goto(_, GotoKind::Death)) => (model.anims[14], 0),
             Some(Action::Goto(tick, GotoKind::Star)) => {
                 (model.anims[15], (tick * F32::from_f32(3.5)).int().min(3))
             }
@@ -645,7 +636,6 @@ pub fn animate(scene: &mut Scene, dt: F32) {
                     if is_moving {
                         let _ = scene.particles.create_dust(
                             **pos - player.ori_dir.with_z(F32::zero()) * F32::from_f32(0.15),
-                            scene.time,
                             F32::from_f32(0.2),
                             F32::from_f32(0.15),
                         );
@@ -702,7 +692,6 @@ pub fn animate(scene: &mut Scene, dt: F32) {
                                 };
                                 let _ = scene.particles.create_dust(
                                     **pos + dust_offset,
-                                    scene.time,
                                     F32::from_f32(0.5),
                                     F32::from_f32(0.1),
                                 );
@@ -923,7 +912,6 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
 
         player.crouching = player.on_ground.is_some() && keys.r();
 
-        let old_move_dir = player.move_dir;
         player.move_dir = None;
 
         let any_direction = keys.up() || keys.down() || keys.left() || keys.right();
@@ -971,7 +959,6 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
                         F32::from_f32(14.0)
                     }
                 }
-                None => F32::from_f32(10.0),
             };
 
             player.vel += (move_dir * force * dt).with_z(F32::zero());

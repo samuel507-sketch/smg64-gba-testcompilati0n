@@ -1,6 +1,7 @@
 use super::*;
 
 #[derive(Copy, Clone)]
+#[allow(dead_code)]
 pub enum TextureId {
     Tree,
     Dust,
@@ -8,12 +9,9 @@ pub enum TextureId {
 }
 
 pub fn load(id: TextureId) -> &'static Texture {
-    #[repr(align(4))]
-    struct Align<T>(T);
-
     match id {
-        TextureId::Tree => asset!("../processed/tree_tex.data" => common::Texture),
-        TextureId::Dust => asset!("../processed/dust_tex.data" => common::Texture),
-        TextureId::Shadow => asset!("../processed/shadow_tex.data" => common::Texture),
+        TextureId::Tree => asset!("tree_tex.data" => common::Texture),
+        TextureId::Dust => asset!("dust_tex.data" => common::Texture),
+        TextureId::Shadow => asset!("shadow_tex.data" => common::Texture),
     }
 }

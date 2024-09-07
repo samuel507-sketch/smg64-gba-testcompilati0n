@@ -1,17 +1,11 @@
 use super::*;
 
 fn palette() -> &'static [Color; 256] {
-    unsafe {
-        &*asset!("../processed/ui_palette.data" => [u16; 256])
-            .as_ptr()
-            .cast()
-    }
+    unsafe { &*asset!("ui_palette.data" => [u16; 256]).as_ptr().cast() }
 }
 
 const MAX_ELEMENTS: usize = 128;
 const OBJ_TILE_START: usize = 512;
-const BG_W: usize = 16;
-const BG_H: usize = 10;
 
 #[derive(Default, Copy, Clone)]
 pub enum ElementSize {
@@ -68,7 +62,7 @@ impl Ui {
         // Set up tiles
         unsafe {
             (*OBJ_TILES.as_slice_mut_ptr())[OBJ_TILE_START..]
-                .copy_from_slice(asset!("../processed/ui_tiles.data" => [[u32; 8]; 512]));
+                .copy_from_slice(asset!("ui_tiles.data" => [[u32; 8]; 512]));
         }
 
         // Set up affine parameters for scaling
@@ -107,8 +101,6 @@ impl Ui {
     }
 
     pub fn update(&mut self) {
-        use core::fmt::Write;
-
         let mut obj_idx = 0;
 
         for i in 0..self.element_count {

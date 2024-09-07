@@ -1,5 +1,3 @@
-use super::*;
-
 use core::{
     marker::PhantomData,
     mem::{size_of, MaybeUninit},
@@ -188,28 +186,8 @@ impl<E: Storable> Entities<E>
 where
     [(); E::MAX]:,
 {
-    pub fn join<'a, J: Joinable<E> + 'a>(&'a self, mut join: J) -> Join<'a, E, J> {
+    pub fn join<'a, J: Joinable<E> + 'a>(&'a self, join: J) -> Join<'a, E, J> {
         Join(self, join)
-    }
-
-    pub fn comp<'a, C>(&self, store: &'a Store<C>, id: impl Into<Option<Id<E>>>) -> Option<&'a C>
-    where
-        [(); C::MAX]:,
-        C: Component<E>,
-    {
-        self.join(store).get(id)
-    }
-
-    pub fn comp_mut<'a, C>(
-        &self,
-        store: &'a mut Store<C>,
-        id: impl Into<Option<Id<E>>>,
-    ) -> Option<&'a mut C>
-    where
-        [(); C::MAX]:,
-        C: Component<E>,
-    {
-        self.join(store).get(id)
     }
 
     #[track_caller]
@@ -282,7 +260,7 @@ where
     [(); E::MAX]:,
 {
     #[inline]
-    pub fn with<C>(mut self, store: &mut Store<C>, comp: C) -> Self
+    pub fn with<C>(self, store: &mut Store<C>, comp: C) -> Self
     where
         [(); C::MAX]:,
         C: Component<E>,
@@ -314,7 +292,7 @@ where
 {
     type Item<'e> = Id<E> where E: 'e;
     #[inline]
-    unsafe fn fetch<'e>(&mut self, entity_id: Id<E>, entity: &'e E) -> Option<Self::Item<'e>> {
+    unsafe fn fetch<'e>(&mut self, entity_id: Id<E>, _entity: &'e E) -> Option<Self::Item<'e>> {
         Some(entity_id)
     }
 }
@@ -325,7 +303,7 @@ where
 {
     type Item<'e> = &'a mut C where E: 'e;
     #[inline]
-    unsafe fn fetch<'e>(&mut self, entity_id: Id<E>, entity: &'e E) -> Option<Self::Item<'e>> {
+    unsafe fn fetch<'e>(&mut self, _entity_id: Id<E>, entity: &'e E) -> Option<Self::Item<'e>> {
         let r = self.get_mut(C::get_id(entity)?);
         // SAFETY: Lifetime extension is permitted because we never revisit this component
         Some(&mut *(r as *mut _))
@@ -338,7 +316,7 @@ where
 {
     type Item<'e> = &'a C where E: 'e;
     #[inline]
-    unsafe fn fetch<'e>(&mut self, entity_id: Id<E>, entity: &'e E) -> Option<Self::Item<'e>> {
+    unsafe fn fetch<'e>(&mut self, _entity_id: Id<E>, entity: &'e E) -> Option<Self::Item<'e>> {
         Some(self.get(C::get_id(entity)?))
     }
 }
@@ -354,7 +332,7 @@ impl<C> Ids<C> {
 impl<C: Component<E>, E: Storable> Joinable<E> for Ids<C> {
     type Item<'e> = Id<C> where E: 'e;
     #[inline]
-    unsafe fn fetch<'e>(&mut self, entity_id: Id<E>, entity: &'e E) -> Option<Self::Item<'e>> {
+    unsafe fn fetch<'e>(&mut self, _entity_id: Id<E>, entity: &'e E) -> Option<Self::Item<'e>> {
         C::get_id(entity)
     }
 }
@@ -364,11 +342,11 @@ pub struct Has<C>(PhantomData<C>);
 impl<C: Component<E>, E: Storable> Joinable<E> for Has<C> {
     type Item<'e> = HasEntry<'e, C, E> where E: 'e;
     #[inline]
-    unsafe fn fetch<'e>(&mut self, entity_id: Id<E>, entity: &'e E) -> Option<Self::Item<'e>> {
-        Some(HasEntry(C::get_id(entity)?, entity))
+    unsafe fn fetch<'e>(&mut self, _entity_id: Id<E>, entity: &'e E) -> Option<Self::Item<'e>> {
+        Some(HasEntry(C::get_id(entity)?, PhantomData))
     }
 }
-pub struct HasEntry<'e, C: Storable, E>(Id<C>, &'e E);
+pub struct HasEntry<'e, C: Storable, E>(Id<C>, PhantomData<&'e E>);
 
 impl<'e, C: Storable, E> HasEntry<'e, C, E> {
     pub fn get<'c>(&self, store: &'c Store<C>) -> &'c C

@@ -142,43 +142,13 @@ pub struct Fb(*mut u16);
 
 impl Fb {
     pub const W: usize = 120;
-    // pub const H: usize = 80;
-    // pub const W: usize = 160;
-    // pub const H: usize = 128;
     pub const STRIDE: usize = 120;
     pub const ROWS: usize = 160;
-    pub const DOUBLE_TEXTURE_MAPPING: bool = false;
 
     pub const HALF_W: i32 = Self::W as i32 / 2;
-    // pub const HALF_H: i32 = Self::H as i32 / 2;
 
     pub fn new(ptr: *mut u16) -> Self {
         Self(ptr)
-    }
-
-    pub fn clear(&self, px: u8, config: &Config) {
-        unsafe {
-            // (0..W * H).for_each(|i| self.0.add(i).write_volatile(px));
-
-            static mut DMA_SRC: GbaCell<u32> = GbaCell::new(0);
-            DMA_SRC.write(u32::from_le_bytes([px; 4]));
-            // DMA_SRC.write(Color(0));
-
-            DMA3_SRC.write(core::ptr::addr_of!(DMA_SRC) as *const _);
-            DMA3_COUNT.write(Self::W as u16 / 2);
-
-            for j in 0..config.screen_height {
-                DMA3_DEST.write(self.ptr_at(0, j) as *mut _);
-                DMA3_CONTROL.write(
-                    DmaControl::new()
-                        .with_dest_addr_control(DestAddrControl::Increment)
-                        .with_src_addr_control(SrcAddrControl::Fixed)
-                        .with_transfer_32bit(true)
-                        .with_start_time(DmaStartTime::Immediate)
-                        .with_enabled(true),
-                );
-            }
-        }
     }
 
     pub fn apply_background(self, background: &Background, offset: Vec2<F32>, config: &Config) {
@@ -311,7 +281,7 @@ impl Fb {
         // Calculate texture deltas
 
         let uv_row = delta(uv_b, uv_a, b_to_a);
-        let (uv_dx, uv_dy) = {
+        let (uv_dx, _uv_dy) = {
             // Prevent overflows
             const PREC: i64 = 2;
             let (dx_c, dy_c) = ((a.y - b.y).shr(PREC), (b.x - a.x).shr(PREC));
@@ -379,7 +349,7 @@ impl Fb {
         #[inline]
         unsafe fn fill_scanline<F: Filler>(
             row_ptr: *mut u16,
-            mut x_range: (F32, F32),
+            x_range: (F32, F32),
             selection: &mut F::Selected,
             mut uv: u32,
             uv_dx: u32,
@@ -496,22 +466,16 @@ impl Fb {
     pub fn project_point(p: Vec3<F32>, config: &Config) -> Vec2<F32> {
         let half_h = config.screen_height as i32 >> 1;
 
-        // SAFETY: We already clipped anything in front of the near plane
-        // The shifts give us extra precision
-        let stretch = unsafe {
-            let z = p.z.shl(4).int().min(4095);
-            Vec2::new(
-                recip::<{ Self::HALF_W << 4 }, 4096>(z),
-                (recip::<{ 16 << 4 }, 4096>(z) * half_h) >> 4,
-            )
-        };
+        // Shifts give us extra precision
+        let recip = (p.z >> 6).recip();
+        let stretch = Vec2::new(Self::HALF_W, half_h).map(|e| (recip * e) >> 6);
 
         let offset = Vec2::new(
             const { F32::from_f32(Fb::HALF_W as f32 + 0.5) },
             F32::from_int(half_h),
         );
 
-        (p.xy() * stretch).map2(offset, |e, offset| e + offset)
+        p.xy() * stretch + offset
     }
 
     #[link_section = ".fast_text"]

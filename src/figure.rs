@@ -1,6 +1,7 @@
 use super::*;
 
 #[derive(Copy, Clone)]
+#[allow(dead_code)]
 pub enum FigureModelId {
     Mario,
     Goomba,
@@ -17,46 +18,20 @@ pub enum FigureModelId {
 }
 
 pub fn load(id: FigureModelId) -> FigureModel<'static> {
-    #[repr(align(4))]
-    struct Align<T>(T);
-
+    use common::figures as f;
     match id {
-        FigureModelId::Mario => {
-            asset!("../processed/mario.data" => common::figures::Mario).as_figure_model()
-        }
-        FigureModelId::Goomba => {
-            asset!("../processed/goomba.data" => common::figures::Goomba).as_figure_model()
-        }
-        FigureModelId::Toad => {
-            asset!("../processed/toad.data" => common::figures::Toad).as_figure_model()
-        }
-        FigureModelId::Koopa => {
-            asset!("../processed/koopa.data" => common::figures::Koopa).as_figure_model()
-        }
-        FigureModelId::Larry => {
-            asset!("../processed/larry.data" => common::figures::Larry).as_figure_model()
-        }
-        FigureModelId::Door => {
-            asset!("../processed/door.data" => common::figures::Door).as_figure_model()
-        }
-        FigureModelId::Star => {
-            asset!("../processed/star.data" => common::figures::Star).as_figure_model()
-        }
-        FigureModelId::Yoshi => {
-            asset!("../processed/yoshi.data" => common::figures::Yoshi).as_figure_model()
-        }
-        FigureModelId::Wario => {
-            asset!("../processed/wario.data" => common::figures::Wario).as_figure_model()
-        }
-        FigureModelId::Luigi => {
-            asset!("../processed/luigi.data" => common::figures::Luigi).as_figure_model()
-        }
-        FigureModelId::Coin => {
-            asset!("../processed/coin.data" => common::figures::Coin).as_figure_model()
-        }
-        FigureModelId::BobBridge => {
-            asset!("../processed/bob_bridge.data" => common::figures::BobBridge).as_figure_model()
-        }
+        FigureModelId::Mario => asset!("mario.data" => f::Mario).as_figure_model(),
+        FigureModelId::Goomba => asset!("goomba.data" => f::Goomba).as_figure_model(),
+        FigureModelId::Toad => asset!("toad.data" => f::Toad).as_figure_model(),
+        FigureModelId::Koopa => asset!("koopa.data" => f::Koopa).as_figure_model(),
+        FigureModelId::Larry => asset!("larry.data" => f::Larry).as_figure_model(),
+        FigureModelId::Door => asset!("door.data" => f::Door).as_figure_model(),
+        FigureModelId::Star => asset!("star.data" => f::Star).as_figure_model(),
+        FigureModelId::Yoshi => asset!("yoshi.data" => f::Yoshi).as_figure_model(),
+        FigureModelId::Wario => asset!("wario.data" => f::Wario).as_figure_model(),
+        FigureModelId::Luigi => asset!("luigi.data" => f::Luigi).as_figure_model(),
+        FigureModelId::Coin => asset!("coin.data" => f::Coin).as_figure_model(),
+        FigureModelId::BobBridge => asset!("bob_bridge.data" => f::BobBridge).as_figure_model(),
     }
 }
 
@@ -139,12 +114,10 @@ pub fn render(
                 tri.b.uv_fixed().map(from_fp),
             );
 
-            let (m0, m1) = unsafe {
-                (
-                    index(model.textures, tri.tex_m0 as usize),
-                    index(model.textures, tri.tex_m1 as usize),
-                )
-            };
+            let (m0, m1) = (
+                index(model.textures, tri.tex_m0 as usize),
+                index(model.textures, tri.tex_m1 as usize),
+            );
             let color = tri.color;
             let fill = if config.figure_textures {
                 if tri.color & 0x8000 != 0 {

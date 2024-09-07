@@ -49,7 +49,7 @@ impl Scene {
     pub unsafe fn global(stage_id: StageId) -> &'static mut Self {
         #[link_section = ".ewram"]
         static SCENE: GlobalState<Option<Scene>> = GlobalState::new(None);
-        let mut this = SCENE.get_mut_unchecked().insert(Self {
+        let this = SCENE.get_mut_unchecked().insert(Self {
             stage: stage::load(stage_id),
             stage_id,
             time: F32::zero(),
@@ -93,7 +93,7 @@ impl Scene {
     }
 
     pub fn player(&self) -> Option<&Player> {
-        self.entities.comp(&self.player_store, self.player_id)
+        self.entities.join(&*self.player_store).get(self.player_id)
     }
 
     #[inline(never)]
@@ -127,7 +127,7 @@ impl Scene {
         );
 
         // Spawn player
-        let mut player = Player::new();
+        let player = Player::new();
         self.player_id = Some(
             self.entities
                 .create()
@@ -147,18 +147,6 @@ impl Scene {
                 )
                 .finish(),
         );
-        // self.entities
-        //     .create()
-        //     .with(&mut *self.player_store, player.clone())
-        //     .with(&mut *self.pos_store, Pos(self.stage.start_pos + Vec3::new(F32::from_f32(0.5), F32::zero(), F32::zero())))
-        //     .with(&mut self.figure_store, Figure::new(FigureModelId::Luigi))
-        //     .finish();
-        // self.entities
-        //     .create()
-        //     .with(&mut *self.player_store, player.clone())
-        //     .with(&mut *self.pos_store, Pos(self.stage.start_pos + Vec3::new(F32::from_f32(-0.5), F32::zero(), F32::zero())))
-        //     .with(&mut self.figure_store, Figure::new(FigureModelId::Yoshi))
-        //     .finish();
 
         let bg_music = match stage_id {
             StageId::Castle => {
@@ -542,17 +530,11 @@ impl Scene {
         unsafe { Audio::global().set_bg(bg_music) }
     }
 
-    pub fn handle_input(
-        &mut self,
-        dt: F32,
-        keys: KeyInput,
-        keys_change: KeyInput,
-        config: &Config,
-    ) {
+    pub fn handle_input(&mut self, dt: F32, keys: KeyInput, keys_change: KeyInput) {
         player::handle_input(self, dt, keys, keys_change);
     }
 
-    pub fn tick(&mut self, dt: F32, config: &Config) {
+    pub fn tick(&mut self, dt: F32) {
         self.time += dt;
 
         self.particles.tick(dt);
@@ -572,19 +554,16 @@ impl Scene {
 
         let mut to_delete = ArrayVec::<_, 8>::new();
 
-        let mut oris = self.entities.join(&mut self.ori_store);
-        if let Some((player_id, player, player_pos, player_ori)) = self
+        if let Some((player, player_pos, player_ori)) = self
             .entities
             .join((
-                &*self.entities,
                 &mut *self.player_store,
                 self.pos_store.has(),
                 self.ori_store.has(),
             ))
             .get(self.player_id)
         {
-            for (door_id, door, door_pos, door_ori, door_figure) in self.entities.join((
-                &*self.entities,
+            for (door, door_pos, door_ori, door_figure) in self.entities.join((
                 &mut self.door_store,
                 self.pos_store.has(),
                 self.ori_store.has(),
@@ -642,9 +621,10 @@ impl Scene {
                 }
             }
 
-            for (entity_id, coin, coin_pos) in
+            // Allow player to collect coins
+            for (entity_id, _, coin_pos) in
                 self.entities
-                    .join((&*self.entities, &self.coin_store, &*self.pos_store))
+                    .join((&*self.entities, self.coin_store.has(), &*self.pos_store))
             {
                 if coin_pos.distance_squared(
                     **player_pos.get(&self.pos_store) + Vec3::unit_z() * F32::from_f32(0.2),
@@ -654,12 +634,10 @@ impl Scene {
                 }
             }
 
-            for (door, door_pos, door_ori, door_figure) in self.entities.join((
-                &mut self.door_store,
-                &*self.pos_store,
-                &self.ori_store,
-                &mut self.figure_store,
-            )) {
+            for (door, door_figure) in self
+                .entities
+                .join((&mut self.door_store, &mut self.figure_store))
+            {
                 if let Some(open_timer) = &mut door.open_timer {
                     *open_timer = *open_timer + dt;
                     door.regen_transform = true;
@@ -737,7 +715,7 @@ impl Scene {
                 .with_scale(figure.extra_scale);
         }
 
-        self.tick_camera(dt, config);
+        self.tick_camera(dt);
 
         // Perform stage transitions
         if let Some(transition) = self.transition.take_if(|t| {
@@ -781,7 +759,7 @@ impl Scene {
         );
     }
 
-    fn tick_camera(&mut self, dt: F32, config: &Config) {
+    fn tick_camera(&mut self, dt: F32) {
         let dt_pow = 1.0.powf(dt.to_f32());
 
         if let Some((player, pos)) = self
@@ -988,9 +966,7 @@ impl core::ops::DerefMut for Ori {
 }
 
 #[derive(Default)]
-pub struct Platform {
-    pub last_transform: Transform,
-}
+pub struct Platform {}
 
 #[derive(Default)]
 pub struct ParticleMgr {
@@ -998,7 +974,7 @@ pub struct ParticleMgr {
 }
 
 impl ParticleMgr {
-    pub fn create_dust(&mut self, pos: Vec3<F32>, time: F32, lifetime: F32, size: F32) {
+    pub fn create_dust(&mut self, pos: Vec3<F32>, lifetime: F32, size: F32) {
         let sz = size.to_raw() as i16;
         let _ = self.particles.try_push(Particle {
             lifetime,

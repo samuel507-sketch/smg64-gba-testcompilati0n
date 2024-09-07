@@ -5,7 +5,6 @@ pub struct Menu {
     menu: usize,
 }
 
-const ITEMS: usize = 2;
 const MENU_MAIN: usize = 0;
 const MENU_OPTIONS: usize = 1;
 

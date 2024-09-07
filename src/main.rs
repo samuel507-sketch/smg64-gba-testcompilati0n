@@ -37,23 +37,23 @@ use crate::{
     audio::{ActionSfx, Audio, SoundId},
     camera::{Camera, CameraOutput},
     config::Config,
-    draw::{color_constants, Fb, Fill, FlatFill, MapFill, TextureFill},
+    draw::{color_constants, Fb, Fill, TextureFill},
     ecs::Id,
     figure::FigureModelId,
     menu::Menu,
     player::Player,
-    scene::{Figure, Ori, Particle, ParticleKind, Pos, Scene},
+    scene::{Figure, Pos, Scene},
     stage::StageId,
     texture::TextureId,
     ui::{Text, Ui, UiElement},
     util::{in_default, in_iwram, in_rom, index, rand, Asset, GlobalState, Metrics},
 };
 use common::{
-    AxisElem, Background, Billboard, FigureModel, FigureTri, ModelPoint, ModelVert, OrderedAxes,
-    Sound, Stage, StageTri, Surface, SurfaceKind, Texture,
+    AxisElem, Background, Billboard, FigureModel, ModelPoint, ModelVert, OrderedAxes, Sound, Stage,
+    StageTri, Surface, SurfaceKind, Texture,
 };
 use math::{
-    transform::{recip, recip_clamped, view_clip, Edge, Plane, Transform, Vertex},
+    transform::{recip, view_clip, Edge, Plane, Transform, Vertex},
     F, F32,
 };
 
@@ -64,14 +64,13 @@ pub fn from_fp(x: common::math::Fp) -> F32 {
     F32::from_raw(x.to_raw())
 }
 
-use alloc::{boxed::Box, vec, vec::Vec};
+use alloc::boxed::Box;
 use arrayvec::ArrayVec;
 use core::{
     cell::UnsafeCell,
     f32::consts::TAU,
     fmt::{self, Write as _},
     hint::black_box,
-    marker::PhantomData,
 };
 use gba::prelude::*;
 use micromath::F32Ext;
@@ -127,7 +126,7 @@ fn memory_speedup() {
 
             let old_rom_cfg = WAITCNT.read();
             WAITCNT.write((WAITCNT.read() & 0b1111100000000000) | 0b0000011011011010);
-            if (0..1024).all(|i| (&ROM as *const u32).read_volatile() == UNIQUE) {
+            if (0..1024).all(|_| (&ROM as *const u32).read_volatile() == UNIQUE) {
                 logln!("Fast ROM detected, speeding up...");
             } else {
                 WAITCNT.write(old_rom_cfg);
@@ -216,17 +215,17 @@ extern "C" fn main() -> ! {
                     });
                 }
 
-                scene.handle_input(dt, keys, keys_change, &config);
+                scene.handle_input(dt, keys, keys_change);
             }
         }
         metrics.input_timer.stop(input_start);
 
         // Physics
-        let phys_start = metrics.phys_timer.start();
         if menu.is_none() {
-            scene.tick(dt, &config);
+            let phys_start = metrics.phys_timer.start();
+            scene.tick(dt);
+            metrics.phys_timer.stop(phys_start);
         }
-        metrics.phys_timer.stop(phys_start);
 
         // Rendering
         let render_start = metrics.render_timer.start();
@@ -293,7 +292,8 @@ extern "C" fn main() -> ! {
             // Get the position of the player or, if there is none, the camera
             let pos = scene
                 .entities
-                .comp::<Pos>(&*scene.pos_store, scene.player_id)
+                .join(&*scene.pos_store)
+                .get(scene.player_id)
                 .map(|p| **p)
                 .unwrap_or_else(|| scene.camera.pos);
             let mut text = Text::<32>::new();
@@ -301,7 +301,7 @@ extern "C" fn main() -> ! {
             write!(&mut text, "x:{:.2} y:{:.2} z:{:.2}", p.x, p.y, p.z).unwrap();
             text.as_elements(Vec2::new(10, 10 + row * 10))
                 .for_each(|e| ui.add_element(e));
-            row += 1;
+            // row += 1;
         }
         if let Some(player) = scene.player() {
             for e in UiElement::healthbar(player.health, Vec2::new(200, 8)) {
