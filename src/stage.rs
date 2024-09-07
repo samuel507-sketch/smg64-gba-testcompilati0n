@@ -90,11 +90,14 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
         pub a: ModelVert,
         pub b: ModelVert,
         pub c: ModelVert,
-        pub tex_m0: u16,
-        pub tex_m1: u16,
+        pub tex_m0: *const Texture,
+        pub tex_m1: *const Texture,
         pub color: u16,
         pub clip_mask: u8,
     }
+
+    unsafe impl Send for GeneratedTri {}
+    unsafe impl Sync for GeneratedTri {}
 
     impl GeneratedTri {
         pub const fn zero() -> Self {
@@ -111,8 +114,8 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
                     point: 0,
                     uv: Vec2::new(0, 0),
                 },
-                tex_m0: 0,
-                tex_m1: 0,
+                tex_m0: core::ptr::null(),
+                tex_m1: core::ptr::null(),
                 color: 0,
                 clip_mask: 0,
             }
@@ -207,16 +210,16 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
                 a: vert_a,
                 b: vert_b,
                 c: vert_c,
-                tex_m0: if is_underwater {
-                    tri.tex_water
+                tex_m0: scene.stage.textures.get_entry(if is_underwater {
+                    tri.tex_water as usize
                 } else {
-                    tri.tex_m0
-                },
-                tex_m1: if is_underwater {
-                    tri.tex_water
+                    tri.tex_m0 as usize
+                }),
+                tex_m1: scene.stage.textures.get_entry(if is_underwater {
+                    tri.tex_water as usize
                 } else {
-                    tri.tex_m1
-                },
+                    tri.tex_m1 as usize
+                }),
                 color: tri.color,
                 clip_mask: 0,
             };
@@ -245,7 +248,58 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
             metrics.points_transformed.count(1);
         }
     }
+    let mut max_point = scene.stage.points.len();
     metrics.transform_timer.stop(transform_start);
+
+    // Sort in figures that use stage rendering
+    for (pos, figure, figure_id) in scene.entities.join((
+        &*scene.pos_store,
+        &mut scene.figure_store,
+        ecs::Ids::<Figure>::new(),
+    )) {
+        if !figure.use_stage_rendering {
+            continue;
+        }
+
+        let to_screen = figure.transform.apply(&cam_output.to_screen);
+
+        let model = figure::load(figure.model_id);
+
+        for (idx, point) in model.points.iter().enumerate() {
+            unsafe {
+                to_screen.transform_with_clip_fast(
+                    &point.pos_fixed().map(from_fp),
+                    points.entries.get_unchecked_mut(max_point + idx),
+                );
+            }
+        }
+
+        for tri in model.tris {
+            unsafe {
+                points.tris.get_unchecked_mut(max_tri).0 = GeneratedTri {
+                    a: ModelVert {
+                        point: tri.a.point + max_point as u16,
+                        ..tri.a
+                    },
+                    b: ModelVert {
+                        point: tri.b.point + max_point as u16,
+                        ..tri.b
+                    },
+                    c: ModelVert {
+                        point: tri.c.point + max_point as u16,
+                        ..tri.c
+                    },
+                    tex_m0: model.textures.get_unchecked(tri.tex_m0 as usize),
+                    tex_m1: model.textures.get_unchecked(tri.tex_m1 as usize),
+                    color: tri.color,
+                    clip_mask: 0,
+                };
+            }
+            max_tri += 1;
+        }
+
+        max_point += model.points.len();
+    }
 
     // Sort triangles into bins based on depth
 
@@ -256,7 +310,6 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
 
     // Sort stage triangles into depth bins
     // Also, subdivide triangles if required
-    let mut max_point = scene.stage.points.len();
     let mut p = 0;
     let mut cycle = 0;
     while p < max_tri {
@@ -374,6 +427,10 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
         &mut scene.figure_store,
         ecs::Ids::<Figure>::new(),
     )) {
+        if figure.use_stage_rendering {
+            continue;
+        }
+
         // Cull the figure if we're out of range
         if let Some(vd) = config.view_distance {
             if pos.xy().distance_squared(cam_output.camera.pos.xy()) >= F32::from_int(vd.pow(2)) {
@@ -384,9 +441,9 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
         let (view_pos, clip) = cam_output.to_screen.transform_with_clip(**pos);
         // Skip figures outside of the view frustum
         // TODO: Take figure size into account!
-        // if clip != 0 {
-        //     continue;
-        // }
+        if clip != 0 {
+            continue;
+        }
         let z = z_to_index(view_pos.z);
 
         unsafe {
@@ -551,56 +608,28 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
                 tri.c.uv_fixed().map(from_fp),
             );
 
+            let (m0, m1) = unsafe { (&*tri.tex_m0, &*tri.tex_m1) };
+            let color = tri.color & 0xFF;
             // TODO: Precompute `TextureFill` data here, just point to it!
             let fill = if config.stage_textures {
                 if tri.color & 0x8000 != 0 {
                     if config.double_hres {
-                        Fill::TextureAlphaDouble(TextureFill {
-                            textures: scene.stage.textures,
-                            m0: tri.tex_m0 as usize,
-                            m1: tri.tex_m1 as usize,
-                            color: tri.color & 0xFF,
-                        })
+                        Fill::TextureAlphaDouble(TextureFill { m0, m1, color })
                     } else {
-                        Fill::TextureAlpha(TextureFill {
-                            textures: scene.stage.textures,
-                            m0: tri.tex_m0 as usize,
-                            m1: tri.tex_m1 as usize,
-                            color: tri.color & 0xFF,
-                        })
+                        Fill::TextureAlpha(TextureFill { m0, m1, color })
                     }
                 } else {
                     if config.double_hres {
-                        Fill::TextureDouble(TextureFill {
-                            textures: scene.stage.textures,
-                            m0: tri.tex_m0 as usize,
-                            m1: tri.tex_m1 as usize,
-                            color: tri.color & 0xFF,
-                        })
+                        Fill::TextureDouble(TextureFill { m0, m1, color })
                     } else {
-                        Fill::Texture(TextureFill {
-                            textures: scene.stage.textures,
-                            m0: tri.tex_m0 as usize,
-                            m1: tri.tex_m1 as usize,
-                            color: tri.color & 0xFF,
-                        })
+                        Fill::Texture(TextureFill { m0, m1, color })
                     }
                 }
             } else {
                 if tri.color & 0x8000 != 0 {
-                    Fill::FlatAlpha(TextureFill {
-                        textures: scene.stage.textures,
-                        m0: tri.tex_m0 as usize,
-                        m1: tri.tex_m1 as usize,
-                        color: tri.color & 0xFF,
-                    })
+                    Fill::FlatAlpha(TextureFill { m0, m1, color })
                 } else {
-                    Fill::Flat(TextureFill {
-                        textures: scene.stage.textures,
-                        m0: tri.tex_m0 as usize,
-                        m1: tri.tex_m1 as usize,
-                        color: tri.color & 0xFF,
-                    })
+                    Fill::Flat(TextureFill { m0, m1, color })
                 }
             };
 
