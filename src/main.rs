@@ -36,13 +36,13 @@ use crate::{
     audio::{ActionSfx, Audio, SoundId},
     camera::{Camera, CameraOutput},
     config::Config,
-    draw::{color_constants, Fb, Fill, FlatFill, MapFill, TextureFill, Textures},
+    draw::{color_constants, Fb, Fill, FlatFill, MapFill, TextureFill},
     ecs::Id,
     figure::FigureModelId,
     menu::Menu,
     player::Player,
     scene::{Figure, Ori, Particle, ParticleKind, Pos, Scene},
-    stage::{StageId, StageState},
+    stage::StageId,
     texture::TextureId,
     ui::{Text, Ui, UiElement},
     util::{in_default, in_iwram, in_rom, index, rand, Asset, GlobalState, Metrics},
@@ -144,6 +144,8 @@ extern "C" fn main() -> ! {
     memory_speedup();
 
     logln!("Starting...");
+    let x = 0;
+    logln!("Stack at {:p}", black_box(&x as *const _));
 
     let mut metrics = Metrics::default();
 
@@ -254,7 +256,7 @@ extern "C" fn main() -> ! {
             );
 
             // fb.clear(color_constants().sky, &config);
-            fb.apply_background(&scene.stage.data.background, scene.camera.ori.xy(), &config);
+            fb.apply_background(&scene.stage.background, scene.camera.ori.xy(), &config);
 
             #[cfg(feature = "capture_frame")]
             for _ in 0..20000 {

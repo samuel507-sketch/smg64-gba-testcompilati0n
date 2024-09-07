@@ -15,7 +15,7 @@ pub struct Transition {
 }
 
 pub struct Scene {
-    pub stage: StageState,
+    pub stage: Stage<'static>,
     pub stage_id: StageId,
 
     // Singletons

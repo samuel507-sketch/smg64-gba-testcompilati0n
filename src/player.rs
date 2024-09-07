@@ -297,6 +297,8 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                 .entities
                 .join((&scene.platform_store, &scene.figure_store))
             {
+                // TODO: Distance check
+                // TODO: Transform player to figure space to avoid unnecessary transformation work
                 let figure_model = figure::load(figure.model_id);
                 for tri in figure_model.tris {
                     let get_point = |idx: usize| {

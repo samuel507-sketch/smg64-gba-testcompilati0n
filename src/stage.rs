@@ -14,8 +14,8 @@ pub enum StageId {
     TallTallMountain,
 }
 
-pub fn load(id: StageId) -> StageState {
-    let data = match id {
+pub fn load(id: StageId) -> Stage<'static> {
+    match id {
         StageId::Castle => {
             asset!("../processed/castle_exterior.data" => common::stages::Castle).as_stage()
         }
@@ -47,29 +47,12 @@ pub fn load(id: StageId) -> StageState {
         StageId::TallTallMountain => {
             asset!("../processed/ttm.data" => common::stages::TallTallMountain).as_stage()
         }
-    };
-
-    StageState {
-        textures: Textures::new(data.textures),
-        data,
-    }
-}
-
-pub struct StageState {
-    pub textures: Textures<'static>,
-    pub data: Stage<'static>,
-}
-
-impl core::ops::Deref for StageState {
-    type Target = Stage<'static>;
-    fn deref(&self) -> &Self::Target {
-        &self.data
     }
 }
 
 pub struct BillboardEntry<'a> {
     pub billboard: &'a Billboard,
-    pub textures: Textures<'a>,
+    pub texture: &'a Texture,
     pub remap_lut: Option<&'a [u8; 256]>,
     pub is_angled: bool,
     pub next: u16,
@@ -210,16 +193,22 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
                 a: vert_a,
                 b: vert_b,
                 c: vert_c,
-                tex_m0: scene.stage.textures.get_entry(if is_underwater {
-                    tri.tex_water as usize
-                } else {
-                    tri.tex_m0 as usize
-                }),
-                tex_m1: scene.stage.textures.get_entry(if is_underwater {
-                    tri.tex_water as usize
-                } else {
-                    tri.tex_m1 as usize
-                }),
+                tex_m0: index(
+                    scene.stage.textures,
+                    if is_underwater {
+                        tri.tex_water as usize
+                    } else {
+                        tri.tex_m0 as usize
+                    },
+                ),
+                tex_m1: index(
+                    scene.stage.textures,
+                    if is_underwater {
+                        tri.tex_water as usize
+                    } else {
+                        tri.tex_m1 as usize
+                    },
+                ),
                 color: tri.color,
                 clip_mask: 0,
             };
@@ -465,7 +454,7 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
     for billboard in scene.stage.billboards {
         billboards.push(stage::BillboardEntry {
             billboard,
-            textures: scene.stage.textures,
+            texture: index(scene.stage.textures, billboard.tex_m0 as usize),
             remap_lut: None,
             is_angled: true,
             next: 0,
@@ -474,7 +463,7 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
     for particle in &scene.particles.particles {
         billboards.push(stage::BillboardEntry {
             billboard: &particle.billboard,
-            textures: Textures::single(texture::load(TextureId::Dust)),
+            texture: texture::load(TextureId::Dust),
             remap_lut: Some(&color_constants().lighten),
             is_angled: false,
             next: 0,
@@ -548,7 +537,7 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
                     &billboard,
                     &cam_output.to_screen,
                     &cam_output,
-                    Textures::single(texture::load(TextureId::Shadow)),
+                    texture::load(TextureId::Shadow),
                     Some(&color_constants().darken),
                     true,
                     fb,
@@ -581,7 +570,7 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
                     &entry.billboard,
                     &cam_output.to_screen,
                     &cam_output,
-                    entry.textures,
+                    entry.texture,
                     entry.remap_lut,
                     entry.is_angled,
                     fb,
