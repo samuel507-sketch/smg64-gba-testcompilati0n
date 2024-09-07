@@ -455,7 +455,10 @@ impl Scene {
                     )
                     .with(
                         &mut self.figure_store,
-                        Figure::new(FigureModelId::BobBridge),
+                        Figure {
+                            use_stage_rendering: true,
+                            ..Figure::new(FigureModelId::BobBridge)
+                        },
                     )
                     .with(&mut self.platform_store, Platform::default())
                     .finish();
@@ -903,6 +906,8 @@ pub struct Figure {
     pub extra_scale: Vec3<F32>,
     pub extra_ori: Vec3<F32>,
 
+    pub use_stage_rendering: bool,
+
     pub transform: Transform,
     pub model_id: FigureModelId,
     pub shadow: Option<Vec3<F32>>,
@@ -915,6 +920,7 @@ impl Figure {
             next: None,
             extra_scale: Vec3::one(),
             extra_ori: Vec3::zero(),
+            use_stage_rendering: false,
             transform: Transform::identity(),
             model_id,
             shadow: None,

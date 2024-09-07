@@ -747,16 +747,14 @@ pub fn animate(scene: &mut Scene, dt: F32) {
             )
         };
 
-        in_iwram(|| {
-            for i in 0..points_to_animate {
-                let new_point = model.points[point_range.0 as usize + i];
-                points[i] = ModelPoint::from_fixed(
-                    (new_point.pos_fixed().map(from_fp)
-                        + (points[i].pos_fixed() - new_point.pos_fixed()).map(from_fp) * blend)
-                        .map(to_fp),
-                );
-            }
-        });
+        for i in 0..points_to_animate {
+            let new_point = model.points[point_range.0 as usize + i];
+            points[i] = ModelPoint::from_fixed(
+                (new_point.pos_fixed().map(from_fp)
+                    + (points[i].pos_fixed() - new_point.pos_fixed()).map(from_fp) * blend)
+                    .map(to_fp),
+            );
+        }
     }
 }
 

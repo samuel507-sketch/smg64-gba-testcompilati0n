@@ -36,8 +36,8 @@ impl<'a> Textures<'a> {
     }
 
     #[inline]
-    pub unsafe fn get_entry(&self, tex: usize) -> *const u8 {
-        unsafe { &*self.textures.add(tex) }.texels.as_ptr()
+    pub unsafe fn get_entry(&self, tex: usize) -> &'a Texture {
+        unsafe { &*self.textures.add(tex) }
     }
 }
 
@@ -65,9 +65,8 @@ pub enum Fill<'a> {
 
 #[derive(Copy, Clone)]
 pub struct TextureFill<'a, const ALPHA: bool, const DOUBLE: bool, const FLAT: bool> {
-    pub textures: Textures<'a>,
-    pub m0: usize,
-    pub m1: usize,
+    pub m0: &'a Texture,
+    pub m1: &'a Texture,
     pub color: u16,
 }
 
@@ -78,20 +77,18 @@ impl<'a, const ALPHA: bool, const DOUBLE: bool, const FLAT: bool> Filler
     #[inline]
     unsafe fn select(&self, uv_dx: Vec2<F32>, uv_dy: Vec2<F32>) -> Self::Selected {
         // Choose mipmap level based on the greatest possible change in UV per pixel
-        let tex = self.textures.get_entry(
-            if uv_dx
-                .map(F32::abs)
-                .reduce_max()
-                .max(uv_dy.map(F32::abs).reduce_max())
-                < F32::from_int(6)
-            {
-                self.m0
-            } else {
-                self.m1
-            },
-        );
+        let tex = if uv_dx
+            .map(F32::abs)
+            .reduce_max()
+            .max(uv_dy.map(F32::abs).reduce_max())
+            < F32::from_int(6)
+        {
+            self.m0
+        } else {
+            self.m1
+        };
 
-        (tex, self.color as u8)
+        (tex.texels.as_ptr(), self.color as u8)
     }
     #[inline]
     unsafe fn write_pixel(

@@ -140,55 +140,32 @@ pub fn render(
                 tri.b.uv_fixed().map(from_fp),
             );
 
+            let (m0, m1) = unsafe {
+                (
+                    textures.get_entry(tri.tex_m0 as usize),
+                    textures.get_entry(tri.tex_m1 as usize),
+                )
+            };
+            let color = tri.color;
             let fill = if config.figure_textures {
                 if tri.color & 0x8000 != 0 {
                     if config.double_hres {
-                        Fill::TextureAlphaDouble(TextureFill {
-                            textures,
-                            m0: tri.tex_m0 as usize,
-                            m1: tri.tex_m1 as usize,
-                            color: tri.color,
-                        })
+                        Fill::TextureAlphaDouble(TextureFill { m0, m1, color })
                     } else {
-                        Fill::TextureAlpha(TextureFill {
-                            textures,
-                            m0: tri.tex_m0 as usize,
-                            m1: tri.tex_m1 as usize,
-                            color: tri.color,
-                        })
+                        Fill::TextureAlpha(TextureFill { m0, m1, color })
                     }
                 } else {
                     if config.double_hres {
-                        Fill::TextureDouble(TextureFill {
-                            textures,
-                            m0: tri.tex_m0 as usize,
-                            m1: tri.tex_m1 as usize,
-                            color: tri.color,
-                        })
+                        Fill::TextureDouble(TextureFill { m0, m1, color })
                     } else {
-                        Fill::Texture(TextureFill {
-                            textures,
-                            m0: tri.tex_m0 as usize,
-                            m1: tri.tex_m1 as usize,
-                            color: tri.color,
-                        })
+                        Fill::Texture(TextureFill { m0, m1, color })
                     }
                 }
             } else {
                 if tri.color & 0x8000 != 0 {
-                    Fill::FlatAlpha(TextureFill {
-                        textures,
-                        m0: tri.tex_m0 as usize,
-                        m1: tri.tex_m1 as usize,
-                        color: tri.color,
-                    })
+                    Fill::FlatAlpha(TextureFill { m0, m1, color })
                 } else {
-                    Fill::Flat(TextureFill {
-                        textures,
-                        m0: tri.tex_m0 as usize,
-                        m1: tri.tex_m1 as usize,
-                        color: tri.color,
-                    })
+                    Fill::Flat(TextureFill { m0, m1, color })
                 }
             };
 
