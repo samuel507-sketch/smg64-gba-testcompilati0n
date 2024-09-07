@@ -74,8 +74,6 @@ pub fn render(
 
     let transform = figure_transform.apply(&cam_output.to_screen);
 
-    let textures = Textures::new(&model.textures);
-
     struct PointBuf {
         entries: [(Vec3<F32>, u8); MAX_POINTS],
     }
@@ -115,8 +113,9 @@ pub fn render(
     let mut tri_fetch_start = metrics.tri_fetch_timer.start();
     for billboard in model.billboards {
         in_rom(|| {
+            let texture = index(&model.textures, billboard.tex_m0 as usize);
             billboard::draw(
-                billboard, &transform, cam_output, textures, None, false, fb, config, metrics,
+                billboard, &transform, cam_output, texture, None, false, fb, config, metrics,
             );
         });
     }
@@ -142,8 +141,8 @@ pub fn render(
 
             let (m0, m1) = unsafe {
                 (
-                    textures.get_entry(tri.tex_m0 as usize),
-                    textures.get_entry(tri.tex_m1 as usize),
+                    index(model.textures, tri.tex_m0 as usize),
+                    index(model.textures, tri.tex_m1 as usize),
                 )
             };
             let color = tri.color;

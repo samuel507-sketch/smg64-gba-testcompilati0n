@@ -5,7 +5,7 @@ pub fn draw(
     billboard: &Billboard,
     transform: &Transform,
     cam_output: &CameraOutput,
-    textures: Textures,
+    texture: &Texture,
     remap_lut: Option<&[u8; 256]>,
     is_angled: bool,
     fb: Fb,
@@ -63,10 +63,7 @@ pub fn draw(
 
     // TODO: Too much magic here
     in_iwram(|| unsafe {
-        let texels = textures
-            .get_entry(billboard.tex_m0 as usize)
-            .texels
-            .as_ptr();
+        let texels = texture.texels.as_ptr();
 
         #[inline]
         unsafe fn draw_billboard(

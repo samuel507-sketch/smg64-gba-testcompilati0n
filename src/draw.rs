@@ -2,13 +2,6 @@ use super::*;
 
 use common::ColorConstants;
 
-#[derive(Copy, Clone)]
-#[repr(transparent)]
-pub struct Textures<'a> {
-    textures: *const Texture,
-    phantom: PhantomData<&'a ()>,
-}
-
 pub fn set_palette(palette: &[u16; 256]) {
     // Set up mode 4 palette
     unsafe {
@@ -18,27 +11,6 @@ pub fn set_palette(palette: &[u16; 256]) {
 
 pub fn color_constants() -> &'static ColorConstants {
     asset!("../processed/color_constants.data" => ColorConstants)
-}
-
-impl<'a> Textures<'a> {
-    pub fn new(textures: &'a [Texture]) -> Self {
-        Self {
-            textures: textures.as_ptr(),
-            phantom: PhantomData,
-        }
-    }
-
-    pub fn single(texture: &'a Texture) -> Self {
-        Self {
-            textures: texture as _,
-            phantom: PhantomData,
-        }
-    }
-
-    #[inline]
-    pub unsafe fn get_entry(&self, tex: usize) -> &'a Texture {
-        unsafe { &*self.textures.add(tex) }
-    }
 }
 
 pub trait Filler {
@@ -639,7 +611,9 @@ impl Fb {
                     Fill::TextureAlphaDouble(tex) => {
                         self.put_tri(a, b, c, uv_a, uv_b, uv_c, tex, metrics)
                     }
-                    Fill::Map(map) => self.put_tri(a, b, c, uv_a, uv_b, uv_c, map, metrics),
+                    Fill::Map(map) => {
+                        in_rom(|| self.put_tri(a, b, c, uv_a, uv_b, uv_c, map, metrics))
+                    }
                 }
             }
         }
