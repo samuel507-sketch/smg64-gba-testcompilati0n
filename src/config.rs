@@ -1,5 +1,3 @@
-use super::*;
-
 pub struct Config {
     pub stage_textures: bool,
     pub figure_textures: bool,

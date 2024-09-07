@@ -15,38 +15,20 @@ pub enum StageId {
 }
 
 pub fn load(id: StageId) -> Stage<'static> {
+    use common::stages as s;
     match id {
-        StageId::Castle => {
-            asset!("../processed/castle_exterior.data" => common::stages::Castle).as_stage()
-        }
-        StageId::CastleInterior => {
-            asset!("../processed/castle_interior.data" => common::stages::CastleInterior).as_stage()
-        }
-        StageId::BobombBattlefield => {
-            asset!("../processed/bob.data" => common::stages::BobombBattlefield).as_stage()
-        }
-        StageId::WhompsFortress => {
-            asset!("../processed/fortress.data" => common::stages::WhompsFortress).as_stage()
-        }
-        StageId::CoolCoolMountain => {
-            asset!("../processed/ccm.data" => common::stages::CoolCoolMountain).as_stage()
-        }
-        StageId::JollyRogerBay => {
-            asset!("../processed/jrb.data" => common::stages::JollyRogerBay).as_stage()
-        }
+        StageId::Castle => asset!("castle_exterior.data" => s::Castle).as_stage(),
+        StageId::CastleInterior => asset!("castle_interior.data" => s::CastleInterior).as_stage(),
+        StageId::BobombBattlefield => asset!("bob.data" => s::BobombBattlefield).as_stage(),
+        StageId::WhompsFortress => asset!("fortress.data" => s::WhompsFortress).as_stage(),
+        StageId::CoolCoolMountain => asset!("ccm.data" => s::CoolCoolMountain).as_stage(),
+        StageId::JollyRogerBay => asset!("jrb.data" => s::JollyRogerBay).as_stage(),
         StageId::BowserInTheDarkWorld => {
-            asset!("../processed/dark_world.data" => common::stages::BowserInTheDarkWorld)
-                .as_stage()
+            asset!("dark_world.data" => s::BowserInTheDarkWorld).as_stage()
         }
-        StageId::LarryStage => {
-            asset!("../processed/LarryStage.data" => common::stages::LarryStage).as_stage()
-        }
-        StageId::PeachsSlide => {
-            asset!("../processed/peachs_slide.data" => common::stages::PeachsSlide).as_stage()
-        }
-        StageId::TallTallMountain => {
-            asset!("../processed/ttm.data" => common::stages::TallTallMountain).as_stage()
-        }
+        StageId::LarryStage => asset!("LarryStage.data" => s::LarryStage).as_stage(),
+        StageId::PeachsSlide => asset!("peachs_slide.data" => s::PeachsSlide).as_stage(),
+        StageId::TallTallMountain => asset!("ttm.data" => s::TallTallMountain).as_stage(),
     }
 }
 
@@ -143,8 +125,9 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
                 .map(from_fp)
         };
 
-        // Cull the triangle if we're behind it
         let a = get_point(tri.a.point);
+
+        // Cull the triangle if we're behind it
         if (a - cam_output.camera.pos).dot(tri.norm_fixed().map(from_fp)) > F32::zero() {
             metrics.backface_culls.count(1);
             continue;
@@ -240,11 +223,7 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
     let mut max_point = scene.stage.points.len();
 
     // Sort in figures that use stage rendering
-    for (pos, figure, figure_id) in scene.entities.join((
-        &*scene.pos_store,
-        &mut scene.figure_store,
-        ecs::Ids::<Figure>::new(),
-    )) {
+    for figure in scene.entities.join(&scene.figure_store) {
         if !figure.use_stage_rendering {
             continue;
         }
@@ -263,20 +242,15 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
         }
 
         for tri in model.tris {
+            let offset_vert = |vert: ModelVert| ModelVert {
+                point: vert.point + max_point as u16,
+                ..vert
+            };
             unsafe {
                 points.tris.get_unchecked_mut(max_tri).0 = GeneratedTri {
-                    a: ModelVert {
-                        point: tri.a.point + max_point as u16,
-                        ..tri.a
-                    },
-                    b: ModelVert {
-                        point: tri.b.point + max_point as u16,
-                        ..tri.b
-                    },
-                    c: ModelVert {
-                        point: tri.c.point + max_point as u16,
-                        ..tri.c
-                    },
+                    a: offset_vert(tri.a),
+                    b: offset_vert(tri.b),
+                    c: offset_vert(tri.c),
                     tex_m0: model.textures.get_unchecked(tri.tex_m0 as usize),
                     tex_m1: model.textures.get_unchecked(tri.tex_m1 as usize),
                     color: tri.color,
@@ -485,13 +459,8 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
             }
         }
 
-        // TODO: Save this information for later!
-        let (view_pos, clip) = cam_output.to_screen.transform_with_clip(wpos);
-        // Skip billboard outside of the view frustum
-        // TODO: Take billboard size into account!
-        // if clip != 0 {
-        //     continue;
-        // }
+        // TODO: Save this information for later to reduce draw cost!
+        let view_pos = cam_output.to_screen.transform(wpos);
         let z = z_to_index(view_pos.z);
 
         unsafe {
@@ -584,7 +553,6 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
         let mut next = *stage_bin;
         while next != BIN_END {
             let tri;
-            let tri_idx = next;
             (tri, next) = *index(&points.tris, next as usize);
 
             let a = index(&points.entries, tri.a.point as usize).0;

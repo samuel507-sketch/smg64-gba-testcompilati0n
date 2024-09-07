@@ -53,6 +53,7 @@ impl FigureModelId {
             (FigureModelId::Mario, ActionSfx::Jump(_)) => Some(SoundId::MarioYahoo),
             (FigureModelId::Mario, ActionSfx::WallJump) => Some(SoundId::MarioWah),
             (FigureModelId::Mario, ActionSfx::Dive) => Some(SoundId::MarioHooHoo),
+            #[allow(unreachable_patterns)]
             (FigureModelId::Mario, sfx) => panic!("mario should have an assigned sfx for {sfx:?}"),
 
             // Larry
@@ -98,85 +99,38 @@ impl FigureModelId {
 }
 
 pub fn load(id: SoundId) -> Sound<'static> {
-    #[repr(align(4))]
-    struct Align<T>(T);
-
+    use common::sounds as s;
     match id {
-        SoundId::BobBg => asset!("../processed/bob_bg.data" => common::sounds::BobBg).as_sound(),
-        SoundId::CastleBg => {
-            asset!("../processed/castle_bg.data" => common::sounds::CastleBg).as_sound()
-        }
-        SoundId::DddBg => asset!("../processed/ddd_bg.data" => common::sounds::DddBg).as_sound(),
-        SoundId::SnBg => asset!("../processed/sn_bg.data" => common::sounds::SnBg).as_sound(),
-        SoundId::KrBg => asset!("../processed/kr_bg.data" => common::sounds::KrBg).as_sound(),
-        SoundId::PssBg => asset!("../processed/pss_bg.data" => common::sounds::PssBg).as_sound(),
-        SoundId::MarioYah => {
-            asset!("../processed/mario_yah.data" => common::sounds::MarioYah).as_sound()
-        }
-        SoundId::MarioWah => {
-            asset!("../processed/mario_wah.data" => common::sounds::MarioWah).as_sound()
-        }
-        SoundId::MarioYahoo => {
-            asset!("../processed/mario_yahoo.data" => common::sounds::MarioYahoo).as_sound()
-        }
-        SoundId::MarioHooHoo => {
-            asset!("../processed/mario_hoohoo.data" => common::sounds::MarioHooHoo).as_sound()
-        }
-        SoundId::LarryHuh => {
-            asset!("../processed/larry_huh.data" => common::sounds::LarryHuh).as_sound()
-        }
-        SoundId::LarryHooHoo => {
-            asset!("../processed/larry_hoohoo.data" => common::sounds::LarryHooHoo).as_sound()
-        }
-        SoundId::LarryHahaa => {
-            asset!("../processed/larry_hahaa.data" => common::sounds::LarryHahaa).as_sound()
-        }
-        SoundId::LarryYahahaha => {
-            asset!("../processed/larry_yahahaha.data" => common::sounds::LarryYahahaha).as_sound()
-        }
-        SoundId::MarioStepGrass => {
-            asset!("../processed/mario_step_grass.data" => common::sounds::MarioStepGrass)
-                .as_sound()
-        }
+        SoundId::BobBg => asset!("bob_bg.data" => s::BobBg).as_sound(),
+        SoundId::CastleBg => asset!("castle_bg.data" => s::CastleBg).as_sound(),
+        SoundId::DddBg => asset!("ddd_bg.data" => s::DddBg).as_sound(),
+        SoundId::SnBg => asset!("sn_bg.data" => s::SnBg).as_sound(),
+        SoundId::KrBg => asset!("kr_bg.data" => s::KrBg).as_sound(),
+        SoundId::PssBg => asset!("pss_bg.data" => s::PssBg).as_sound(),
+        SoundId::MarioYah => asset!("mario_yah.data" => s::MarioYah).as_sound(),
+        SoundId::MarioWah => asset!("mario_wah.data" => s::MarioWah).as_sound(),
+        SoundId::MarioYahoo => asset!("mario_yahoo.data" => s::MarioYahoo).as_sound(),
+        SoundId::MarioHooHoo => asset!("mario_hoohoo.data" => s::MarioHooHoo).as_sound(),
+        SoundId::LarryHuh => asset!("larry_huh.data" => s::LarryHuh).as_sound(),
+        SoundId::LarryHooHoo => asset!("larry_hoohoo.data" => s::LarryHooHoo).as_sound(),
+        SoundId::LarryHahaa => asset!("larry_hahaa.data" => s::LarryHahaa).as_sound(),
+        SoundId::LarryYahahaha => asset!("larry_yahahaha.data" => s::LarryYahahaha).as_sound(),
+        SoundId::MarioStepGrass => asset!("mario_step_grass.data" => s::MarioStepGrass).as_sound(),
         //Josh
-        SoundId::JoshHuh => {
-            asset!("../processed/josh_huh.data" => common::sounds::JoshHuh).as_sound()
-        }
-        SoundId::JoshDum => {
-            asset!("../processed/josh_dum.data" => common::sounds::JoshDum).as_sound()
-        }
-        SoundId::JoshHippo => {
-            asset!("../processed/josh_hippo.data" => common::sounds::JoshHippo).as_sound()
-        }
-        SoundId::JoshHahn => {
-            asset!("../processed/josh_hahn.data" => common::sounds::JoshHahn).as_sound()
-        }
+        SoundId::JoshHuh => asset!("josh_huh.data" => s::JoshHuh).as_sound(),
+        SoundId::JoshDum => asset!("josh_dum.data" => s::JoshDum).as_sound(),
+        SoundId::JoshHippo => asset!("josh_hippo.data" => s::JoshHippo).as_sound(),
+        SoundId::JoshHahn => asset!("josh_hahn.data" => s::JoshHahn).as_sound(),
         //Waggy
-        SoundId::WaggyYah => {
-            asset!("../processed/waggy_yah.data" => common::sounds::WaggyYah).as_sound()
-        }
-        SoundId::WaggyHey => {
-            asset!("../processed/waggy_hey.data" => common::sounds::WaggyHey).as_sound()
-        }
-        SoundId::WaggyHahawl => {
-            asset!("../processed/waggy_hahawl.data" => common::sounds::WaggyHahawl).as_sound()
-        }
-        SoundId::WaggyHwaah => {
-            asset!("../processed/waggy_hwaah.data" => common::sounds::WaggyHwaah).as_sound()
-        }
+        SoundId::WaggyYah => asset!("waggy_yah.data" => s::WaggyYah).as_sound(),
+        SoundId::WaggyHey => asset!("waggy_hey.data" => s::WaggyHey).as_sound(),
+        SoundId::WaggyHahawl => asset!("waggy_hahawl.data" => s::WaggyHahawl).as_sound(),
+        SoundId::WaggyHwaah => asset!("waggy_hwaah.data" => s::WaggyHwaah).as_sound(),
         //Warlo
-        SoundId::WarloHau => {
-            asset!("../processed/warlo_hau.data" => common::sounds::WarloHau).as_sound()
-        }
-        SoundId::WarloHuh => {
-            asset!("../processed/warlo_huh.data" => common::sounds::WarloHuh).as_sound()
-        }
-        SoundId::WarloWahaa => {
-            asset!("../processed/warlo_wahaa.data" => common::sounds::WarloWahaa).as_sound()
-        }
-        SoundId::WarloWuaa => {
-            asset!("../processed/warlo_wuaa.data" => common::sounds::WarloWuaa).as_sound()
-        }
+        SoundId::WarloHau => asset!("warlo_hau.data" => s::WarloHau).as_sound(),
+        SoundId::WarloHuh => asset!("warlo_huh.data" => s::WarloHuh).as_sound(),
+        SoundId::WarloWahaa => asset!("warlo_wahaa.data" => s::WarloWahaa).as_sound(),
+        SoundId::WarloWuaa => asset!("warlo_wuaa.data" => s::WarloWuaa).as_sound(),
     }
 }
 
@@ -250,8 +204,10 @@ struct PlayingSound {
 }
 
 pub fn init() {
-    // Enable sound and FIFO channel A
+    // Init audio data state
+    let _ = unsafe { Audio::global() };
 
+    // Enable sound and FIFO channel A
     SOUND_ENABLED.write(SoundEnable::new().with_enabled(true));
     SOUND_MIX.write(
         SoundMix::new()
@@ -261,10 +217,7 @@ pub fn init() {
             .with_sound_a_reset(true),
     );
 
-    let audio = unsafe { Audio::global() };
-
     // Set up automatic streaming of audio to FIFO via DMA
-
     TIMER0_RELOAD.write((65536 - CYCLES_PER_SAMPLE) as u16);
     TIMER0_CONTROL.write(
         TimerControl::new()

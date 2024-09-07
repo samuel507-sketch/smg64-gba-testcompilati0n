@@ -69,10 +69,8 @@ pub fn draw(
         unsafe fn draw_billboard(
             delta: Vec2<F32>,
             min: Vec2<F32>,
-            max: Vec2<F32>,
             sz: Vec2<F32>,
             v00: Vec2<F32>,
-            v11: Vec2<F32>,
             tsz: F32,
             fb: Fb,
             texels: *const u8,
@@ -105,32 +103,14 @@ pub fn draw(
             }
         }
 
+        let raster_start = metrics.raster_timer.start();
         if let Some(remap_lut) = remap_lut {
-            draw_billboard(
-                delta,
-                min,
-                max,
-                sz,
-                v00,
-                v11,
-                tsz,
-                fb,
-                texels,
-                |texel, old_px| remap_lut[old_px as usize],
-            );
+            draw_billboard(delta, min, sz, v00, tsz, fb, texels, |_, old_px| {
+                remap_lut[old_px as usize]
+            });
         } else {
-            draw_billboard(
-                delta,
-                min,
-                max,
-                sz,
-                v00,
-                v11,
-                tsz,
-                fb,
-                texels,
-                |texel, old_px| texel,
-            );
+            draw_billboard(delta, min, sz, v00, tsz, fb, texels, |texel, _| texel);
         }
+        metrics.raster_timer.stop(raster_start);
     })
 }
