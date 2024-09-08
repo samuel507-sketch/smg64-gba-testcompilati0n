@@ -347,7 +347,7 @@ pub mod stages {
     stage!(JollyRogerBay, 377, 706, 0, 129, 5875);
     stage!(BowserInTheDarkWorld, 616, 1079, 0, 148, 4212);
     stage!(LarryStage, 209, 278, 0, 50, 1871);
-    stage!(PeachsSlide, 539, 775, 0, 56, 4356);
+    stage!(PeachsSlide, 539, 787, 0, 54, 4372);
     stage!(TallTallMountain, 719, 1184, 0, 130, 6661);
 }
 
