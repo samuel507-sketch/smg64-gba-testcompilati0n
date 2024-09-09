@@ -1105,6 +1105,7 @@ fn main() {
             ["mario0036.obj", "mario0037.obj"],                  // Wall walk left
             ["mario0038.obj"],                                   // Butt slide
             ["mario0039.obj"],                                   // Side jump
+            ["mario0044.obj", "mario0045.obj", "mario0046.obj"], // Crawl
         ],
     );
     process_figure!(

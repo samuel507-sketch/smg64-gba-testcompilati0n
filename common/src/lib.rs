@@ -430,12 +430,12 @@ pub mod figures {
 
     figure!(
         Mario,
-        points = 2774,
+        points = 2993,
         tris = 135,
         billboards = 0,
         texs = 62,
-        anims = 24,
-        keyframes = 37,
+        anims = 25,
+        keyframes = 40,
     );
     figure!(
         Larry,
