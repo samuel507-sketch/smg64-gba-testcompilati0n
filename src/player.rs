@@ -481,7 +481,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                 } else if player.vel.xy().magnitude_squared() > F32::from_f32(0.01)
                     && player.swimming.is_none()
                 {
-                    if player.action.is_none() {
+                    if player.action.is_none() && !player.crouching {
                         player.move_dir.map_or(ori.x, |md| md.x.atan2(md.y))
                     } else {
                         player.vel.x.atan2(player.vel.y)
