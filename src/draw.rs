@@ -467,15 +467,15 @@ impl Fb {
         let half_h = config.screen_height as i32 >> 1;
 
         // Shifts give us extra precision
-        let recip = (p.z >> 6).recip();
-        let stretch = Vec2::new(Self::HALF_W, half_h).map(|e| (recip * e) >> 6);
+        let recip = p.z.max(F32::one()).recip_prec::<14, 16>();
+        let stretch = Vec2::new(Self::HALF_W, half_h).map(|e| recip * e);
 
         let offset = Vec2::new(
             const { F32::from_f32(Fb::HALF_W as f32 + 0.5) },
-            F32::from_int(half_h),
+            F32::from_int(half_h) + F32::from_f32(0.5),
         );
 
-        p.xy() * stretch + offset
+        stretch.map(|e| e.conv()) * p.xy() + offset
     }
 
     #[link_section = ".fast_text"]
@@ -505,8 +505,8 @@ impl Fb {
             p.clamped(
                 Vec2::zero(),
                 Vec2::new(
-                    F32::from_int(Fb::W as i32),
-                    F32::from_int(config.screen_height as i32),
+                    F32::from_int(Fb::W as i32 + 1),
+                    F32::from_int(config.screen_height as i32 + 1),
                 ),
             )
         };
@@ -702,20 +702,14 @@ impl Fb {
 // The edge must intersect or touch the plane
 #[inline]
 fn intersect(edge: Edge<Vec3<F32>, Vec2<F32>>, plane: &Plane) -> Vertex<Vec3<F32>, Vec2<F32>> {
-    let ba = (edge.a.pos - edge.b.pos).dot(plane.dir);
-    if ba == F32::zero() && false {
-        edge.a
-    } else {
-        let t = ((edge.a.pos - plane.pos).dot(plane.dir).conv()
-            * unsafe { recip::<{ 1 << 10 }, 8192>(ba.shl(4).int().min(8191)) })
-        .shr(6);
-        // let t = (edge.a.pos - plane.pos).dot(plane.dir).conv() / ba.conv();
-        // let t = t.clamp(F32::zero(), F32::one());
-        // Lerp::lerp_unclamped(edge.a, edge.b, t)
-        Vertex {
-            pos: edge.a.pos + (edge.b.pos - edge.a.pos) * t,
-            attr: edge.a.attr + (edge.b.attr - edge.a.attr) * t,
-        }
+    let ba = (edge.a.pos - edge.b.pos).dot(plane.dir).conv::<6>();
+    let t = ba.recip_prec::<16, 14>()
+        * (edge.a.pos - plane.pos)
+            .map(|e| e.conv::<11>())
+            .dot(plane.dir.map(|e| e.conv::<11>()));
+    Vertex {
+        pos: edge.a.pos + (edge.b.pos - edge.a.pos).map(|e| e * t),
+        attr: edge.a.attr + (edge.b.attr - edge.a.attr).map(|e| e * t),
     }
 }
 
