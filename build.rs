@@ -1147,6 +1147,8 @@ fn main() {
             ["yoshi0033.obj"],                                   // Wall stand
             ["yoshi0034.obj", "yoshi0035.obj"],                  // Wall walk right
             ["yoshi0036.obj", "yoshi0037.obj"],                  // Wall walk left
+            ["yoshi0038.obj"],                                   // Butt slide
+            ["yoshi0039.obj"],                                   // Side jump
         ],
     );
     process_figure!(
@@ -1189,6 +1191,8 @@ fn main() {
             ["larry0033.obj"],                                   // Wall stand
             ["larry0034.obj", "larry0035.obj"],                  // Wall walk right
             ["larry0036.obj", "larry0037.obj"],                  // Wall walk left
+            ["larry0038.obj"],                                   // Butt slide
+            ["larry0039.obj"],                                   // Side jump
         ],
     );
     process_figure!(
@@ -1231,6 +1235,8 @@ fn main() {
             ["wario0033.obj"],                                   // Wall stand
             ["wario0034.obj", "wario0035.obj"],                  // Wall walk right
             ["wario0036.obj", "wario0037.obj"],                  // Wall walk left
+            ["wario0038.obj"],                                   // Butt slide
+            ["wario0039.obj"],                                   // Side jump
         ],
     );
     process_figure!(
@@ -1273,6 +1279,8 @@ fn main() {
             ["luigi0033.obj"],                                   // Wall stand
             ["luigi0034.obj", "luigi0035.obj"],                  // Wall walk right
             ["luigi0036.obj", "luigi0037.obj"],                  // Wall walk left
+            ["luigi0038.obj"],                                   // Butt slide
+            ["luigi0039.obj"],                                   // Side jump
         ],
     );
 
