@@ -709,7 +709,7 @@ fn intersect(edge: Edge<Vec3<F32>, Vec2<F32>>, plane: &Plane) -> Vertex<Vec3<F32
             .dot(plane.dir.map(|e| e.conv::<11>()));
     Vertex {
         pos: edge.a.pos + (edge.b.pos - edge.a.pos).map(|e| e * t),
-        attr: edge.a.attr + (edge.b.attr - edge.a.attr).map(|e| e * t),
+        attr: edge.a.attr + (edge.b.attr - edge.a.attr).map(|e| t.mul_pre_shift(e).conv()),
     }
 }
 

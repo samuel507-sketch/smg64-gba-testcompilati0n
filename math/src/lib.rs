@@ -284,6 +284,12 @@ macro_rules! impl_fixed_repr {
                 F((self.0 * other.0) >> M)
             }
 
+            // Perform a multiplication, but pre-shift the lhs to avoid overflows at the cost of precision.
+            #[inline]
+            pub const fn mul_pre_shift<const M: i64>(self, other: F<$ty, M>) -> Self {
+                F((self.0 >> M) * other.0)
+            }
+
             #[inline]
             pub const fn div<const M: i64>(self, other: F<$ty, M>) -> Self {
                 // `div_euclid` is used here because it's faster
