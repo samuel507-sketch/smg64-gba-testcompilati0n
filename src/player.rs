@@ -599,6 +599,12 @@ pub fn animate(scene: &mut Scene, dt: F32) {
                 .create_dust(dust_pos, F32::from_f32(0.2), F32::from_f32(0.15));
         }
 
+        if player.is_turning() {
+            let _ = scene
+                .particles
+                .create_dust(**pos, F32::from_f32(0.2), F32::from_f32(0.15));
+        }
+
         let model = figure::load(figure.model_id);
         let (anim, frame) = match player.action {
             Some(Action::Jump(0)) => (model.anims[2], 0),
