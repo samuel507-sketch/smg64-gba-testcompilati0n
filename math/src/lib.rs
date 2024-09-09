@@ -241,14 +241,18 @@ macro_rules! impl_fixed_repr {
             }
 
             #[inline]
-            pub const fn recip(self) -> Self {
-                const SIZE: usize = 14;
-
-                const fn generate_lut<const N: i64>() -> [F<$ty, N>; 2 << SIZE] {
+            pub const fn recip_prec<const M: i64, const SIZE: usize>(self) -> F<$ty, M>
+            where
+                [(); 2 << SIZE]:,
+            {
+                const fn generate_lut<const N: i64, const M: i64, const SIZE: usize>() -> [F<$ty, M>; 2 << SIZE]
+                where
+                    [(); 2 << SIZE]:,
+                {
                     let mut arr = [F(0); 2 << SIZE];
                     let mut i = 0;
                     while i < 2 << SIZE {
-                        arr[i] = F::<$ty, N>::from_f32(
+                        arr[i] = F::<$ty, M>::from_f32(
                             (1 << N) as f32 / (i as f32 - (1 << SIZE) as f32),
                         );
                         i += 1;
@@ -257,12 +261,17 @@ macro_rules! impl_fixed_repr {
                 }
 
                 if self.0 <= -(1 << SIZE) || self.0 >= (1 << SIZE) {
-                    Self::zero()
+                    F(0)
                 } else {
                     let offset = ((1 << SIZE) + self.0 as isize) as usize;
-                    let lut = const { generate_lut::<N>() };
+                    let lut = const { generate_lut::<N, M, SIZE>() };
                     lut[offset]
                 }
+            }
+
+            #[inline]
+            pub const fn recip(self) -> Self {
+                self.recip_prec::<N, 14>()
             }
 
             #[inline]
@@ -291,17 +300,17 @@ macro_rules! impl_fixed_repr {
                 F(self.0.rem_euclid(other.0))
             }
 
-            /// Perform a multiplication, with `M` extra bits of range at the cost of precision.
+            /// Perform a multiplication, with `O` extra bits of range at the cost of precision.
             #[inline]
-            pub const fn mul_extend<const M: i64>(self, other: Self) -> Self {
-                const fn check<const M: i64>() {
-                    assert!(M % 2 == 0, "extra range bits must be divisible by 2");
+            pub const fn mul_extend<const M: i64, const O: i64>(self, other: F<$ty, M>) -> Self {
+                const fn check<const O: i64>() {
+                    assert!(O % 2 == 0, "extra range bits must be divisible by 2");
                 }
-                let _ = const { check::<M>() };
+                let _ = const { check::<O>() };
 
-                let lhs = self.0 >> (M / 2);
-                let rhs = other.0 >> (M / 2);
-                F(lhs * rhs).shr(const { N - M })
+                let lhs = self.0 >> (O / 2);
+                let rhs = other.0 >> (O / 2);
+                F(lhs * rhs).shr(const { M - O })
             }
 
             /// Perform a division, with `M` extra bits of range at the cost of precision.
@@ -1027,7 +1036,7 @@ pub fn atan2(x: F32, y: F32) -> F32 {
 
 #[no_mangle]
 pub fn mul(x: F32, y: F32) -> F32 {
-    x.mul_extend::<4>(y)
+    x.mul_extend::<8, 4>(y)
 }
 
 #[no_mangle]
