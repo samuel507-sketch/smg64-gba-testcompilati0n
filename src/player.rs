@@ -12,6 +12,7 @@ pub enum Action {
     Jump(u8),
     LongJump,
     WallJump,
+    KickJump,
     Dive,
     Slide,
     FlipJump,
@@ -58,6 +59,7 @@ pub struct Player {
     // Some(on_surface)
     pub swimming: Option<bool>,
     pub turn_rate: F32,
+    pub wanted_ori: Option<F32>,
 }
 
 impl Player {
@@ -79,6 +81,7 @@ impl Player {
             crouching: false,
             swimming: None,
             turn_rate: F32::zero(),
+            wanted_ori: None,
         }
     }
 
@@ -248,7 +251,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
         let (grav, terminal_vel) = if player.swimming.is_some() {
             (F32::from_f32(0.0), None)
         } else {
-            (F32::from_f32(12.0), Some(F32::from_f32(-10.0)))
+            (F32::from_f32(10.0), Some(F32::from_f32(-10.0)))
         };
 
         // Apply gravity
@@ -420,7 +423,8 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                 | Action::SideJump
                 | Action::BackFlip
                 | Action::LongJump
-                | Action::WallJump,
+                | Action::WallJump
+                | Action::KickJump,
             ) if player.on_ground.is_some() => None,
             Some(Action::Dive | Action::Slide)
                 if player.on_ground.is_some()
@@ -461,6 +465,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                         | Action::SideJump
                         | Action::LongJump
                         | Action::WallJump
+                        | Action::KickJump
                 )
             )
         {
@@ -473,21 +478,29 @@ pub fn tick(scene: &mut Scene, dt: F32) {
             if matches!(player.action, Some(Action::Goto(_, _))) {
                 F32::zero()
             } else {
+                if player.action.is_none()
+                    && player.on_ground.is_some()
+                    && let Some(md) = player.move_dir
+                {
+                    player.wanted_ori = Some(md.x.atan2(md.y));
+                }
+
                 let tgt_ori = if let Some(wall_norm) = player.on_wall
                     && (matches!(player.action, Some(Action::WallSlide))
                         || player.on_ground.is_some())
                 {
+                    player.wanted_ori = None;
                     wall_norm.x.atan2(wall_norm.y)
                 } else if player.vel.xy().magnitude_squared() > F32::from_f32(0.01)
                     && player.swimming.is_none()
                 {
-                    if player.action.is_none() && !player.crouching {
-                        player.move_dir.map_or(ori.x, |md| md.x.atan2(md.y))
+                    if player.action.is_none() && !player.crouching && player.on_ground.is_some() {
+                        player.wanted_ori.unwrap_or(ori.x)
                     } else {
                         player.vel.x.atan2(player.vel.y)
                     }
                 } else {
-                    ori.x
+                    player.wanted_ori.unwrap_or(ori.x)
                 };
                 let tgt_ori = if (tgt_ori - ori.x).abs() < F32::from_f32(TAU * 0.5) {
                     tgt_ori
@@ -511,8 +524,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                     F32::zero()
                 } else if player.on_ground.is_some() {
                     (F32::from_f32(-0.5) + (tgt_ori - ori.x).abs() * F32::from_f32(1.0))
-                        // (F32::from_f32(2.0) - player.vel.xy().magnitude().shr(3))
-                        .clamp(F32::from_f32(0.25), F32::one())
+                        .clamp(F32::from_f32(0.4), F32::one())
                 } else {
                     F32::from_f32(1.5)
                 };
@@ -530,7 +542,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                 }
 
                 if player.on_ground.is_some() {
-                    (tgt_ori - ori.x) * F32::from_f32(0.5)
+                    (tgt_ori - ori.x) * F32::from_f32(0.6)
                 } else {
                     F32::zero()
                 }
@@ -635,6 +647,8 @@ pub fn animate(scene: &mut Scene, dt: F32) {
             Some(Action::Jump(_)) => (model.anims[8], 0),
             Some(Action::LongJump) => (model.anims[4], 0),
             Some(Action::WallJump) => (model.anims[10], 0),
+            Some(Action::KickJump) if player.anim_time < F32::from_f32(0.3) => (model.anims[25], 0),
+            Some(Action::KickJump) => (model.anims[8], 0),
             Some(Action::Dive) => (model.anims[5], 0),
             Some(Action::Slide) => (model.anims[22], 0),
             Some(Action::FlipJump) => (model.anims[6], 0),
@@ -700,59 +714,49 @@ pub fn animate(scene: &mut Scene, dt: F32) {
                         )
                     }
                 } else {
-                    if player
+                    // Wall shimmy
+                    if let Some(wall_dir) = player.on_wall {
+                        (
+                            if wall_dir.cross(Vec3::unit_z()).dot(player.vel) > F32::zero() {
+                                model.anims[20]
+                            } else {
+                                model.anims[21]
+                            },
+                            (player.anim_time * F32::from_f32(4.5)).int() % 2,
+                        )
+                    } else if player
                         .move_dir
                         .map_or(false, |md| md.dot(player.vel.xy()) < F32::zero())
-                        && false
                     {
                         (model.anims[12], 0)
                     } else {
-                        // Wall shimmy
-                        if let Some(wall_dir) = player.on_wall {
-                            (
-                                if wall_dir.cross(Vec3::unit_z()).dot(player.vel) > F32::zero() {
-                                    model.anims[20]
-                                } else {
-                                    model.anims[21]
-                                },
-                                (player.anim_time * F32::from_f32(4.5)).int() % 2,
-                            )
-                        } else if player
-                            .move_dir
-                            .map_or(false, |md| md.dot(player.vel.xy()) < F32::zero())
-                        {
-                            (model.anims[12], 0)
-                        } else {
-                            let frame =
-                                ((player.anim_time * F32::from_f32(7.0)).int() % 4 - 2).abs();
-                            if player.time_since_footstep > F32::from_f32(0.27) {
-                                if let Some(sound) =
-                                    figure.model_id.map_action_sfx(ActionSfx::Footstep)
-                                {
-                                    unsafe {
-                                        Audio::global().play_sfx(sound);
-                                    }
+                        let frame = ((player.anim_time * F32::from_f32(7.0)).int() % 4 - 2).abs();
+                        if player.time_since_footstep > F32::from_f32(0.27) {
+                            if let Some(sound) = figure.model_id.map_action_sfx(ActionSfx::Footstep)
+                            {
+                                unsafe {
+                                    Audio::global().play_sfx(sound);
                                 }
-                                player.time_since_footstep = F32::zero();
                             }
-                            if false && player.time_since_footstep < F32::from_f32(0.1) {
-                                let dust_offset = (player.ori_dir.yx()
-                                    * Vec2::new(0.07, -0.07).map(F32::from_f32))
-                                .with_z(F32::zero());
-                                let dust_offset = if (1..=2).contains(&frame) {
-                                    dust_offset
-                                } else {
-                                    -dust_offset
-                                };
-                                let _ = scene.particles.create_dust(
-                                    **pos + dust_offset,
-                                    F32::from_f32(0.5),
-                                    F32::from_f32(0.1),
-                                );
-                            }
-
-                            (model.anims[1], frame)
+                            player.time_since_footstep = F32::zero();
                         }
+                        if false && player.time_since_footstep < F32::from_f32(0.1) {
+                            let dust_offset = (player.ori_dir.yx()
+                                * Vec2::new(0.07, -0.07).map(F32::from_f32))
+                            .with_z(F32::zero());
+                            let dust_offset = if (1..=2).contains(&frame) {
+                                dust_offset
+                            } else {
+                                -dust_offset
+                            };
+                            let _ = scene.particles.create_dust(
+                                **pos + dust_offset,
+                                F32::from_f32(0.5),
+                                F32::from_f32(0.1),
+                            );
+                        }
+
+                        (model.anims[1], frame)
                     }
                 }
             }
@@ -835,7 +839,7 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
             player.action = if player.crouching {
                 if vel_xy_sq > F32::from_f32(0.1) {
                     player.vel = (player.vel.xy().normalized() * F32::from_f32(8.0))
-                        .with_z(F32::from_f32(3.0));
+                        .with_z(F32::from_f32(2.65));
                     if let Some(sound) = figure.model_id.map_action_sfx(ActionSfx::LongJump) {
                         unsafe {
                             Audio::global().play_sfx(sound);
@@ -843,7 +847,7 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
                     }
                     Some(Action::LongJump)
                 } else {
-                    player.vel = (player.ori_dir * F32::from_f32(-1.5)).with_z(F32::from_f32(6.5));
+                    player.vel = (player.ori_dir * F32::from_f32(-1.5)).with_z(F32::from_f32(6.0));
                     player.anim_time = F32::zero();
                     if let Some(sound) = figure.model_id.map_action_sfx(ActionSfx::BackFlip) {
                         unsafe {
@@ -854,7 +858,7 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
                 }
             } else if player.is_turning() {
                 ori.x = player.move_dir.map_or(F32::zero(), |md| md.x.atan2(md.y));
-                player.vel = (ori.x.sin_cos() * F32::from_f32(1.5)).with_z(F32::from_f32(6.5));
+                player.vel = (ori.x.sin_cos() * F32::from_f32(1.5)).with_z(F32::from_f32(6.0));
                 ori.x -= F32::from_f32(TAU * 0.25);
                 player.anim_time = F32::zero();
 
@@ -881,9 +885,9 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
                     0
                 };
                 let z_vel = match jump_id {
-                    0 => F32::from_f32(3.75),
-                    1 => F32::from_f32(4.5),
-                    _ => F32::from_f32(6.2),
+                    0 => F32::from_f32(3.25),
+                    1 => F32::from_f32(4.0),
+                    _ => F32::from_f32(5.5),
                 };
                 player.vel.z = z_vel;
                 player.anim_time = F32::zero();
@@ -900,7 +904,7 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
             && matches!(player.action, Some(Action::Jump(_)))
             && player.vel.z > F32::zero()
         {
-            player.vel.z += F32::from_f32(4.5) * dt;
+            player.vel.z += F32::from_f32(3.25) * dt;
         }
 
         // Jump out of slide
@@ -928,7 +932,7 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
             player.vel += player.move_dir.map_or(wall_dir, |md| {
                 (md.reflected(wall_dir) + wall_dir).map(|e| e >> 1)
             }) * F32::from_f32(5.0);
-            player.vel.z = F32::from_f32(5.0);
+            player.vel.z = F32::from_f32(4.0);
             if let Some(sound) = figure.model_id.map_action_sfx(ActionSfx::WallJump) {
                 unsafe {
                     Audio::global().play_sfx(sound);
@@ -944,24 +948,36 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
             // Cancel dive
             player.action = Some(Action::FlipJump);
             player.anim_time = F32::zero();
-            player.vel.z = F32::from_f32(3.0);
+            player.vel.z = F32::from_f32(2.5);
         } else if keys_change.l()
             && matches!(
                 player.action,
                 None | Some(Action::Jump(_) | Action::WallJump | Action::SideJump)
             )
             && player.swimming.is_none()
-            && vel_xy_sq > F32::from_f32(0.5)
         {
-            // Diving
-            player.action = Some(Action::Dive);
-            player.vel = (player.vel.xy().normalized() * F32::from_f32(6.5))
-                .with_z(player.vel.z.max(F32::from_f32(3.25)));
+            if vel_xy_sq > F32::from_f32(0.5) && player.move_dir.is_some() {
+                // Diving
+                player.action = Some(Action::Dive);
+                player.vel = (player.vel.xy().normalized() * F32::from_f32(6.5))
+                    .with_z(player.vel.z.max(F32::from_f32(3.0)));
 
-            if let Some(sound) = figure.model_id.map_action_sfx(ActionSfx::Dive) {
-                unsafe {
-                    Audio::global().play_sfx(sound);
+                if let Some(sound) = figure.model_id.map_action_sfx(ActionSfx::Dive) {
+                    unsafe {
+                        Audio::global().play_sfx(sound);
+                    }
                 }
+            } else if !matches!(player.action, Some(Action::KickJump)) && player.on_ground.is_none()
+            {
+                if let Some(sound) = figure.model_id.map_action_sfx(ActionSfx::Dive) {
+                    unsafe {
+                        Audio::global().play_sfx(sound);
+                    }
+                }
+
+                player.action = Some(Action::KickJump);
+                player.anim_time = F32::zero();
+                player.vel.z = F32::from_f32(2.5);
             }
         }
 
@@ -970,7 +986,11 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
             && matches!(
                 player.action,
                 None | Some(
-                    Action::Jump(_) | Action::BackFlip | Action::SideJump | Action::WallJump
+                    Action::Jump(_)
+                        | Action::BackFlip
+                        | Action::SideJump
+                        | Action::WallJump
+                        | Action::KickJump
                 )
             )
         {
@@ -1009,9 +1029,13 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
                 // Swimming handled elsewhere
                 Some(Action::PowerSwim(_)) => F32::zero(),
 
-                Some(Action::Jump(_) | Action::FlipJump | Action::SideJump | Action::BackFlip) => {
-                    F32::from_f32(3.5)
-                }
+                Some(
+                    Action::Jump(_)
+                    | Action::FlipJump
+                    | Action::SideJump
+                    | Action::KickJump
+                    | Action::BackFlip,
+                ) => F32::from_f32(3.5),
                 Some(Action::LongJump) => F32::from_f32(6.0),
                 Some(Action::WallJump) => F32::from_f32(2.0),
                 Some(Action::Dive | Action::Slide)
