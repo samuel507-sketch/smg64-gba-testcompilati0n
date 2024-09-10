@@ -1196,6 +1196,8 @@ fn main() {
             ["larry0036.obj", "larry0037.obj"],                  // Wall walk left
             ["larry0038.obj"],                                   // Butt slide
             ["larry0039.obj"],                                   // Side jump
+            ["larry0044.obj", "larry0045.obj", "larry0046.obj"], // Crawl
+            ["larry0040.obj"],                                   // Kick
         ],
     );
     process_figure!(
