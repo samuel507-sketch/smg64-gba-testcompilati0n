@@ -956,7 +956,7 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
             )
             && player.swimming.is_none()
         {
-            if vel_xy_sq > F32::from_f32(0.5) && player.move_dir.is_some() {
+            if vel_xy_sq > F32::from_f32(1.5) || player.move_dir.is_some() {
                 // Diving
                 player.action = Some(Action::Dive);
                 player.vel = (player.vel.xy().normalized() * F32::from_f32(6.5))
