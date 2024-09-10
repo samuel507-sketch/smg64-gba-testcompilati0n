@@ -501,7 +501,13 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                     F32::from_f32(0.4)
                 } else if player.is_turning() {
                     F32::zero()
-                } else if matches!(player.action, Some(Action::BackFlip | Action::SideJump)) {
+                } else if matches!(player.action, Some(Action::SideJump)) {
+                    if player.vel.z > F32::zero() {
+                        F32::zero()
+                    } else {
+                        F32::from_f32(0.5)
+                    }
+                } else if matches!(player.action, Some(Action::BackFlip)) {
                     F32::zero()
                 } else if player.on_ground.is_some() {
                     (F32::from_f32(-0.5) + (tgt_ori - ori.x).abs() * F32::from_f32(1.0))
@@ -558,9 +564,6 @@ pub fn animate(scene: &mut Scene, dt: F32) {
         } else if player.action == Some(Action::BackFlip) {
             let tau = F32::from_f32(TAU);
             (F32::from_f32(2.5) - player.vel.z).clamp(-tau, tau) + tau
-        } else if player.action == Some(Action::SideJump) {
-            let half_tau = F32::from_f32(TAU * 0.5);
-            -((player.vel.z * F32::from_f32(0.65)).clamp(-half_tau, half_tau) + half_tau)
         } else if player.action == Some(Action::Jump(2)) {
             let half_tau = F32::from_f32(TAU * 0.5);
             player.vel.z.clamp(-half_tau, half_tau) + half_tau
@@ -573,9 +576,14 @@ pub fn animate(scene: &mut Scene, dt: F32) {
         } else {
             F32::zero()
         };
-        ori.z = player
-            .turn_rate
-            .clamp(F32::from_f32(-0.3), F32::from_f32(0.3));
+        ori.z = if player.action == Some(Action::SideJump) {
+            let half_tau = F32::from_f32(TAU * 0.5);
+            -((player.vel.z * F32::from_f32(0.65)).clamp(-half_tau, half_tau) + half_tau)
+        } else {
+            player
+                .turn_rate
+                .clamp(F32::from_f32(-0.3), F32::from_f32(0.3))
+        };
 
         figure.extra_ori.x = if let Some(Action::Goto(tick, GotoKind::Star)) = player.action {
             let tau = F32::from_f32(TAU);
@@ -630,7 +638,9 @@ pub fn animate(scene: &mut Scene, dt: F32) {
             Some(Action::Dive) => (model.anims[5], 0),
             Some(Action::Slide) => (model.anims[22], 0),
             Some(Action::FlipJump) => (model.anims[6], 0),
-            Some(Action::SideJump) => (model.anims[23], 0),
+            Some(Action::SideJump) if player.vel.z > F32::from_f32(2.0) => (model.anims[23], 0),
+            Some(Action::SideJump) if player.vel.z > F32::from_f32(-2.0) => (model.anims[6], 0),
+            Some(Action::SideJump) => (model.anims[8], 0),
             Some(Action::BackFlip) if player.vel.z > F32::from_f32(2.0) => (model.anims[6], 0),
             Some(Action::BackFlip) => (model.anims[8], 0),
             Some(Action::WallSlide) => {
@@ -843,7 +853,9 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
                     Some(Action::BackFlip)
                 }
             } else if player.is_turning() {
-                player.vel = (ori.x.sin_cos() * F32::from_f32(-1.5)).with_z(F32::from_f32(6.5));
+                ori.x = player.move_dir.map_or(F32::zero(), |md| md.x.atan2(md.y));
+                player.vel = (ori.x.sin_cos() * F32::from_f32(1.5)).with_z(F32::from_f32(6.5));
+                ori.x -= F32::from_f32(TAU * 0.25);
                 player.anim_time = F32::zero();
 
                 if let Some(sound) = figure.model_id.map_action_sfx(ActionSfx::Jump(2)) {
