@@ -8,7 +8,8 @@
     impl_trait_in_assoc_type,
     const_maybe_uninit_uninit_array,
     option_take_if,
-    cell_update
+    cell_update,
+    panic_info_message
 )]
 #![allow(incomplete_features, internal_features)]
 #![no_std]
@@ -75,15 +76,6 @@ use core::{
 use gba::prelude::*;
 use micromath::F32Ext;
 use vek::*;
-
-#[panic_handler]
-#[instruction_set(arm::t32)]
-fn panic_handler(info: &core::panic::PanicInfo) -> ! {
-    if let Ok(mut logger) = MgbaBufferedLogger::try_new(MgbaMessageLevel::Fatal) {
-        writeln!(logger, "{info:?}").ok();
-    }
-    loop {}
-}
 
 #[macro_export]
 macro_rules! logln {
@@ -335,5 +327,37 @@ extern "C" fn main() -> ! {
 unsafe extern "C" fn irq_handler(irq: IrqBits) {
     if irq.vblank() {
         audio::vblank_tick();
+    }
+}
+
+#[panic_handler]
+#[instruction_set(arm::t32)]
+fn panic_handler(info: &core::panic::PanicInfo) -> ! {
+    if let Ok(mut logger) = MgbaBufferedLogger::try_new(MgbaMessageLevel::Error) {
+        writeln!(logger, "{info:?}").ok();
+    }
+    // SAFETY: Not safe, but who cares?
+    let ui = unsafe { Ui::global() };
+    loop {
+        let mut text = Text::<24>::new();
+        let _ = write!(&mut text, "\x1C SM64 GBA has crashed \x1C");
+        text.as_elements(Vec2::new(120 - text.len() as i16 * 7 / 2, 5))
+            .for_each(|e| ui.add_element(e));
+
+        let mut text = Text::<64>::new();
+        let _ = write!(&mut text, "at: {}", info.location().unwrap());
+        text.as_elements(Vec2::new(5, 25))
+            .for_each(|e| ui.add_element(e));
+
+        let mut text = Text::<64>::new();
+        let _ = write!(&mut text, "info: {}", info.message().unwrap());
+        text.as_elements(Vec2::new(5, 35))
+            .for_each(|e| ui.add_element(e));
+        let mut text = Text::<8>::new();
+        let _ = write!(&mut text, "sorry");
+        text.as_elements(Vec2::new(5, 145))
+            .for_each(|e| ui.add_element(e));
+
+        ui.update();
     }
 }

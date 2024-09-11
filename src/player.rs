@@ -532,7 +532,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                     F32::zero()
                 } else if player.on_ground.is_some() {
                     (F32::from_f32(-0.5) + (tgt_ori - ori.x).abs() * F32::from_f32(1.0))
-                        .clamp(F32::from_f32(0.4), F32::one())
+                        .clamp(F32::from_f32(0.5), F32::one())
                 } else {
                     F32::from_f32(1.5)
                 };
@@ -555,7 +555,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                     F32::zero()
                 }
             },
-            F32::from_f32(0.2) * dt_pow,
+            F32::from_f32(0.15) * dt_pow,
         );
 
         player.ori_dir = ori.x.sin_cos();

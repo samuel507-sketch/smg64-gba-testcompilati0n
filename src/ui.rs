@@ -150,6 +150,10 @@ impl<const N: usize> Text<N> {
         Self(0, [0; N])
     }
 
+    pub fn len(&self) -> usize {
+        self.0
+    }
+
     pub fn from_args(args: fmt::Arguments) -> Self {
         let mut this = Self::new();
         write!(&mut this, "{}", args).unwrap();
