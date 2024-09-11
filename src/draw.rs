@@ -337,8 +337,8 @@ impl Fb {
             let uv_idx_bytes1 = (uv1 | (uv1 >> 13)).rotate_left(5) & 0x3FFu32;
 
             F::write_pixel(selection, uv_idx_bytes, uv_idx_bytes1, ptr);
-            metrics.pixels_drawn.count(1);
-            metrics.pixels_tested.count(1);
+            // metrics.pixels_drawn.count(1);
+            // metrics.pixels_tested.count(1);
 
             #[cfg(feature = "capture_frame")]
             for _ in 0..500 {
@@ -482,7 +482,7 @@ impl Fb {
     #[optimize(speed)]
     #[inline]
     #[instruction_set(arm::a32)]
-    pub fn render_tri_clipped(
+    fn render_tri_subclip(
         self,
         a: Vec3<F32>,
         b: Vec3<F32>,
@@ -542,7 +542,24 @@ impl Fb {
     }
 
     #[inline]
-    #[instruction_set(arm::a32)]
+    pub fn render_tri_clipped(
+        self,
+        a: Vec3<F32>,
+        b: Vec3<F32>,
+        c: Vec3<F32>,
+        uv_a: Vec2<F32>,
+        uv_b: Vec2<F32>,
+        uv_c: Vec2<F32>,
+        fill: Fill,
+        prng: u16,
+        config: &Config,
+        metrics: &Metrics,
+    ) {
+        metrics.polygons_drawn.count(1);
+        self.render_tri_subclip(a, b, c, uv_a, uv_b, uv_c, fill, prng, config, metrics);
+    }
+
+    #[inline]
     pub fn render_tri(
         self,
         a: Vec3<F32>,
@@ -598,17 +615,26 @@ impl Fb {
         clip_queue[0] = Some(tri);
         let mut clip_len = 1;
 
+        let mut is_clipped = false;
+
         macro_rules! do_clip {
             ($plane:expr, $is_clip:expr) => {
                 let plane = $plane;
                 let is_clip = $is_clip;
                 for idx in 0..clip_len {
                     if let Some(tri) = &clip_queue[idx] {
+                        let old_is_clipped = is_clipped;
+                        is_clipped = true;
                         match (is_clip(tri.a.pos), is_clip(tri.b.pos), is_clip(tri.c.pos)) {
                             // Non clipped, render as-is
-                            (false, false, false) => {}
+                            (false, false, false) => is_clipped = old_is_clipped,
                             // All clipped, skip
-                            (true, true, true) => *clip_queue.get_unchecked_mut(idx) = None,
+                            (true, true, true) => {
+                                *clip_queue.get_unchecked_mut(idx) = {
+                                    is_clipped = old_is_clipped;
+                                    None
+                                }
+                            }
                             // Two vertices clipped, triangle dimensions get shrunk
                             (false, true, true) => {
                                 *clip_queue.get_unchecked_mut(idx) = Some(Tri::new(
@@ -683,12 +709,16 @@ impl Fb {
             }
         }
 
+        if is_clipped {
+            metrics.clipped_polygons.count(1);
+        }
+
         metrics.clip_timer.stop(clip_start);
 
         for tri in unsafe { clip_queue.get_unchecked(..clip_len) } {
             if let Some(tri) = tri {
                 prng = prng.wrapping_add(13223);
-                self.render_tri_clipped(
+                self.render_tri_subclip(
                     tri.a.pos, tri.b.pos, tri.c.pos, tri.a.attr, tri.b.attr, tri.c.attr, fill,
                     prng, config, metrics,
                 );
