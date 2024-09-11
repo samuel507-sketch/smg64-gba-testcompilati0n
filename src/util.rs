@@ -1,6 +1,6 @@
 use super::*;
 
-#[cfg(feature = "counters")]
+#[cfg(any(feature = "counters", feature = "timers"))]
 use core::cell::Cell;
 
 #[cfg(feature = "counters")]
@@ -150,7 +150,7 @@ impl Metrics {
     pub fn display(&self) {
         #[cfg(feature = "counters")]
         {
-            logln!("--- Metrics ---");
+            logln!("--- Counters ---");
             // logln!("pixels_tested: {}", self.pixels_tested.0.get());
             // logln!("pixels_drawn: {}", self.pixels_drawn.0.get());
             logln!("polygons_subdivided: {}", self.polygons_subdivided.0.get());
@@ -169,6 +169,7 @@ impl Metrics {
                 ((time.max(1) as u64 * 1024 * 1000) / (16_780_000 / 1000)) as f32 * 0.001
             };
 
+            logln!("--- Timings ---");
             logln!(
                 "input_timer: {}",
                 ms_between(self.input_timer.0.get() as u16)

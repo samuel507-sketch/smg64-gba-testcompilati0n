@@ -413,6 +413,14 @@ macro_rules! impl_fixed_repr {
             }
 
             #[inline]
+            pub fn powf(self, x: Self) -> Self {
+                // (x * self.ln()).exp()
+                // TODO: Make this faster
+                use num_traits::Float;
+                Self::from_f32(self.to_f32().powf(x.to_f32()))
+            }
+
+            #[inline]
             pub fn atan2_fast(self, y: Self) -> Self {
                 #[repr(align(4))]
                 pub struct Align<T>(pub T);
@@ -618,9 +626,7 @@ macro_rules! impl_fixed_repr {
                 self.powi(x)
             }
             #[inline]
-            fn powf(self, x: Self) -> Self {
-                (x * self.ln()).exp()
-            }
+            fn powf(self, x: Self) -> Self { self.powf(x) }
             #[inline]
             fn max(self, rhs: Self) -> Self {
                 Ord::max(self, rhs)
