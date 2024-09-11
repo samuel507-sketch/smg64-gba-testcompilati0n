@@ -129,7 +129,7 @@ fn resolve_tri_collision(
         F32::zero()
     };
 
-    const FLOOR_THRESHOLD: f32 = 0.6;
+    const FLOOR_THRESHOLD: f32 = 0.85;
     const WALL_THRESHOLD: f32 = 0.2;
     let (barrier, min_snap) = if norm.z < F32::from_f32(-WALL_THRESHOLD) {
         (Barrier::Ceiling, F32::zero())
