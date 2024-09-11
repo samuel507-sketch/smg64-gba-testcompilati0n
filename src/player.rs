@@ -20,6 +20,7 @@ pub enum Action {
     BackFlip,
     WallSlide,
     GroundPound(F32),
+    Punch(F32),
     // Replace with `Forced`
     Goto(F32, GotoKind),
     PowerSwim(F32),
@@ -441,6 +442,8 @@ pub fn tick(scene: &mut Scene, dt: F32) {
             }
             Some(Action::GroundPound(_)) if player.on_ground.is_some() => None,
             Some(Action::GroundPound(tick)) => Some(Action::GroundPound(tick + dt)),
+            Some(Action::Punch(tick)) if tick > F32::from_f32(0.3) => None,
+            Some(Action::Punch(tick)) => Some(Action::Punch(tick + dt)),
             // Cancel crouch
             Some(Action::Crawling) if !player.crouching || player.move_dir.is_none() => None,
             // Start crouch
@@ -670,6 +673,7 @@ pub fn animate(scene: &mut Scene, dt: F32) {
             }
             Some(Action::GroundPound(tick)) if tick < GROUND_POUND_FREEZE => (model.anims[6], 0),
             Some(Action::GroundPound(_)) => (model.anims[11], 0),
+            Some(Action::Punch(_)) => (model.anims[26], 0),
             Some(Action::Crawling) => (
                 model.anims[24],
                 [0, 1, 0, 2][(player.anim_time * F32::from_f32(7.0)).int() as usize % 4],
@@ -833,11 +837,10 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
             return;
         }
 
-        let vel_xy_sq = player.vel.xy().magnitude_squared();
         // Jumping
         if keys_change.a() && player.on_ground.is_some() && player.action.is_none() {
             player.action = if player.crouching {
-                if vel_xy_sq > F32::from_f32(0.1) {
+                if player.vel.xy().magnitude_squared() > F32::from_f32(0.1) {
                     player.vel = (player.vel.xy().normalized() * F32::from_f32(8.0))
                         .with_z(F32::from_f32(2.65));
                     if let Some(sound) = figure.model_id.map_action_sfx(ActionSfx::LongJump) {
@@ -875,7 +878,7 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
                     && timer < F32::from_f32(0.4)
                 {
                     // Are we moving fast enough to triple jump?
-                    if vel_xy_sq > F32::from_f32(2.5) {
+                    if player.vel.xy().magnitude_squared() > F32::from_f32(2.5) {
                         (id + 1) % 3
                     } else {
                         (id + 1) % 2
@@ -956,7 +959,8 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
             )
             && player.swimming.is_none()
         {
-            if vel_xy_sq > F32::from_f32(1.5) || player.move_dir.is_some() {
+            if player.vel.xy().magnitude_squared() > F32::from_f32(1.5) || player.move_dir.is_some()
+            {
                 // Diving
                 player.action = Some(Action::Dive);
                 player.vel = (player.vel.xy().normalized() * F32::from_f32(6.5))
@@ -978,6 +982,16 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
                 player.action = Some(Action::KickJump);
                 player.anim_time = F32::zero();
                 player.vel.z = F32::from_f32(2.5);
+            } else if player.on_ground.is_some() {
+                if let Some(sound) = figure.model_id.map_action_sfx(ActionSfx::Jump(0)) {
+                    unsafe {
+                        Audio::global().play_sfx(sound);
+                    }
+                }
+
+                player.action = Some(Action::Punch(F32::zero()));
+                player.vel = (player.ori_dir * F32::from_f32(0.5)).with_z(F32::zero());
+                player.anim_time = F32::zero();
             }
         }
 
@@ -1050,6 +1064,7 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
                 Some(Action::Dive | Action::Slide) => F32::from_f32(4.0),
                 Some(Action::WallSlide) => F32::from_f32(10.0),
                 Some(Action::GroundPound(_)) => F32::zero(),
+                Some(Action::Punch(_)) => F32::zero(),
                 Some(Action::Goto(_, _)) => F32::zero(),
                 Some(Action::Crawling) => F32::from_f32(1.0) * slip,
                 None if player.crouching => F32::zero(),
