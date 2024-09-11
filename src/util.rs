@@ -103,6 +103,7 @@ impl Timer {
 pub struct Metrics {
     pub pixels_tested: Counter,
     pub pixels_drawn: Counter,
+    pub polygons_subdivided: Counter,
     pub polygons_drawn: Counter,
     pub polygons_subclips: Counter,
     pub input_points: Counter,
@@ -126,6 +127,7 @@ impl Metrics {
     pub fn new_frame(&mut self) {
         self.pixels_tested.reset();
         self.pixels_drawn.reset();
+        self.polygons_subdivided.reset();
         self.polygons_drawn.reset();
         self.polygons_subclips.reset();
         self.input_points.reset();
@@ -148,8 +150,10 @@ impl Metrics {
     pub fn display(&self) {
         #[cfg(feature = "counters")]
         {
-            logln!("pixels_tested: {}", self.pixels_tested.0.get());
-            logln!("pixels_drawn: {}", self.pixels_drawn.0.get());
+            logln!("--- Metrics ---");
+            // logln!("pixels_tested: {}", self.pixels_tested.0.get());
+            // logln!("pixels_drawn: {}", self.pixels_drawn.0.get());
+            logln!("polygons_subdivided: {}", self.polygons_subdivided.0.get());
             logln!("polygons_drawn: {}", self.polygons_drawn.0.get());
             logln!("polygons_subclips: {}", self.polygons_subclips.0.get());
             logln!("input_points: {}", self.input_points.0.get());

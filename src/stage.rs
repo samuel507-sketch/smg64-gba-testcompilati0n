@@ -318,6 +318,8 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
 
             let should_subdivide = should_subdivide_range(a.z.min(b.z), a.z.max(b.z), config);
             if should_subdivide {
+                metrics.polygons_subdivided.count(1);
+
                 #[cfg(any(debug_assetions, not(feature = "gotta_go_fast")))]
                 {
                     assert!(max_point + 1 < MAX_POINTS);
