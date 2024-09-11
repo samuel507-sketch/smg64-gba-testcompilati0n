@@ -493,15 +493,15 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                     player.wanted_ori = Some(md.x.atan2(md.y));
                 }
 
-                let tgt_ori = if let Some(wall_norm) = player.on_wall
+                let tgt_ori = if player.swimming.is_some() {
+                    ori.x
+                } else if let Some(wall_norm) = player.on_wall
                     && (matches!(player.action, Some(Action::WallSlide))
                         || player.on_ground.is_some())
                 {
                     player.wanted_ori = None;
                     wall_norm.x.atan2(wall_norm.y)
-                } else if player.vel.xy().magnitude_squared() > F32::from_f32(0.01)
-                    && player.swimming.is_none()
-                {
+                } else if player.vel.xy().magnitude_squared() > F32::from_f32(0.01) {
                     if player.action.is_none() && !player.crouching && player.on_ground.is_some() {
                         player.wanted_ori.unwrap_or(ori.x)
                     } else {
@@ -1097,21 +1097,21 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
 
         if let Some(on_surface) = player.swimming {
             if keys.left() {
-                ori.x -= F32::from_f32(2.0) * dt;
+                ori.x -= F32::from_f32(1.5) * dt;
             }
             if keys.right() {
-                ori.x += F32::from_f32(2.0) * dt;
+                ori.x += F32::from_f32(1.5) * dt;
             }
             if keys.up() {
-                ori.y -= F32::from_f32(1.0) * dt;
+                ori.y -= F32::from_f32(1.25) * dt;
             }
             if keys.down() {
-                ori.y += F32::from_f32(1.0) * dt;
+                ori.y += F32::from_f32(1.25) * dt;
             }
             ori.y = (ori.y * F32::from_f32(0.8.powf(dt.to_f32())))
                 .clamp(F32::from_f32(TAU * -0.25), F32::from_f32(TAU * 0.25));
 
-            let dir_hor = (-ori.x).sin_cos() * Vec2::new(-F32::one(), F32::one());
+            let dir_hor = ori.x.sin_cos();
             let dir = (dir_hor * ori.y.cos()).with_z(ori.y.sin());
 
             // If the player kicks within a specific interval, they get an early boost
@@ -1136,7 +1136,7 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
             }
 
             if matches!(player.action, Some(Action::PowerSwim(_))) {
-                player.vel += dir * F32::from_f32(5.5) * dt;
+                player.vel += dir * F32::from_f32(4.5) * dt;
             } else if keys.a() {
                 player.vel += dir * F32::from_f32(3.0) * dt;
             }
