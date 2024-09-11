@@ -1197,6 +1197,7 @@ fn main() {
             ["larry0039.obj"],                                   // Side jump
             ["larry0044.obj", "larry0045.obj", "larry0046.obj"], // Crawl
             ["larry0040.obj"],                                   // Kick
+            ["larry0041.obj"],                                   // Punch
         ],
     );
     process_figure!(
