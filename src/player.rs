@@ -545,12 +545,12 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                 }
 
                 if player.on_ground.is_some() {
-                    (tgt_ori - ori.x) * F32::from_f32(0.6)
+                    (tgt_ori - ori.x) * F32::from_f32(0.75)
                 } else {
                     F32::zero()
                 }
             },
-            F32::from_f32(0.3),
+            F32::from_f32(0.2),
         );
 
         player.ori_dir = ori.x.sin_cos();
