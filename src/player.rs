@@ -475,6 +475,11 @@ pub fn tick(scene: &mut Scene, dt: F32) {
             player.action = Some(Action::WallSlide);
         }
 
+        let dt_pow = {
+            use vek::num_traits::real::Real;
+            F32::one().powf(dt)
+        };
+
         // Lerp orientation
         player.turn_rate = Lerp::lerp_unclamped(
             player.turn_rate,
@@ -535,7 +540,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                 ori.x = Lerp::lerp_unclamped(
                     ori.x,
                     tgt_ori,
-                    lerp_rate * (F32::from_f32(1.0) + (tgt_ori - ori.x).abs()).recip(),
+                    lerp_rate * (F32::from_f32(1.0) + (tgt_ori - ori.x).abs()).recip() * dt_pow,
                 );
                 if ori.x > F32::from_f32(TAU) {
                     ori.x -= F32::from_f32(TAU)
@@ -550,7 +555,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                     F32::zero()
                 }
             },
-            F32::from_f32(0.2),
+            F32::from_f32(0.2) * dt_pow,
         );
 
         player.ori_dir = ori.x.sin_cos();
