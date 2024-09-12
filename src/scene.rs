@@ -864,6 +864,7 @@ impl Scene {
                 } else {
                     let y_offset = (row as i32 - hole_pos.y) * y_scale;
                     let hole_w = F32::from_int(hole_radius * hole_radius - y_offset * y_offset)
+                        .max(F32::zero())
                         .sqrt()
                         .int()
                         / 2;

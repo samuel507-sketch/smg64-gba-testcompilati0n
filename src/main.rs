@@ -9,7 +9,8 @@
     const_maybe_uninit_uninit_array,
     option_take_if,
     cell_update,
-    panic_info_message
+    panic_info_message,
+    closure_track_caller
 )]
 #![allow(incomplete_features, internal_features)]
 #![no_std]
@@ -338,23 +339,32 @@ fn panic_handler(info: &core::panic::PanicInfo) -> ! {
     // SAFETY: Not safe, but who cares?
     let ui = unsafe { Ui::global() };
     loop {
-        let mut text = Text::<24>::new();
-        let _ = write!(&mut text, "\x1C SM64 GBA has crashed \x1C");
+        let text = Text::<32>::from_args(format_args!("\x1C SM64 GBA has crashed \x1C"));
         text.as_elements(Vec2::new(120 - text.len() as i16 * 7 / 2, 5))
             .for_each(|e| ui.add_element(e));
 
-        let mut text = Text::<64>::new();
-        let _ = write!(&mut text, "at: {}", info.location().unwrap());
-        text.as_elements(Vec2::new(5, 25))
+        let loc = info.location().unwrap();
+        Text::<32>::from_args(format_args!(
+            "\x1B Line {}, Column {}",
+            loc.line(),
+            loc.column()
+        ))
+        .as_elements(Vec2::new(5, 25))
+        .for_each(|e| ui.add_element(e));
+        Text::<64>::from_args(format_args!(
+            "\x1B File: {}",
+            &loc.file().rsplit(|c| "/\\".contains(c)).nth(0).unwrap()
+        ))
+        .as_elements(Vec2::new(5, 35))
+        .for_each(|e| ui.add_element(e));
+        Text::<32>::from_args(format_args!("\x1B Crash information:"))
+            .as_elements(Vec2::new(5, 45))
             .for_each(|e| ui.add_element(e));
-
-        let mut text = Text::<64>::new();
-        let _ = write!(&mut text, "info: {}", info.message().unwrap());
-        text.as_elements(Vec2::new(5, 35))
+        Text::<128>::from_args(format_args!("{}", info.message().unwrap()))
+            .as_elements(Vec2::new(5, 55))
             .for_each(|e| ui.add_element(e));
-        let mut text = Text::<8>::new();
-        let _ = write!(&mut text, "sorry");
-        text.as_elements(Vec2::new(5, 145))
+        Text::<8>::from_args(format_args!("sorry"))
+            .as_elements(Vec2::new(5, 145))
             .for_each(|e| ui.add_element(e));
 
         ui.update();
