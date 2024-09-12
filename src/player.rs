@@ -719,7 +719,7 @@ pub fn animate(scene: &mut Scene, dt: F32) {
                     } else {
                         (
                             model.anims[0],
-                            (player.anim_time * F32::from_f32(1.5)).int() % 4,
+                            (player.anim_time * F32::from_f32(1.25)).int() % 4,
                         )
                     }
                 } else {
@@ -785,7 +785,7 @@ pub fn animate(scene: &mut Scene, dt: F32) {
             None => (model.anims[10], 0),
         };
         let blend = match player.action {
-            None if is_standing => F32::from_f32(0.01f32.powf(dt.to_f32())),
+            None if is_standing => F32::from_f32(0.25f32.powf(dt.to_f32())),
             None if player.swimming.is_some() => F32::from_f32(0.05f32.powf(dt.to_f32())),
             _ => F32::from_f32(0.000001f32.powf(dt.to_f32())),
         };
