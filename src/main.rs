@@ -227,11 +227,6 @@ extern "C" fn main() -> ! {
         {
             flip = !flip;
 
-            BG2PA.write(const { Fixed::<i16, 8>::from_raw((256.0 * Fb::W as f32 / 120.0) as i16) });
-            BG2PD.write(Fixed::<i16, 8>::from_raw(
-                (256 * config.screen_height / 160) as i16,
-            ));
-
             let frame_idx = if cfg!(feature = "capture_frame") {
                 (!flip) as usize
             } else {
@@ -264,7 +259,11 @@ extern "C" fn main() -> ! {
                     .with_show_bg2(true)
                     .with_show_frame1(flip),
             );
-            BG2X.write(Fixed::<i32, 8>::from_raw(0));
+            // Stretch the screen
+            BG2PA.write(const { Fixed::<i16, 8>::from_raw((256.0 * Fb::W as f32 / 120.0) as i16) });
+            BG2PD.write(Fixed::<i16, 8>::from_raw(
+                (256 * config.screen_height / 160) as i16,
+            ));
         }
         metrics.render_timer.stop(render_start);
 
@@ -278,7 +277,7 @@ extern "C" fn main() -> ! {
             let fps = F::<i32, 12>::from_int(16_780_000 / 1024) / frame_end.max(1) as i32;
 
             let mut text = Text::<16>::new();
-            write!(&mut text, "FPS {:.2}", fps.to_f32()).unwrap();
+            write!(&mut text, "\x1A {:.2}", fps.to_f32()).unwrap();
             text.as_elements(Vec2::new(10, 10 + row * 10))
                 .for_each(|e| ui.add_element(e));
             row += 1;
@@ -293,7 +292,7 @@ extern "C" fn main() -> ! {
                 .unwrap_or_else(|| scene.camera.pos);
             let mut text = Text::<32>::new();
             let p = pos.map(|e| e.to_f32());
-            write!(&mut text, "x:{:.2} y:{:.2} z:{:.2}", p.x, p.y, p.z).unwrap();
+            write!(&mut text, "\x15 x:{:.2} y:{:.2} z:{:.2}", p.x, p.y, p.z).unwrap();
             text.as_elements(Vec2::new(10, 10 + row * 10))
                 .for_each(|e| ui.add_element(e));
             // row += 1;

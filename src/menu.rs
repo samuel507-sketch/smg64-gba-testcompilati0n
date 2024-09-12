@@ -24,46 +24,46 @@ impl Menu {
         ui: &mut Ui,
     ) -> bool {
         let main_items = [
-            Text::<24>::from_args(format_args!("Resume")),
-            Text::<24>::from_args(format_args!("Options")),
+            Text::from_args(format_args!("\x14   Resume")),
+            Text::from_args(format_args!("\x13   Options")),
         ];
         let option_items = [
-            Text::<24>::from_args(format_args!("Back")),
+            Text::from_args(format_args!("\x14   Back")),
             if config.stage_textures {
-                Text::<24>::from_args(format_args!("\x1E Stage textures"))
+                Text::from_args(format_args!("\x1E   Stage textures"))
             } else {
-                Text::<24>::from_args(format_args!("\x1D Stage textures"))
+                Text::from_args(format_args!("\x1D   Stage textures"))
             },
             if config.figure_textures {
-                Text::<24>::from_args(format_args!("\x1E Figure textures"))
+                Text::from_args(format_args!("\x1E   Figure textures"))
             } else {
-                Text::<24>::from_args(format_args!("\x1D Figure textures"))
+                Text::from_args(format_args!("\x1D   Figure textures"))
             },
             if config.show_fps {
-                Text::<24>::from_args(format_args!("\x1E FPS"))
+                Text::from_args(format_args!("\x1E \x1A FPS"))
             } else {
-                Text::<24>::from_args(format_args!("\x1D FPS"))
+                Text::from_args(format_args!("\x1D \x1A FPS"))
             },
             if config.show_pos {
-                Text::<24>::from_args(format_args!("\x1E Position"))
+                Text::from_args(format_args!("\x1E \x15 Position"))
             } else {
-                Text::<24>::from_args(format_args!("\x1D Position"))
+                Text::from_args(format_args!("\x1D \x15 Position"))
             },
             if config.double_hres {
-                Text::<24>::from_args(format_args!("\x1E Dual texturing"))
+                Text::from_args(format_args!("\x1E \x16 Dual texturing"))
             } else {
-                Text::<24>::from_args(format_args!("\x1D Dual texturing"))
+                Text::from_args(format_args!("\x1D \x16 Dual texturing"))
             },
-            Text::<24>::from_args(format_args!("Resolution ({})", config.screen_height)),
-            Text::<24>::from_args(format_args!("Speed ({}x)", config.game_speed)),
+            Text::from_args(format_args!("  \x19 Resolution ({})", config.screen_height)),
+            Text::from_args(format_args!("  \x18 Speed ({}x)", config.game_speed)),
             if let Some(vd) = config.view_distance {
-                Text::<24>::from_args(format_args!("View distance ({})", vd))
+                Text::from_args(format_args!("  \x17 View distance ({})", vd))
             } else {
-                Text::<24>::from_args(format_args!("View distance (uncapped)"))
+                Text::from_args(format_args!("  \x17 View distance (uncapped)"))
             },
         ];
 
-        let items = match self.menu {
+        let items: &[Text<32>] = match self.menu {
             MENU_MAIN => &main_items[..],
             MENU_OPTIONS => &option_items[..],
             _ => todo!(),
@@ -74,7 +74,7 @@ impl Menu {
             if i == self.current_idx {
                 ui.add_element(UiElement {
                     pos,
-                    tile: b'>',
+                    tile: 0x1B,
                     size: ui::ElementSize::_8x8,
                 });
             }
