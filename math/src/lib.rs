@@ -241,6 +241,7 @@ macro_rules! impl_fixed_repr {
             }
 
             #[inline]
+            #[track_caller]
             pub const fn recip_prec<const M: i64, const SIZE: usize>(self) -> F<$ty, M>
             where
                 [(); 2 << SIZE]:,
@@ -270,6 +271,7 @@ macro_rules! impl_fixed_repr {
             }
 
             #[inline]
+            #[track_caller]
             pub const fn recip(self) -> Self {
                 self.recip_prec::<N, 14>()
             }
@@ -291,17 +293,20 @@ macro_rules! impl_fixed_repr {
             }
 
             #[inline]
+            #[track_caller]
             pub const fn div<const M: i64>(self, other: F<$ty, M>) -> Self {
                 // `div_euclid` is used here because it's faster
                 F(self.shl(M).0.div_euclid(other.0))
             }
 
             #[inline]
+            #[track_caller]
             pub const fn div_euclid<const M: i64>(self, other: F<$ty, M>) -> Self {
                 F(self.0.div_euclid(other.0)).shl(M)
             }
 
             #[inline]
+            #[track_caller]
             pub const fn rem_euclid(self, other: Self) -> Self {
                 F(self.0.rem_euclid(other.0))
             }
@@ -321,6 +326,7 @@ macro_rules! impl_fixed_repr {
 
             /// Perform a division, with `M` extra bits of range at the cost of precision.
             #[inline]
+            #[track_caller]
             pub const fn div_extend<const M: i64>(self, other: Self) -> Self {
                 const fn check<const M: i64>() {
                     assert!(M % 2 == 0, "extra range bits must be divisible by 2");
@@ -334,6 +340,7 @@ macro_rules! impl_fixed_repr {
 
             /// Perform a euclidean division, with `M` extra bits of range at the cost of precision.
             #[inline]
+            #[track_caller]
             pub const fn div_euclid_extend<const M: i64>(self, other: Self) -> Self {
                 const fn check<const M: i64>() {
                     assert!(M % 2 == 0, "extra range bits must be divisible by 2");
@@ -351,6 +358,7 @@ macro_rules! impl_fixed_repr {
             }
 
             #[inline]
+            #[track_caller]
             pub const fn powi(self, mut x: i32) -> Self {
                 if likely(x >= 0) {
                     let mut acc = Self::one();
@@ -370,10 +378,37 @@ macro_rules! impl_fixed_repr {
             }
 
             #[inline]
+            #[track_caller]
+            pub fn sqrt_fast(self) -> F<$ty, N> {
+                #[repr(align(4))]
+                pub struct Align<T>(pub T);
+                const LUT: Align<[u8; 8192]> = Align(*include_bytes!("../lut_sqrt.data"));
+                const _: () = assert!(core::mem::size_of::<[i16; 4096]>() == LUT.0.len());
+
+                let lut = bytemuck::try_from_bytes::<[i16; 4096]>(&LUT.0[..])
+                    .unwrap_or_else(|_| unsafe { core::hint::unreachable_unchecked() });
+
+                let mut scale = 0;
+                let mut x = if self.0 < 0 {
+                    panic!("square root of negative number");
+                } else {
+                    self.0
+                };
+                while x >= lut.len() as $ty {
+                    x >>= 2;
+                    scale += 1;
+                }
+
+                Self(lut[x as usize] as $ty << scale << const { N / 2 } >> 8)
+            }
+
+            #[inline]
+            #[track_caller]
             pub fn sqrt(self) -> Self {
-                // TODO: Make this faster
-                use num_traits::Float;
-                Self::from_f32(self.to_f32().sqrt())
+                self.sqrt_fast()
+                // // TODO: Make this faster
+                // use num_traits::Float;
+                // Self::from_f32(self.to_f32().sqrt())
             }
 
             #[inline]
@@ -407,6 +442,7 @@ macro_rules! impl_fixed_repr {
 
             #[inline]
             pub fn atan2(self, y: Self) -> Self {
+                // self.atan2_fast(y)
                 // TODO: Make this faster
                 use num_traits::Float;
                 Self::from_f32(self.to_f32().atan2(y.to_f32()))
@@ -481,6 +517,7 @@ macro_rules! impl_fixed_repr {
         impl<const N: i64> core::ops::Div<$ty> for F<$ty, N> {
             type Output = Self;
             #[inline]
+            #[track_caller]
             fn div(self, other: $ty) -> Self::Output {
                 F(self.0.div_euclid(other))
             }
@@ -488,6 +525,7 @@ macro_rules! impl_fixed_repr {
 
         impl<const N: i64> core::ops::DivAssign<$ty> for F<$ty, N> {
             #[inline]
+            #[track_caller]
             fn div_assign(&mut self, other: $ty) {
                 *self = *self / other;
             }
@@ -544,10 +582,12 @@ macro_rules! impl_fixed_repr {
 
         impl<const N: i64> num_traits::Euclid for F<$ty, N> {
             #[inline]
+            #[track_caller]
             fn div_euclid(&self, other: &Self) -> Self {
                 (*self).div_euclid(*other)
             }
             #[inline]
+            #[track_caller]
             fn rem_euclid(&self, other: &Self) -> Self {
                 (*self).rem_euclid(*other)
             }
@@ -618,14 +658,17 @@ macro_rules! impl_fixed_repr {
                 self.mul_add(a, b)
             }
             #[inline]
+            #[track_caller]
             fn recip(self) -> Self {
                 self.recip()
             }
             #[inline]
+            #[track_caller]
             fn powi(self, x: i32) -> Self {
                 self.powi(x)
             }
             #[inline]
+            #[track_caller]
             fn powf(self, x: Self) -> Self { self.powf(x) }
             #[inline]
             fn max(self, rhs: Self) -> Self {
@@ -636,18 +679,22 @@ macro_rules! impl_fixed_repr {
                 Ord::min(self, rhs)
             }
             #[inline]
+            #[track_caller]
             fn sin(self) -> Self {
                 self.sin()
             }
             #[inline]
+            #[track_caller]
             fn cos(self) -> Self {
                 self.cos()
             }
             #[inline]
+            #[track_caller]
             fn sqrt(self) -> Self {
                 self.sqrt()
             }
             #[inline]
+            #[track_caller]
             fn atan2(self, y: Self) -> Self { self.atan2(y) }
 
             fn exp(self) -> Self {
@@ -974,6 +1021,28 @@ mod tests {
         test_unary(F32::cos, f32::cos, &cases, close(0.01, 0.025))
     }
 
+    #[test]
+    fn sqrt() {
+        let cases = [
+            3_373_000.0,
+            81_435.7,
+            5000.0,
+            1000.0,
+            256.0,
+            13.0,
+            16.0,
+            10.0,
+            1.0,
+            0.1,
+            0.05,
+            0.01,
+            0.001,
+            0.0001,
+        ];
+
+        test_unary(F32::sqrt_fast, f32::sqrt, &cases, close(0.01, 0.002))
+    }
+
     fn test_binary(f: impl Fn(F32, F32) -> F32, g: impl Fn(f32, f32) -> f32) {
         let cases = [
             (3.0, 1.0),
@@ -1076,4 +1145,9 @@ pub fn abs(x: F32) -> F32 {
 #[no_mangle]
 pub fn rem_euclid(x: F32) -> F32 {
     x.rem_euclid(F32::from(8.0))
+}
+
+#[no_mangle]
+pub fn sqrt(x: F32) -> F32 {
+    x.sqrt_fast()
 }

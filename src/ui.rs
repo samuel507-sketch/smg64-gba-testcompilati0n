@@ -160,6 +160,7 @@ impl<const N: usize> Text<N> {
         this
     }
 
+    #[track_caller]
     pub fn as_elements(&self, pos: Vec2<i16>) -> impl Iterator<Item = UiElement> + '_ {
         (0..self.0).filter_map(move |i| {
             let tile = self.1[i];
@@ -178,7 +179,7 @@ impl<const N: usize> Text<N> {
 
     #[track_caller]
     fn write_byte(&mut self, c: u8) {
-        self.1[self.0] = c;
+        self.1.get_mut(self.0).map(|b| *b = c);
         self.0 += 1;
     }
 }
