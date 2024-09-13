@@ -521,6 +521,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                     if player.action.is_none() && !player.crouching && player.on_ground.is_some() {
                         player.wanted_ori.unwrap_or(ori.x)
                     } else {
+                        player.wanted_ori = None;
                         player.vel.x.atan2(player.vel.y)
                     }
                 } else {
