@@ -171,7 +171,7 @@ impl Audio {
                 samples: &sound.samples,
                 started_idx: self.sample_idx,
                 ending_idx: None,
-                skip_rate: from_fp(sound.freq) / SAMPLE_RATE_HZ as i32,
+                skip_rate: sound.freq / SAMPLE_RATE_HZ as i32,
             }
         });
     }
@@ -189,7 +189,7 @@ impl Audio {
                     self.sample_idx
                         + sound.samples.len() * SAMPLE_RATE_HZ as usize / sound.freq.int() as usize,
                 ),
-                skip_rate: from_fp(sound.freq) / SAMPLE_RATE_HZ as i32,
+                skip_rate: sound.freq / SAMPLE_RATE_HZ as i32,
             });
         }
     }

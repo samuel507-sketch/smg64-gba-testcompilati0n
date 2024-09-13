@@ -8,6 +8,7 @@ gotta_go_fast = []
 
 [dependencies]
 bytemuck = { workspace = true, features = ["derive"] }
+math.workspace = true
 gba.workspace = true
 derive_more.workspace = true
 micromath.workspace = true

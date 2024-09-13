@@ -292,15 +292,11 @@ pub fn tick(scene: &mut Scene, dt: F32) {
 
         let mut floor_snap = None;
         in_default(|| {
-            for tri in scene.stage.tris_at(pos.xy().map(to_fp)) {
-                let get_point = |p: ModelVert| {
-                    scene.stage.points[p.point as usize]
-                        .pos_fixed()
-                        .map(from_fp)
-                };
+            for tri in scene.stage.tris_at(pos.xy()) {
+                let get_point = |p: ModelVert| scene.stage.points[p.point as usize].pos_fixed();
                 let tri_data = (
                     [get_point(tri.a), get_point(tri.b), get_point(tri.c)],
-                    tri.norm_fixed().map(from_fp),
+                    tri.norm_fixed(),
                     tri.surface,
                 );
 
@@ -330,7 +326,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                     let get_point = |idx: usize| {
                         figure
                             .transform
-                            .transform(figure_model.points[idx].pos_fixed().map(from_fp))
+                            .transform(figure_model.points[idx].pos_fixed())
                     };
                     let tri_data = (
                         [
@@ -338,9 +334,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                             get_point(tri.b.point as usize),
                             get_point(tri.c.point as usize),
                         ],
-                        figure
-                            .transform
-                            .transform_dir(tri.norm_fixed().map(from_fp)),
+                        figure.transform.transform_dir(tri.norm_fixed()),
                         Surface(0),
                     );
 
@@ -824,12 +818,9 @@ pub fn animate(scene: &mut Scene, dt: F32) {
 
         in_iwram(|| {
             for i in 0..points_to_animate {
-                let new_point = model.points[point_range.0 as usize + i];
-                points[i] = ModelPoint::from_fixed(
-                    (new_point.pos_fixed().map(from_fp)
-                        + (points[i].pos_fixed() - new_point.pos_fixed()).map(from_fp) * blend)
-                        .map(to_fp),
-                );
+                let new_point = model.points[point_range.0 as usize + i].pos_fixed();
+                points[i] =
+                    ModelPoint::from_fixed(new_point + (points[i].pos_fixed() - new_point) * blend);
             }
         });
     }

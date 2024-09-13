@@ -13,15 +13,12 @@ pub fn draw(
     metrics: &Metrics,
 ) {
     let tsz = F32::from_int(32);
-    let pos = transform.transform(billboard.origin.pos_fixed().map(from_fp));
+    let pos = transform.transform(billboard.origin.pos_fixed());
 
     let scale = if is_angled {
         // TODO: Make this fast!
-        let pos_view = cam_output
-            .to_view
-            .transform(billboard.origin.pos_fixed().map(from_fp));
-        let angle =
-            pos_view.y.atan2_fast(pos_view.z) + from_fp(billboard.angle) + cam_output.camera.ori.y;
+        let pos_view = cam_output.to_view.transform(billboard.origin.pos_fixed());
+        let angle = pos_view.y.atan2_fast(pos_view.z) + billboard.angle + cam_output.camera.ori.y;
         Vec2::new(F32::one(), angle.cos())
     } else {
         Vec2::one()
