@@ -7,11 +7,10 @@
 #![allow(incomplete_features)]
 #![no_std]
 
-pub mod math;
 pub mod util;
 
-use crate::math::Fp;
 use core::ops::Range;
+use math::{F, F16, F32};
 use vek::*;
 
 pub type Idx = u16;
@@ -21,19 +20,19 @@ pub type Idx = u16;
 #[derive(Copy, Clone, Debug, bytemuck::Zeroable, bytemuck::Pod)]
 #[repr(C)]
 pub struct ModelPoint {
-    pub pos: Vec3<i16>,
+    pub pos: Vec3<F16>,
 }
 
 impl ModelPoint {
     #[inline]
-    pub fn pos_fixed(&self) -> Vec3<Fp> {
-        self.pos.map(|e| Fp::from_raw(e as i32))
+    pub fn pos_fixed(&self) -> Vec3<F32> {
+        self.pos.map(F16::cast)
     }
 
     #[inline]
-    pub fn from_fixed(p: Vec3<Fp>) -> Self {
+    pub fn from_fixed(p: Vec3<F32>) -> Self {
         Self {
-            pos: p.map(|e| e.to_raw() as i16),
+            pos: p.map(F32::cast),
         }
     }
 }
@@ -42,18 +41,25 @@ impl ModelPoint {
 #[repr(C)]
 pub struct ModelVert {
     pub point: Idx,
-    pub uv: Vec2<i16>,
+    pub uv: Vec2<F<i16, 4>>,
 }
 
 impl ModelVert {
-    // Returns UV positions in range 0-32
-    #[inline]
-    pub fn uv_fixed(&self) -> Vec2<Fp> {
-        self.uv.map(|e| Fp::from_i32(e as i32).shr(8 - 5))
+    pub const fn zero() -> Self {
+        Self {
+            point: 0,
+            uv: Vec2::new(F::<i16, 4>::zero(), F::<i16, 4>::zero()),
+        }
     }
 
-    pub fn offset_uv(&mut self, offset: Vec2<Fp>) {
-        self.uv += offset.map(|e| e.shl(8).int() as i16)
+    // Returns UV positions in range 0-32
+    #[inline]
+    pub fn uv_fixed(&self) -> Vec2<F32> {
+        self.uv.map(|e| e.cast().conv())
+    }
+
+    pub fn offset_uv(&mut self, offset: Vec2<F32>) {
+        self.uv += offset.map(|e| e.conv().cast())
     }
 }
 
@@ -62,15 +68,15 @@ pub trait ModelTri {
         a: ModelVert,
         b: ModelVert,
         c: ModelVert,
-        norm: Vec3<i16>,
-        min: Vec3<i16>,
-        max: Vec3<i16>,
+        norm: Vec3<F16>,
+        min: Vec3<F16>,
+        max: Vec3<F16>,
         tex_m0: u16,
         tex_m1: u16,
         tex_water: u16,
         color: u16,
         surface: Surface,
-        uv_anim: Vec2<i16>,
+        uv_anim: Vec2<F16>,
     ) -> Self;
     fn verts(&self) -> [ModelVert; 3];
 }
@@ -101,23 +107,23 @@ pub struct StageTri {
     pub a: ModelVert,
     pub b: ModelVert,
     pub c: ModelVert,
-    pub norm: Vec3<i16>,
-    pub min: Vec3<i16>,
-    pub max: Vec3<i16>,
+    pub norm: Vec3<F16>,
+    pub min: Vec3<F16>,
+    pub max: Vec3<F16>,
     pub tex_m0: u16,
     pub tex_m1: u16,
     pub tex_water: u16,
     pub color: u16,
     pub surface: Surface,
-    pub uv_anim: Vec2<i16>,
+    pub uv_anim: Vec2<F16>,
 }
 
 impl StageTri {
-    pub fn norm_fixed(&self) -> Vec3<Fp> {
-        self.norm.map(|e| Fp::from_i32(e as i32).shr(8))
+    pub fn norm_fixed(&self) -> Vec3<F32> {
+        self.norm.map(F16::cast)
     }
-    pub fn uv_anim_fixed(&self) -> Vec2<Fp> {
-        self.uv_anim.map(|e| Fp::from_i32(e as i32).shr(8))
+    pub fn uv_anim_fixed(&self) -> Vec2<F32> {
+        self.uv_anim.map(F16::cast)
     }
 }
 
@@ -126,15 +132,15 @@ impl ModelTri for StageTri {
         a: ModelVert,
         b: ModelVert,
         c: ModelVert,
-        norm: Vec3<i16>,
-        min: Vec3<i16>,
-        max: Vec3<i16>,
+        norm: Vec3<F16>,
+        min: Vec3<F16>,
+        max: Vec3<F16>,
         tex_m0: u16,
         tex_m1: u16,
         tex_water: u16,
         color: u16,
         surface: Surface,
-        uv_anim: Vec2<i16>,
+        uv_anim: Vec2<F16>,
     ) -> Self {
         Self {
             a,
@@ -162,7 +168,7 @@ pub struct FigureTri {
     pub a: ModelVert,
     pub b: ModelVert,
     pub c: ModelVert,
-    pub norm: Vec3<i16>,
+    pub norm: Vec3<F16>,
     pub tex_m0: u16,
     pub tex_m1: u16,
     pub tex_water: u16,
@@ -170,8 +176,8 @@ pub struct FigureTri {
 }
 
 impl FigureTri {
-    pub fn norm_fixed(&self) -> Vec3<Fp> {
-        self.norm.map(|e| Fp::from_i32(e as i32).shr(8))
+    pub fn norm_fixed(&self) -> Vec3<F32> {
+        self.norm.map(F16::cast)
     }
 }
 
@@ -180,15 +186,15 @@ impl ModelTri for FigureTri {
         a: ModelVert,
         b: ModelVert,
         c: ModelVert,
-        norm: Vec3<i16>,
-        _min: Vec3<i16>,
-        _max: Vec3<i16>,
+        norm: Vec3<F16>,
+        _min: Vec3<F16>,
+        _max: Vec3<F16>,
         tex_m0: u16,
         tex_m1: u16,
         tex_water: u16,
         color: u16,
         _surface: Surface,
-        _uv_anim: Vec2<i16>,
+        _uv_anim: Vec2<F16>,
     ) -> Self {
         Self {
             a,
@@ -210,14 +216,14 @@ impl ModelTri for FigureTri {
 #[repr(C)]
 pub struct AxisElem {
     pub tri_idx: Idx,
-    pub axis_test: i16,
+    pub axis_test: F16,
 }
 
 #[derive(Copy, Clone, Debug, bytemuck::Zeroable, bytemuck::Pod)]
 #[repr(C)]
 pub struct Billboard {
     // Relative to horizontal
-    pub angle: Fp,
+    pub angle: F32,
     pub origin: ModelPoint,
     // Relative to origin point, in view space
     pub bounds_min: Vec2<i16>,
@@ -312,8 +318,8 @@ pub mod stages {
                 // For each grid cell, a range of triangle IDs
                 pub grid_tris: [u16; $grid_tris],
                 pub grid: [[(u16, u16); 64]; 64],
-                pub start_pos: Vec3<Fp>,
-                pub start_dir: Vec3<Fp>,
+                pub start_pos: Vec3<F32>,
+                pub start_dir: Vec3<F32>,
                 pub background: Background,
             }
 
@@ -359,18 +365,17 @@ pub struct Stage<'a> {
     pub textures: &'a [Texture],
     pub grid_tris: &'a [u16],
     pub grid: &'a [[(u16, u16); 64]; 64],
-    pub start_pos: Vec3<Fp>,
-    pub start_dir: Vec3<Fp>,
+    pub start_pos: Vec3<F32>,
+    pub start_dir: Vec3<F32>,
     pub background: &'a Background,
 }
 
 impl<'a> Stage<'a> {
     pub const GRID_SCALE: i32 = 3;
 
-    pub fn tris_at(&self, pos: Vec2<Fp>) -> impl ExactSizeIterator<Item = &StageTri> {
+    pub fn tris_at(&self, pos: Vec2<F32>) -> impl ExactSizeIterator<Item = &StageTri> {
         // TODO: Don't use a border. Instead, have this method accept an AABR
-        let pos = pos
-            .map(|e| ((e + Fp::from_i32(Self::GRID_SCALE * 32)).int() / Self::GRID_SCALE) as usize);
+        let pos = pos.map(|e| (e.int().div_euclid(Self::GRID_SCALE as i32) + 32) as usize);
         // TODO: Debug safety?
         unsafe {
             let range = self.grid.get_unchecked(pos.y).get_unchecked(pos.x);
@@ -559,7 +564,7 @@ pub mod sounds {
             #[repr(C)]
             pub struct $name {
                 pub samples: [i8; $samples],
-                pub freq: Fp,
+                pub freq: F32,
             }
 
             unsafe impl bytemuck::Zeroable for $name {}
@@ -569,7 +574,7 @@ pub mod sounds {
                 pub fn empty() -> Self {
                     Self {
                         samples: [0; $samples],
-                        freq: Fp::zero(),
+                        freq: F32::zero(),
                     }
                 }
 
@@ -614,5 +619,5 @@ pub mod sounds {
 
 pub struct Sound<'a> {
     pub samples: &'a [i8],
-    pub freq: Fp,
+    pub freq: F32,
 }

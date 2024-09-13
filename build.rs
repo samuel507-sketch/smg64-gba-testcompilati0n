@@ -6,7 +6,6 @@ use common::{
     figures::{
         BobBridge, Coin, Door, Goomba, Koopa, Larry, Luigi, Mario, Star, Toad, Wario, Yoshi,
     },
-    math::Fp,
     sounds::{
         BobBg, CastleBg, DddBg, JoshDum, JoshHahn, JoshHippo, JoshHuh, KrBg, LarryHahaa,
         LarryHooHoo, LarryHuh, LarryYahahaha, MarioHooHoo, MarioStepGrass, MarioWah, MarioYah,
@@ -22,6 +21,7 @@ use common::{
 };
 
 use gba::video::Color;
+use math::{F, F16, F32};
 use std::{collections::HashMap, fs, io};
 use vek::*;
 
@@ -243,7 +243,7 @@ impl<Tri: ModelTri> ModelData<Tri> {
         let mut billboards = Vec::new();
 
         for pos in model.positions() {
-            let p = Vec3::<f32>::from(*pos).map(|e| (e * 1000.0) as i16);
+            let p = Vec3::<f32>::from(*pos).map(|e| F16::from_raw((e * 1000.0) as i16));
             // Swap y and z because y = up is stupid. Mirror x accordingly.
             points.push(ModelPoint {
                 pos: Vec3::new(-p.x, p.z, p.y),
@@ -282,12 +282,12 @@ impl<Tri: ModelTri> ModelData<Tri> {
                         .clone()
                         .fold(origin, |max, p| Vec3::partial_max(max, p));
                     billboards.push(Billboard {
-                        angle: Fp::zero(),
-                        origin: ModelPoint::from_fixed(origin.map(Fp::from_f32)),
+                        angle: F32::zero(),
+                        origin: ModelPoint::from_fixed(origin.map(F32::from_f32)),
                         bounds_min: Vec2::new(min.x - origin.x, min.z - origin.z)
-                            .map(|e| Fp::<8>::from_f32(e).to_raw() as i16),
+                            .map(|e| (e * 256.0) as i16),
                         bounds_max: Vec2::new(max.x - origin.x, max.z - origin.z)
-                            .map(|e| Fp::<8>::from_f32(e).to_raw() as i16),
+                            .map(|e| (e * 256.0) as i16),
                         tex_m0,
                         tex_m1,
                         color,
@@ -296,9 +296,9 @@ impl<Tri: ModelTri> ModelData<Tri> {
                     for tri in poly.triangles() {
                         let tri_idx = tris.len() as u16;
 
-                        let a = get_pos(0).map(|e| e as f32);
-                        let b = get_pos(1).map(|e| e as f32);
-                        let c = get_pos(2).map(|e| e as f32);
+                        let a = get_pos(0).map(F16::to_f32);
+                        let b = get_pos(1).map(F16::to_f32);
+                        let c = get_pos(2).map(F16::to_f32);
 
                         let norm = (a - b).cross(c - b).normalized();
                         let intensity =
@@ -320,8 +320,12 @@ impl<Tri: ModelTri> ModelData<Tri> {
                         let vert = |i: usize| ModelVert {
                             point: tri.vertices()[i].position_index() as u16,
                             uv: Vec2::new(
-                                (tri.vertices()[i].uv().unwrap_or_default()[0] * 256.0) as i16,
-                                (tri.vertices()[i].uv().unwrap_or_default()[1] * 256.0) as i16,
+                                F::<i16, _>::from_f32(
+                                    tri.vertices()[i].uv().unwrap_or_default()[0] * 32.0,
+                                ),
+                                F::<i16, _>::from_f32(
+                                    tri.vertices()[i].uv().unwrap_or_default()[1] * 32.0,
+                                ),
                             ),
                         };
 
@@ -336,7 +340,7 @@ impl<Tri: ModelTri> ModelData<Tri> {
                             get_pos(0).y.max(get_pos(1).y).max(get_pos(2).y),
                             get_pos(0).z.max(get_pos(1).z).max(get_pos(2).z),
                         );
-                        let norm = norm.map(|e| (e * 256.0) as i16);
+                        let norm = norm.map(|e| F16::from_f32(e));
                         let tex_m0 = tex.map_or(0, |e| e.0) as u16;
                         let tex_m1 = tex.map_or(0, |e| e.1) as u16;
                         let tex_water = tex.map_or(0, |e| e.2) as u16;
@@ -346,7 +350,7 @@ impl<Tri: ModelTri> ModelData<Tri> {
                         } else {
                             flat_color
                         };
-                        let uv_anim = uv_anim.map(|e| (e * 256.0) as i16);
+                        let uv_anim = uv_anim.map(|e| F16::from_f32(e * 32.0));
                         tris.push(Tri::new(
                             a, b, c, norm, min, max, tex_m0, tex_m1, tex_water, color, surface,
                             uv_anim,
@@ -422,9 +426,13 @@ impl<Tri: ModelTri> ModelData<Tri> {
 
             let order = |e: &AxisElem, axis: Vec3<f32>| {
                 let t = &tris[e.tri_idx as usize];
-                let a = points[t.verts()[0].point as usize].pos.as_::<f32>();
-                let b = points[t.verts()[1].point as usize].pos.as_::<f32>();
-                let c = points[t.verts()[2].point as usize].pos.as_::<f32>();
+                let get_pos = |i| {
+                    let p = Vec3::from(model.positions()[i]) * 1000.0;
+                    Vec3::new(-p.x, p.z, p.y)
+                };
+                let a = get_pos(t.verts()[0].point as usize);
+                let b = get_pos(t.verts()[1].point as usize);
+                let c = get_pos(t.verts()[2].point as usize);
                 a.dot(axis).min(b.dot(axis)).min(c.dot(axis)) as i32
                 // (a.dot(axis) + b.dot(axis) + c.dot(axis)) as i32
             };
@@ -522,12 +530,12 @@ impl ModelData<StageTri> {
                     let get_vert_pos =
                         |v: ModelVert| self.points[v.point as usize].pos_fixed().xy();
                     let in_cell = grid_cell.collides_with_aabr(Aabr {
-                        min: Vec2::<Fp>::min(
+                        min: Vec2::<F32>::min(
                             Vec2::min(get_vert_pos(tri.verts()[0]), get_vert_pos(tri.verts()[1])),
                             get_vert_pos(tri.verts()[2]),
                         )
                         .map(|e| e.to_f32() - border),
-                        max: Vec2::<Fp>::max(
+                        max: Vec2::<F32>::max(
                             Vec2::max(get_vert_pos(tri.verts()[0]), get_vert_pos(tri.verts()[1])),
                             get_vert_pos(tri.verts()[2]),
                         )
@@ -855,7 +863,7 @@ fn main() {
                 sound.samples[i] = s.unwrap();
             }
 
-            sound.freq = Fp::from_i32(reader.spec().sample_rate as i32);
+            sound.freq = F32::from_int(reader.spec().sample_rate as i32);
 
             fs::write(
                 format!("processed/{}", $processed),
@@ -1362,7 +1370,11 @@ fn main() {
         "data/jrb/sky.png",
         JollyRogerBay,
         true,
-        Vec3::new(Fp::from_f32(23.35), Fp::from_f32(2.0), Fp::from_f32(4.35)),
+        Vec3::new(
+            F32::from_f32(23.35),
+            F32::from_f32(2.0),
+            F32::from_f32(4.35)
+        ),
         -Vec3::unit_x(),
     );
     process_stage!(
@@ -1373,7 +1385,7 @@ fn main() {
         "data/ccm/sky.png",
         LarryStage,
         false,
-        Vec3::new(Fp::from_f32(0.99), Fp::from_f32(0.0), Fp::from_f32(0.0)),
+        Vec3::new(F32::from_f32(0.99), F32::from_f32(0.0), F32::from_f32(0.0)),
         -Vec3::unit_x(),
     );
     process_stage!(
@@ -1385,9 +1397,9 @@ fn main() {
         PeachsSlide,
         false,
         Vec3::new(
-            Fp::from_f32(-18.3),
-            Fp::from_f32(-14.0),
-            Fp::from_f32(22.42)
+            F32::from_f32(-18.3),
+            F32::from_f32(-14.0),
+            F32::from_f32(22.42)
         ),
         Vec3::unit_x(),
     );
@@ -1399,7 +1411,11 @@ fn main() {
         "data/castle_exterior/sky.png",
         Castle,
         true,
-        Vec3::new(Fp::from_f32(4.14), Fp::from_f32(25.83), Fp::from_f32(1.0)),
+        Vec3::new(
+            F32::from_f32(4.14),
+            F32::from_f32(25.83),
+            F32::from_f32(1.0)
+        ),
         -Vec3::unit_y(),
     );
     process_stage!(
@@ -1410,7 +1426,7 @@ fn main() {
         "data/peachs_slide/sky.png",
         CastleInterior,
         false,
-        Vec3::new(Fp::from_f32(3.55), Fp::from_f32(7.05), Fp::from_f32(0.0)),
+        Vec3::new(F32::from_f32(3.55), F32::from_f32(7.05), F32::from_f32(0.0)),
         -Vec3::unit_y(),
     );
     process_stage!(
@@ -1421,7 +1437,11 @@ fn main() {
         "data/castle_exterior/sky.png",
         BobombBattlefield,
         false,
-        Vec3::new(Fp::from_f32(18.93), Fp::from_f32(21.13), Fp::from_f32(0.25)),
+        Vec3::new(
+            F32::from_f32(18.93),
+            F32::from_f32(21.13),
+            F32::from_f32(0.25)
+        ),
         -Vec3::unit_x(),
     );
     process_stage!(
@@ -1432,7 +1452,11 @@ fn main() {
         "data/castle_exterior/sky.png",
         WhompsFortress,
         false,
-        Vec3::new(Fp::from_f32(-11.30), Fp::from_f32(18.30), Fp::from_f32(1.0)),
+        Vec3::new(
+            F32::from_f32(-11.30),
+            F32::from_f32(18.30),
+            F32::from_f32(1.0)
+        ),
         -Vec3::unit_x(),
     );
     process_stage!(
@@ -1443,7 +1467,11 @@ fn main() {
         "data/ccm/sky.png",
         CoolCoolMountain,
         false,
-        Vec3::new(Fp::from_f32(6.74), Fp::from_f32(-8.17), Fp::from_f32(9.77)),
+        Vec3::new(
+            F32::from_f32(6.74),
+            F32::from_f32(-8.17),
+            F32::from_f32(9.77)
+        ),
         -Vec3::unit_x(),
     );
     process_stage!(
@@ -1454,7 +1482,11 @@ fn main() {
         "data/dark_world/sky.png",
         BowserInTheDarkWorld,
         false,
-        Vec3::new(Fp::from_f32(18.93), Fp::from_f32(21.13), Fp::from_f32(0.25)),
+        Vec3::new(
+            F32::from_f32(18.93),
+            F32::from_f32(21.13),
+            F32::from_f32(0.25)
+        ),
         -Vec3::unit_x(),
     );
     process_stage!(
@@ -1466,9 +1498,9 @@ fn main() {
         TallTallMountain,
         false,
         Vec3::new(
-            Fp::from_f32(-0.66),
-            Fp::from_f32(21.68),
-            Fp::from_f32(-15.00)
+            F32::from_f32(-0.66),
+            F32::from_f32(21.68),
+            F32::from_f32(-15.00)
         ),
         -Vec3::unit_x(),
     );

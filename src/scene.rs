@@ -101,7 +101,7 @@ impl Scene {
         self.time = F32::zero();
         self.water_level = None;
         *self.camera = Camera::new(Vec3::zero());
-        self.camera.pos = (self.stage.start_pos - self.stage.start_dir).map(from_fp);
+        self.camera.pos = self.stage.start_pos - self.stage.start_dir;
 
         // Save some aspects of player state
         let player_model_id = self
@@ -131,12 +131,12 @@ impl Scene {
                 .with(
                     &mut self.ori_store,
                     Ori(Vec3::new(
-                        from_fp(self.stage.start_dir.x).atan2(from_fp(self.stage.start_dir.y)),
+                        self.stage.start_dir.x.atan2(self.stage.start_dir.y),
                         F32::zero(),
                         F32::zero(),
                     )),
                 )
-                .with(&mut *self.pos_store, Pos(self.stage.start_pos.map(from_fp)))
+                .with(&mut *self.pos_store, Pos(self.stage.start_pos))
                 .with(
                     &mut self.figure_store,
                     Figure::new(player_model_id.unwrap_or(FigureModelId::Mario)),
@@ -514,13 +514,12 @@ impl Scene {
         {
             if let Some(shadow_z) = self
                 .stage
-                .tris_at(pos.xy().map(to_fp))
+                .tris_at(pos.xy())
                 .filter_map(|tri| {
-                    let get_point =
-                        |p: ModelVert| self.stage.points[p.point as usize].pos_fixed().map(from_fp);
+                    let get_point = |p: ModelVert| self.stage.points[p.point as usize].pos_fixed();
                     let tri_data = (
                         [get_point(tri.a), get_point(tri.b), get_point(tri.c)],
-                        tri.norm_fixed().map(from_fp),
+                        tri.norm_fixed(),
                         tri.surface,
                     );
                     phys::tri_z_at(pos.xy(), tri_data)
@@ -600,6 +599,7 @@ impl Scene {
                     **player_pos.get_mut(&mut self.pos_store) = door_figure.transform.transform(
                         Vec3::new(F32::from_f32(-5.0), F32::from_f32(10.0), F32::zero()),
                     );
+                    player.vel = Vec3::zero();
                     return;
                 }
             }
@@ -989,8 +989,8 @@ impl ParticleMgr {
             lifetime,
             initial_size: size,
             billboard: Billboard {
-                origin: ModelPoint::from_fixed(pos.map(to_fp)),
-                angle: to_fp(F32::zero()),
+                origin: ModelPoint::from_fixed(pos),
+                angle: F32::zero(),
                 bounds_min: Vec2::new(-sz, -sz),
                 bounds_max: Vec2::new(sz, sz),
                 tex_m0: 0,

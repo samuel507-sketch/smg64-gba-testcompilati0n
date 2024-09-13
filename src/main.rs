@@ -56,15 +56,8 @@ use common::{
 };
 use math::{
     transform::{recip, view_clip, Edge, Plane, Transform, Vertex},
-    F, F32,
+    F, F16, F32,
 };
-
-pub fn to_fp(x: F32) -> common::math::Fp {
-    common::math::Fp::from_raw(x.to_raw())
-}
-pub fn from_fp(x: common::math::Fp) -> F32 {
-    F32::from_raw(x.to_raw())
-}
 
 use alloc::boxed::Box;
 use arrayvec::ArrayVec;

@@ -929,6 +929,7 @@ dependencies = [
  "derive_more",
  "gba",
  "micromath",
+ "sm64-gba-math",
  "vek",
 ]
 

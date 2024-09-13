@@ -71,7 +71,7 @@ pub fn render(
 
         for point_idx in 0..figure_points.len() {
             // Transform vertices to screen space, compute clip code
-            let pos = index(&figure_points, point_idx).pos_fixed().map(from_fp);
+            let pos = index(&figure_points, point_idx).pos_fixed();
             unsafe {
                 transform
                     .transform_with_clip_fast(&pos, points.entries.get_unchecked_mut(point_idx));
@@ -103,11 +103,7 @@ pub fn render(
             continue;
         }
 
-        let (uv_a, uv_b, uv_c) = (
-            tri.a.uv_fixed().map(from_fp),
-            tri.c.uv_fixed().map(from_fp),
-            tri.b.uv_fixed().map(from_fp),
-        );
+        let (uv_a, uv_b, uv_c) = (tri.a.uv_fixed(), tri.c.uv_fixed(), tri.b.uv_fixed());
 
         let (m0, m1) = (
             index(model.textures, tri.tex_m0 as usize),

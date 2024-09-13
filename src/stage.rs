@@ -67,18 +67,9 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
     impl GeneratedTri {
         pub const fn zero() -> Self {
             Self {
-                a: ModelVert {
-                    point: 0,
-                    uv: Vec2::new(0, 0),
-                },
-                b: ModelVert {
-                    point: 0,
-                    uv: Vec2::new(0, 0),
-                },
-                c: ModelVert {
-                    point: 0,
-                    uv: Vec2::new(0, 0),
-                },
+                a: ModelVert::zero(),
+                b: ModelVert::zero(),
+                c: ModelVert::zero(),
                 tex_m0: core::ptr::null(),
                 tex_m1: core::ptr::null(),
                 color: 0,
@@ -113,22 +104,18 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
 
     let mut max_tri = 0;
     for e in axis {
-        if F32::from_int(e.axis_test as i32).shr(8) < axis_test {
+        if e.axis_test.cast() < axis_test {
             break;
         }
 
         let tri = unsafe { &scene.stage.tris.get_unchecked(e.tri_idx as usize) };
 
-        let get_point = |point: u16| {
-            index(&scene.stage.points, point as usize)
-                .pos_fixed()
-                .map(from_fp)
-        };
+        let get_point = |point: u16| index(&scene.stage.points, point as usize).pos_fixed();
 
         let a = get_point(tri.a.point);
 
         // Cull the triangle if we're behind it
-        if (a - cam_output.camera.pos).dot(tri.norm_fixed().map(from_fp)) > F32::zero() {
+        if (a - cam_output.camera.pos).dot(tri.norm_fixed()) > F32::zero() {
             metrics.backface_culls.count(1);
             continue;
         }
@@ -166,10 +153,10 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
             let (mut vert_a, mut vert_b, mut vert_c) = (tri.a, tri.b, tri.c);
 
             if tri.surface.is(SurfaceKind::AnimateUV) {
-                let uv_offset = (tri.uv_anim_fixed().map(from_fp) * scene.time) % F32::one();
-                vert_a.offset_uv(uv_offset.map(to_fp));
-                vert_b.offset_uv(uv_offset.map(to_fp));
-                vert_c.offset_uv(uv_offset.map(to_fp));
+                let uv_offset = (tri.uv_anim_fixed() * scene.time) % F32::from_int(32);
+                vert_a.offset_uv(uv_offset);
+                vert_b.offset_uv(uv_offset);
+                vert_c.offset_uv(uv_offset);
             }
 
             points.tris.get_unchecked_mut(max_tri).0 = GeneratedTri {
@@ -209,9 +196,7 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
     for point_idx in 0..scene.stage.points.len() {
         // Transform vertices to screen space, compute clip code
         if index(&points.entries, point_idx).1 == IS_ACTIVE {
-            let pos = index(&scene.stage.points, point_idx)
-                .pos_fixed()
-                .map(from_fp);
+            let pos = index(&scene.stage.points, point_idx).pos_fixed();
             unsafe {
                 cam_output
                     .to_screen
@@ -235,7 +220,7 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
         for (idx, point) in model.points.iter().enumerate() {
             unsafe {
                 to_screen.transform_with_clip_fast(
-                    &point.pos_fixed().map(from_fp),
+                    &point.pos_fixed(),
                     points.entries.get_unchecked_mut(max_point + idx),
                 );
             }
@@ -448,11 +433,7 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
 
     // Sort billboards into depth bins
     for i in 0..billboards.len() {
-        let wpos = index(&*billboards, i)
-            .billboard
-            .origin
-            .pos_fixed()
-            .map(from_fp);
+        let wpos = index(&*billboards, i).billboard.origin.pos_fixed();
 
         // Cull the billboard if we're out of range
         if let Some(vd) = config.view_distance {
@@ -496,10 +477,10 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
             if let Some(shadow_pos) = figure.shadow {
                 let sz = 40;
                 let billboard = Billboard {
-                    origin: ModelPoint::from_fixed(shadow_pos.map(to_fp)),
+                    origin: ModelPoint::from_fixed(shadow_pos),
                     bounds_min: Vec2::new(-sz, -sz),
                     bounds_max: Vec2::new(sz, sz),
-                    angle: to_fp(F32::from_f32(TAU * 0.25)),
+                    angle: F32::from_f32(TAU * 0.25),
                     tex_m0: 0,
                     tex_m1: 0,
                     color: 0,
@@ -559,11 +540,7 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
             let b = index(&points.entries, tri.b.point as usize).0;
             let c = index(&points.entries, tri.c.point as usize).0;
 
-            let (uv_a, uv_b, uv_c) = (
-                tri.a.uv_fixed().map(from_fp),
-                tri.b.uv_fixed().map(from_fp),
-                tri.c.uv_fixed().map(from_fp),
-            );
+            let (uv_a, uv_b, uv_c) = (tri.a.uv_fixed(), tri.b.uv_fixed(), tri.c.uv_fixed());
 
             let (m0, m1) = unsafe { (&*tri.tex_m0, &*tri.tex_m1) };
             let color = tri.color & 0xFF;
