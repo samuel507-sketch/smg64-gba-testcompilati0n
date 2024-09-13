@@ -827,6 +827,7 @@ impl<T: FixedRepr, const N: i64> F<T, N> {
 
     /// Divide two fixed-point numbers together *without* shifting the result's fractional bits.
     #[inline]
+    #[track_caller]
     pub fn div_raw<const M: i64>(self, other: F<T, M>) -> F<T, { N - M }>
     where
         [(); (N - M) as usize]:,
