@@ -110,6 +110,7 @@ fn resolve_tri_collision(
     pos: &mut Pos,
     player: &mut Player,
     particles: &mut crate::scene::ParticleMgr,
+    floor_snap: &mut Option<Vec3<F32>>,
 ) {
     let Some((snap_new, snap_old)) = phys::tri_collision_on(p0, p1, tri) else {
         return;
@@ -129,7 +130,7 @@ fn resolve_tri_collision(
         F32::zero()
     };
 
-    const FLOOR_THRESHOLD: f32 = 0.85;
+    const FLOOR_THRESHOLD: f32 = 0.8;
     const WALL_THRESHOLD: f32 = 0.2;
     let (barrier, min_snap) = if norm.z < F32::from_f32(-WALL_THRESHOLD) {
         (Barrier::Ceiling, F32::zero())
@@ -145,7 +146,16 @@ fn resolve_tri_collision(
 
     // Only push out of the triangle if we were in front of it previously and are now behind it
     if snap_new >= min_snap && snap_old <= F32::zero() {
-        **pos += norm * snap_new;
+        let snap_offset = norm * snap_new;
+        // This is a bit hacky. We track the 'most vertically positive' offset to a floor so that we don't end up
+        // trying to snap *down* to a floor that's beneath our current floor. Not particularly neat code.
+        if matches!(barrier, Barrier::Floor) {
+            if floor_snap.map_or(true, |fs| snap_offset.z > fs.z) {
+                *floor_snap = Some(snap_offset);
+            }
+        } else {
+            **pos += snap_offset;
+        }
         match barrier {
             // Swimming is special-cased: all barriers behave like ceilings
             _ if player.swimming.is_some() => {
@@ -206,6 +216,16 @@ fn resolve_tri_collision(
                 player.vel.z = player.vel.z.min(F32::zero());
             }
         }
+    }
+
+    // Update the shadow if the triangle is vertically closer
+    let hit_z = phys::tri_z_at(pos.xy(), tri);
+    if hit_z.map_or(false, |hz| {
+        player
+            .floor_z
+            .map_or(true, |f_z| hz.min(pos.z + PLAYER_MID) > f_z)
+    }) {
+        player.floor_z = hit_z;
     }
 }
 
@@ -268,20 +288,18 @@ pub fn tick(scene: &mut Scene, dt: F32) {
         player.on_ground = None;
         player.on_slope = None;
         player.on_wall = None;
+        player.floor_z = None;
+
+        let mut floor_snap = None;
         in_default(|| {
             for tri in scene.stage.tris_at(pos.xy().map(to_fp)) {
+                let get_point = |p: ModelVert| {
+                    scene.stage.points[p.point as usize]
+                        .pos_fixed()
+                        .map(from_fp)
+                };
                 let tri_data = (
-                    [
-                        scene.stage.points[tri.a.point as usize]
-                            .pos_fixed()
-                            .map(from_fp),
-                        scene.stage.points[tri.b.point as usize]
-                            .pos_fixed()
-                            .map(from_fp),
-                        scene.stage.points[tri.c.point as usize]
-                            .pos_fixed()
-                            .map(from_fp),
-                    ],
+                    [get_point(tri.a), get_point(tri.b), get_point(tri.c)],
                     tri.norm_fixed().map(from_fp),
                     tri.surface,
                 );
@@ -297,6 +315,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                     pos,
                     player,
                     &mut scene.particles,
+                    &mut floor_snap,
                 );
             }
 
@@ -336,17 +355,14 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                         pos,
                         player,
                         &mut scene.particles,
+                        &mut floor_snap,
                     );
                 }
             }
 
-            // Find the closest floor, for our shadow
-            player.floor_z = scene
-                .stage
-                .tris_at(pos.xy().map(to_fp))
-                .filter_map(|tri| phys::tri_z_at(pos.xy(), &scene.stage, tri))
-                .filter(|z| *z <= pos.z + PLAYER_MID)
-                .max();
+            if let Some(floor_snap) = floor_snap {
+                **pos += floor_snap;
+            }
         });
 
         // Apply friction
@@ -785,7 +801,7 @@ pub fn animate(scene: &mut Scene, dt: F32) {
             None => (model.anims[10], 0),
         };
         let blend = match player.action {
-            None if is_standing => F32::from_f32(0.25f32.powf(dt.to_f32())),
+            None if is_standing => F32::from_f32(0.1f32.powf(dt.to_f32())),
             None if player.swimming.is_some() => F32::from_f32(0.05f32.powf(dt.to_f32())),
             _ => F32::from_f32(0.000001f32.powf(dt.to_f32())),
         };
