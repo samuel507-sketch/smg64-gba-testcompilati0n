@@ -515,7 +515,16 @@ impl Scene {
             if let Some(shadow_z) = self
                 .stage
                 .tris_at(pos.xy().map(to_fp))
-                .filter_map(|tri| phys::tri_z_at(pos.xy(), &self.stage, tri))
+                .filter_map(|tri| {
+                    let get_point =
+                        |p: ModelVert| self.stage.points[p.point as usize].pos_fixed().map(from_fp);
+                    let tri_data = (
+                        [get_point(tri.a), get_point(tri.b), get_point(tri.c)],
+                        tri.norm_fixed().map(from_fp),
+                        tri.surface,
+                    );
+                    phys::tri_z_at(pos.xy(), tri_data)
+                })
                 .filter(|z| *z <= pos.z)
                 .max()
             {

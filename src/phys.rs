@@ -1,23 +1,20 @@
 use super::*;
 
 #[inline]
-pub fn tri_z_at(p: Vec2<F32>, stage: &Stage, tri: &StageTri) -> Option<F32> {
-    let tri_min = tri.min.map(|e| F32::from_int(e as i32) / 256);
-    let tri_max = tri.max.map(|e| F32::from_int(e as i32) / 256);
+pub fn tri_z_at(
+    p: Vec2<F32>,
+    ([a, b, c], norm, _): ([Vec3<F32>; 3], Vec3<F32>, Surface),
+) -> Option<F32> {
+    // let tri_min = tri.min.map(|e| F32::from_int(e as i32) / 256);
+    // let tri_max = tri.max.map(|e| F32::from_int(e as i32) / 256);
 
-    if p.x < tri_min.x || p.x > tri_max.x || p.y < tri_min.y || p.y > tri_max.y {
-        return None;
-    }
+    // if p.x < tri_min.x || p.x > tri_max.x || p.y < tri_min.y || p.y > tri_max.y {
+    //     return None;
+    // }
 
     fn edge(a: Vec2<F32>, b: Vec2<F32>, c: Vec2<F32>) -> F32 {
         (c.y - b.y) * (a.x - b.x) - (c.x - b.x) * (a.y - b.y)
     }
-
-    let (a, b, c) = (
-        stage.points[tri.a.point as usize].pos_fixed().map(from_fp),
-        stage.points[tri.b.point as usize].pos_fixed().map(from_fp),
-        stage.points[tri.c.point as usize].pos_fixed().map(from_fp),
-    );
 
     let area = edge(a.xy(), b.xy(), c.xy());
 
