@@ -1,16 +1,145 @@
 [
   (
+    name: "Castle Grounds",
+    mnemonic: "pc",
+    asset_dir: "data/castle_exterior/",
+    start_area: "main",
+    areas: {
+      "main": (
+        model: "castle_exterior.obj",
+        skybox: "data/castle_exterior/sky.png",
+        start: (
+          pos: (x: 4.14, y: 25.83, z: 1.0),
+          ori: 0.5,
+        ),
+      ),
+    },
+  ),
+  (
+    name: "Castle Interior",
+    mnemonic: "pc_interior",
+    asset_dir: "data/castle_interior/",
+    start_area: "main",
+    areas: {
+      "main": (
+        model: "castle_interior.obj",
+        skybox: "data/peachs_slide/sky.png",
+        start: (
+          pos: (x: 3.55, y: 7.05, z: 0.0),
+          ori: 0.5,
+        ),
+      ),
+    },
+  ),
+  (
+    name: "Bob-omb Battlefield",
+    mnemonic: "bob",
+    asset_dir: "data/bob/",
+    start_area: "main",
+    areas: {
+      "main": (
+        model: "bob.obj",
+        skybox: "data/castle_exterior/sky.png",
+        start: (
+          pos: (x: 18.93, y: 21.13, z: 0.25),
+          ori: 0.75,
+        ),
+      ),
+    },
+  ),
+  (
+    name: "Cool Cool Mountain",
+    mnemonic: "ccm",
+    asset_dir: "data/ccm/",
+    start_area: "main",
+    areas: {
+      "main": (
+        model: "ccm.obj",
+        skybox: "data/ccm/sky.png",
+        start: (
+          pos: (x: 6.74, y: -8.17, z: 9.77),
+          ori: 0.75,
+        ),
+      ),
+    },
+  ),
+  (
     name: "Whomp's Fortress",
     mnemonic: "wf",
     asset_dir: "data/fortress/",
+    start_area: "main",
     areas: {
       "main": (
         model: "fortress.obj",
-        supports_underwater: false,
         skybox: "data/castle_exterior/sky.png",
         start: (
           pos: (x: -11.3, y: 18.3, z: 1.0),
+          ori: 0.375,
+        ),
+      ),
+    },
+  ),
+  (
+    name: "Jolly Roger Bay",
+    mnemonic: "jrb",
+    asset_dir: "data/jrb/",
+    start_area: "main",
+    areas: {
+      "main": (
+        model: "jrb.obj",
+        skybox: "data/jrb/sky.png",
+        supports_underwater: true,
+        start: (
+          pos: (x: 23.35, y: 2.0, z: 4.35),
           ori: 0.0,
+        ),
+      ),
+    },
+  ),
+  (
+    name: "Bowser in the Dark World",
+    mnemonic: "dw",
+    asset_dir: "data/dark_world/",
+    start_area: "main",
+    areas: {
+      "main": (
+        model: "dark_world.obj",
+        skybox: "data/dark_world/sky.png",
+        start: (
+          pos: (x: 18.93, y: 21.13, z: 0.25),
+          ori: 0.75,
+        ),
+      ),
+    },
+  ),
+  (
+    name: "The Princess's Secret Slide",
+    mnemonic: "pss",
+    asset_dir: "data/peachs_slide/",
+    start_area: "main",
+    areas: {
+      "main": (
+        model: "peachs_slide.obj",
+        skybox: "data/peachs_slide/sky.png",
+        start: (
+          pos: (x: -18.3, y: -14.0, z: 22.42),
+          ori: 0.25,
+        ),
+      ),
+    },
+  ),
+  (
+    name: "Tall Tall Mountain",
+    mnemonic: "ttm",
+    asset_dir: "data/ttm/",
+    start_area: "main",
+    areas: {
+      "main": (
+        model: "ttm.obj",
+        skybox: "data/castle_exterior/sky.png",
+        start: (
+          pos: (x: -0.66, y: 21.68, z: -15.0),
+          ori: 0.75,
         ),
       ),
     },

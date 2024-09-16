@@ -301,66 +301,10 @@ impl<T> OrderedAxes<T> {
     }
 }
 
-pub mod stages {
-    use super::*;
-
-    macro_rules! stage {
-        ($name:ident, $points:expr, $tris:expr, $billboards:expr, $texs:expr, $grid_tris:expr) => {
-            #[derive(Copy, Clone, Debug)]
-            #[repr(C)]
-            pub struct $name {
-                pub points: [ModelPoint; $points],
-                pub tris: [StageTri; $tris],
-                pub billboards: [Billboard; $billboards],
-                pub axes: OrderedAxes<[AxisElem; $tris]>,
-                pub textures: [Texture; $texs],
-                // For each grid cell, a range of triangle IDs
-                pub grid_tris: [u16; $grid_tris],
-                pub grid: [[Range<u16>; 64]; 64],
-                pub start_pos: Vec3<F32>,
-                pub start_dir: Vec3<F32>,
-                pub background: Background,
-            }
-
-            unsafe impl bytemuck::Zeroable for $name {}
-            unsafe impl bytemuck::Pod for $name {}
-
-            impl $name {
-                pub fn as_stage(&self) -> Stage<'_> {
-                    Stage {
-                        points: &self.points[..],
-                        tris: &self.tris[..],
-                        billboards: &self.billboards[..],
-                        axes: self.axes.map(|a| &a[..]),
-                        textures: &self.textures[..],
-                        grid_tris: &self.grid_tris[..],
-                        grid: &self.grid,
-                        start_pos: self.start_pos,
-                        start_dir: self.start_dir,
-                        background: &self.background,
-                    }
-                }
-            }
-        };
-    }
-
-    stage!(Castle, 508, 780, 10, 186, 5093);
-    stage!(CastleInterior, 264, 405, 0, 58, 1473);
-    stage!(BobombBattlefield, 461, 812, 0, 142, 7467);
-    stage!(WhompsFortress, 428, 643, 1, 154, 3255);
-    stage!(CoolCoolMountain, 663, 1036, 13, 130, 8220);
-    stage!(JollyRogerBay, 377, 706, 0, 129, 5875);
-    stage!(BowserInTheDarkWorld, 616, 1079, 0, 148, 4212);
-    stage!(LarryStage, 209, 278, 0, 50, 1871);
-    stage!(PeachsSlide, 539, 787, 0, 54, 4372);
-    stage!(TallTallMountain, 719, 1184, 0, 130, 6661);
-}
-
 pub struct Stage<'a> {
     pub points: &'a [ModelPoint],
     pub tris: &'a [StageTri],
     pub billboards: &'a [Billboard],
-    pub axes: OrderedAxes<&'a [AxisElem]>,
     pub textures: &'a [Texture],
     pub grid_tris: &'a [u16],
     pub grid: &'a [[Range<u16>; 64]; 64],
@@ -395,16 +339,23 @@ pub struct Range<T> {
 
 impl<T> From<core::ops::Range<T>> for Range<T> {
     fn from(r: core::ops::Range<T>) -> Self {
-        Self { start: r.start, end: r.end }
+        Self {
+            start: r.start,
+            end: r.end,
+        }
     }
 }
 
 impl Range<u32> {
-    pub fn to_range(&self) -> core::ops::Range<usize> { self.start as usize..self.end as usize }
+    pub fn to_range(&self) -> core::ops::Range<usize> {
+        self.start as usize..self.end as usize
+    }
 }
 
 impl Range<u16> {
-    pub fn to_range(&self) -> core::ops::Range<usize> { self.start as usize..self.end as usize }
+    pub fn to_range(&self) -> core::ops::Range<usize> {
+        self.start as usize..self.end as usize
+    }
 }
 
 unsafe impl<T: bytemuck::Zeroable> bytemuck::Zeroable for Range<T> {}
@@ -416,7 +367,6 @@ pub struct AreaHeader {
     pub points: Range<u32>,
     pub tris: Range<u32>,
     pub billboards: Range<u32>,
-    pub axes: OrderedAxes<Range<u32>>,
     pub textures: Range<u32>,
     pub grid_tris: Range<u32>,
     pub grid: [[Range<u16>; 64]; 64],
@@ -434,7 +384,6 @@ impl AreaHeader {
             points: bytemuck::cast_slice(&bytes[hdr_len..][hdr.points.to_range()]),
             tris: bytemuck::cast_slice(&bytes[hdr_len..][hdr.tris.to_range()]),
             billboards: bytemuck::cast_slice(&bytes[hdr_len..][hdr.billboards.to_range()]),
-            axes: hdr.axes.map(|r| bytemuck::cast_slice(&bytes[hdr_len..][r.to_range()])),
             textures: bytemuck::cast_slice(&bytes[hdr_len..][hdr.textures.to_range()]),
             grid_tris: bytemuck::cast_slice(&bytes[hdr_len..][hdr.grid_tris.to_range()]),
             grid: &hdr.grid,

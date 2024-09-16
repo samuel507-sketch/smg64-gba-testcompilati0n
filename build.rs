@@ -12,24 +12,21 @@ use common::{
         MarioYahoo, PssBg, SnBg, WaggyHahawl, WaggyHey, WaggyHwaah, WaggyYah, WarloHau, WarloHuh,
         WarloWahaa, WarloWuaa,
     },
-    stages::{
-        BobombBattlefield, BowserInTheDarkWorld, Castle, CastleInterior, CoolCoolMountain,
-        JollyRogerBay, LarryStage, PeachsSlide, TallTallMountain, WhompsFortress,
-    },
-    AxisElem, Background, Billboard, ColorConstants, FigureTri, ModelPoint, ModelTri, ModelVert,
-    OrderedAxes, Stage, StageTri, Surface, SurfaceKind, Texture, Range, AreaHeader,
+    AreaHeader, AxisElem, Background, Billboard, ColorConstants, FigureTri, ModelPoint, ModelTri,
+    ModelVert, OrderedAxes, Range, Stage, StageTri, Surface, SurfaceKind, Texture,
 };
 use math::{F, F16, F32};
 
+use bytemuck::Zeroable;
 use gba::video::Color;
+use serde::Deserialize;
 use std::{
-    collections::{HashMap, BTreeMap},
-    path::PathBuf,
+    collections::{BTreeMap, HashMap},
+    f32::consts::TAU,
     fs, io,
+    path::PathBuf,
 };
 use vek::*;
-use serde::Deserialize;
-use bytemuck::Zeroable;
 
 fn parse_mat_attr(
     mat: &str,
@@ -785,6 +782,7 @@ pub struct StartMeta {
 #[derive(Deserialize)]
 pub struct AreaMeta {
     model: PathBuf,
+    #[serde(default)]
     supports_underwater: bool,
     skybox: PathBuf,
     start: StartMeta,
@@ -795,6 +793,7 @@ pub struct StageMeta {
     name: String,
     mnemonic: String,
     asset_dir: PathBuf,
+    start_area: String,
     areas: BTreeMap<String, AreaMeta>,
 }
 
@@ -953,10 +952,12 @@ fn main() {
     let sun_dir = Vec3::new(0.2, -0.4, -1.0).normalized();
 
     println!("cargo::rerun-if-changed=meta/stages.ron");
-    let stages: Vec<StageMeta> = ron::from_str(&std::fs::read_to_string("meta/stages.ron").unwrap())
-        .unwrap_or_else(|err| panic!("in `stages.ron`: {err}"));
+    let stages: Vec<StageMeta> =
+        ron::from_str(&std::fs::read_to_string("meta/stages.ron").unwrap())
+            .unwrap_or_else(|err| panic!("in `stages.ron`: {err}"));
     for stage in stages {
-        let areas = stage.areas
+        let areas = stage
+            .areas
             .iter()
             .map(|(name, area)| {
                 let model = ModelData::generate::<false>(
@@ -975,53 +976,63 @@ fn main() {
 
                 let mut buf = Vec::<u8>::new();
                 let points = {
+                    while buf.len() % 8 != 0 {
+                        buf.push(0)
+                    }
                     let before = buf.len();
                     buf.extend_from_slice(bytemuck::cast_slice(&model.points[..]));
                     (before as u32..buf.len() as u32).into()
                 };
                 let tris = {
+                    while buf.len() % 8 != 0 {
+                        buf.push(0)
+                    }
                     let before = buf.len();
                     buf.extend_from_slice(bytemuck::cast_slice(&model.tris[..]));
                     (before as u32..buf.len() as u32).into()
                 };
                 let billboards = {
+                    while buf.len() % 8 != 0 {
+                        buf.push(0)
+                    }
                     let before = buf.len();
                     buf.extend_from_slice(bytemuck::cast_slice(&model.billboards[..]));
                     (before as u32..buf.len() as u32).into()
                 };
                 let textures = {
+                    while buf.len() % 8 != 0 {
+                        buf.push(0)
+                    }
                     let before = buf.len();
                     buf.extend_from_slice(bytemuck::cast_slice(&model.textures[..]));
                     (before as u32..buf.len() as u32).into()
                 };
                 let grid_tris = {
+                    while buf.len() % 8 != 0 {
+                        buf.push(0)
+                    }
                     let before = buf.len();
                     buf.extend_from_slice(bytemuck::cast_slice(&grid_tris[..]));
                     (before as u32..buf.len() as u32).into()
                 };
-                let axes = model.axes.map(|axis| {
-                    let before = buf.len();
-                    buf.extend_from_slice(bytemuck::cast_slice(&axis[..]));
-                    (before as u32..buf.len() as u32).into()
-                });
 
                 let mut bytes = bytemuck::bytes_of(&AreaHeader {
                     points,
                     tris,
                     billboards,
-                    axes,
                     textures,
                     grid_tris,
                     grid,
                     start_pos: area.start.pos.map(F32::from_f32),
                     start_dir: Vec2::new(
-                        area.start.ori.sin(),
-                        area.start.ori.cos(),
+                        (area.start.ori * TAU).sin(),
+                        (area.start.ori * TAU).cos(),
                     )
-                        .with_z(0.0)
-                        .map(F32::from_f32),
+                    .with_z(0.0)
+                    .map(F32::from_f32),
                     background: generate_background(&area.skybox, &palette),
-                }).to_vec();
+                })
+                .to_vec();
                 bytes.append(&mut buf);
                 (name, bytes)
             })
@@ -1030,91 +1041,6 @@ fn main() {
         assert_eq!(areas.len(), 1, "TODO: support stages with multiple areas");
 
         fs::write(format!("processed/{}.data", stage.mnemonic), &areas[0].1).unwrap();
-    }
-
-    macro_rules! process_stage {
-        (
-            $processed:literal,
-            $asset_dir:literal,
-            $obj_fname:literal,
-            $mtl_fname:literal,
-            $bg_fname:literal,
-            $ty:ident,
-            $supports_underwater:expr,
-            $start_pos:expr,
-            $start_dir:expr $(,)?) => {
-            (#[inline(never)]
-            || {
-                let model = ModelData::generate::<false>(
-                    $asset_dir,
-                    $obj_fname,
-                    $mtl_fname,
-                    0.0,
-                    0.7,
-                    sun_dir,
-                    $supports_underwater,
-                    false,
-                    &palette,
-                );
-
-                let (grid_tris, grid) = model.generate_grid();
-
-                let model = || -> Result<_, ()> {
-                    Ok($ty {
-                        points: *<&[_; _]>::try_from(&model.points[..]).map_err(|err| {
-                            println!(
-                                "---- ERROR ---- {} is the wrong length for {}.points: {err}",
-                                model.points.len(),
-                                stringify!($ty)
-                            )
-                        })?,
-                        tris: *<&[_; _]>::try_from(&model.tris[..]).map_err(|err| {
-                            println!(
-                                "---- ERROR ---- {} is the wrong length for {}.tris: {err}",
-                                model.tris.len(),
-                                stringify!($ty)
-                            )
-                        })?,
-                        billboards: *<&[_; _]>::try_from(&model.billboards[..]).map_err(|err| {
-                            println!(
-                                "---- ERROR ---- {} is the wrong length for {}.billboards: {err}",
-                                model.billboards.len(),
-                                stringify!($ty)
-                            )
-                        })?,
-                        axes: model.axes_to_arrays()?,
-                        textures: *<&[_; _]>::try_from(&model.textures[..]).map_err(|err| {
-                            println!(
-                                "---- ERROR ---- {} is the wrong length for {}.textures: {err}",
-                                model.textures.len(),
-                                stringify!($ty)
-                            )
-                        })?,
-                        grid_tris: *<&[_; _]>::try_from(&grid_tris[..]).map_err(|err| {
-                            println!(
-                                "---- ERROR ---- {} is the wrong length for {}.grid_tris: {err}",
-                                grid_tris.len(),
-                                stringify!($ty)
-                            )
-                        })?,
-                        grid,
-                        start_pos: $start_pos,
-                        start_dir: $start_dir,
-                        background: generate_background($bg_fname, &palette),
-                    })
-                };
-
-                if let Ok(model) = model() {
-                    fs::write(
-                        format!("processed/{}", $processed),
-                        bytemuck::bytes_of(&model),
-                    )
-                    .unwrap();
-                } else {
-                    failed = true;
-                }
-            })();
-        };
     }
 
     macro_rules! process_figure {
@@ -1469,149 +1395,6 @@ fn main() {
         BobBridge,
         (0.0, 0.0),
         [],
-    );
-
-    process_stage!(
-        "jrb.data",
-        "data/jrb",
-        "jrb.obj",
-        "jrb.mtl",
-        "data/jrb/sky.png",
-        JollyRogerBay,
-        true,
-        Vec3::new(
-            F32::from_f32(23.35),
-            F32::from_f32(2.0),
-            F32::from_f32(4.35)
-        ),
-        -Vec3::unit_x(),
-    );
-    process_stage!(
-        "LarryStage.data",
-        "data/LarryStage",
-        "LarryStage.obj",
-        "LarryStage.mtl",
-        "data/ccm/sky.png",
-        LarryStage,
-        false,
-        Vec3::new(F32::from_f32(0.99), F32::from_f32(0.0), F32::from_f32(0.0)),
-        -Vec3::unit_x(),
-    );
-    process_stage!(
-        "peachs_slide.data",
-        "data/peachs_slide",
-        "peachs_slide.obj",
-        "peachs_slide.mtl",
-        "data/peachs_slide/sky.png",
-        PeachsSlide,
-        false,
-        Vec3::new(
-            F32::from_f32(-18.3),
-            F32::from_f32(-14.0),
-            F32::from_f32(22.42)
-        ),
-        Vec3::unit_x(),
-    );
-    process_stage!(
-        "castle_exterior.data",
-        "data/castle_exterior",
-        "castle_exterior.obj",
-        "castle_exterior.mtl",
-        "data/castle_exterior/sky.png",
-        Castle,
-        true,
-        Vec3::new(
-            F32::from_f32(4.14),
-            F32::from_f32(25.83),
-            F32::from_f32(1.0)
-        ),
-        -Vec3::unit_y(),
-    );
-    process_stage!(
-        "castle_interior.data",
-        "data/castle_interior",
-        "castle_interior.obj",
-        "castle_interior.mtl",
-        "data/peachs_slide/sky.png",
-        CastleInterior,
-        false,
-        Vec3::new(F32::from_f32(3.55), F32::from_f32(7.05), F32::from_f32(0.0)),
-        -Vec3::unit_y(),
-    );
-    process_stage!(
-        "bob.data",
-        "data/bob",
-        "bob.obj",
-        "bob.mtl",
-        "data/castle_exterior/sky.png",
-        BobombBattlefield,
-        false,
-        Vec3::new(
-            F32::from_f32(18.93),
-            F32::from_f32(21.13),
-            F32::from_f32(0.25)
-        ),
-        -Vec3::unit_x(),
-    );
-    // process_stage!(
-    //     "fortress.data",
-    //     "data/fortress",
-    //     "fortress.obj",
-    //     "fortress.mtl",
-    //     "data/castle_exterior/sky.png",
-    //     WhompsFortress,
-    //     false,
-    //     Vec3::new(
-    //         F32::from_f32(-11.30),
-    //         F32::from_f32(18.30),
-    //         F32::from_f32(1.0)
-    //     ),
-    //     -Vec3::unit_x(),
-    // );
-    process_stage!(
-        "ccm.data",
-        "data/ccm",
-        "ccm.obj",
-        "ccm.mtl",
-        "data/ccm/sky.png",
-        CoolCoolMountain,
-        false,
-        Vec3::new(
-            F32::from_f32(6.74),
-            F32::from_f32(-8.17),
-            F32::from_f32(9.77)
-        ),
-        -Vec3::unit_x(),
-    );
-    process_stage!(
-        "dark_world.data",
-        "data/dark_world",
-        "dark_world.obj",
-        "dark_world.mtl",
-        "data/dark_world/sky.png",
-        BowserInTheDarkWorld,
-        false,
-        Vec3::new(
-            F32::from_f32(18.93),
-            F32::from_f32(21.13),
-            F32::from_f32(0.25)
-        ),
-        -Vec3::unit_x(),
-    );
-    process_stage!(
-        "ttm.data",
-        "data/ttm",
-        "ttm.obj",
-        "ttm.mtl",
-        "data/castle_exterior/sky.png",
-        TallTallMountain,
-        false,
-        Vec3::new(
-            F32::from_f32(-0.66),
-            F32::from_f32(21.68),
-            F32::from_f32(-15.00)
-        ),
-        -Vec3::unit_x(),
     );
 
     if failed {

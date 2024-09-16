@@ -11,28 +11,21 @@ pub enum StageId {
     CoolCoolMountain,
     JollyRogerBay,
     BowserInTheDarkWorld,
-    LarryStage,
     PeachsSlide,
     TallTallMountain,
 }
 
 pub fn load(id: StageId) -> Stage<'static> {
-    use common::stages as s;
     match id {
-        StageId::Castle => asset!("castle_exterior.data" => s::Castle).as_stage(),
-        StageId::CastleInterior => asset!("castle_interior.data" => s::CastleInterior).as_stage(),
-        StageId::BobombBattlefield => asset!("bob.data" => s::BobombBattlefield).as_stage(),
-        StageId::CoolCoolMountain => asset!("ccm.data" => s::CoolCoolMountain).as_stage(),
-        StageId::JollyRogerBay => asset!("jrb.data" => s::JollyRogerBay).as_stage(),
-        StageId::BowserInTheDarkWorld => {
-            asset!("dark_world.data" => s::BowserInTheDarkWorld).as_stage()
-        }
-        StageId::LarryStage => asset!("LarryStage.data" => s::LarryStage).as_stage(),
-        StageId::PeachsSlide => asset!("peachs_slide.data" => s::PeachsSlide).as_stage(),
-        StageId::TallTallMountain => asset!("ttm.data" => s::TallTallMountain).as_stage(),
-        StageId::WhompsFortress => {
-            AreaHeader::from_bytes_to_stage(&const { util::Asset::<AreaHeader, _>([], *include_bytes!("../processed/wf.data")) }.1)
-        },
+        StageId::Castle => stage!("pc.data"),
+        StageId::CastleInterior => stage!("pc_interior.data"),
+        StageId::BobombBattlefield => stage!("bob.data"),
+        StageId::CoolCoolMountain => stage!("ccm.data"),
+        StageId::WhompsFortress => stage!("wf.data"),
+        StageId::JollyRogerBay => stage!("jrb.data"),
+        StageId::BowserInTheDarkWorld => stage!("dw.data"),
+        StageId::PeachsSlide => stage!("pss.data"),
+        StageId::TallTallMountain => stage!("ttm.data"),
     }
 }
 
@@ -51,8 +44,6 @@ const BIN_END: u16 = 0xFFFF;
 #[instruction_set(arm::a32)]
 pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
     let cam_output = scene.camera.to_output();
-
-    let (axis, _, axis_test) = util::closest_axis(&scene.stage.axes, &cam_output);
 
     #[derive(Copy, Clone)]
     pub struct GeneratedTri {
@@ -107,13 +98,7 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
     let cull_start = metrics.cull_timer.start();
 
     let mut max_tri = 0;
-    for e in axis {
-        if e.axis_test.cast() < axis_test {
-            break;
-        }
-
-        let tri = unsafe { &scene.stage.tris.get_unchecked(e.tri_idx as usize) };
-
+    for tri in scene.stage.tris {
         let get_point = |point: u16| index(&scene.stage.points, point as usize).pos_fixed();
 
         let a = get_point(tri.a.point);
@@ -186,7 +171,7 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
                 color: tri.color,
                 clip_mask: 0,
             };
-            #[cfg(any(debug_assetions, not(feature = "gotta_go_fast")))]
+            #[cfg(any(debug_assertions, not(feature = "gotta_go_fast")))]
             assert!(max_tri + 1 < MAX_TRIS);
             max_tri += 1;
         }
@@ -309,7 +294,7 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
             if should_subdivide {
                 metrics.polygons_subdivided.count(1);
 
-                #[cfg(any(debug_assetions, not(feature = "gotta_go_fast")))]
+                #[cfg(any(debug_assertions, not(feature = "gotta_go_fast")))]
                 {
                     assert!(max_point + 1 < MAX_POINTS);
                     assert!(max_tri + 1 < MAX_TRIS);
