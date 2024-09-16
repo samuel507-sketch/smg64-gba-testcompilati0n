@@ -1,5 +1,7 @@
 use super::*;
 
+use common::AreaHeader;
+
 #[derive(Copy, Clone, PartialEq)]
 pub enum StageId {
     Castle,
@@ -20,7 +22,6 @@ pub fn load(id: StageId) -> Stage<'static> {
         StageId::Castle => asset!("castle_exterior.data" => s::Castle).as_stage(),
         StageId::CastleInterior => asset!("castle_interior.data" => s::CastleInterior).as_stage(),
         StageId::BobombBattlefield => asset!("bob.data" => s::BobombBattlefield).as_stage(),
-        StageId::WhompsFortress => asset!("fortress.data" => s::WhompsFortress).as_stage(),
         StageId::CoolCoolMountain => asset!("ccm.data" => s::CoolCoolMountain).as_stage(),
         StageId::JollyRogerBay => asset!("jrb.data" => s::JollyRogerBay).as_stage(),
         StageId::BowserInTheDarkWorld => {
@@ -29,6 +30,9 @@ pub fn load(id: StageId) -> Stage<'static> {
         StageId::LarryStage => asset!("LarryStage.data" => s::LarryStage).as_stage(),
         StageId::PeachsSlide => asset!("peachs_slide.data" => s::PeachsSlide).as_stage(),
         StageId::TallTallMountain => asset!("ttm.data" => s::TallTallMountain).as_stage(),
+        StageId::WhompsFortress => {
+            AreaHeader::from_bytes_to_stage(&const { util::Asset::<AreaHeader, _>([], *include_bytes!("../processed/wf.data")) }.1)
+        },
     }
 }
 

@@ -17,13 +17,19 @@ use common::{
         JollyRogerBay, LarryStage, PeachsSlide, TallTallMountain, WhompsFortress,
     },
     AxisElem, Background, Billboard, ColorConstants, FigureTri, ModelPoint, ModelTri, ModelVert,
-    OrderedAxes, Stage, StageTri, Surface, SurfaceKind, Texture,
+    OrderedAxes, Stage, StageTri, Surface, SurfaceKind, Texture, Range, AreaHeader,
 };
+use math::{F, F16, F32};
 
 use gba::video::Color;
-use math::{F, F16, F32};
-use std::{collections::HashMap, fs, io};
+use std::{
+    collections::{HashMap, BTreeMap},
+    path::PathBuf,
+    fs, io,
+};
 use vek::*;
+use serde::Deserialize;
+use bytemuck::Zeroable;
 
 fn parse_mat_attr(
     mat: &str,
@@ -506,9 +512,9 @@ impl<Tri: ModelTri> ModelData<Tri> {
 }
 
 impl ModelData<StageTri> {
-    fn generate_grid(&self) -> (Vec<u16>, [[(u16, u16); 64]; 64]) {
+    fn generate_grid(&self) -> (Vec<u16>, [[Range<u16>; 64]; 64]) {
         let mut tri_ids = Vec::new();
-        let mut grid = [[(0, 0); 64]; 64];
+        let mut grid = [[(0..0).into(); 64]; 64];
 
         for j in 0..64 {
             for i in 0..64 {
@@ -546,7 +552,7 @@ impl ModelData<StageTri> {
                     }
                 }
                 let tri_end = tri_ids.len();
-                grid[j][i] = (tri_start as u16, tri_end as u16);
+                grid[j][i] = (tri_start as u16..tri_end as u16).into();
             }
         }
 
@@ -769,6 +775,29 @@ fn generate_lut_map(
     mapper
 }
 
+#[derive(Deserialize)]
+pub struct StartMeta {
+    pos: Vec3<f32>,
+    ori: f32,
+    cam_ori: Option<f32>,
+}
+
+#[derive(Deserialize)]
+pub struct AreaMeta {
+    model: PathBuf,
+    supports_underwater: bool,
+    skybox: PathBuf,
+    start: StartMeta,
+}
+
+#[derive(Deserialize)]
+pub struct StageMeta {
+    name: String,
+    mnemonic: String,
+    asset_dir: PathBuf,
+    areas: BTreeMap<String, AreaMeta>,
+}
+
 fn main() {
     let mut failed = false;
 
@@ -922,6 +951,86 @@ fn main() {
     process_sound!(WarloWuaa, "warlo_wuaa.data", "data/sfx/Wario002WUAA.wav");
 
     let sun_dir = Vec3::new(0.2, -0.4, -1.0).normalized();
+
+    println!("cargo::rerun-if-changed=meta/stages.ron");
+    let stages: Vec<StageMeta> = ron::from_str(&std::fs::read_to_string("meta/stages.ron").unwrap())
+        .unwrap_or_else(|err| panic!("in `stages.ron`: {err}"));
+    for stage in stages {
+        let areas = stage.areas
+            .iter()
+            .map(|(name, area)| {
+                let model = ModelData::generate::<false>(
+                    stage.asset_dir.to_str().unwrap(),
+                    area.model.to_str().unwrap(),
+                    &area.model.to_str().unwrap().replace(".obj", ".mtl"),
+                    0.0,
+                    0.7,
+                    sun_dir,
+                    area.supports_underwater,
+                    false,
+                    &palette,
+                );
+
+                let (grid_tris, grid) = model.generate_grid();
+
+                let mut buf = Vec::<u8>::new();
+                let points = {
+                    let before = buf.len();
+                    buf.extend_from_slice(bytemuck::cast_slice(&model.points[..]));
+                    (before as u32..buf.len() as u32).into()
+                };
+                let tris = {
+                    let before = buf.len();
+                    buf.extend_from_slice(bytemuck::cast_slice(&model.tris[..]));
+                    (before as u32..buf.len() as u32).into()
+                };
+                let billboards = {
+                    let before = buf.len();
+                    buf.extend_from_slice(bytemuck::cast_slice(&model.billboards[..]));
+                    (before as u32..buf.len() as u32).into()
+                };
+                let textures = {
+                    let before = buf.len();
+                    buf.extend_from_slice(bytemuck::cast_slice(&model.textures[..]));
+                    (before as u32..buf.len() as u32).into()
+                };
+                let grid_tris = {
+                    let before = buf.len();
+                    buf.extend_from_slice(bytemuck::cast_slice(&grid_tris[..]));
+                    (before as u32..buf.len() as u32).into()
+                };
+                let axes = model.axes.map(|axis| {
+                    let before = buf.len();
+                    buf.extend_from_slice(bytemuck::cast_slice(&axis[..]));
+                    (before as u32..buf.len() as u32).into()
+                });
+
+                let mut bytes = bytemuck::bytes_of(&AreaHeader {
+                    points,
+                    tris,
+                    billboards,
+                    axes,
+                    textures,
+                    grid_tris,
+                    grid,
+                    start_pos: area.start.pos.map(F32::from_f32),
+                    start_dir: Vec2::new(
+                        area.start.ori.sin(),
+                        area.start.ori.cos(),
+                    )
+                        .with_z(0.0)
+                        .map(F32::from_f32),
+                    background: generate_background(&area.skybox, &palette),
+                }).to_vec();
+                bytes.append(&mut buf);
+                (name, bytes)
+            })
+            .collect::<Vec<_>>();
+
+        assert_eq!(areas.len(), 1, "TODO: support stages with multiple areas");
+
+        fs::write(format!("processed/{}.data", stage.mnemonic), &areas[0].1).unwrap();
+    }
 
     macro_rules! process_stage {
         (
@@ -1444,21 +1553,21 @@ fn main() {
         ),
         -Vec3::unit_x(),
     );
-    process_stage!(
-        "fortress.data",
-        "data/fortress",
-        "fortress.obj",
-        "fortress.mtl",
-        "data/castle_exterior/sky.png",
-        WhompsFortress,
-        false,
-        Vec3::new(
-            F32::from_f32(-11.30),
-            F32::from_f32(18.30),
-            F32::from_f32(1.0)
-        ),
-        -Vec3::unit_x(),
-    );
+    // process_stage!(
+    //     "fortress.data",
+    //     "data/fortress",
+    //     "fortress.obj",
+    //     "fortress.mtl",
+    //     "data/castle_exterior/sky.png",
+    //     WhompsFortress,
+    //     false,
+    //     Vec3::new(
+    //         F32::from_f32(-11.30),
+    //         F32::from_f32(18.30),
+    //         F32::from_f32(1.0)
+    //     ),
+    //     -Vec3::unit_x(),
+    // );
     process_stage!(
         "ccm.data",
         "data/ccm",
