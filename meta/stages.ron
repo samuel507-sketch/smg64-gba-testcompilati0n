@@ -1,0 +1,18 @@
+[
+  (
+    name: "Whomp's Fortress",
+    mnemonic: "wf",
+    asset_dir: "data/fortress/",
+    areas: {
+      "main": (
+        model: "fortress.obj",
+        supports_underwater: false,
+        skybox: "data/castle_exterior/sky.png",
+        start: (
+          pos: (x: -11.3, y: 18.3, z: 1.0),
+          ori: 0.0,
+        ),
+      ),
+    },
+  ),
+]

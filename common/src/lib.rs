@@ -9,7 +9,6 @@
 
 pub mod util;
 
-use core::ops::Range;
 use math::{F, F16, F32};
 use vek::*;
 
@@ -289,15 +288,15 @@ pub struct OrderedAxes<T> {
 unsafe impl<T: bytemuck::Zeroable> bytemuck::Zeroable for OrderedAxes<T> {}
 unsafe impl<T: bytemuck::Pod> bytemuck::Pod for OrderedAxes<T> {}
 
-impl<const N: usize> OrderedAxes<[AxisElem; N]> {
-    pub fn as_slices(&self) -> OrderedAxes<&[AxisElem]> {
+impl<T> OrderedAxes<T> {
+    pub fn map<'a, R>(&'a self, mut f: impl FnMut(&'a T) -> R) -> OrderedAxes<R> {
         OrderedAxes {
-            pos_x: &self.pos_x[..],
-            neg_x: &self.neg_x[..],
-            pos_y: &self.pos_y[..],
-            neg_y: &self.neg_y[..],
-            pos_z: &self.pos_z[..],
-            neg_z: &self.neg_z[..],
+            pos_x: f(&self.pos_x),
+            neg_x: f(&self.neg_x),
+            pos_y: f(&self.pos_y),
+            neg_y: f(&self.neg_y),
+            pos_z: f(&self.pos_z),
+            neg_z: f(&self.neg_z),
         }
     }
 }
@@ -317,7 +316,7 @@ pub mod stages {
                 pub textures: [Texture; $texs],
                 // For each grid cell, a range of triangle IDs
                 pub grid_tris: [u16; $grid_tris],
-                pub grid: [[(u16, u16); 64]; 64],
+                pub grid: [[Range<u16>; 64]; 64],
                 pub start_pos: Vec3<F32>,
                 pub start_dir: Vec3<F32>,
                 pub background: Background,
@@ -332,7 +331,7 @@ pub mod stages {
                         points: &self.points[..],
                         tris: &self.tris[..],
                         billboards: &self.billboards[..],
-                        axes: self.axes.as_slices(),
+                        axes: self.axes.map(|a| &a[..]),
                         textures: &self.textures[..],
                         grid_tris: &self.grid_tris[..],
                         grid: &self.grid,
@@ -364,7 +363,7 @@ pub struct Stage<'a> {
     pub axes: OrderedAxes<&'a [AxisElem]>,
     pub textures: &'a [Texture],
     pub grid_tris: &'a [u16],
-    pub grid: &'a [[(u16, u16); 64]; 64],
+    pub grid: &'a [[Range<u16>; 64]; 64],
     pub start_pos: Vec3<F32>,
     pub start_dir: Vec3<F32>,
     pub background: &'a Background,
@@ -380,9 +379,68 @@ impl<'a> Stage<'a> {
         unsafe {
             let range = self.grid.get_unchecked(pos.y).get_unchecked(pos.x);
             self.grid_tris
-                .get_unchecked(range.0 as usize..range.1 as usize)
+                .get_unchecked(range.to_range())
                 .iter()
                 .map(|idx| &self.tris[*idx as usize])
+        }
+    }
+}
+
+#[derive(Copy, Clone, Debug)]
+#[repr(C)]
+pub struct Range<T> {
+    start: T,
+    end: T,
+}
+
+impl<T> From<core::ops::Range<T>> for Range<T> {
+    fn from(r: core::ops::Range<T>) -> Self {
+        Self { start: r.start, end: r.end }
+    }
+}
+
+impl Range<u32> {
+    pub fn to_range(&self) -> core::ops::Range<usize> { self.start as usize..self.end as usize }
+}
+
+impl Range<u16> {
+    pub fn to_range(&self) -> core::ops::Range<usize> { self.start as usize..self.end as usize }
+}
+
+unsafe impl<T: bytemuck::Zeroable> bytemuck::Zeroable for Range<T> {}
+unsafe impl<T: bytemuck::Pod> bytemuck::Pod for Range<T> {}
+
+#[derive(Copy, Clone, Debug, bytemuck::Zeroable, bytemuck::Pod)]
+#[repr(C)]
+pub struct AreaHeader {
+    pub points: Range<u32>,
+    pub tris: Range<u32>,
+    pub billboards: Range<u32>,
+    pub axes: OrderedAxes<Range<u32>>,
+    pub textures: Range<u32>,
+    pub grid_tris: Range<u32>,
+    pub grid: [[Range<u16>; 64]; 64],
+    pub start_pos: Vec3<F32>,
+    pub start_dir: Vec3<F32>,
+    pub background: Background,
+}
+
+impl AreaHeader {
+    pub fn from_bytes_to_stage(bytes: &[u8]) -> Stage<'_> {
+        let hdr_len = core::mem::size_of::<AreaHeader>();
+        let hdr = bytemuck::from_bytes::<Self>(&bytes[..hdr_len]);
+
+        Stage {
+            points: bytemuck::cast_slice(&bytes[hdr_len..][hdr.points.to_range()]),
+            tris: bytemuck::cast_slice(&bytes[hdr_len..][hdr.tris.to_range()]),
+            billboards: bytemuck::cast_slice(&bytes[hdr_len..][hdr.billboards.to_range()]),
+            axes: hdr.axes.map(|r| bytemuck::cast_slice(&bytes[hdr_len..][r.to_range()])),
+            textures: bytemuck::cast_slice(&bytes[hdr_len..][hdr.textures.to_range()]),
+            grid_tris: bytemuck::cast_slice(&bytes[hdr_len..][hdr.grid_tris.to_range()]),
+            grid: &hdr.grid,
+            start_pos: hdr.start_pos,
+            start_dir: hdr.start_dir,
+            background: &hdr.background,
         }
     }
 }
@@ -425,7 +483,7 @@ pub mod figures {
                         anims: &self.anims[..],
                         tris: &self.tris[..],
                         billboards: &self.billboards[..],
-                        axes: self.axes.as_slices(),
+                        axes: self.axes.map(|a| &a[..]),
                         textures: &self.textures[..],
                     }
                 }

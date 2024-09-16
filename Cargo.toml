@@ -44,11 +44,13 @@ math.workspace = true
 bytemuck.workspace = true
 wavefront = { git = "https://github.com/zesterer/wavefront.git", branch = "mtl-support" }
 #wavefront = { path = "../wavefront" }
-vek.workspace = true
+vek = { workspace = true, features = ["serde"] }
 image = "0.25.1"
 gba.workspace = true
 exoquant = "0.2"
 hound = "3.5"
+ron = "0.8.1"
+serde = { version = "1", features = ["derive"] }
 
 [workspace]
 members = ["common", "math"]
