@@ -62,7 +62,7 @@ pub fn render(
 
     metrics.input_points.count(model.points.len());
 
-    #[cfg(any(debug_assetions, not(feature = "gotta_go_fast")))]
+    #[cfg(any(debug_assertions, not(feature = "gotta_go_fast")))]
     assert!(figure_points.len() < MAX_POINTS, "{}", model.points.len());
 
     // Transform

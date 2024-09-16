@@ -197,8 +197,7 @@ extern "C" fn main() -> ! {
                         StageId::WhompsFortress => StageId::CoolCoolMountain,
                         StageId::CoolCoolMountain => StageId::JollyRogerBay,
                         StageId::JollyRogerBay => StageId::BowserInTheDarkWorld,
-                        StageId::BowserInTheDarkWorld => StageId::LarryStage,
-                        StageId::LarryStage => StageId::PeachsSlide,
+                        StageId::BowserInTheDarkWorld => StageId::PeachsSlide,
                         StageId::PeachsSlide => StageId::TallTallMountain,
                         StageId::TallTallMountain => StageId::Castle,
                     });

@@ -210,6 +210,12 @@ macro_rules! asset {
         .unwrap()
     };
 }
+#[macro_export]
+macro_rules! stage {
+    ($path:expr) => {
+        AreaHeader::from_bytes_to_stage(&const { util::Asset::<AreaHeader, _>([], *include_bytes!(concat!("../processed/", $path))) }.1)
+    };
+}
 
 /// A generic way to encapsulate a mutable buffer as global state.
 ///
