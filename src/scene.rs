@@ -509,6 +509,8 @@ impl Scene {
             self.entities
                 .create()
                 .with(&mut *self.pos_store, Pos(*pos))
+                .with(&mut self.vel_store, Vel(Vec3::zero()))
+                .with(&mut self.ori_store, Ori(Vec3::zero()))
                 .with(
                     &mut self.figure_store,
                     Figure {
@@ -516,7 +518,13 @@ impl Scene {
                         ..Figure::new(FigureModelId::Goomba)
                     },
                 )
-                .with(&mut self.enemy_store, Enemy {})
+                .with(
+                    &mut self.enemy_store,
+                    Enemy {
+                        old_pos: *pos,
+                        ..Enemy::default()
+                    },
+                )
                 .finish();
         }
 
@@ -569,6 +577,7 @@ impl Scene {
         }
 
         player::tick(self, dt);
+        enemy::tick(self, dt);
         player::animate(self, dt);
 
         let mut to_delete = ArrayVec::<_, 8>::new();
@@ -966,6 +975,7 @@ crate::make_ecs! {
     }
 }
 
+#[derive(Copy, Clone)]
 pub struct Pos(Vec3<F32>);
 
 impl core::ops::Deref for Pos {
@@ -980,6 +990,7 @@ impl core::ops::DerefMut for Pos {
     }
 }
 
+#[derive(Copy, Clone)]
 pub struct Ori(Vec3<F32>);
 impl core::ops::Deref for Ori {
     type Target = Vec3<F32>;
@@ -993,6 +1004,7 @@ impl core::ops::DerefMut for Ori {
     }
 }
 
+#[derive(Copy, Clone)]
 pub struct Vel(pub Vec3<F32>);
 impl core::ops::Deref for Vel {
     type Target = Vec3<F32>;
@@ -1008,9 +1020,6 @@ impl core::ops::DerefMut for Vel {
 
 #[derive(Default)]
 pub struct Platform {}
-
-#[derive(Default)]
-pub struct Enemy {}
 
 #[derive(Default)]
 pub struct ParticleMgr {

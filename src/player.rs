@@ -856,7 +856,7 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
 
         // Jumping
         if keys_change.a() && player.on_ground.is_some() && player.action.is_none() {
-            player.action = if player.crouching {
+            if player.crouching {
                 if vel.xy().magnitude_squared() > F32::from_f32(0.1) {
                     **vel =
                         (vel.xy().normalized() * F32::from_f32(8.0)).with_z(F32::from_f32(2.65));
@@ -865,7 +865,7 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
                             Audio::global().play_sfx(sound);
                         }
                     }
-                    Some(Action::LongJump)
+                    player.action = Some(Action::LongJump);
                 } else {
                     **vel = (player.ori_dir * F32::from_f32(-1.5)).with_z(F32::from_f32(6.0));
                     player.anim_time = F32::zero();
@@ -874,7 +874,7 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
                             Audio::global().play_sfx(sound);
                         }
                     }
-                    Some(Action::BackFlip)
+                    player.action = Some(Action::BackFlip);
                 }
             } else if player.is_turning(vel) {
                 ori.x = player.move_dir.map_or(F32::zero(), |md| md.x.atan2(md.y));
@@ -888,37 +888,9 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
                     }
                 }
 
-                Some(Action::SideJump)
+                player.action = Some(Action::SideJump);
             } else {
-                // Double and triple jumps
-                let jump_id = if let Some((id, timer)) = player.last_jump_timer
-                    && timer < F32::from_f32(0.4)
-                {
-                    // Are we moving fast enough to triple jump?
-                    if vel.xy().magnitude_squared() > F32::from_f32(2.5) {
-                        (id + 1) % 3
-                    } else {
-                        (id + 1) % 2
-                    }
-                } else {
-                    player.last_jump_timer = None;
-                    0
-                };
-                let z_vel = match jump_id {
-                    0 => F32::from_f32(3.25),
-                    1 => F32::from_f32(4.0),
-                    _ => F32::from_f32(5.5),
-                };
-                vel.z = z_vel;
-                player.anim_time = F32::zero();
-
-                if let Some(sound) = figure.model_id.map_action_sfx(ActionSfx::Jump(jump_id)) {
-                    unsafe {
-                        Audio::global().play_sfx(sound);
-                    }
-                }
-
-                Some(Action::Jump(jump_id))
+                do_regular_jump(player, vel, figure);
             };
         } else if keys.a() && matches!(player.action, Some(Action::Jump(_))) && vel.z > F32::zero()
         {
@@ -974,7 +946,9 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
             )
             && player.swimming.is_none()
         {
-            if vel.xy().magnitude_squared() > F32::from_f32(1.5) || player.move_dir.is_some() {
+            if vel.xy().magnitude_squared() != F32::zero()
+                && (vel.xy().magnitude_squared() > F32::from_f32(1.5) || player.move_dir.is_some())
+            {
                 // Diving
                 player.action = Some(Action::Dive);
                 **vel = (vel.xy().normalized() * F32::from_f32(6.5))
@@ -1147,4 +1121,36 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
             }
         }
     }
+}
+
+pub fn do_regular_jump(player: &mut Player, vel: &mut Vel, figure: &Figure) {
+    // Double and triple jumps
+    let jump_id = if let Some((id, timer)) = player.last_jump_timer
+        && timer < F32::from_f32(0.4)
+    {
+        // Are we moving fast enough to triple jump?
+        if vel.xy().magnitude_squared() > F32::from_f32(2.5) {
+            (id + 1) % 3
+        } else {
+            (id + 1) % 2
+        }
+    } else {
+        player.last_jump_timer = None;
+        0
+    };
+    let z_vel = match jump_id {
+        0 => F32::from_f32(3.25),
+        1 => F32::from_f32(4.0),
+        _ => F32::from_f32(5.5),
+    };
+    vel.z = z_vel;
+    player.anim_time = F32::zero();
+
+    if let Some(sound) = figure.model_id.map_action_sfx(ActionSfx::Jump(jump_id)) {
+        unsafe {
+            Audio::global().play_sfx(sound);
+        }
+    }
+
+    player.action = Some(Action::Jump(jump_id));
 }

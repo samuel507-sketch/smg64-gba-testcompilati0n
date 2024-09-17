@@ -24,6 +24,7 @@ mod camera;
 mod config;
 mod draw;
 mod ecs;
+mod enemy;
 mod figure;
 mod mem;
 mod menu;
@@ -41,6 +42,7 @@ use crate::{
     config::Config,
     draw::{color_constants, Fb, Fill, TextureFill},
     ecs::{Id, Joinable as _},
+    enemy::Enemy,
     figure::FigureModelId,
     menu::Menu,
     player::Player,
