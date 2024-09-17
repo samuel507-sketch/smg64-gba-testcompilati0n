@@ -87,7 +87,6 @@ pub enum SurfaceKind {
     Unsolid = 1 << 2,
     Floor = 1 << 3,
     AnimateUV = 1 << 4,
-    Billboard = 1 << 5,
 }
 
 #[derive(Copy, Clone, Debug, bytemuck::Zeroable, bytemuck::Pod)]
@@ -311,6 +310,7 @@ pub struct Stage<'a> {
     pub start_pos: Vec3<F32>,
     pub start_dir: Vec3<F32>,
     pub background: &'a Background,
+    pub coins: &'a [Vec3<F32>],
 }
 
 impl<'a> Stage<'a> {
@@ -373,6 +373,7 @@ pub struct AreaHeader {
     pub start_pos: Vec3<F32>,
     pub start_dir: Vec3<F32>,
     pub background: Background,
+    pub coins: Range<u32>,
 }
 
 impl AreaHeader {
@@ -390,6 +391,7 @@ impl AreaHeader {
             start_pos: hdr.start_pos,
             start_dir: hdr.start_dir,
             background: &hdr.background,
+            coins: bytemuck::cast_slice(&bytes[hdr_len..][hdr.coins.to_range()]),
         }
     }
 }

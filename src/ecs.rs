@@ -284,6 +284,23 @@ pub trait Joinable<E: Storable> {
     where
         E: 'e;
     unsafe fn fetch<'e>(&mut self, entity_id: Id<E>, entity: &'e E) -> Option<Self::Item<'e>>;
+
+    fn maybe(self) -> Maybe<Self>
+    where
+        Self: Sized,
+    {
+        Maybe(self)
+    }
+}
+
+pub struct Maybe<J>(J);
+
+impl<'a, E: Storable, J: Joinable<E>> Joinable<E> for Maybe<J> {
+    type Item<'e> = Option<J::Item<'e>> where E: 'e;
+    #[inline]
+    unsafe fn fetch<'e>(&mut self, entity_id: Id<E>, entity: &'e E) -> Option<Self::Item<'e>> {
+        Some(self.0.fetch(entity_id, entity))
+    }
 }
 
 impl<'a, E: Storable> Joinable<E> for &'a Entities<E>
