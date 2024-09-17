@@ -18,7 +18,7 @@ pub fn draw(
     let scale = if is_angled {
         // TODO: Make this fast!
         let pos_view = cam_output.to_view.transform(billboard.origin.pos_fixed());
-        let angle = pos_view.y.atan2_fast(pos_view.z) + billboard.angle + cam_output.camera.ori.y;
+        let angle = pos_view.z.atan2_fast(pos_view.y) + billboard.angle + cam_output.camera.ori.y;
         Vec2::new(F32::one(), angle.cos())
     } else {
         Vec2::one()
@@ -75,7 +75,7 @@ pub fn draw(
         let mut ty = tsz - delta.y * (min - v00).y;
 
         let mut px_ptr = fb.ptr_at(min.x.int() as usize, min.y.int() as usize);
-        let area_end = px_ptr.add(Fb::W * sz.y.int() as usize);
+        let area_end = px_ptr.add(Fb::W * sz.y.round().int() as usize);
 
         while px_ptr < area_end {
             {
