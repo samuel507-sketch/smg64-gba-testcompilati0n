@@ -31,12 +31,14 @@ pub struct Scene {
     pub entities: &'static mut ecs::Entities<Entity>,
     pub pos_store: &'static mut ecs::Store<Pos>,
     pub ori_store: ecs::Store<Ori>,
+    pub vel_store: ecs::Store<Vel>,
     pub player_store: &'static mut ecs::Store<Player>,
     pub door_store: ecs::Store<Door>,
     pub star_store: ecs::Store<Star>,
     pub figure_store: ecs::Store<Figure>,
     pub coin_store: ecs::Store<Coin>,
     pub platform_store: ecs::Store<Platform>,
+    pub enemy_store: ecs::Store<Enemy>,
 }
 
 unsafe impl Send for Scene {}
@@ -73,6 +75,7 @@ impl Scene {
                 POS_STORE.get_mut_unchecked().insert(Default::default())
             },
             ori_store: Default::default(),
+            vel_store: Default::default(),
             player_store: {
                 #[link_section = ".iwram"]
                 static PLAYER_STORE: GlobalState<Option<ecs::Store<Player>>> =
@@ -84,6 +87,7 @@ impl Scene {
             figure_store: Default::default(),
             coin_store: Default::default(),
             platform_store: Default::default(),
+            enemy_store: Default::default(),
         });
 
         this.change(stage_id);
@@ -114,12 +118,14 @@ impl Scene {
         self.entities.clear(
             &mut self.pos_store,
             &mut self.ori_store,
+            &mut self.vel_store,
             &mut self.player_store,
             &mut self.door_store,
             &mut self.star_store,
             &mut self.figure_store,
             &mut self.coin_store,
             &mut self.platform_store,
+            &mut self.enemy_store,
         );
 
         // Spawn player
@@ -136,6 +142,7 @@ impl Scene {
                         F32::zero(),
                     )),
                 )
+                .with(&mut self.vel_store, Vel(Vec3::zero()))
                 .with(&mut *self.pos_store, Pos(self.stage.start_pos))
                 .with(
                     &mut self.figure_store,
@@ -498,6 +505,20 @@ impl Scene {
                 .with(&mut self.coin_store, Coin {})
                 .finish();
         }
+        for pos in self.stage.goombas {
+            self.entities
+                .create()
+                .with(&mut *self.pos_store, Pos(*pos))
+                .with(
+                    &mut self.figure_store,
+                    Figure {
+                        extra_scale: Vec3::broadcast(F32::from_f32(0.065)),
+                        ..Figure::new(FigureModelId::Goomba)
+                    },
+                )
+                .with(&mut self.enemy_store, Enemy {})
+                .finish();
+        }
 
         // Compute shadows for static entities
         for (pos, figure) in self
@@ -552,12 +573,13 @@ impl Scene {
 
         let mut to_delete = ArrayVec::<_, 8>::new();
 
-        if let Some((player, player_pos, player_ori)) = self
+        if let Some((player, player_pos, player_ori, player_vel)) = self
             .entities
             .join((
                 &mut *self.player_store,
                 self.pos_store.has(),
                 self.ori_store.has(),
+                &mut self.vel_store,
             ))
             .get(self.player_id)
         {
@@ -591,7 +613,7 @@ impl Scene {
                     **player_pos.get_mut(&mut self.pos_store) = door_figure.transform.transform(
                         Vec3::new(F32::from_f32(-5.0), F32::from_f32(10.0), F32::zero()),
                     );
-                    player.vel = Vec3::zero();
+                    **player_vel = Vec3::zero();
                     return;
                 }
             }
@@ -615,7 +637,7 @@ impl Scene {
                         F32::zero(),
                         F32::zero(),
                     );
-                    player.vel *= Vec2::zero().with_z(F32::one());
+                    **player_vel *= Vec2::zero().with_z(F32::one());
                     break;
                 }
             }
@@ -751,12 +773,14 @@ impl Scene {
         self.entities.maintain(
             &mut self.pos_store,
             &mut self.ori_store,
+            &mut self.vel_store,
             &mut self.player_store,
             &mut self.door_store,
             &mut self.star_store,
             &mut self.figure_store,
             &mut self.coin_store,
             &mut self.platform_store,
+            &mut self.enemy_store,
         );
     }
 
@@ -770,7 +794,7 @@ impl Scene {
             .get(self.player_id)
         {
             let (focus, focus_z) = (
-                pos.xy(), // + player.vel.xy() * F32::from_f32(0.1)
+                pos.xy(), // + vel.xy() * F32::from_f32(0.1)
                 pos.z + F32::from_f32(0.4),
             );
 
@@ -794,7 +818,7 @@ impl Scene {
                 tgt_pitch + F32::from_f32(0.25),
             );
 
-            let dist_range = 0.8..1.25;
+            let dist_range = 0.7..1.35;
             if dist_sq > F32::from_f32(dist_range.end.powi(2)) {
                 self.camera.pos = (focus
                     + (self.camera.pos.xy() - focus).normalized() * F32::from_f32(dist_range.end))
@@ -806,7 +830,7 @@ impl Scene {
                         * F32::from_f32(dist_range.start))
                 .with_z(self.camera.pos.z);
             }
-            let tgt_z = pos.z + F32::from_f32(0.75) + dist_sq * F32::from_f32(0.1); // + F32::from_f32(self.time.to_f32().sin()) * 1 + F32::from_f32(0.75);
+            let tgt_z = pos.z + F32::from_f32(0.6) + dist_sq * F32::from_f32(0.15); // + F32::from_f32(self.time.to_f32().sin()) * 1 + F32::from_f32(0.75);
             let z_lerp = if player.on_ground.is_some() || tgt_z < self.camera.pos.z {
                 0.25
             } else {
@@ -931,12 +955,14 @@ crate::make_ecs! {
     pub struct Entity[32] {
         pos: Pos[32],
         ori: Ori[32],
+        vel: Vel[24],
         player: Player[3],
         door: Door[12],
         star: Star[8],
         figure: Figure[32],
         coin: Coin[24],
         platform: Platform[8],
+        enemy: Enemy[16],
     }
 }
 
@@ -955,7 +981,6 @@ impl core::ops::DerefMut for Pos {
 }
 
 pub struct Ori(Vec3<F32>);
-
 impl core::ops::Deref for Ori {
     type Target = Vec3<F32>;
     fn deref(&self) -> &Self::Target {
@@ -968,8 +993,24 @@ impl core::ops::DerefMut for Ori {
     }
 }
 
+pub struct Vel(pub Vec3<F32>);
+impl core::ops::Deref for Vel {
+    type Target = Vec3<F32>;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl core::ops::DerefMut for Vel {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.0
+    }
+}
+
 #[derive(Default)]
 pub struct Platform {}
+
+#[derive(Default)]
+pub struct Enemy {}
 
 #[derive(Default)]
 pub struct ParticleMgr {

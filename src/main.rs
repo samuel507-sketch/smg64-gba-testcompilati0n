@@ -44,7 +44,7 @@ use crate::{
     figure::FigureModelId,
     menu::Menu,
     player::Player,
-    scene::{Figure, Pos, Scene},
+    scene::{Figure, Pos, Scene, Vel},
     stage::StageId,
     texture::TextureId,
     ui::{Text, Ui, UiElement},

@@ -793,6 +793,7 @@ fn generate_lut_map(
 #[derive(Deserialize)]
 pub enum NodeMeta {
     Coin,
+    Goomba,
 }
 
 #[derive(Deserialize)]
@@ -1044,9 +1045,11 @@ fn main() {
                 // Nodes
 
                 let mut coins = Vec::<Vec3<F32>>::new();
+                let mut goombas = Vec::<Vec3<F32>>::new();
                 for (node, pos) in model.nodes {
                     match &area.nodes[&node] {
                         NodeMeta::Coin => coins.push(pos.map(F32::from_f32)),
+                        NodeMeta::Goomba => goombas.push(pos.map(F32::from_f32)),
                     }
                 }
 
@@ -1056,6 +1059,14 @@ fn main() {
                     }
                     let before = buf.len();
                     buf.extend_from_slice(bytemuck::cast_slice(&coins[..]));
+                    (before as u32..buf.len() as u32).into()
+                };
+                let goombas = {
+                    while buf.len() % 8 != 0 {
+                        buf.push(0)
+                    }
+                    let before = buf.len();
+                    buf.extend_from_slice(bytemuck::cast_slice(&goombas[..]));
                     (before as u32..buf.len() as u32).into()
                 };
 
@@ -1075,6 +1086,7 @@ fn main() {
                     .map(F32::from_f32),
                     background: generate_background(&area.skybox, &palette),
                     coins,
+                    goombas,
                 })
                 .to_vec();
                 bytes.append(&mut buf);

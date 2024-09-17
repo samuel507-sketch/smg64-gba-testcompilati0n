@@ -558,7 +558,18 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
 
             metrics.tri_fetch_timer.stop(tri_fetch_start);
             if tri.clip_mask == 0 {
-                fb.render_tri_clipped(a, b, c, uv_a, uv_b, uv_c, fill, next, config, metrics);
+                fb.render_tri_clipped(
+                    a,
+                    b,
+                    c,
+                    uv_a,
+                    uv_b,
+                    uv_c,
+                    fill,
+                    tri.a.point,
+                    config,
+                    metrics,
+                );
             } else {
                 fb.render_tri(
                     a,
@@ -569,7 +580,7 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
                     uv_c,
                     tri.clip_mask,
                     fill,
-                    next,
+                    tri.a.point,
                     config,
                     metrics,
                 );
