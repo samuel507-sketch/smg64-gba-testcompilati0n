@@ -1,0 +1,150 @@
+use super::*;
+
+#[derive(Default)]
+pub struct Enemy {
+    pub old_pos: Vec3<F32>,
+    pub on_ground: bool,
+    pub death_timer: Option<F32>,
+}
+
+#[inline]
+pub fn tick(scene: &mut Scene, dt: F32) {
+    let player_pos = scene
+        .entities
+        .join(&*scene.pos_store)
+        .get(scene.player_id)
+        .copied();
+
+    // Movement
+    for (enemy, pos, ori, vel) in scene.entities.join((
+        &mut scene.enemy_store,
+        &mut *scene.pos_store,
+        &mut scene.ori_store,
+        &mut scene.vel_store,
+    )) {
+        // Don't tick if we're too far from the player
+        if player_pos
+            .map_or(scene.camera.pos, |p| *p)
+            .xy()
+            .distance_squared(pos.xy())
+            > F32::from_f32(10.0.powi(2))
+        {
+            continue;
+        }
+
+        enemy.old_pos = **pos;
+        **pos += **vel * dt;
+
+        vel.z -= F32::from_f32(10.0) * dt;
+
+        enemy.on_ground = false;
+        for tri in scene.stage.tris_at(pos.xy()) {
+            let norm = tri.norm_fixed();
+            let get_point = |p: ModelVert| scene.stage.points[p.point as usize].pos_fixed();
+            let tri_data = (
+                [get_point(tri.a), get_point(tri.b), get_point(tri.c)],
+                norm,
+                tri.surface,
+            );
+
+            const ENEMY_MID: F32 = F32::from_f32(0.15);
+            let Some((snap_new, snap_old)) = phys::tri_collision_on(
+                enemy.old_pos + Vec3::unit_z() * ENEMY_MID,
+                **pos + Vec3::unit_z() * ENEMY_MID,
+                tri_data,
+            ) else {
+                continue;
+            };
+            let snap_new = snap_new + ENEMY_MID;
+
+            if snap_new >= F32::zero() && snap_old <= F32::zero() {
+                **pos += norm * snap_new;
+
+                if norm.z > F32::from_f32(0.8) {
+                    vel.z = F32::zero();
+                    enemy.on_ground = true;
+                }
+            }
+        }
+
+        if enemy.on_ground {
+            **vel *= Vec2::broadcast(F32::from_f32(0.8)).with_z(F32::one());
+
+            // Update AI
+            if let Some(player_pos) = player_pos {
+                let dir = (*player_pos - **pos).xy();
+                let dir = if dir.magnitude_squared() == F32::zero() {
+                    Vec2::zero()
+                } else {
+                    dir.normalized()
+                };
+                **vel += (dir * F32::from_f32(0.25)).with_z(F32::zero());
+                ori.x = dir.x.atan2(dir.y);
+            }
+        }
+    }
+
+    let mut to_delete = ArrayVec::<_, 8>::new();
+    for (entity_id, enemy, pos, vel, figure) in scene.entities.join((
+        &*scene.entities,
+        &mut scene.enemy_store,
+        &mut *scene.pos_store,
+        scene.vel_store.has(),
+        scene.figure_store.has(),
+    )) {
+        // Death sequence
+        if let Some(death_timer) = &mut enemy.death_timer {
+            if *death_timer <= F32::zero() {
+                to_delete.push(entity_id);
+            } else {
+                *death_timer -= dt;
+            }
+            **vel.get_mut(&mut scene.vel_store) = Vec3::zero();
+            continue;
+        }
+
+        if let Some(player_pos) = player_pos {
+            let hit = player_pos.distance_squared(**pos) < F32::from_f32(0.3.powi(2));
+
+            if hit
+                && let Some((player_vel, player, player_figure)) = scene
+                    .entities
+                    .join((
+                        &mut scene.vel_store,
+                        &mut *scene.player_store,
+                        scene.figure_store.has(),
+                    ))
+                    .get(scene.player_id)
+            {
+                let dir = (*player_pos - **pos).xy();
+                let dir = if dir.magnitude_squared() == F32::zero() {
+                    Vec2::zero()
+                } else {
+                    dir.normalized()
+                };
+
+                if player_vel.z < F32::zero() {
+                    // Flatten the enemy
+                    figure.get_mut(&mut scene.figure_store).extra_scale.z *= F32::from_f32(0.2);
+                    enemy.death_timer = Some(F32::from_f32(1.0));
+
+                    player::do_regular_jump(
+                        player,
+                        player_vel,
+                        player_figure.get(&scene.figure_store),
+                    );
+                } else {
+                    // Hurt the player
+                    player.health = player.health.saturating_sub(1);
+                    **player_vel = dir.with_z(F32::from_f32(0.5)) * F32::from_f32(3.0);
+
+                    // Stop the enemy
+                    **vel.get_mut(&mut scene.vel_store) *= Vec2::zero().with_z(F32::one());
+                }
+            }
+        }
+    }
+    for entity_id in to_delete {
+        scene.entities.delete(entity_id);
+    }
+}
