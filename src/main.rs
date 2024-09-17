@@ -40,7 +40,7 @@ use crate::{
     camera::{Camera, CameraOutput},
     config::Config,
     draw::{color_constants, Fb, Fill, TextureFill},
-    ecs::Id,
+    ecs::{Id, Joinable as _},
     figure::FigureModelId,
     menu::Menu,
     player::Player,

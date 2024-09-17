@@ -172,3 +172,7 @@ Attributes include:
 - `floor`: Surface always behaves like a floor, no matter how steep
 - `animate_u=<f32>` and `animate_v=<f32>`: Surface texture coordinates scroll by the given amount over one second
 - `double_sided`: causes surfaces to have a front and back side, useful for transparent objects like fences
+- `billboard`: causes surfaces to turn into a billboard. Ensure that you *do
+not* triangular the surface or you will end up with multiple billboards
+- `node=<name>`: label the surface as the origin of a particular world node. Can
+be used to create entities, specify the spawn point, and much more

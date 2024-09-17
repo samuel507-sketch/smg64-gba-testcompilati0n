@@ -183,23 +183,6 @@ impl Scene {
                     .with(&mut self.ori_store, Ori(Vec3::zero()))
                     .with(&mut self.figure_store, Figure::new(FigureModelId::Door))
                     .finish();
-                self.entities
-                    .create()
-                    .with(
-                        &mut *self.pos_store,
-                        Pos(Vec3::new(0.0, 0.0, 3.25).map(F32::from_f32)),
-                    )
-                    .with(
-                        &mut self.figure_store,
-                        Figure {
-                            transform: Transform::identity()
-                                .with_offset(Vec3::new(0.0, 0.0, 3.25).map(F32::from_f32))
-                                .with_scale(Vec3::broadcast(F32::from_f32(0.1))),
-                            ..Figure::new(FigureModelId::Coin)
-                        },
-                    )
-                    .with(&mut self.coin_store, Coin {})
-                    .finish();
 
                 None
             }
@@ -507,6 +490,15 @@ impl Scene {
             _ => None,
         };
 
+        for pos in self.stage.coins {
+            self.entities
+                .create()
+                .with(&mut *self.pos_store, Pos(*pos))
+                .with(&mut self.figure_store, Figure::new(FigureModelId::Coin))
+                .with(&mut self.coin_store, Coin {})
+                .finish();
+        }
+
         // Compute shadows for static entities
         for (pos, figure) in self
             .entities
@@ -607,7 +599,7 @@ impl Scene {
             for (star, star_pos) in self.entities.join((&self.star_store, &*self.pos_store)) {
                 if star_pos.distance_squared(
                     **player_pos.get(&self.pos_store) + Vec3::unit_z() * F32::from_f32(0.2),
-                ) < F32::from_f32(0.6.powi(2))
+                ) < F32::from_f32(0.35.powi(2))
                     && !matches!(player.action, Some(player::Action::Goto(_, _)))
                 {
                     player.action = Some(player::Action::Goto(F32::zero(), player::GotoKind::Star));
@@ -635,7 +627,7 @@ impl Scene {
             {
                 if coin_pos.distance_squared(
                     **player_pos.get(&self.pos_store) + Vec3::unit_z() * F32::from_f32(0.2),
-                ) < F32::from_f32(0.25.powi(2))
+                ) < F32::from_f32(0.35.powi(2))
                 {
                     to_delete.push(entity_id);
                 }
@@ -710,14 +702,16 @@ impl Scene {
         }
 
         // Update figure transforms
-        for (pos, ori, figure) in
-            self.entities
-                .join((&*self.pos_store, &self.ori_store, &mut self.figure_store))
-        {
+        for (pos, ori, figure) in self.entities.join((
+            &*self.pos_store,
+            self.ori_store.maybe(),
+            &mut self.figure_store,
+        )) {
             figure.transform = Transform::identity()
                 .with_offset(**pos)
                 .with_rotation(
-                    (**ori + figure.extra_ori) * Vec3::new(-F32::one(), F32::one(), F32::one()),
+                    (ori.map_or(Vec3::zero(), |ori| ori.0) + figure.extra_ori)
+                        * Vec3::new(-F32::one(), F32::one(), F32::one()),
                 )
                 .with_scale(figure.extra_scale);
         }

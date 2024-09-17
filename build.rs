@@ -28,16 +28,20 @@ use std::{
 };
 use vek::*;
 
-fn parse_mat_attr(
-    mat: &str,
+fn parse_mat_attr<'a>(
+    mat: &'a str,
     obj_fname: &str,
 ) -> (
     Surface,
     Option<Vec2<f32>>, // uv_anim
     bool,              // double-sided
+    bool,              // billboard
+    Option<&'a str>,   // node
 ) {
     let mut uv_anim = None;
     let mut double_sided = false;
+    let mut is_billboard = false;
+    let mut node = None;
     let surface = Surface(if let Some((_, attr)) = mat.rsplit_once(':') {
         attr.split(',').fold(0, |a, attr| {
             let mut parts = attr.split('=').map(str::trim);
@@ -46,7 +50,14 @@ fn parse_mat_attr(
                 (Some("slippery"), None) => SurfaceKind::Slippery as u16,
                 (Some("unsolid"), None) => SurfaceKind::Unsolid as u16,
                 (Some("floor"), None) => SurfaceKind::Floor as u16,
-                (Some("billboard"), None) => SurfaceKind::Billboard as u16,
+                (Some("billboard"), None) => {
+                    is_billboard = true;
+                    0
+                }
+                (Some("node"), Some(n)) => {
+                    node = Some(n);
+                    0
+                }
                 (Some("animate_u"), Some(n)) => {
                     uv_anim.get_or_insert(Vec2::zero()).x = n.parse().unwrap();
                     SurfaceKind::AnimateUV as u16
@@ -71,7 +82,7 @@ fn parse_mat_attr(
         0
     });
 
-    (surface, uv_anim, double_sided)
+    (surface, uv_anim, double_sided, is_billboard, node)
 }
 
 struct ModelData<Tri> {
@@ -80,6 +91,7 @@ struct ModelData<Tri> {
     billboards: Vec<Billboard>,
     textures: Vec<Texture>,
     axes: OrderedAxes<Vec<AxisElem>>,
+    nodes: Vec<(String, Vec3<f32>)>,
 }
 
 impl<Tri: ModelTri> ModelData<Tri> {
@@ -244,6 +256,7 @@ impl<Tri: ModelTri> ModelData<Tri> {
         let mut points = Vec::new();
         let mut tris = Vec::new();
         let mut billboards = Vec::new();
+        let mut nodes = Vec::new();
 
         for pos in model.positions() {
             let p = Vec3::<f32>::from(*pos).map(|e| F16::from_raw((e * 1000.0) as i16));
@@ -258,32 +271,34 @@ impl<Tri: ModelTri> ModelData<Tri> {
                 let mat = poly.material().map_or("", |m| m.name());
 
                 // Parse surface properties
-                let (surface, uv_anim, double_sided) = parse_mat_attr(mat, &obj_fname);
+                let (surface, uv_anim, double_sided, is_billboard, node) =
+                    parse_mat_attr(mat, &obj_fname);
                 let uv_anim = uv_anim.unwrap_or_else(Vec2::zero);
 
                 let get_pos =
                     |i: usize| points[poly.vertices().nth(i).unwrap().position_index()].pos;
 
+                let points_iter = poly
+                    .vertices()
+                    .map(|v| points[v.position_index()].pos_fixed().map(|e| e.to_f32()));
+                // Find average of points to calculate centre of billboard
+                // TODO: More ways to customise this
+                let origin: Vec3<f32> =
+                    points_iter.clone().sum::<Vec3<f32>>() / poly.vertices().len() as f32;
+                let min = points_iter
+                    .clone()
+                    .fold(origin, |min, p| Vec3::partial_min(min, p));
+                let max = points_iter
+                    .clone()
+                    .fold(origin, |max, p| Vec3::partial_max(max, p));
+
                 // Special case: billboards
-                if surface.is(SurfaceKind::Billboard) {
+                if is_billboard {
                     let tex = gen_texture(mat, 1.0);
                     let tex_m0 = tex.map_or(0, |e| e.0) as u16;
                     let tex_m1 = tex.map_or(0, |e| e.1) as u16;
                     let color = tex.map_or(0, |t| t.5);
 
-                    let points_iter = poly
-                        .vertices()
-                        .map(|v| points[v.position_index()].pos_fixed().map(|e| e.to_f32()));
-                    // Find average of points to calculate centre of billboard
-                    // TODO: More ways to customise this
-                    let origin: Vec3<f32> =
-                        points_iter.clone().sum::<Vec3<f32>>() / poly.vertices().len() as f32;
-                    let min = points_iter
-                        .clone()
-                        .fold(origin, |min, p| Vec3::partial_min(min, p));
-                    let max = points_iter
-                        .clone()
-                        .fold(origin, |max, p| Vec3::partial_max(max, p));
                     billboards.push(Billboard {
                         angle: F32::zero(),
                         origin: ModelPoint::from_fixed(origin.map(F32::from_f32)),
@@ -295,6 +310,8 @@ impl<Tri: ModelTri> ModelData<Tri> {
                         tex_m1,
                         color,
                     });
+                } else if let Some(node) = node {
+                    nodes.push((node.to_string(), origin));
                 } else {
                     for tri in poly.triangles() {
                         let tri_idx = tris.len() as u16;
@@ -463,6 +480,7 @@ impl<Tri: ModelTri> ModelData<Tri> {
                 pos_z: axis_pos_z,
                 neg_z: axis_neg_z,
             },
+            nodes,
         }
     }
 
@@ -773,6 +791,11 @@ fn generate_lut_map(
 }
 
 #[derive(Deserialize)]
+pub enum NodeMeta {
+    Coin,
+}
+
+#[derive(Deserialize)]
 pub struct StartMeta {
     pos: Vec3<f32>,
     ori: f32,
@@ -786,6 +809,8 @@ pub struct AreaMeta {
     supports_underwater: bool,
     skybox: PathBuf,
     start: StartMeta,
+    #[serde(default)]
+    nodes: BTreeMap<String, NodeMeta>,
 }
 
 #[derive(Deserialize)]
@@ -1016,6 +1041,24 @@ fn main() {
                     (before as u32..buf.len() as u32).into()
                 };
 
+                // Nodes
+
+                let mut coins = Vec::<Vec3<F32>>::new();
+                for (node, pos) in model.nodes {
+                    match &area.nodes[&node] {
+                        NodeMeta::Coin => coins.push(pos.map(F32::from_f32)),
+                    }
+                }
+
+                let coins = {
+                    while buf.len() % 8 != 0 {
+                        buf.push(0)
+                    }
+                    let before = buf.len();
+                    buf.extend_from_slice(bytemuck::cast_slice(&coins[..]));
+                    (before as u32..buf.len() as u32).into()
+                };
+
                 let mut bytes = bytemuck::bytes_of(&AreaHeader {
                     points,
                     tris,
@@ -1031,6 +1074,7 @@ fn main() {
                     .with_z(0.0)
                     .map(F32::from_f32),
                     background: generate_background(&area.skybox, &palette),
+                    coins,
                 })
                 .to_vec();
                 bytes.append(&mut buf);
