@@ -873,6 +873,13 @@ impl<T: FixedRepr, const N: i64> core::ops::AddAssign for F<T, N> {
     }
 }
 
+impl<T: FixedRepr, const N: i64> core::ops::RemAssign for F<T, N> {
+    #[track_caller]
+    fn rem_assign(&mut self, other: Self) {
+        *self = *self % other;
+    }
+}
+
 impl<T: FixedRepr, const N: i64> core::ops::Sub for F<T, N> {
     type Output = Self;
     #[track_caller]

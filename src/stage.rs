@@ -377,10 +377,12 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
             }
         }
 
+        const FIGURE_VD: F32 = F32::from_f32(50.0);
+
         let (view_pos, clip) = cam_output.to_screen.transform_with_clip(**pos);
         // Skip figures outside of the view frustum
         // TODO: Take figure size into account!
-        if clip != 0 {
+        if clip != 0 || view_pos.z > FIGURE_VD {
             continue;
         }
         let z = z_to_index(view_pos.z);
