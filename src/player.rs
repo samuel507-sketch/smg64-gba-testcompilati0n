@@ -49,7 +49,7 @@ pub struct Player {
     // Output
     pub floor_z: Option<F32>,
     // Some(surface)
-    pub on_ground: Option<Surface>,
+    pub on_ground: Option<(Surface, Vec3<F32>)>,
     pub on_slope: Option<Surface>,
     pub on_wall: Option<Vec3<F32>>,
     pub old_pos: Vec3<F32>,
@@ -180,7 +180,7 @@ fn resolve_tri_collision(
                     }
                     vel.z = F32::zero();
 
-                    player.on_ground = Some(surface);
+                    player.on_ground = Some((surface, norm));
                 }
             }
             // Slopes cause the player to slide
@@ -366,7 +366,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
         type F32_12 = F<i32, 12>;
         let (surf_fric, air_fric): (F32_12, F32_12) = if player.swimming.is_some() {
             (F32_12::zero(), F32_12::from_f32(3.0))
-        } else if let Some(surf) = player.on_ground {
+        } else if let Some((surf, _)) = player.on_ground {
             if surf.is(SurfaceKind::Slippery) {
                 (F32_12::from_f32(1.0), F32_12::zero())
             } else {
@@ -603,9 +603,12 @@ pub fn animate(scene: &mut Scene, dt: F32) {
         } else if let Some(Action::GroundPound(tick)) = player.action {
             let tau = F32::from_f32(TAU);
             -(tick * F32::from_f32(20.0)).min(tau)
-        } else if player.on_ground.is_some() && player.action.is_none() {
+        } else if let Some((_, norm)) = player.on_ground
+            && player.action.is_none()
+        {
             // F32::zero()
             -vel.magnitude_squared() * F32::from_f32(0.02)
+                - norm.xy().dot(player.ori_dir) * F32::from_f32(0.5)
         } else {
             F32::zero()
         };
@@ -644,7 +647,7 @@ pub fn animate(scene: &mut Scene, dt: F32) {
         let is_moving = vel.magnitude_squared() > F32::from_f32(0.01);
         let is_standing = player.on_ground.is_some() && !player.crouching && !is_moving;
 
-        if player.is_sliding() && player.on_slope.or(player.on_ground).is_some() {
+        if player.is_sliding() && (player.on_slope.is_some() || player.on_ground.is_some()) {
             let dust_pos = player.old_pos + (**pos - player.old_pos) * rand()
                 - player.ori_dir.with_z(F32::zero()) * F32::from_f32(0.25);
             let _ = scene
@@ -898,7 +901,7 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
 
         // Jump out of slide
         if keys_change.a()
-            && player.on_ground.or(player.on_slope).is_some()
+            && (player.on_slope.is_some() || player.on_ground.is_some())
             && matches!(player.action, Some(Action::Slide))
         {
             vel.z = F32::from_f32(3.5);
@@ -931,7 +934,7 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
         }
 
         if (keys_change.l() || keys_change.a())
-            && matches!(player.on_ground, Some(surf) if !surf.is(SurfaceKind::Slide))
+            && matches!(player.on_ground, Some((surf, _)) if !surf.is(SurfaceKind::Slide))
             && matches!(player.action, Some(Action::Dive))
         {
             // Cancel dive
@@ -1019,7 +1022,7 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
             };
             player.move_dir = Some(move_dir);
 
-            let slip = if matches!(player.on_ground, Some(surface) if surface.is(SurfaceKind::Slippery))
+            let slip = if matches!(player.on_ground, Some((surf, _)) if surf.is(SurfaceKind::Slippery))
             {
                 F32::from_f32(0.3)
             } else {
@@ -1040,7 +1043,7 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
                 Some(Action::LongJump) => F32::from_f32(6.0),
                 Some(Action::WallJump) => F32::from_f32(2.0),
                 Some(Action::Dive | Action::Slide)
-                    if player.on_ground.or(player.on_slope).is_some() =>
+                    if player.on_slope.is_some() || player.on_ground.is_some() =>
                 {
                     // Only allow movement side to side
                     let side = move_dir.yx() * Vec2::new(-F32::one(), F32::one());
