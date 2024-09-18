@@ -50,16 +50,14 @@ pub fn tick(scene: &mut Scene, dt: F32) {
             );
 
             const ENEMY_MID: F32 = F32::from_f32(0.15);
-            let Some((snap_new, snap_old)) = phys::tri_collision_on(
+            if let Some((snap_old, snap_new)) = phys::tri_collision_on(
                 enemy.old_pos + Vec3::unit_z() * ENEMY_MID,
                 **pos + Vec3::unit_z() * ENEMY_MID,
                 tri_data,
-            ) else {
-                continue;
-            };
-            let snap_new = snap_new + ENEMY_MID;
+                |so, sn| sn + ENEMY_MID >= F32::zero() && so <= F32::zero(),
+            ) {
+                let snap_new = snap_new + ENEMY_MID;
 
-            if snap_new >= F32::zero() && snap_old <= F32::zero() {
                 **pos += norm * snap_new;
 
                 if norm.z > F32::from_f32(0.8) {
