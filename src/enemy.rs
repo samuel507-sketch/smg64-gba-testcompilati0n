@@ -16,11 +16,12 @@ pub fn tick(scene: &mut Scene, dt: F32) {
         .copied();
 
     // Movement
-    for (enemy, pos, ori, vel) in scene.entities.join((
+    for (enemy, pos, ori, vel, figure) in scene.entities.join((
         &mut scene.enemy_store,
         &mut *scene.pos_store,
         &mut scene.ori_store,
         &mut scene.vel_store,
+        &mut scene.figure_store,
     )) {
         // Don't tick if we're too far from the player
         if player_pos
@@ -38,6 +39,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
         vel.z -= F32::from_f32(10.0) * dt;
 
         enemy.on_ground = false;
+        figure.shadow = None;
         for tri in scene.stage.tris_at(pos.xy()) {
             let norm = tri.norm_fixed();
             let get_point = |p: ModelVert| scene.stage.points[p.point as usize].pos_fixed();
@@ -64,6 +66,15 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                     vel.z = F32::zero();
                     enemy.on_ground = true;
                 }
+            }
+
+            // Update shadow
+            let hit_z = phys::tri_z_at(pos.xy(), tri_data);
+            if hit_z
+                .filter(|z| *z <= pos.z + ENEMY_MID)
+                .map_or(false, |hz| figure.shadow.map_or(true, |s| hz > s.z))
+            {
+                figure.shadow = hit_z.map(|hz| pos.xy().with_z(hz));
             }
         }
 
