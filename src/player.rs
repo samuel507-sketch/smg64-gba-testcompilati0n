@@ -219,11 +219,10 @@ fn resolve_tri_collision(
 
     // Update the shadow if the triangle is vertically closer
     let hit_z = phys::tri_z_at(pos.xy(), tri);
-    if hit_z.map_or(false, |hz| {
-        player
-            .floor_z
-            .map_or(true, |f_z| hz.min(pos.z + PLAYER_MID) > f_z)
-    }) {
+    if hit_z
+        .filter(|hz| *hz <= pos.z + PLAYER_MID)
+        .map_or(false, |hz| player.floor_z.map_or(true, |f_z| hz > f_z))
+    {
         player.floor_z = hit_z;
     }
 }

@@ -514,7 +514,7 @@ impl Scene {
                 .with(
                     &mut self.figure_store,
                     Figure {
-                        extra_scale: Vec3::broadcast(F32::from_f32(0.065)),
+                        extra_scale: Vec3::broadcast(F32::from_f32(0.08)),
                         ..Figure::new(FigureModelId::Goomba)
                     },
                 )

@@ -5,13 +5,6 @@ pub fn tri_z_at(
     p: Vec2<F32>,
     ([a, b, c], norm, _): ([Vec3<F32>; 3], Vec3<F32>, Surface),
 ) -> Option<F32> {
-    // let tri_min = tri.min.map(|e| F32::from_int(e as i32) / 256);
-    // let tri_max = tri.max.map(|e| F32::from_int(e as i32) / 256);
-
-    // if p.x < tri_min.x || p.x > tri_max.x || p.y < tri_min.y || p.y > tri_max.y {
-    //     return None;
-    // }
-
     fn edge(a: Vec2<F32>, b: Vec2<F32>, c: Vec2<F32>) -> F32 {
         (c.y - b.y) * (a.x - b.x) - (c.x - b.x) * (a.y - b.y)
     }
@@ -26,15 +19,11 @@ pub fn tri_z_at(
     let edge_b = edge(c.xy(), a.xy(), p);
     let edge_c = edge(a.xy(), b.xy(), p);
 
-    if edge_a <= F32::zero() || edge_b <= F32::zero() || edge_c <= F32::zero() {
+    if (edge_a.to_raw() | edge_b.to_raw() | edge_c.to_raw()) <= 0 {
         return None;
     }
-    let div = F32::from_int(256) / area.max(F32::from_f32(0.01)); //unsafe { recip::<256>(area.to_raw() / 64) };
-    let wa = edge_a * div / 256;
-    let wb = edge_b * div / 256;
-    let wc = edge_c * div / 256;
 
-    Some(a.z * wa + b.z * wb + c.z * wc)
+    Some(norm.z.recip() * (a - p.with_z(F32::zero())).dot(norm))
 }
 
 #[inline]
