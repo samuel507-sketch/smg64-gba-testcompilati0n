@@ -111,23 +111,7 @@ fn resolve_tri_collision(
     particles: &mut crate::scene::ParticleMgr,
     floor_snap: &mut Option<Vec3<F32>>,
 ) {
-    let Some((snap_new, snap_old)) = phys::tri_collision_on(p0, p1, tri) else {
-        return;
-    };
-
     let (_, norm, surface) = tri;
-
-    // Offset the new snap position by the collider width
-    let snap_new = snap_new + PLAYER_MID;
-
-    // Unlike other barriers, the player can 'snap' to a floor that a little way below them, to prevent
-    // repeated falling when walking down slopes.
-    // TODO: Find a dt-independent solution to this instead
-    let floor_min_snap = if was_on_ground && vel.z <= F32::zero() {
-        F32::from_f32(-0.25)
-    } else {
-        F32::zero()
-    };
 
     const FLOOR_THRESHOLD: f32 = 0.8;
     const WALL_THRESHOLD: f32 = 0.2;
@@ -140,11 +124,27 @@ fn resolve_tri_collision(
     {
         (Barrier::Slope, F32::zero())
     } else {
+        // Unlike other barriers, the player can 'snap' to a floor that a little way below them, to prevent
+        // repeated falling when walking down slopes.
+        // TODO: Find a dt-independent solution to this instead
+        let floor_min_snap = if was_on_ground && vel.z <= F32::zero() {
+            F32::from_f32(-0.25)
+        } else {
+            F32::zero()
+        };
         (Barrier::Floor, floor_min_snap)
     };
 
-    // Only push out of the triangle if we were in front of it previously and are now behind it
-    if snap_new >= min_snap && snap_old <= F32::zero() {
+    if let Some((snap_old, snap_new)) = phys::tri_collision_on(
+        p0,
+        p1,
+        tri,
+        // Only collide with the triangle if we were in front of it previously and are now behind it
+        |so, sn| sn + PLAYER_MID >= min_snap && so <= F32::zero(),
+    ) {
+        // Offset the new snap position by the collider width
+        let snap_new = snap_new + PLAYER_MID;
+
         let snap_offset = norm * snap_new;
         // This is a bit hacky. We track the 'most vertically positive' offset to a floor so that we don't end up
         // trying to snap *down* to a floor that's beneath our current floor. Not particularly neat code.

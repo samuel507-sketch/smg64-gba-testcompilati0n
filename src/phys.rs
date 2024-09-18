@@ -31,12 +31,21 @@ pub fn tri_collision_on(
     p0: Vec3<F32>,
     p1: Vec3<F32>,
     ([a, b, c], norm, _): ([Vec3<F32>; 3], Vec3<F32>, Surface),
+    early_check: impl FnOnce(F32, F32) -> bool,
 ) -> Option<(F32, F32)> {
+    let snap_old = (a - p0).dot(norm);
+    let snap_new = (a - p1).dot(norm);
+
+    // Check penetration depths imply a collision *before* checking that we're in the triangle frustum (since that's expensive)
+    if !early_check(snap_old, snap_new) {
+        return None;
+    }
+
     let is_inside = inside_tri(p0, a, b, c, norm) || inside_tri(p1, a, b, c, norm);
 
     // A collision is triggered if the intersection point lies in the triangle frustum
     if is_inside {
-        Some(((a - p1).dot(norm), (a - p0).dot(norm)))
+        Some((snap_old, snap_new))
     } else {
         None
     }
