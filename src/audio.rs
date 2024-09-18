@@ -140,25 +140,25 @@ const BUFFER_SIZE: usize = (SAMPLE_RATE_HZ * VBLANK_CYCLES / (1 << 24) + 1) as u
 const _: () = assert!(BUFFER_SIZE == 176);
 const CLOCK_HZ: u32 = 1 << 24;
 const CYCLES_PER_SAMPLE: u32 = CLOCK_HZ / SAMPLE_RATE_HZ;
+const SAMPLES_PER_VBLANK: u32 = VBLANK_CYCLES / CYCLES_PER_SAMPLE;
 
 const CHANNELS: usize = 4;
 const BG_CHANNEL: usize = 0;
 
+#[repr(C, align(4))]
 pub struct Audio {
     bufs: [[i8; BUFFER_SIZE]; 2],
-    sample_idx: usize,
     buf_toggle: bool,
     channels: [Option<PlayingSound>; CHANNELS],
 }
 
 impl Audio {
     pub unsafe fn global() -> &'static mut Self {
-        #[link_section = ".ewram"]
+        #[link_section = ".iwram"]
         static AUDIO: GlobalState<Option<Audio>> = GlobalState::new(None);
 
         AUDIO.get_mut_unchecked().get_or_insert_with(|| Self {
             bufs: [[0; BUFFER_SIZE]; 2],
-            sample_idx: 0,
             buf_toggle: false,
             channels: [None; CHANNELS],
         })
@@ -169,8 +169,9 @@ impl Audio {
             let sound = load(id);
             PlayingSound {
                 samples: &sound.samples,
-                started_idx: self.sample_idx,
-                ending_idx: None,
+                is_looping: true,
+                pos: F32::zero().conv(),
+                len: F32::from_int(sound.samples.len() as i32),
                 skip_rate: sound.freq / SAMPLE_RATE_HZ as i32,
             }
         });
@@ -184,11 +185,9 @@ impl Audio {
         {
             *c = Some(PlayingSound {
                 samples: &sound.samples,
-                started_idx: self.sample_idx,
-                ending_idx: Some(
-                    self.sample_idx
-                        + sound.samples.len() * SAMPLE_RATE_HZ as usize / sound.freq.int() as usize,
-                ),
+                is_looping: false,
+                pos: F32::zero().conv(),
+                len: F32::from_int(sound.samples.len() as i32),
                 skip_rate: sound.freq / SAMPLE_RATE_HZ as i32,
             });
         }
@@ -198,8 +197,10 @@ impl Audio {
 #[derive(Copy, Clone)]
 struct PlayingSound {
     samples: &'static [i8],
-    started_idx: usize,
-    ending_idx: Option<usize>,
+    is_looping: bool,
+
+    pos: F<i32, 4>,
+    len: F32,
     skip_rate: F32,
 }
 
@@ -217,7 +218,7 @@ pub fn init() {
             .with_sound_a_reset(true),
     );
 
-    // Set up automatic streaming of audio to FIFO via DMA
+    // Set up the timer such that a sample plays every time it overflows
     TIMER0_RELOAD.write((65536 - CYCLES_PER_SAMPLE) as u16);
     TIMER0_CONTROL.write(
         TimerControl::new()
@@ -235,7 +236,7 @@ pub fn vblank_tick() {
         DMA1_SRC.write(audio.bufs[audio.buf_toggle as usize].as_ptr() as _);
         DMA1_DEST.write(FIFO_A.as_mut_ptr() as _);
         // TODO: Should this be done?
-        // DMA1_COUNT.write(8);
+        DMA1_COUNT.write(1);
         DMA1_CONTROL.write(
             DmaControl::new()
                 .with_src_addr_control(SrcAddrControl::Increment)
@@ -249,38 +250,54 @@ pub fn vblank_tick() {
     audio.buf_toggle ^= true;
 
     // Mix sounds into temporary sample buffer
-    #[link_section = ".ewram"]
+    #[link_section = ".iwram"]
     static NEW_SAMPLES: GlobalState<[i16; BUFFER_SIZE]> = GlobalState::new([0; BUFFER_SIZE]);
     let new_samples = unsafe { NEW_SAMPLES.get_mut_unchecked() };
     new_samples.fill(0);
 
-    for chan in audio.channels.iter().filter_map(|c| c.as_ref()) {
-        let mut sound_pos = F::<i32, 4>::from_int((audio.sample_idx - chan.started_idx) as i32)
-            * chan.skip_rate.conv::<4>();
+    for c in audio.channels.iter_mut() {
+        if let Some(chan) = c {
+            // Work out how many samples we need to mix from the source buffer
+            let n = if chan.is_looping {
+                // For sounds that loop, we need to modulo the sound position around to the front of the source buffer.
+                // TODO: Assumes that looping sounds are always longer than a vblank in length
+                // TODO: This is broken. If we get to the end of the sound, we should copy the end of the sound and the start
+                if chan.pos.conv() >= chan.len {
+                    chan.pos -= chan.len.conv()
+                }
 
-        // Work out how many samples we need to mix from the source buffer
-        let n = if chan.ending_idx.is_some() {
-            // For sounds that do not loop, we limit the number of samples that get mixed in to avoid overflowing the source buffer.
-            (chan.samples.len().saturating_sub(sound_pos.int() as usize) as usize).min(BUFFER_SIZE)
-        } else {
-            // For sounds that loop, we need to modulo the sound position around to the front of the source buffer.
-            // TODO: Find a faster way of doing this, perhaps resetting the sound start time?
-            // TODO: Fix issue where looping over the end needs to happen in two steps
-            sound_pos = sound_pos % (chan.skip_rate * chan.samples.len() as i32).conv();
+                debug_assert!(
+                    chan.samples.len()
+                        >= (chan.skip_rate * SAMPLES_PER_VBLANK as i32).int() as usize,
+                    "looping sound must be longer than a vblank"
+                );
+                SAMPLES_PER_VBLANK as usize
+            } else {
+                if chan.pos.conv() >= chan.len {
+                    *c = None;
+                    continue;
+                }
+                // For sounds that do not loop, we limit the number of samples that get mixed in to avoid overflowing the source buffer.
+                let samples_left = ((chan.len - chan.pos.conv()).max(F32::zero())
+                    * chan.skip_rate.recip())
+                .int() as usize;
 
-            debug_assert!(
-                chan.samples.len() >= (chan.skip_rate * BUFFER_SIZE as i32).int() as usize,
-                "looping sound must be longer than a vblank"
-            );
-            BUFFER_SIZE
-        };
+                // Stop the sound if there are no more samples to play
+                if samples_left == 0 {
+                    *c = None;
+                    continue;
+                } else {
+                    samples_left.min(SAMPLES_PER_VBLANK as usize)
+                }
+            };
 
-        for i in 0..n {
-            unsafe {
-                *new_samples.get_unchecked_mut(i) +=
-                    *index(&chan.samples, sound_pos.int() as usize) as i16;
+            for i in 0..n {
+                unsafe {
+                    *new_samples.get_unchecked_mut(i) +=
+                        *index(&chan.samples, chan.pos.int() as usize) as i16;
+                }
+                chan.pos += chan.skip_rate.conv();
             }
-            sound_pos += chan.skip_rate.conv();
         }
     }
 
@@ -289,17 +306,4 @@ pub fn vblank_tick() {
         .iter_mut()
         .zip(new_samples.iter_mut())
         .for_each(|(s, new)| *s = (*new).clamp(-127, 127) as i8);
-
-    // Stop finished sounds
-    for chan in &mut audio.channels {
-        if let Some(c) = chan {
-            if let Some(ending_idx) = c.ending_idx
-                && audio.sample_idx > ending_idx
-            {
-                *chan = None;
-            }
-        }
-    }
-
-    audio.sample_idx += BUFFER_SIZE;
 }
