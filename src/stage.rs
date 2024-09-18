@@ -98,7 +98,15 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
     let cull_start = metrics.cull_timer.start();
 
     let mut max_tri = 0;
-    for tri in scene.stage.tris {
+
+    // for tri in scene.stage.tris {
+    let (axis, _, axis_test) = util::closest_axis(&scene.stage.axes, &cam_output);
+    for e in axis {
+        if e.axis_test.cast() < axis_test {
+            break;
+        }
+        let tri = unsafe { &scene.stage.tris.get_unchecked(e.tri_idx as usize) };
+
         let get_point = |point: u16| index(&scene.stage.points, point as usize).pos_fixed();
 
         let a = get_point(tri.a.point);

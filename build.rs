@@ -1041,6 +1041,14 @@ fn main() {
                     buf.extend_from_slice(bytemuck::cast_slice(&grid_tris[..]));
                     (before as u32..buf.len() as u32).into()
                 };
+                let axes = model.axes.map(|axis| {
+                    while buf.len() % 8 != 0 {
+                        buf.push(0)
+                    }
+                    let before = buf.len();
+                    buf.extend_from_slice(bytemuck::cast_slice(&axis[..]));
+                    (before as u32..buf.len() as u32).into()
+                });
 
                 // Nodes
 
@@ -1077,6 +1085,7 @@ fn main() {
                     textures,
                     grid_tris,
                     grid,
+                    axes,
                     start_pos: area.start.pos.map(F32::from_f32),
                     start_dir: Vec2::new(
                         (area.start.ori * TAU).sin(),
