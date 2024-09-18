@@ -53,7 +53,8 @@ pub fn tri_collision_on(
 
 #[inline]
 pub fn inside_tri(p: Vec3<F32>, a: Vec3<F32>, b: Vec3<F32>, c: Vec3<F32>, norm: Vec3<F32>) -> bool {
-    norm.cross(a - c).dot(p - a) <= F32::zero()
-        && norm.cross(b - a).dot(p - b) <= F32::zero()
-        && norm.cross(c - b).dot(p - c) <= F32::zero()
+    (norm.cross(a - c).dot(a - p).to_raw()
+        | norm.cross(b - a).dot(b - p).to_raw()
+        | norm.cross(c - b).dot(c - p).to_raw())
+        >= 0
 }
