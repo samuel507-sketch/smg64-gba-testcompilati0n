@@ -270,6 +270,7 @@ pub struct ColorConstants {
     pub darken: [u8; 256],
     pub lighten: [u8; 256],
     pub palette: [u16; 256],
+    pub gba_palette: [u16; 256],
     pub water_palette: [u16; 256],
 }
 

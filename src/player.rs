@@ -454,7 +454,8 @@ pub fn tick(scene: &mut Scene, dt: F32) {
             Some(Action::WallSlide)
                 if player.on_ground.is_some()
                     || player.on_wall.is_none()
-                    || vel.z >= F32::zero() =>
+                    || vel.z >= F32::zero()
+                    || player.crouching =>
             {
                 None
             }
