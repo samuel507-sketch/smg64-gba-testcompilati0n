@@ -138,7 +138,11 @@ impl<'a> Filler for MapFill<'a> {
 }
 
 #[derive(Copy, Clone)]
-pub struct Fb(*mut u16);
+pub struct Fb {
+    ptr: *mut u16,
+    ndc_scale: Vec2<i32>,
+    ndc_offset: Vec2<F32>,
+}
 
 impl Fb {
     pub const W: usize = 120;
@@ -147,8 +151,16 @@ impl Fb {
 
     pub const HALF_W: i32 = Self::W as i32 / 2;
 
-    pub fn new(ptr: *mut u16) -> Self {
-        Self(ptr)
+    pub fn new(ptr: *mut u16, config: &Config) -> Self {
+        let half_h = config.screen_height as i32 >> 1;
+        Self {
+            ptr,
+            ndc_scale: Vec2::new(Self::HALF_W, half_h),
+            ndc_offset: Vec2::new(
+                const { F32::from_f32(Fb::HALF_W as f32 + 0.5) },
+                F32::from_int(half_h) + F32::from_f32(0.5),
+            ),
+        }
     }
 
     pub fn apply_background(self, background: &Background, offset: Vec2<F32>, config: &Config) {
@@ -197,7 +209,7 @@ impl Fb {
 
     #[inline]
     pub unsafe fn ptr_at(self, x: usize, y: usize) -> *mut u16 {
-        self.0.add(Self::STRIDE * y + x)
+        self.ptr.add(Self::STRIDE * y + x)
     }
 
     #[link_section = ".fast_text"]
@@ -249,16 +261,15 @@ impl Fb {
         let c_to_a = a.y - c.y;
 
         // Calculate scanline position deltas
-
         let mut dx = (delta(b.x, a.x, b_to_a), delta(b.x, c.x, b_to_c));
 
-        let ba_subpx = F32::one() - b.y.rem_euclid(F32::one());
-        let bc_subpx = F32::one() - b.y.rem_euclid(F32::one());
-        let ca_subpx = F32::one() - c.y.rem_euclid(F32::one());
-        let ac_subpx = F32::one() - a.y.rem_euclid(F32::one());
+        let get_subpx = |y: F32| F32::one() - y.rem_euclid(F32::one());
+        let b_subpx = get_subpx(b.y);
+        let c_subpx = get_subpx(c.y);
+        let a_subpx = get_subpx(a.y);
 
         // + sub-pixel offset
-        let mut x = (b.x + dx.0 * ba_subpx, b.x + dx.1 * bc_subpx);
+        let mut x = (b.x + dx.0 * b_subpx, b.x + dx.1 * b_subpx);
 
         // Calculate texture deltas
 
@@ -285,7 +296,7 @@ impl Fb {
         // Flatten the texture deltas into a single register
         let uv_dx_half = to_combined_uv(uv_dx.map(|e| e >> 1));
         let uv_dx = to_combined_uv(uv_dx);
-        let mut uv = to_combined_uv(uv_b + uv_row * ba_subpx);
+        let mut uv = to_combined_uv(uv_b + uv_row * b_subpx);
         let mut uv_row = to_combined_uv(uv_row);
 
         // Places a 0.0-1.0 UV in a 32x32 texture to the top bits so that adding always wraps
@@ -381,7 +392,7 @@ impl Fb {
 
         let raster_start = metrics.raster_timer.start();
 
-        let mut row_ptr = self.0.add(b.y.int() as usize * Fb::STRIDE as usize) as _;
+        let mut row_ptr = self.ptr.add(b.y.int() as usize * Fb::STRIDE as usize) as _;
         if a.y <= c.y {
             fill_half::<F>(
                 &mut row_ptr,
@@ -392,13 +403,13 @@ impl Fb {
                 uv_row,
                 uv_dx,
                 uv_dx_half,
-                self.0.add(a.y.int() as usize * Fb::STRIDE as usize) as _,
+                self.ptr.add(a.y.int() as usize * Fb::STRIDE as usize) as _,
                 metrics,
             );
             dx.0 = delta(a.x, c.x, a_to_c);
-            x.0 = a.x + dx.0 * ac_subpx;
+            x.0 = a.x + dx.0 * a_subpx;
             let uv_row_fp = delta(uv_a, uv_c, a_to_c);
-            uv = to_combined_uv(uv_a + uv_row_fp * ac_subpx);
+            uv = to_combined_uv(uv_a + uv_row_fp * a_subpx);
             uv_row = to_combined_uv(uv_row_fp);
             fill_half::<F>(
                 &mut row_ptr,
@@ -409,7 +420,7 @@ impl Fb {
                 uv_row,
                 uv_dx,
                 uv_dx_half,
-                self.0.add(c.y.int() as usize * Fb::STRIDE as usize) as _,
+                self.ptr.add(c.y.int() as usize * Fb::STRIDE as usize) as _,
                 metrics,
             );
         } else {
@@ -422,11 +433,11 @@ impl Fb {
                 uv_row,
                 uv_dx,
                 uv_dx_half,
-                self.0.add(c.y.int() as usize * Fb::STRIDE as usize) as _,
+                self.ptr.add(c.y.int() as usize * Fb::STRIDE as usize) as _,
                 metrics,
             );
             dx.1 = delta(c.x, a.x, c_to_a);
-            x.1 = c.x + dx.1 * ca_subpx;
+            x.1 = c.x + dx.1 * c_subpx;
             fill_half::<F>(
                 &mut row_ptr,
                 &mut x,
@@ -436,7 +447,7 @@ impl Fb {
                 uv_row,
                 uv_dx,
                 uv_dx_half,
-                self.0.add(a.y.int() as usize * Fb::STRIDE as usize) as _,
+                self.ptr.add(a.y.int() as usize * Fb::STRIDE as usize) as _,
                 metrics,
             );
         }
@@ -445,7 +456,7 @@ impl Fb {
     }
 
     #[inline]
-    pub fn project_point(p: Vec3<F32>, config: &Config) -> Vec2<F32> {
+    pub fn project_point(&self, p: Vec3<F32>, config: &Config) -> Vec2<F32> {
         const LUT_SIZE: usize = 16;
         // Custom recip LUT for projection, designed to be very quick
         #[inline]
@@ -466,17 +477,11 @@ impl Fb {
             lut[(x.to_bits() & const { (1 << LUT_SIZE) - 1 }) as usize]
         }
 
-        let half_h = config.screen_height as i32 >> 1;
-
         let recip = recip::<14>(p.z.max(F32::one()));
-        let stretch = Vec2::new(Self::HALF_W, half_h).map(|e| recip * e);
 
-        let offset = Vec2::new(
-            const { F32::from_f32(Fb::HALF_W as f32 + 0.5) },
-            F32::from_int(half_h) + F32::from_f32(0.5),
-        );
-
-        stretch.map(|e| e.conv()) * p.xy() + offset
+        self.ndc_scale
+            .map2(p.xy(), |e, p| recip.mul_raw(p).conv() * e)
+            + self.ndc_offset
     }
 
     #[link_section = ".fast_text"]
@@ -502,9 +507,9 @@ impl Fb {
 
         metrics.polygons_subclips.count(1);
 
-        let a = Self::project_point(a, config);
-        let b = Self::project_point(b, config);
-        let c = Self::project_point(c, config);
+        let a = self.project_point(a, config);
+        let b = self.project_point(b, config);
+        let c = self.project_point(c, config);
 
         unsafe {
             if false {

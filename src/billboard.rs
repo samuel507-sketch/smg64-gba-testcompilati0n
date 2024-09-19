@@ -35,8 +35,8 @@ pub fn draw(
     }
 
     // Sub-pixel correction
-    let v00 = Fb::project_point(pos + max, config) - F32::from_f32(0.5);
-    let v11 = Fb::project_point(pos + min, config) - F32::from_f32(0.5);
+    let v00 = fb.project_point(pos + max, config) - F32::from_f32(0.5);
+    let v11 = fb.project_point(pos + min, config) - F32::from_f32(0.5);
 
     // Don't draw the billboard if it is not well-formed
     if !(v11 - v00)
