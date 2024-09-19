@@ -886,6 +886,26 @@ fn main() {
             darken: generate_lut_map(|col| col * 0.5, &palette),
             lighten: generate_lut_map(|col| Lerp::lerp(col, Vec3::broadcast(200.0), 0.4), &palette),
             palette: palette_data,
+            gba_palette: palette_data.map(|col| {
+                let col = Color(col);
+                let col = Vec3::new(
+                    col.red() as f32 / 31.0,
+                    col.green() as f32 / 31.0,
+                    col.blue() as f32 / 31.0,
+                );
+                let exposure = 3.0;
+                let col = col.map(|e| {
+                    ((1.0 - (e * -exposure).exp()).powf(1.35) * 1.0 + 0.0).clamp(0.0, 1.0)
+                });
+                // let (in_gamma, out_gamma) = (4.0, 1.0);
+                // let exposure = 4.0;
+                // let col = col.map(|e| (1.0 - (-e * exposure).exp()).powf(in_gamma).powf(1.0 / out_gamma));
+                Color::new()
+                    .with_red((col.x as f32 * 31.0).round() as u16)
+                    .with_green((col.y as f32 * 31.0).round() as u16)
+                    .with_blue((col.z as f32 * 31.0).round() as u16)
+                    .0
+            }),
             water_palette: palette_data.map(|col| {
                 let col = Color(col);
                 Color::new()

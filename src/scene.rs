@@ -724,7 +724,7 @@ impl Scene {
                             * dt)
                         .clamp(F32::from_f32(-0.8), F32::from_f32(0.8))
                 } else {
-                    ori.z - ori.z * F32::from_f32(0.1) * dt
+                    (ori.z * 256 - ori.z * 256 * dt * F32::from_f32(0.1)) / 256
                 };
             }
         }

@@ -423,7 +423,7 @@ macro_rules! impl_fixed_repr {
                 let scale = F::<$ty, { SIZE as i64 }>::from_f32(
                     const { (1 << SIZE) as f32 / (1 << N) as f32 * (1 << PREC) as f32 / TAU },
                 );
-                let offset = (self * scale).shr(PREC).0.to_bits() as usize & ((1 << SIZE) - 1);
+                let offset = ((self * scale).shr(PREC).0.to_bits() as usize).rem_euclid(1 << SIZE);
                 // TODO: Why can't we use `SIZE` here too?
                 let lut = const {
                     generate_sincos_lut::<10 /*SIZE*/>()
