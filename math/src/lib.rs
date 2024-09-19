@@ -158,6 +158,11 @@ macro_rules! impl_fixed_repr {
             }
 
             #[inline]
+            pub const fn to_bits(self) -> $bits {
+                <$bits>::from_le_bytes(self.0.to_le_bytes())
+            }
+
+            #[inline]
             pub const fn shl(self, n: i64) -> Self {
                 Self(self.0 << n)
             }
@@ -790,11 +795,11 @@ impl<T: FixedRepr, const N: i64> F<T, N> {
     pub const FRAC: i64 = N;
 
     #[inline]
-    pub fn from_raw(x: T) -> Self {
+    pub const fn from_raw(x: T) -> Self {
         Self(x)
     }
     #[inline]
-    pub fn to_raw(self) -> T {
+    pub const fn to_raw(self) -> T {
         self.0
     }
 

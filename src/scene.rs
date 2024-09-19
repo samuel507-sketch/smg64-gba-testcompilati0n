@@ -708,6 +708,25 @@ impl Scene {
                     }),
                 });
             }
+
+            // Move platforms
+            for (platform, platform_pos, ori) in self.entities.join((
+                &self.platform_store,
+                self.pos_store.has(),
+                &mut self.ori_store,
+            )) {
+                ori.z = if platform.supports_player {
+                    let player_pos = player_pos.get(&self.pos_store);
+                    let platform_pos = platform_pos.get(&self.pos_store);
+                    (ori.z
+                        + ((player_pos.xy() - platform_pos.xy()) * F32::from_f32(0.15))
+                            .dot(ori.x.sin_cos() * Vec2::new(F32::one(), -F32::one()))
+                            * dt)
+                        .clamp(F32::from_f32(-0.8), F32::from_f32(0.8))
+                } else {
+                    ori.z - ori.z * F32::from_f32(0.1) * dt
+                };
+            }
         }
 
         for entity_id in to_delete {
@@ -722,14 +741,6 @@ impl Scene {
         )) {
             star_ori.x += dt * F32::from_int(4);
             star_figure.extra_scale = Vec3::broadcast(F32::from_f32(0.065));
-        }
-
-        // Move platforms
-        for (_, ori) in self
-            .entities
-            .join((self.platform_store.has(), &mut self.ori_store))
-        {
-            ori.z = self.time.sin() * F32::from_f32(0.65);
         }
 
         // Update figure transforms
@@ -1017,7 +1028,9 @@ impl core::ops::DerefMut for Vel {
 }
 
 #[derive(Default)]
-pub struct Platform {}
+pub struct Platform {
+    pub supports_player: bool,
+}
 
 #[derive(Default)]
 pub struct ParticleMgr {

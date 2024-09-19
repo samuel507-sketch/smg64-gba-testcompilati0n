@@ -240,8 +240,7 @@ impl Fb {
             T: core::ops::Mul<F32, Output = T>,
             T: core::ops::Div<F32, Output = T>,
         {
-            // (end - start) / span.max(F32::from_f32(0.01))
-            (end - start) * recip::<{ 1 << 3 }, 8192>(span.shl(3).int())
+            (end - start) * recip::<{ 1 << 3 }, 8192>(span.conv::<3>().to_raw())
         }
 
         let b_to_a = a.y - b.y;
@@ -253,27 +252,10 @@ impl Fb {
 
         let mut dx = (delta(b.x, a.x, b_to_a), delta(b.x, c.x, b_to_c));
 
-        // TODO: Figure out why these checks are necessary
-        let ba_subpx = if a.y.int() <= b.y.int() + 1 {
-            F32::zero()
-        } else {
-            F32::one() - b.y % F32::one()
-        };
-        let bc_subpx = if c.y.int() <= b.y.int() + 1 {
-            F32::zero()
-        } else {
-            F32::one() - b.y % F32::one()
-        };
-        let ca_subpx = if a.y.int() <= c.y.int() + 1 {
-            F32::zero()
-        } else {
-            F32::one() - c.y % F32::one()
-        };
-        let ac_subpx = if c.y.int() <= a.y.int() + 1 {
-            F32::zero()
-        } else {
-            F32::one() - a.y % F32::one()
-        };
+        let ba_subpx = F32::one() - b.y.rem_euclid(F32::one());
+        let bc_subpx = F32::one() - b.y.rem_euclid(F32::one());
+        let ca_subpx = F32::one() - c.y.rem_euclid(F32::one());
+        let ac_subpx = F32::one() - a.y.rem_euclid(F32::one());
 
         // + sub-pixel offset
         let mut x = (b.x + dx.0 * ba_subpx, b.x + dx.1 * bc_subpx);
@@ -289,7 +271,7 @@ impl Fb {
             let (dx_b, dy_b) = ((c.y - a.y).shr(PREC), (a.x - c.x).shr(PREC));
 
             // TODO: Don't round `area`?
-            let div_inv = recip::<{ 1 << 7 }, 8192>(area.int().clamp(1, 8191));
+            let div_inv = recip::<{ 1 << 7 }, 8192>(area.int().min(8191));
             (
                 (uv_a * dx_a + uv_b * dx_b + uv_c * dx_c).map(|e| (e * div_inv).shr(7 - PREC)),
                 (uv_a * dy_a + uv_b * dy_b + uv_c * dy_c).map(|e| (e * div_inv).shr(7 - PREC)),
@@ -464,10 +446,29 @@ impl Fb {
 
     #[inline]
     pub fn project_point(p: Vec3<F32>, config: &Config) -> Vec2<F32> {
+        const LUT_SIZE: usize = 16;
+        // Custom recip LUT for projection, designed to be very quick
+        #[inline]
+        pub const fn recip<const M: i64>(x: F32) -> F<i32, M> {
+            const fn generate_lut<const M: i64>() -> [F<i32, M>; 1 << LUT_SIZE] {
+                let mut arr = [F::from_raw(0); 1 << LUT_SIZE];
+                let mut i = 0;
+                while i < 1 << LUT_SIZE {
+                    arr[i] = F::<i32, M>::from_f32((1 << 8) as f32 / i as f32);
+                    i += 1;
+                }
+                arr
+            }
+
+            let lut = const { generate_lut::<M>() };
+            // Don't do anything fancy. Interpret fixed-point number as u32, AND-out higher bits and use as index
+            // Much, much faster
+            lut[(x.to_bits() & const { (1 << LUT_SIZE) - 1 }) as usize]
+        }
+
         let half_h = config.screen_height as i32 >> 1;
 
-        // Shifts give us extra precision
-        let recip = p.z.max(F32::one()).recip_prec::<14, 16>();
+        let recip = recip::<14>(p.z.max(F32::one()));
         let stretch = Vec2::new(Self::HALF_W, half_h).map(|e| recip * e);
 
         let offset = Vec2::new(
@@ -501,19 +502,9 @@ impl Fb {
 
         metrics.polygons_subclips.count(1);
 
-        let clamp_point = |p: Vec2<F32>| {
-            p.clamped(
-                Vec2::zero(),
-                Vec2::new(
-                    F32::from_int(Fb::W as i32 + 1),
-                    F32::from_int(config.screen_height as i32 + 1),
-                ),
-            )
-        };
-
-        let a = clamp_point(Self::project_point(a, config));
-        let b = clamp_point(Self::project_point(b, config));
-        let c = clamp_point(Self::project_point(c, config));
+        let a = Self::project_point(a, config);
+        let b = Self::project_point(b, config);
+        let c = Self::project_point(c, config);
 
         unsafe {
             if false {
