@@ -400,12 +400,17 @@ pub fn tick(scene: &mut Scene, dt: F32) {
             _ if player.crouching => F32_12::from_f32(0.5) * surf_fric,
             _ => surf_fric,
         };
-        // To avoid precision issues, snap small velocities to zero
-        if vel.xy().magnitude_squared() < F32::from_f32(0.1) && player.move_dir.is_none() {
-            **vel = Vec2::zero().with_z(vel.z);
-        } else if surf_fric > F32_12::zero() {
-            let scale = (F32_12::one() + dt.conv() * surf_fric).recip();
-            **vel *= Vec2::broadcast(scale.conv()).with_z(F32::one());
+        if surf_fric > F32_12::zero() {
+            // To avoid precision issues, snap small velocities to zero
+            if player.on_ground.is_some()
+                && vel.xy().magnitude_squared() < F32::from_f32(0.1)
+                && player.move_dir.is_none()
+            {
+                **vel = Vec2::zero().with_z(vel.z);
+            } else {
+                let scale = (F32_12::one() + dt.conv() * surf_fric).recip();
+                **vel *= Vec2::broadcast(scale.conv()).with_z(F32::one());
+            }
         }
         if air_fric > F32_12::zero() {
             let scale = (F32_12::one() + dt.conv() * air_fric).recip();
