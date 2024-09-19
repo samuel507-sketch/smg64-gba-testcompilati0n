@@ -454,8 +454,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
             Some(Action::WallSlide)
                 if player.on_ground.is_some()
                     || player.on_wall.is_none()
-                    || vel.z >= F32::zero()
-                    || player.crouching =>
+                    || vel.z >= F32::zero() =>
             {
                 None
             }
@@ -517,6 +516,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                 } else if let Some(wall_norm) = player.on_wall
                     && (matches!(player.action, Some(Action::WallSlide))
                         || player.on_ground.is_some())
+                    && !player.crouching
                 {
                     player.wanted_ori = None;
                     wall_norm.x.atan2(wall_norm.y)
