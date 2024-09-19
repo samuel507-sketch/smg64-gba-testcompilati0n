@@ -146,11 +146,12 @@ When developing, it's often useful to disassemble a specific function to ensure 
 assembly code.
 
 ```
-# Disassemble the given function with inline Rust annotations
-cargo --config arch/gba.toml asm -p sm64-gba --bin sm64-gba --rust --simplify <function name>
+# Disassemble the given function with inline Rust annotations, stripping data (LUTs, etc.)
+# (needs symlink of arch/gba.toml to .cargo/config.toml first!)
+cargo asm -p sm64-gba --bin sm64-gba --rust --simplify --color -- 145 | grep -v "asciz"
 
 # Disassemble math code
-cargo --config arch/gba.toml asm --target armv5te-unknown-linux-gnueabi --rust -p sm64-gba-math --lib
+cargo asm --target armv5te-unknown-linux-gnueabi --rust -p sm64-gba-math --lib
 ```
 
 ## Testing

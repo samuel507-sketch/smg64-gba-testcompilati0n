@@ -10,7 +10,8 @@
     option_take_if,
     cell_update,
     panic_info_message,
-    closure_track_caller
+    closure_track_caller,
+    const_fn_floating_point_arithmetic
 )]
 #![allow(incomplete_features, internal_features)]
 #![no_std]

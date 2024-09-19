@@ -110,6 +110,7 @@ fn resolve_tri_collision(
     player: &mut Player,
     particles: &mut crate::scene::ParticleMgr,
     floor_snap: &mut Option<Vec3<F32>>,
+    platform_supports_player: &mut bool,
 ) {
     let (_, norm, surface) = tri;
 
@@ -181,6 +182,7 @@ fn resolve_tri_collision(
                     vel.z = F32::zero();
 
                     player.on_ground = Some((surface, norm));
+                    *platform_supports_player = true;
                 }
             }
             // Slopes cause the player to slide
@@ -199,6 +201,7 @@ fn resolve_tri_collision(
                 // Arrest velocity relative to barrier
                 vel.0 -= norm * norm.dot(vel.0);
                 player.on_slope = Some(surface);
+                *platform_supports_player = true;
             }
             // Walls and ceilings simply arrest velocity in the direction of the barrier
             Barrier::Wall => {
@@ -312,13 +315,16 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                     player,
                     &mut scene.particles,
                     &mut floor_snap,
+                    &mut false,
                 );
             }
 
-            for (_, figure) in scene
+            for (platform, figure) in scene
                 .entities
-                .join((scene.platform_store.has(), &scene.figure_store))
+                .join((&mut scene.platform_store, &scene.figure_store))
             {
+                platform.supports_player = false;
+
                 // TODO: Distance check
                 // TODO: Transform player to figure space to avoid unnecessary transformation work
                 let figure_model = figure::load(figure.model_id);
@@ -351,6 +357,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                         player,
                         &mut scene.particles,
                         &mut floor_snap,
+                        &mut platform.supports_player,
                     );
                 }
             }

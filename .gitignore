@@ -1,3 +1,4 @@
 /target
 /processed
 *.blend1
+/.cargo
