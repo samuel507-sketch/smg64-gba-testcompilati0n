@@ -1088,6 +1088,7 @@ mod tests {
     }
 }
 
+/*
 #[no_mangle]
 pub fn round(x: F32) -> F32 {
     x.round()
@@ -1164,3 +1165,4 @@ pub fn rem_euclid(x: F32) -> F32 {
 pub fn sqrt(x: F32) -> F32 {
     x.sqrt_fast()
 }
+*/

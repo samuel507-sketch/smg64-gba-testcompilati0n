@@ -156,26 +156,18 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
                 vert_c.offset_uv(uv_offset);
             }
 
+            let (tex_m0, tex_m1) = if is_underwater {
+                (tri.tex_water, tri.tex_water)
+            } else {
+                (tri.tex_m0, tri.tex_m1)
+            };
+
             points.tris.get_unchecked_mut(max_tri).0 = GeneratedTri {
                 a: vert_a,
                 b: vert_b,
                 c: vert_c,
-                tex_m0: index(
-                    scene.stage.textures,
-                    if is_underwater {
-                        tri.tex_water as usize
-                    } else {
-                        tri.tex_m0 as usize
-                    },
-                ),
-                tex_m1: index(
-                    scene.stage.textures,
-                    if is_underwater {
-                        tri.tex_water as usize
-                    } else {
-                        tri.tex_m1 as usize
-                    },
-                ),
+                tex_m0: index(scene.stage.textures, tex_m0 as usize),
+                tex_m1: index(scene.stage.textures, tex_m1 as usize),
                 color: tri.color,
                 clip_mask: 0,
             };
@@ -236,7 +228,7 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
                     tex_m0: model.textures.get_unchecked(tri.tex_m0 as usize),
                     tex_m1: model.textures.get_unchecked(tri.tex_m1 as usize),
                     color: tri.color,
-                    clip_mask: 0,
+                    clip_mask: 0, // Will be generated later
                 };
             }
             max_tri += 1;
@@ -258,7 +250,7 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
     let mut p = 0;
     let mut cycle = 0;
     while p < max_tri {
-        let tri = index(&points.tris, p).0;
+        let tri = unsafe { &mut points.tris.get_unchecked_mut(p).0 };
 
         let ((a, a_clip), (b, b_clip), (c, c_clip)) = (
             *index(&points.entries, tri.a.point as usize),
@@ -286,17 +278,16 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
 
         // A shortcut! Taking the maximum z difference allows us to early-out on the subdivision work, since
         // subdivision for the whole polygon will always pass if any of the edges pass.
+        // TODO: It would probably be faster to just check each edge in turn within one iteration?!
         let any_subdivide = should_subdivide_range(min_z, max_z, config);
         if !any_subdivide {
             cycle = 3;
         } else {
             // Cycle edges. We do this so that each iteration we're checking another edge
-            // TODO: It would probably be faster to just check each edge in turn within one iteration?!
-            let tri_mut = unsafe { &mut points.tris.get_unchecked_mut(p).0 };
-            let (old_a, old_b, old_c) = (tri_mut.a, tri_mut.b, tri_mut.c);
-            tri_mut.a = old_c;
-            tri_mut.b = old_a;
-            tri_mut.c = old_b;
+            let (old_a, old_b, old_c) = (tri.a, tri.b, tri.c);
+            tri.a = old_c;
+            tri.b = old_a;
+            tri.c = old_b;
 
             let should_subdivide = should_subdivide_range(a.z.min(b.z), a.z.max(b.z), config);
             if should_subdivide {
@@ -313,11 +304,11 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
                 unsafe {
                     let ab = ModelVert {
                         point: max_point as u16,
-                        uv: (tri.a.uv + tri.b.uv).map(|e| e >> 1),
+                        uv: (old_a.uv + old_b.uv).map(|e| e >> 1),
                     };
 
                     // Replace vertex of old tri
-                    tri_mut.c = ab;
+                    tri.c = ab;
 
                     // Add new tri
                     points.tris.get_unchecked_mut(max_tri).0 = GeneratedTri {
@@ -326,9 +317,8 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
                         c: ab,
                         tex_m0: tri.tex_m0,
                         tex_m1: tri.tex_m1,
-                        color: tri_mut.color,
-                        // TODO: Generate clip mask?
-                        clip_mask: 0xFF,
+                        color: tri.color,
+                        clip_mask: 0, // Will be generated later
                     };
                     max_tri += 1;
 
@@ -543,7 +533,6 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
 
             let (m0, m1) = unsafe { (&*tri.tex_m0, &*tri.tex_m1) };
             let color = tri.color & 0xFF;
-            // TODO: Precompute `TextureFill` data here, just point to it!
             let fill = if config.stage_textures {
                 if tri.color & 0x8000 != 0 {
                     if config.double_hres {

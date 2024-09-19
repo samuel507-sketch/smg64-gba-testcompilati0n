@@ -69,6 +69,7 @@ use core::{
     f32::consts::TAU,
     fmt::{self, Write as _},
     hint::black_box,
+    mem::MaybeUninit,
 };
 use gba::prelude::*;
 use micromath::F32Ext;
@@ -235,6 +236,7 @@ extern "C" fn main() -> ! {
                     .into_block::<{ Fb::STRIDE * 160 }>()
                     .as_mut_ptr()
                     .cast(),
+                &config,
             );
 
             // fb.clear(color_constants().sky, &config);
