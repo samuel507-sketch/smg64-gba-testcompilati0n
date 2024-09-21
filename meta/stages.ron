@@ -19,6 +19,22 @@
     },
   ),
   (
+    name: "Castle Courtyard",
+    mnemonic: "pc_courtyard",
+    asset_dir: "data/castle_courtyard/",
+    start_area: "main",
+    areas: {
+      "main": (
+        model: "castle_courtyard.obj",
+        skybox: "data/castle_exterior/sky.png",
+        start: (
+          pos: (x: 0.00, y: 0.00, z: 0.00),
+          ori: 0.0,
+        ),
+      ),
+    },
+  ),
+  (
     name: "Castle Interior",
     mnemonic: "pc_interior",
     asset_dir: "data/castle_interior/",

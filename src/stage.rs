@@ -8,6 +8,7 @@ pub enum StageId {
     BobombBattlefield,
     WhompsFortress,
     CastleInterior,
+    CastleCourtyard,
     CoolCoolMountain,
     JollyRogerBay,
     BowserInTheDarkWorld,
@@ -19,6 +20,7 @@ pub fn load(id: StageId) -> Stage<'static> {
     match id {
         StageId::Castle => stage!("pc.data"),
         StageId::CastleInterior => stage!("pc_interior.data"),
+        StageId::CastleCourtyard => stage!("pc_courtyard.data"),
         StageId::BobombBattlefield => stage!("bob.data"),
         StageId::CoolCoolMountain => stage!("ccm.data"),
         StageId::WhompsFortress => stage!("wf.data"),
