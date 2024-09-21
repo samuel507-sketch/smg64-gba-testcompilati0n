@@ -885,8 +885,7 @@ fn main() {
             black: closest_palette_idx(&palette, Vec3::zero()),
             darken: generate_lut_map(|col| col * 0.5, &palette),
             lighten: generate_lut_map(|col| Lerp::lerp(col, Vec3::broadcast(200.0), 0.4), &palette),
-            palette: palette_data,
-            gba_palette: palette_data.map(|col| {
+            palette: palette_data,gba_palette: palette_data.map(|col| {
                 let col = Color(col);
                 let col = Vec3::new(
                     col.red() as f32 / 31.0,
@@ -1201,8 +1200,10 @@ fn main() {
         [
             [
                 "mario0002.obj",
+                "mario0047.obj",
                 "mario0025.obj",
                 "mario0026.obj",
+                "mario0048.obj",
                 "mario0027.obj"
             ], // Stand
             ["mario0003.obj", "mario0004.obj", "mario0005.obj"], // Run
