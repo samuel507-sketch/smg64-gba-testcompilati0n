@@ -464,6 +464,7 @@ impl Scene {
 
                 Some(SoundId::BobBg)
             }
+            StageId::TickTockClock => Some(SoundId::PssBg),
             StageId::WhompsFortress => Some(SoundId::BobBg),
             StageId::CoolCoolMountain => Some(SoundId::SnBg),
             StageId::JollyRogerBay => {

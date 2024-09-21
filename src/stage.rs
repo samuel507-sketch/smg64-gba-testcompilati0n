@@ -14,6 +14,7 @@ pub enum StageId {
     BowserInTheDarkWorld,
     PeachsSlide,
     TallTallMountain,
+    TickTockClock,
 }
 
 pub fn load(id: StageId) -> Stage<'static> {
@@ -28,6 +29,7 @@ pub fn load(id: StageId) -> Stage<'static> {
         StageId::BowserInTheDarkWorld => stage!("dw.data"),
         StageId::PeachsSlide => stage!("pss.data"),
         StageId::TallTallMountain => stage!("ttm.data"),
+        StageId::TickTockClock => stage!("ttc.data"),
     }
 }
 

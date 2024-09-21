@@ -166,4 +166,20 @@
       ),
     },
   ),
+  (
+    name: "Tick Tock Clock",
+    mnemonic: "ttc",
+    asset_dir: "data/ttc/",
+    start_area: "main",
+    areas: {
+      "main": (
+        model: "ttc.obj",
+        skybox: "data/peachs_slide/sky.png",
+        start: (
+          pos: (x: -5.45, y: 0.54, z: -17.00),
+          ori: 0.00,
+        ),
+      ),
+    },
+  ),
 ]
