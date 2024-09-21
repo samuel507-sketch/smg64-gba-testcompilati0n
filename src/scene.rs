@@ -396,6 +396,7 @@ impl Scene {
 
                 Some(SoundId::CastleBg)
             }
+            StageId::CastleCourtyard => None,
             StageId::BobombBattlefield => {
                 self.entities
                     .create()
