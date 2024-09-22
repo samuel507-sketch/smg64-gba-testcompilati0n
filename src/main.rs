@@ -196,14 +196,16 @@ extern "C" fn main() -> ! {
                 if keys_change.select() {
                     scene.change(match scene.stage_id {
                         StageId::Castle => StageId::CastleInterior,
-                        StageId::CastleInterior => StageId::BobombBattlefield,
+                        StageId::CastleInterior => StageId::CastleCourtyard,
+                        StageId::CastleCourtyard => StageId::BobombBattlefield,
                         StageId::BobombBattlefield => StageId::WhompsFortress,
                         StageId::WhompsFortress => StageId::CoolCoolMountain,
                         StageId::CoolCoolMountain => StageId::JollyRogerBay,
                         StageId::JollyRogerBay => StageId::BowserInTheDarkWorld,
                         StageId::BowserInTheDarkWorld => StageId::PeachsSlide,
                         StageId::PeachsSlide => StageId::TallTallMountain,
-                        StageId::TallTallMountain => StageId::Castle,
+                        StageId::TallTallMountain => StageId::TickTockClock,
+                        StageId::TickTockClock => StageId::Castle,
                     });
                 }
 

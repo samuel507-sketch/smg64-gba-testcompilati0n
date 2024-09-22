@@ -19,6 +19,22 @@
     },
   ),
   (
+    name: "Castle Courtyard",
+    mnemonic: "pc_courtyard",
+    asset_dir: "data/castle_courtyard/",
+    start_area: "main",
+    areas: {
+      "main": (
+        model: "castle_courtyard.obj",
+        skybox: "data/castle_exterior/sky.png",
+        start: (
+          pos: (x: 0.00, y: 0.00, z: 0.00),
+          ori: 0.0,
+        ),
+      ),
+    },
+  ),
+  (
     name: "Castle Interior",
     mnemonic: "pc_interior",
     asset_dir: "data/castle_interior/",
@@ -146,6 +162,22 @@
         start: (
           pos: (x: -0.66, y: 21.68, z: -15.0),
           ori: 0.75,
+        ),
+      ),
+    },
+  ),
+  (
+    name: "Tick Tock Clock",
+    mnemonic: "ttc",
+    asset_dir: "data/ttc/",
+    start_area: "main",
+    areas: {
+      "main": (
+        model: "ttc.obj",
+        skybox: "data/peachs_slide/sky.png",
+        start: (
+          pos: (x: -5.45, y: 0.54, z: -17.00),
+          ori: 0.00,
         ),
       ),
     },
