@@ -748,7 +748,8 @@ pub fn animate(scene: &mut Scene, dt: F32) {
                     } else {
                         (
                             model.anims[0],
-                            [0, 0, 1, 2, 2, 2, 1, 3, 4, 5, 5, 5, 5, 4, 0, 0, 0][(player.anim_time * F32::from_f32(5.50)).int() as usize % 17],
+                            [0, 0, 1, 2, 2, 2, 1, 3, 4, 5, 5, 5, 5, 4, 0, 0, 0]
+                                [(player.anim_time * F32::from_f32(5.50)).int() as usize % 17],
                         )
                     }
                 } else {
