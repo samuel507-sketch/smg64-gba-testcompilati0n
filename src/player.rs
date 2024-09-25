@@ -50,7 +50,7 @@ pub struct Player {
     pub floor_z: Option<F32>,
     // Some(surface)
     pub on_ground: Option<(Surface, Vec3<F32>)>,
-    pub on_slope: Option<Surface>,
+    pub on_slope: Option<(Surface, Vec3<F32>)>,
     pub on_wall: Option<Vec3<F32>>,
     pub old_pos: Vec3<F32>,
     pub move_dir: Option<Vec2<F32>>,
@@ -200,7 +200,7 @@ fn resolve_tri_collision(
                 };
                 // Arrest velocity relative to barrier
                 vel.0 -= norm * norm.dot(vel.0);
-                player.on_slope = Some(surface);
+                player.on_slope = Some((surface, norm));
                 *platform_supports_player = true;
             }
             // Walls and ceilings simply arrest velocity in the direction of the barrier
@@ -379,7 +379,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
             } else {
                 (F32_12::from_f32(4.0), F32_12::zero())
             }
-        } else if let Some(surf) = player.on_slope {
+        } else if let Some((surf, _)) = player.on_slope {
             if surf.is(SurfaceKind::Slippery) {
                 (F32_12::from_f32(1.0), F32_12::zero())
             } else {
@@ -914,10 +914,10 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
 
         // Jump out of slide
         if keys_change.a()
-            && (player.on_slope.is_some() || player.on_ground.is_some())
+            && let Some((_, surf_norm)) = player.on_ground.or(player.on_slope)
             && matches!(player.action, Some(Action::Slide))
         {
-            vel.z = F32::from_f32(3.5);
+            vel.0 = (surf_norm.xy() * F32::from_f32(2.0)).with_z(F32::from_f32(3.5));
             player.anim_time = F32::zero();
 
             if let Some(sound) = figure.model_id.map_action_sfx(ActionSfx::Jump(0)) {
@@ -1052,7 +1052,7 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
                     | Action::SideJump
                     | Action::KickJump
                     | Action::BackFlip,
-                ) => F32::from_f32(3.5),
+                ) => F32::from_f32(1.5),
                 Some(Action::LongJump) => F32::from_f32(6.0),
                 Some(Action::WallJump) => F32::from_f32(2.0),
                 Some(Action::Dive | Action::Slide)
