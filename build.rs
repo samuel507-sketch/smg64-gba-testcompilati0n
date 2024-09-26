@@ -1432,7 +1432,7 @@ fn main() {
             ["larry0003.obj", "larry0004.obj", "larry0005.obj"], // Run
             ["larry0006.obj"],                                   // Jump
             ["larry0008.obj"],                                   // Crouch
-            ["larry0009.obj"],                                   // Long jump
+            ["larry0024.obj", "larry0009.obj"],                  // Long jump
             ["larry0007.obj"],                                   // Dive
             ["larry0010.obj"],                                   // Flip
             ["larry0011.obj"],                                   // Double jump
