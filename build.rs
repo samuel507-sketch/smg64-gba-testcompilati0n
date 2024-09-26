@@ -804,6 +804,13 @@ pub struct StartMeta {
 }
 
 #[derive(Deserialize)]
+pub struct SegmentMeta {
+    segments: Vec<String>,
+    start: String,
+    sets: HashMap<String, Vec<String>>,
+}
+
+#[derive(Deserialize)]
 pub struct AreaMeta {
     model: PathBuf,
     #[serde(default)]
@@ -812,6 +819,8 @@ pub struct AreaMeta {
     start: StartMeta,
     #[serde(default)]
     nodes: BTreeMap<String, NodeMeta>,
+    #[serde(default)]
+    segmented: Option<SegmentMeta>,
 }
 
 #[derive(Deserialize)]
@@ -1016,6 +1025,11 @@ fn main() {
                     area.supports_underwater,
                     false,
                     &palette,
+                );
+
+                assert!(
+                    area.segmented.is_none(),
+                    "stage segmentation not yet supported"
                 );
 
                 let (grid_tris, grid) = model.generate_grid();
