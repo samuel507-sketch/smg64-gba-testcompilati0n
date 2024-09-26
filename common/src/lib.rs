@@ -578,12 +578,12 @@ pub mod figures {
     );
     figure!(
         Larry,
-        points = 3483,
+        points = 3564,
         tris = 142,
         billboards = 0,
         texs = 20,
         anims = 27,
-        keyframes = 42,
+        keyframes = 43,
     );
     figure!(
         Yoshi,
