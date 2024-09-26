@@ -725,7 +725,8 @@ pub fn animate(scene: &mut Scene, dt: F32) {
             }
             Some(Action::GroundPound(tick)) if tick < GROUND_POUND_FREEZE => (model.anims[6], 0),
             Some(Action::GroundPound(_)) => (model.anims[11], 0),
-            Some(Action::Punch(_)) => (model.anims[26], 0),
+            Some(Action::Punch(_)) if player.anim_time < F32::from_f32(0.2) => (model.anims[26], 0),
+            Some(Action::Punch(_)) => (model.anims[26], 1),
             Some(Action::Crawling) => (
                 model.anims[24],
                 [0, 1, 0, 2][(player.anim_time * F32::from_f32(7.0)).int() as usize % 4],
@@ -766,7 +767,7 @@ pub fn animate(scene: &mut Scene, dt: F32) {
                     } else {
                         (
                             model.anims[0],
-                            [0, 0, 1, 2, 2, 2, 1, 3, 4, 5, 5, 5, 5, 4, 0, 0, 0]
+                            [0, 0, 0, 0, 0, 1, 2, 2, 2, 1, 3, 4, 5, 5, 5, 5, 4]
                                 [(player.anim_time * F32::from_f32(5.50)).int() as usize % 17],
                         )
                     }

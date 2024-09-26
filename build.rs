@@ -1371,7 +1371,7 @@ fn main() {
             ["mario0039.obj"],                                   // Side jump
             ["mario0044.obj", "mario0045.obj", "mario0046.obj"], // Crawl
             ["mario0040.obj"],                                   // Kick
-            ["mario0041.obj"],                                   // Punch
+            ["mario0049.obj", "mario0041.obj"],                  // Punch
         ],
     );
     process_figure!(
