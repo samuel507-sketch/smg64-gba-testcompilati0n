@@ -47,6 +47,15 @@
           pos: (x: 3.55, y: 7.05, z: 0.0),
           ori: 0.5,
         ),
+        segmented: Some((
+          segments: ["main", "bob_room", "ccm_room"],
+          start: "start",
+          sets: {
+            "start": ["main"],
+            "bob": ["bob_room"],
+            "ccm": ["ccm_room"],
+          },
+        )),
       ),
     },
   ),

@@ -91,6 +91,7 @@ struct ModelData<Tri> {
     billboards: Vec<Billboard>,
     textures: Vec<Texture>,
     axes: OrderedAxes<Vec<AxisElem>>,
+    segments: Vec<(String, Range<u16>)>,
     nodes: Vec<(String, Vec3<f32>)>,
 }
 
@@ -257,6 +258,7 @@ impl<Tri: ModelTri> ModelData<Tri> {
         let mut tris = Vec::new();
         let mut billboards = Vec::new();
         let mut nodes = Vec::new();
+        let mut segments = Vec::new();
 
         for pos in model.positions() {
             let p = Vec3::<f32>::from(*pos).map(|e| F16::from_raw((e * 1000.0) as i16));
@@ -266,7 +268,8 @@ impl<Tri: ModelTri> ModelData<Tri> {
             });
         }
 
-        for (_, obj) in model.objects() {
+        for (obj_name, obj) in model.objects() {
+            let obj_tri_start = tris.len();
             for poly in obj.polygons() {
                 let mat = poly.material().map_or("", |m| m.name());
 
@@ -386,6 +389,11 @@ impl<Tri: ModelTri> ModelData<Tri> {
                     }
                 }
             }
+
+            segments.push((
+                obj_name.to_string(),
+                (obj_tri_start as u16..tris.len() as u16).into(),
+            ));
         }
 
         let mut axis_pos_x = Vec::new();
@@ -480,6 +488,7 @@ impl<Tri: ModelTri> ModelData<Tri> {
                 pos_z: axis_pos_z,
                 neg_z: axis_neg_z,
             },
+            segments,
             nodes,
         }
     }
