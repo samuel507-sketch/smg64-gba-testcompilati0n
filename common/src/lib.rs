@@ -309,6 +309,7 @@ pub struct Stage<'a> {
     pub grid_tris: &'a [u16],
     pub grid: &'a [[Range<u16>; 64]; 64],
     pub axes: OrderedAxes<&'a [AxisElem]>,
+    pub segments: &'a [Range<u16>],
     pub start_pos: Vec3<F32>,
     pub start_dir: Vec3<F32>,
     pub background: &'a Background,
@@ -374,6 +375,7 @@ pub struct AreaHeader {
     pub grid_tris: Range<u32>,
     pub grid: [[Range<u16>; 64]; 64],
     pub axes: OrderedAxes<Range<u32>>,
+    pub segments: Range<u32>,
     pub start_pos: Vec3<F32>,
     pub start_dir: Vec3<F32>,
     pub background: Background,
@@ -396,6 +398,7 @@ impl AreaHeader {
             axes: hdr
                 .axes
                 .map(|axis| bytemuck::cast_slice(&bytes[hdr_len..][axis.to_range()])),
+            segments: bytemuck::cast_slice(&bytes[hdr_len..][hdr.segments.to_range()]),
             start_pos: hdr.start_pos,
             start_dir: hdr.start_dir,
             background: &hdr.background,
