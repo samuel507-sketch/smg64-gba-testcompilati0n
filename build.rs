@@ -1036,10 +1036,10 @@ fn main() {
                     &palette,
                 );
 
-                assert!(
-                    area.segmented.is_none(),
-                    "stage segmentation not yet supported"
-                );
+                // assert!(
+                //     area.segmented.is_none(),
+                //     "stage segmentation not yet supported"
+                // );
 
                 let (grid_tris, grid) = model.generate_grid();
 
@@ -1092,6 +1092,19 @@ fn main() {
                     buf.extend_from_slice(bytemuck::cast_slice(&axis[..]));
                     (before as u32..buf.len() as u32).into()
                 });
+                let segments = {
+                    while buf.len() % 8 != 0 {
+                        buf.push(0)
+                    }
+                    let before = buf.len();
+                    let segments = model
+                        .segments
+                        .into_iter()
+                        .map(|(_, r)| r)
+                        .collect::<Vec<_>>();
+                    buf.extend_from_slice(bytemuck::cast_slice(&segments[..]));
+                    (before as u32..buf.len() as u32).into()
+                };
 
                 // Nodes
 
@@ -1129,6 +1142,7 @@ fn main() {
                     grid_tris,
                     grid,
                     axes,
+                    segments,
                     start_pos: area.start.pos.map(F32::from_f32),
                     start_dir: Vec2::new(
                         (area.start.ori * TAU).sin(),
