@@ -699,7 +699,8 @@ pub fn animate(scene: &mut Scene, dt: F32) {
             Some(Action::Jump(_)) if vel.z > F32::from_f32(2.5) => (model.anims[7], 0),
             Some(Action::Jump(_)) if vel.z > F32::from_f32(-2.5) => (model.anims[6], 0),
             Some(Action::Jump(_)) => (model.anims[8], 0),
-            Some(Action::LongJump) => (model.anims[4], 0),
+            Some(Action::LongJump) if player.anim_time < F32::from_f32(1.0) => (model.anims[4], 0),
+            Some(Action::LongJump) => (model.anims[4], 1),
             Some(Action::WallJump) => (model.anims[10], 0),
             Some(Action::KickJump) if player.anim_time < F32::from_f32(0.3) => (model.anims[25], 0),
             Some(Action::KickJump) => (model.anims[8], 0),
@@ -900,6 +901,7 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
                             Audio::global().play_sfx(sound);
                         }
                     }
+                    player.anim_time = F32::zero();
                     player.action = Some(Action::LongJump);
                 } else {
                     **vel = (player.ori_dir * F32::from_f32(-1.5)).with_z(F32::from_f32(6.0));
