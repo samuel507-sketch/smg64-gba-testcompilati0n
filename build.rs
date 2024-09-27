@@ -1343,6 +1343,7 @@ fn main() {
             ["mario0008.obj"],                                   // Crouch
             [
                 "mario0024.obj",
+                "mario0052.obj",
                 "mario0009.obj"
 			], // Long jump
             ["mario0007.obj"],                                   // Dive
