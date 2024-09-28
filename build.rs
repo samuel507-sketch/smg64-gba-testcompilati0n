@@ -1036,6 +1036,13 @@ fn main() {
                     &palette,
                 );
 
+                // if let Some(s) = &area.segmented {
+                //     for s in &s.segments {
+                //         println!("key = {s}, tris = {:?}", model.segments.iter().find(|(n, _)| s == n).unwrap().1);
+                //     }
+                //     panic!("");
+                // }
+
                 // assert!(
                 //     area.segmented.is_none(),
                 //     "stage segmentation not yet supported"
