@@ -403,7 +403,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
         if surf_fric > F32_12::zero() {
             // To avoid precision issues, snap small velocities to zero
             if player.on_ground.is_some()
-                && vel.xy().magnitude_squared() < F32::from_f32(0.1)
+                && vel.xy().magnitude_squared() < F32::from_f32(0.025)
                 && player.move_dir.is_none()
             {
                 **vel = Vec2::zero().with_z(vel.z);
