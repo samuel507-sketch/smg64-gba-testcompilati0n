@@ -569,7 +569,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                 } else if matches!(player.action, Some(Action::BackFlip)) {
                     F32::zero()
                 } else if player.on_ground.is_some() {
-                    (F32::from_f32(-0.5) + (tgt_ori - ori.x).abs() * F32::from_f32(1.0))
+                    (F32::from_f32(-0.5) + (tgt_ori - ori.x).abs() * F32::from_f32(0.5))
                         .clamp(F32::from_f32(0.5), F32::one())
                 } else {
                     F32::from_f32(1.5)
@@ -699,10 +699,7 @@ pub fn animate(scene: &mut Scene, dt: F32) {
             Some(Action::Jump(_)) if vel.z > F32::from_f32(2.5) => (model.anims[7], 0),
             Some(Action::Jump(_)) if vel.z > F32::from_f32(-2.5) => (model.anims[6], 0),
             Some(Action::Jump(_)) => (model.anims[8], 0),
-            Some(Action::LongJump) => (model.anims[4],
-                            [0, 1, 2]
-                                [((player.anim_time * F32::from_f32(1.50)).int() as usize) .min(2)]
-								),
+            Some(Action::LongJump) => (model.anims[4], (player.anim_time * F32::from_f32(1.6)).int().min(2)),
             Some(Action::WallJump) => (model.anims[10], 0),
             Some(Action::KickJump) if player.anim_time < F32::from_f32(0.3) => (model.anims[25], 0),
             Some(Action::KickJump) => (model.anims[8], 0),
