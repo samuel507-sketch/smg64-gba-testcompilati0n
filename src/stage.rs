@@ -85,9 +85,9 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
         sorted_bins: [(u16, Option<Id<Figure>>, u16); BIN_COUNT],
     }
 
-    const MAX_POINTS: usize = 1536;
+    const MAX_POINTS: usize = 3072;
     const BIN_COUNT: usize = 1024;
-    const MAX_TRIS: usize = 1536;
+    const MAX_TRIS: usize = 3072;
     const IS_ACTIVE: u8 = 0;
     const IS_INACTIVE: u8 = 0xFF;
     #[link_section = ".ewram"]

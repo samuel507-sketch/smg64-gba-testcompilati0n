@@ -48,12 +48,12 @@
           ori: 0.5,
         ),
         segmented: Some((
-          segments: ["main", "bob_room", "ccm_room"],
-          start: "start",
+          segments: ["r0-node", "r1-node", "r2-node", "r3-node", "r4-node", "r5-node", "r6-node", "r7-node"],
+          start: "r0-node",
           sets: {
-            "start": ["main"],
-            "bob": ["bob_room"],
-            "ccm": ["ccm_room"],
+            "start": ["r0-node"],
+            "bob": ["r1-node"],
+            "ccm": ["r2-node"],
           },
         )),
       ),
