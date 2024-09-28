@@ -701,7 +701,7 @@ pub fn animate(scene: &mut Scene, dt: F32) {
             Some(Action::Jump(_)) => (model.anims[8], 0),
             Some(Action::LongJump) => (model.anims[4],
                             [0, 1, 2]
-                                [((player.anim_time * F32::from_f32(1.75)).int() as usize) .min(2)]
+                                [((player.anim_time * F32::from_f32(1.50)).int() as usize) .min(2)]
 								),
             Some(Action::WallJump) => (model.anims[10], 0),
             Some(Action::KickJump) if player.anim_time < F32::from_f32(0.3) => (model.anims[25], 0),
