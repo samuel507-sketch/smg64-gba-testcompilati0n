@@ -834,9 +834,9 @@ pub fn animate(scene: &mut Scene, dt: F32) {
             None => (model.anims[10], 0),
         };
         let blend = match player.action {
-            None if is_standing => F32::from_f32(0.025f32.powf(dt.to_f32())),
+            None if is_standing => F32::from_f32(0.010f32.powf(dt.to_f32())),
             None if player.swimming.is_some() => F32::from_f32(0.05f32.powf(dt.to_f32())),
-            _ => F32::from_f32(0.000001f32.powf(dt.to_f32())),
+            _ => F32::from_f32(0.0000005f32.powf(dt.to_f32())),
         };
         let point_range = model.keyframes[anim.0 as usize + frame as usize];
         let points_to_animate = model.points_per_keyframe();
