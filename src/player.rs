@@ -766,8 +766,12 @@ pub fn animate(scene: &mut Scene, dt: F32) {
                     } else {
                         (
                             model.anims[0],
-                            [0, 0, 0, 0, 0, 1, 2, 2, 2, 1, 3, 4, 5, 5, 5, 5, 4]
-                                [(player.anim_time * F32::from_f32(5.50)).int() as usize % 17],
+                            match figure.model_id {
+                                FigureModelId::Mario => [0, 0, 0, 0, 0, 1, 2, 2, 2, 1, 3, 4, 5, 5, 5, 5, 4][(player.anim_time * F32::from_f32(5.50)).int() as usize % 17], //MARIO
+                                FigureModelId::Larry => (player.anim_time * F32::from_f32(1.5)).int() % 4, //LARRY
+                                FigureModelId::Wario => [0, 0, 0, 1, 2, 2, 2, 2, 3, 3, 3, 4, 5, 6, 5, 6, 7, 8, 0, 0, 0][(player.anim_time * F32::from_f32(5.50)).int() as usize % 21], //WARIO
+                                other => panic!("idle anim not implemented for {other:?}"),
+                            }
                         )
                     }
                 } else {
