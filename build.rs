@@ -816,7 +816,7 @@ pub struct StartMeta {
 pub struct SegmentMeta {
     segments: Vec<String>,
     start: String,
-    sets: HashMap<String, Vec<String>>,
+    sets: BTreeMap<String, Vec<String>>,
 }
 
 #[derive(Deserialize)]
@@ -1036,82 +1036,72 @@ fn main() {
                     &palette,
                 );
 
-                // if let Some(s) = &area.segmented {
-                //     for s in &s.segments {
-                //         println!("key = {s}, tris = {:?}", model.segments.iter().find(|(n, _)| s == n).unwrap().1);
-                //     }
-                //     panic!("");
-                // }
-
-                // assert!(
-                //     area.segmented.is_none(),
-                //     "stage segmentation not yet supported"
-                // );
-
                 let (grid_tris, grid) = model.generate_grid();
 
                 let mut buf = Vec::<u8>::new();
-                let points = {
+                let mut write_buf = |bytes: &[u8]| {
                     while buf.len() % 8 != 0 {
                         buf.push(0)
                     }
                     let before = buf.len();
-                    buf.extend_from_slice(bytemuck::cast_slice(&model.points[..]));
+                    buf.extend_from_slice(bytes);
                     (before as u32..buf.len() as u32).into()
                 };
-                let tris = {
-                    while buf.len() % 8 != 0 {
-                        buf.push(0)
+                let points = write_buf(bytemuck::cast_slice(&model.points[..]));
+                let tris = write_buf(bytemuck::cast_slice(&model.tris[..]));
+                let billboards = write_buf(bytemuck::cast_slice(&model.billboards[..]));
+                let textures = write_buf(bytemuck::cast_slice(&model.textures[..]));
+                let grid_tris = write_buf(bytemuck::cast_slice(&grid_tris[..]));
+                let axes = model
+                    .axes
+                    .map(|axis| write_buf(bytemuck::cast_slice(&axis[..])));
+                let segments = write_buf(bytemuck::cast_slice(
+                    &model.segments.iter().map(|(_, r)| *r).collect::<Vec<_>>(),
+                ));
+
+                let get_segment_id = |name: &str| {
+                    if let Some(s) = &area.segmented {
+                        s.sets
+                            .keys()
+                            .enumerate()
+                            .find(|(_, n)| **n == name)
+                            .expect("no such start segment")
+                            .0 as u32
+                    } else {
+                        panic!("Segment ID, but segmentation not enabled")
                     }
-                    let before = buf.len();
-                    buf.extend_from_slice(bytemuck::cast_slice(&model.tris[..]));
-                    (before as u32..buf.len() as u32).into()
                 };
-                let billboards = {
-                    while buf.len() % 8 != 0 {
-                        buf.push(0)
-                    }
-                    let before = buf.len();
-                    buf.extend_from_slice(bytemuck::cast_slice(&model.billboards[..]));
-                    (before as u32..buf.len() as u32).into()
-                };
-                let textures = {
-                    while buf.len() % 8 != 0 {
-                        buf.push(0)
-                    }
-                    let before = buf.len();
-                    buf.extend_from_slice(bytemuck::cast_slice(&model.textures[..]));
-                    (before as u32..buf.len() as u32).into()
-                };
-                let grid_tris = {
-                    while buf.len() % 8 != 0 {
-                        buf.push(0)
-                    }
-                    let before = buf.len();
-                    buf.extend_from_slice(bytemuck::cast_slice(&grid_tris[..]));
-                    (before as u32..buf.len() as u32).into()
-                };
-                let axes = model.axes.map(|axis| {
-                    while buf.len() % 8 != 0 {
-                        buf.push(0)
-                    }
-                    let before = buf.len();
-                    buf.extend_from_slice(bytemuck::cast_slice(&axis[..]));
-                    (before as u32..buf.len() as u32).into()
-                });
-                let segments = {
-                    while buf.len() % 8 != 0 {
-                        buf.push(0)
-                    }
-                    let before = buf.len();
-                    let segments = model
-                        .segments
-                        .into_iter()
-                        .map(|(_, r)| r)
-                        .collect::<Vec<_>>();
-                    buf.extend_from_slice(bytemuck::cast_slice(&segments[..]));
-                    (before as u32..buf.len() as u32).into()
-                };
+                let (segment_areas, segment_sets, start_segment_area) =
+                    if let Some(s) = &area.segmented {
+                        let mut segment_sets = Vec::new();
+                        let segment_areas = s
+                            .sets
+                            .values()
+                            .map(|set| {
+                                let before_len = segment_sets.len();
+                                segment_sets.extend(set.iter().map(|s| {
+                                    model
+                                        .segments
+                                        .iter()
+                                        .find(|(n, _)| n == s)
+                                        .expect("no such segment!")
+                                        .1
+                                }));
+                                (before_len as u16..segment_sets.len() as u16).into()
+                            })
+                            .collect::<Vec<Range<_>>>();
+                        (segment_areas, segment_sets, get_segment_id(&s.start))
+                    } else {
+                        (
+                            vec![(0..1).into()],
+                            vec![(0..model.tris.len() as u16).into()],
+                            0,
+                        )
+                    };
+                let (segment_areas, segment_sets) = (
+                    write_buf(bytemuck::cast_slice(&segment_areas[..])),
+                    write_buf(bytemuck::cast_slice(&segment_sets[..])),
+                );
 
                 // Nodes
 
@@ -1124,22 +1114,8 @@ fn main() {
                     }
                 }
 
-                let coins = {
-                    while buf.len() % 8 != 0 {
-                        buf.push(0)
-                    }
-                    let before = buf.len();
-                    buf.extend_from_slice(bytemuck::cast_slice(&coins[..]));
-                    (before as u32..buf.len() as u32).into()
-                };
-                let goombas = {
-                    while buf.len() % 8 != 0 {
-                        buf.push(0)
-                    }
-                    let before = buf.len();
-                    buf.extend_from_slice(bytemuck::cast_slice(&goombas[..]));
-                    (before as u32..buf.len() as u32).into()
-                };
+                let coins = write_buf(bytemuck::cast_slice(&coins[..]));
+                let goombas = write_buf(bytemuck::cast_slice(&goombas[..]));
 
                 let mut bytes = bytemuck::bytes_of(&AreaHeader {
                     points,
@@ -1150,6 +1126,9 @@ fn main() {
                     grid,
                     axes,
                     segments,
+                    segment_sets,
+                    segment_areas,
+                    start_segment_area,
                     start_pos: area.start.pos.map(F32::from_f32),
                     start_dir: Vec2::new(
                         (area.start.ori * TAU).sin(),
