@@ -533,6 +533,27 @@ impl Scene {
                             },
                         )
                 }
+                NodeKind::Door => {
+                    entity = entity
+                        .with(
+                            &mut self.door_store,
+                            Door {
+                                flip: true,
+                                regen_transform: true,
+                                goto: None, // TODO: pass this in
+                                ..Default::default()
+                            },
+                        )
+                        .with(
+                            &mut self.ori_store,
+                            Ori(Vec3::new(
+                                F32::from_f32(TAU * -0.25),
+                                F32::zero(),
+                                F32::zero(),
+                            )),
+                        )
+                        .with(&mut self.figure_store, Figure::new(FigureModelId::Door))
+                }
             }
 
             entity.finish();
@@ -797,6 +818,17 @@ impl Scene {
                     enter: false,
                     goto: None,
                 });
+            } else {
+                // Cancel Goto animation
+                if let Some(player) = self
+                    .entities
+                    .join(&mut *self.player_store)
+                    .get(self.player_id)
+                {
+                    if matches!(player.action, Some(player::Action::Goto(_, _))) {
+                        player.action = None;
+                    }
+                }
             }
         }
 
