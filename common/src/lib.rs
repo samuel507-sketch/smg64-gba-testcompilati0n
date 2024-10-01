@@ -310,6 +310,11 @@ pub struct Stage<'a> {
     pub grid: &'a [[Range<u16>; 64]; 64],
     pub axes: OrderedAxes<&'a [AxisElem]>,
     pub segments: &'a [Range<u16>],
+    // indexes into `tris`
+    pub segment_sets: &'a [Range<u16>],
+    // indexes into `segment_sets`
+    pub segment_areas: &'a [Range<u16>],
+    pub start_segment_area: u16,
     pub start_pos: Vec3<F32>,
     pub start_dir: Vec3<F32>,
     pub background: &'a Background,
@@ -376,6 +381,11 @@ pub struct AreaHeader {
     pub grid: [[Range<u16>; 64]; 64],
     pub axes: OrderedAxes<Range<u32>>,
     pub segments: Range<u32>,
+    // indexes into `segments`
+    pub segment_sets: Range<u32>,
+    // indexes into `segment_sets`
+    pub segment_areas: Range<u32>,
+    pub start_segment_area: u32,
     pub start_pos: Vec3<F32>,
     pub start_dir: Vec3<F32>,
     pub background: Background,
@@ -399,6 +409,9 @@ impl AreaHeader {
                 .axes
                 .map(|axis| bytemuck::cast_slice(&bytes[hdr_len..][axis.to_range()])),
             segments: bytemuck::cast_slice(&bytes[hdr_len..][hdr.segments.to_range()]),
+            segment_sets: bytemuck::cast_slice(&bytes[hdr_len..][hdr.segment_sets.to_range()]),
+            segment_areas: bytemuck::cast_slice(&bytes[hdr_len..][hdr.segment_areas.to_range()]),
+            start_segment_area: hdr.start_segment_area as u16,
             start_pos: hdr.start_pos,
             start_dir: hdr.start_dir,
             background: &hdr.background,

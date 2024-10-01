@@ -17,6 +17,7 @@ pub struct Transition {
 pub struct Scene {
     pub stage: Stage<'static>,
     pub stage_id: StageId,
+    pub segment_area: u16,
 
     // Singletons
     pub time: F32,
@@ -52,6 +53,7 @@ impl Scene {
         let this = SCENE.get_mut_unchecked().insert(Self {
             stage: stage::load(stage_id),
             stage_id,
+            segment_area: 0,
             time: F32::zero(),
             camera: {
                 #[link_section = ".ewram"]
@@ -102,6 +104,7 @@ impl Scene {
         self.stage_id = stage_id;
 
         self.stage = stage::load(stage_id);
+        self.segment_area = self.stage.start_segment_area as u16;
         self.time = F32::zero();
         self.water_level = None;
         *self.camera = Camera::new(Vec3::zero());
