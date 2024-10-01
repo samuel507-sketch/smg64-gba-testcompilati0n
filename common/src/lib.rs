@@ -7,9 +7,12 @@
 #![allow(incomplete_features)]
 #![no_std]
 
+extern crate alloc;
+
 pub mod util;
 
 use math::{F, F16, F32};
+use serde::{Deserialize, Serialize};
 use vek::*;
 
 pub type Idx = u16;
@@ -318,8 +321,7 @@ pub struct Stage<'a> {
     pub start_pos: Vec3<F32>,
     pub start_dir: Vec3<F32>,
     pub background: &'a Background,
-    pub coins: &'a [Vec3<F32>],
-    pub goombas: &'a [Vec3<F32>],
+    pub nodes: alloc::vec::Vec<Node>,
 }
 
 impl<'a> Stage<'a> {
@@ -337,6 +339,18 @@ impl<'a> Stage<'a> {
                 .map(|idx| &self.tris[*idx as usize])
         }
     }
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct Node {
+    pub kind: NodeKind,
+    pub pos: Vec3<F32>,
+}
+
+#[derive(Serialize, Deserialize)]
+pub enum NodeKind {
+    Coin,
+    Goomba,
 }
 
 #[derive(Copy, Clone, Debug)]
@@ -389,8 +403,7 @@ pub struct AreaHeader {
     pub start_pos: Vec3<F32>,
     pub start_dir: Vec3<F32>,
     pub background: Background,
-    pub coins: Range<u32>,
-    pub goombas: Range<u32>,
+    pub nodes: Range<u32>,
 }
 
 impl AreaHeader {
@@ -415,8 +428,12 @@ impl AreaHeader {
             start_pos: hdr.start_pos,
             start_dir: hdr.start_dir,
             background: &hdr.background,
-            coins: bytemuck::cast_slice(&bytes[hdr_len..][hdr.coins.to_range()]),
-            goombas: bytemuck::cast_slice(&bytes[hdr_len..][hdr.goombas.to_range()]),
+            nodes: bincode::serde::decode_from_slice(
+                &bytes[hdr_len..][hdr.nodes.to_range()],
+                bincode::config::standard(),
+            )
+            .unwrap()
+            .0,
         }
     }
 }

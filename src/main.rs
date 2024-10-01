@@ -54,8 +54,8 @@ use crate::{
     util::{in_default, in_iwram, in_rom, index, rand, Asset, GlobalState, Metrics},
 };
 use common::{
-    AxisElem, Background, Billboard, FigureModel, ModelPoint, ModelVert, OrderedAxes, Sound, Stage,
-    StageTri, Surface, SurfaceKind, Texture,
+    AxisElem, Background, Billboard, FigureModel, ModelPoint, ModelVert, NodeKind, OrderedAxes,
+    Sound, Stage, StageTri, Surface, SurfaceKind, Texture,
 };
 use math::{
     transform::{recip, view_clip, Edge, Plane, Transform, Vertex},

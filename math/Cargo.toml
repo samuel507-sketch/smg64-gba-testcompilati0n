@@ -16,3 +16,4 @@ num-traits.workspace = true
 #derive_more.workspace = true
 # micromath.workspace = true
 vek.workspace = true
+serde.workspace = true
