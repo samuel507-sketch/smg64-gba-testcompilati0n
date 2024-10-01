@@ -800,10 +800,16 @@ fn generate_lut_map(
 }
 
 #[derive(Deserialize)]
+pub enum EventMeta {
+    ChangeSegmentSet(String),
+    BeginTransition { on_end: Option<Box<EventMeta>> },
+}
+
+#[derive(Deserialize)]
 pub enum NodeKindMeta {
     Coin,
     Goomba,
-    Door,
+    Door { on_enter: Option<EventMeta> },
 }
 
 #[derive(Deserialize)]
@@ -1112,7 +1118,10 @@ fn main() {
                         let kind = match &area.nodes[&node] {
                             NodeKindMeta::Coin => NodeKind::Coin,
                             NodeKindMeta::Goomba => NodeKind::Goomba,
-                            NodeKindMeta::Door => NodeKind::Door,
+                            NodeKindMeta::Door { on_enter } => {
+                                assert!(on_enter.is_none(), "event support not complete");
+                                NodeKind::Door { on_enter: None }
+                            }
                         };
 
                         nodes.push(Node {
