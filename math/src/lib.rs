@@ -15,6 +15,7 @@ pub mod transform;
 
 use core::{f32::consts::TAU, intrinsics::likely};
 use num_traits::cast;
+use serde::{Deserialize, Serialize};
 use vek::*;
 
 pub trait FixedRepr:
@@ -783,7 +784,18 @@ impl_fixed_repr!(i32, u32, 32, i64);
 impl_fixed_repr!(i64, u64, 64, i128);
 
 #[derive(
-    Copy, Clone, Default, Debug, PartialEq, Eq, PartialOrd, Ord, bytemuck::Pod, bytemuck::Zeroable,
+    Copy,
+    Clone,
+    Default,
+    Debug,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    bytemuck::Pod,
+    bytemuck::Zeroable,
+    Serialize,
+    Deserialize,
 )]
 #[repr(transparent)]
 pub struct F<T = i32, const N: i64 = 8>(T);

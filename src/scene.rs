@@ -502,35 +502,40 @@ impl Scene {
             _ => None,
         };
 
-        for pos in self.stage.coins {
-            self.entities
+        for node in &self.stage.nodes {
+            let mut entity = self
+                .entities
                 .create()
-                .with(&mut *self.pos_store, Pos(*pos))
-                .with(&mut self.figure_store, Figure::new(FigureModelId::Coin))
-                .with(&mut self.coin_store, Coin {})
-                .finish();
-        }
-        for pos in self.stage.goombas {
-            self.entities
-                .create()
-                .with(&mut *self.pos_store, Pos(*pos))
-                .with(&mut self.vel_store, Vel(Vec3::zero()))
-                .with(&mut self.ori_store, Ori(Vec3::zero()))
-                .with(
-                    &mut self.figure_store,
-                    Figure {
-                        extra_scale: Vec3::broadcast(F32::from_f32(0.08)),
-                        ..Figure::new(FigureModelId::Goomba)
-                    },
-                )
-                .with(
-                    &mut self.enemy_store,
-                    Enemy {
-                        old_pos: *pos,
-                        ..Enemy::default()
-                    },
-                )
-                .finish();
+                .with(&mut *self.pos_store, Pos(node.pos));
+
+            match node.kind {
+                NodeKind::Coin => {
+                    entity = entity
+                        .with(&mut self.figure_store, Figure::new(FigureModelId::Coin))
+                        .with(&mut self.coin_store, Coin {})
+                }
+                NodeKind::Goomba => {
+                    entity = entity
+                        .with(&mut self.vel_store, Vel(Vec3::zero()))
+                        .with(&mut self.ori_store, Ori(Vec3::zero()))
+                        .with(
+                            &mut self.figure_store,
+                            Figure {
+                                extra_scale: Vec3::broadcast(F32::from_f32(0.08)),
+                                ..Figure::new(FigureModelId::Goomba)
+                            },
+                        )
+                        .with(
+                            &mut self.enemy_store,
+                            Enemy {
+                                old_pos: node.pos,
+                                ..Enemy::default()
+                            },
+                        )
+                }
+            }
+
+            entity.finish();
         }
 
         // Compute shadows for static entities

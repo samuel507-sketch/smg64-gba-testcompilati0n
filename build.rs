@@ -13,7 +13,7 @@ use common::{
         WarloWahaa, WarloWuaa,
     },
     AreaHeader, AxisElem, Background, Billboard, ColorConstants, FigureTri, ModelPoint, ModelTri,
-    ModelVert, OrderedAxes, Range, Stage, StageTri, Surface, SurfaceKind, Texture,
+    ModelVert, Node, NodeKind, OrderedAxes, Range, Stage, StageTri, Surface, SurfaceKind, Texture,
 };
 use math::{F, F16, F32};
 
@@ -800,7 +800,7 @@ fn generate_lut_map(
 }
 
 #[derive(Deserialize)]
-pub enum NodeMeta {
+pub enum NodeKindMeta {
     Coin,
     Goomba,
 }
@@ -827,7 +827,7 @@ pub struct AreaMeta {
     skybox: PathBuf,
     start: StartMeta,
     #[serde(default)]
-    nodes: BTreeMap<String, NodeMeta>,
+    nodes: BTreeMap<String, NodeKindMeta>,
     #[serde(default)]
     segmented: Option<SegmentMeta>,
 }
@@ -1020,131 +1020,136 @@ fn main() {
         ron::from_str(&std::fs::read_to_string("meta/stages.ron").unwrap())
             .unwrap_or_else(|err| panic!("in `stages.ron`: {err}"));
     for stage in stages {
-        let areas = stage
-            .areas
-            .iter()
-            .map(|(name, area)| {
-                let model = ModelData::generate::<false>(
-                    stage.asset_dir.to_str().unwrap(),
-                    area.model.to_str().unwrap(),
-                    &area.model.to_str().unwrap().replace(".obj", ".mtl"),
-                    0.0,
-                    0.7,
-                    sun_dir,
-                    area.supports_underwater,
-                    false,
-                    &palette,
-                );
+        let areas =
+            stage
+                .areas
+                .iter()
+                .map(|(name, area)| {
+                    let model = ModelData::generate::<false>(
+                        stage.asset_dir.to_str().unwrap(),
+                        area.model.to_str().unwrap(),
+                        &area.model.to_str().unwrap().replace(".obj", ".mtl"),
+                        0.0,
+                        0.7,
+                        sun_dir,
+                        area.supports_underwater,
+                        false,
+                        &palette,
+                    );
 
-                let (grid_tris, grid) = model.generate_grid();
+                    let (grid_tris, grid) = model.generate_grid();
 
-                let mut buf = Vec::<u8>::new();
-                let mut write_buf = |bytes: &[u8]| {
-                    while buf.len() % 8 != 0 {
-                        buf.push(0)
-                    }
-                    let before = buf.len();
-                    buf.extend_from_slice(bytes);
-                    (before as u32..buf.len() as u32).into()
-                };
-                let points = write_buf(bytemuck::cast_slice(&model.points[..]));
-                let tris = write_buf(bytemuck::cast_slice(&model.tris[..]));
-                let billboards = write_buf(bytemuck::cast_slice(&model.billboards[..]));
-                let textures = write_buf(bytemuck::cast_slice(&model.textures[..]));
-                let grid_tris = write_buf(bytemuck::cast_slice(&grid_tris[..]));
-                let axes = model
-                    .axes
-                    .map(|axis| write_buf(bytemuck::cast_slice(&axis[..])));
-                let segments = write_buf(bytemuck::cast_slice(
-                    &model.segments.iter().map(|(_, r)| *r).collect::<Vec<_>>(),
-                ));
-
-                let get_segment_id = |name: &str| {
-                    if let Some(s) = &area.segmented {
-                        s.sets
-                            .keys()
-                            .enumerate()
-                            .find(|(_, n)| **n == name)
-                            .expect("no such start segment")
-                            .0 as u32
-                    } else {
-                        panic!("Segment ID, but segmentation not enabled")
-                    }
-                };
-                let (segment_areas, segment_sets, start_segment_area) =
-                    if let Some(s) = &area.segmented {
-                        let mut segment_sets = Vec::new();
-                        let segment_areas = s
-                            .sets
-                            .values()
-                            .map(|set| {
-                                let before_len = segment_sets.len();
-                                segment_sets.extend(set.iter().map(|s| {
-                                    model
-                                        .segments
-                                        .iter()
-                                        .find(|(n, _)| n == s)
-                                        .expect("no such segment!")
-                                        .1
-                                }));
-                                (before_len as u16..segment_sets.len() as u16).into()
-                            })
-                            .collect::<Vec<Range<_>>>();
-                        (segment_areas, segment_sets, get_segment_id(&s.start))
-                    } else {
-                        (
-                            vec![(0..1).into()],
-                            vec![(0..model.tris.len() as u16).into()],
-                            0,
-                        )
+                    let mut buf = Vec::<u8>::new();
+                    let mut write_buf = |bytes: &[u8]| {
+                        while buf.len() % 8 != 0 {
+                            buf.push(0)
+                        }
+                        let before = buf.len();
+                        buf.extend_from_slice(bytes);
+                        (before as u32..buf.len() as u32).into()
                     };
-                let (segment_areas, segment_sets) = (
-                    write_buf(bytemuck::cast_slice(&segment_areas[..])),
-                    write_buf(bytemuck::cast_slice(&segment_sets[..])),
-                );
+                    let points = write_buf(bytemuck::cast_slice(&model.points[..]));
+                    let tris = write_buf(bytemuck::cast_slice(&model.tris[..]));
+                    let billboards = write_buf(bytemuck::cast_slice(&model.billboards[..]));
+                    let textures = write_buf(bytemuck::cast_slice(&model.textures[..]));
+                    let grid_tris = write_buf(bytemuck::cast_slice(&grid_tris[..]));
+                    let axes = model
+                        .axes
+                        .map(|axis| write_buf(bytemuck::cast_slice(&axis[..])));
+                    let segments = write_buf(bytemuck::cast_slice(
+                        &model.segments.iter().map(|(_, r)| *r).collect::<Vec<_>>(),
+                    ));
 
-                // Nodes
+                    let get_segment_id = |name: &str| {
+                        if let Some(s) = &area.segmented {
+                            s.sets
+                                .keys()
+                                .enumerate()
+                                .find(|(_, n)| **n == name)
+                                .expect("no such start segment")
+                                .0 as u32
+                        } else {
+                            panic!("Segment ID, but segmentation not enabled")
+                        }
+                    };
+                    let (segment_areas, segment_sets, start_segment_area) =
+                        if let Some(s) = &area.segmented {
+                            let mut segment_sets = Vec::new();
+                            let segment_areas = s
+                                .sets
+                                .values()
+                                .map(|set| {
+                                    let before_len = segment_sets.len();
+                                    segment_sets.extend(set.iter().map(|s| {
+                                        model
+                                            .segments
+                                            .iter()
+                                            .find(|(n, _)| n == s)
+                                            .expect("no such segment!")
+                                            .1
+                                    }));
+                                    (before_len as u16..segment_sets.len() as u16).into()
+                                })
+                                .collect::<Vec<Range<_>>>();
+                            (segment_areas, segment_sets, get_segment_id(&s.start))
+                        } else {
+                            (
+                                vec![(0..1).into()],
+                                vec![(0..model.tris.len() as u16).into()],
+                                0,
+                            )
+                        };
+                    let (segment_areas, segment_sets) = (
+                        write_buf(bytemuck::cast_slice(&segment_areas[..])),
+                        write_buf(bytemuck::cast_slice(&segment_sets[..])),
+                    );
 
-                let mut coins = Vec::<Vec3<F32>>::new();
-                let mut goombas = Vec::<Vec3<F32>>::new();
-                for (node, pos) in model.nodes {
-                    match &area.nodes[&node] {
-                        NodeMeta::Coin => coins.push(pos.map(F32::from_f32)),
-                        NodeMeta::Goomba => goombas.push(pos.map(F32::from_f32)),
+                    // Nodes
+
+                    let mut nodes = Vec::new();
+                    for (node, pos) in model.nodes {
+                        let kind = match &area.nodes[&node] {
+                            NodeKindMeta::Coin => NodeKind::Coin,
+                            NodeKindMeta::Goomba => NodeKind::Goomba,
+                        };
+
+                        nodes.push(Node {
+                            kind,
+                            pos: pos.map(F32::from_f32),
+                        });
                     }
-                }
+                    let nodes = write_buf(
+                        &bincode::serde::encode_to_vec(&nodes, bincode::config::standard())
+                            .unwrap()[..],
+                    );
 
-                let coins = write_buf(bytemuck::cast_slice(&coins[..]));
-                let goombas = write_buf(bytemuck::cast_slice(&goombas[..]));
-
-                let mut bytes = bytemuck::bytes_of(&AreaHeader {
-                    points,
-                    tris,
-                    billboards,
-                    textures,
-                    grid_tris,
-                    grid,
-                    axes,
-                    segments,
-                    segment_sets,
-                    segment_areas,
-                    start_segment_area,
-                    start_pos: area.start.pos.map(F32::from_f32),
-                    start_dir: Vec2::new(
-                        (area.start.ori * TAU).sin(),
-                        (area.start.ori * TAU).cos(),
-                    )
-                    .with_z(0.0)
-                    .map(F32::from_f32),
-                    background: generate_background(&area.skybox, &palette),
-                    coins,
-                    goombas,
+                    let mut bytes = bytemuck::bytes_of(&AreaHeader {
+                        points,
+                        tris,
+                        billboards,
+                        textures,
+                        grid_tris,
+                        grid,
+                        axes,
+                        segments,
+                        segment_sets,
+                        segment_areas,
+                        start_segment_area,
+                        start_pos: area.start.pos.map(F32::from_f32),
+                        start_dir: Vec2::new(
+                            (area.start.ori * TAU).sin(),
+                            (area.start.ori * TAU).cos(),
+                        )
+                        .with_z(0.0)
+                        .map(F32::from_f32),
+                        background: generate_background(&area.skybox, &palette),
+                        nodes,
+                    })
+                    .to_vec();
+                    bytes.append(&mut buf);
+                    (name, bytes)
                 })
-                .to_vec();
-                bytes.append(&mut buf);
-                (name, bytes)
-            })
-            .collect::<Vec<_>>();
+                .collect::<Vec<_>>();
 
         assert_eq!(areas.len(), 1, "TODO: support stages with multiple areas");
 
