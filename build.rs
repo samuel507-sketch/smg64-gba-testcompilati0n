@@ -803,6 +803,7 @@ fn generate_lut_map(
 pub enum NodeKindMeta {
     Coin,
     Goomba,
+    Door,
 }
 
 #[derive(Deserialize)]
@@ -1111,6 +1112,7 @@ fn main() {
                         let kind = match &area.nodes[&node] {
                             NodeKindMeta::Coin => NodeKind::Coin,
                             NodeKindMeta::Goomba => NodeKind::Goomba,
+                            NodeKindMeta::Door => NodeKind::Door,
                         };
 
                         nodes.push(Node {

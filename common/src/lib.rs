@@ -351,6 +351,7 @@ pub struct Node {
 pub enum NodeKind {
     Coin,
     Goomba,
+    Door,
 }
 
 #[derive(Copy, Clone, Debug)]
