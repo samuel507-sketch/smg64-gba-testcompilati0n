@@ -313,12 +313,13 @@ pub struct Stage<'a> {
     pub grid_tris: &'a [u16],
     pub grid: &'a [[Range<u16>; 64]; 64],
     pub axes: OrderedAxes<&'a [AxisElem]>,
-    pub segments: &'a [Range<u16>],
     // indexes into `tris`
+    pub segment_tris: &'a [Range<u16>],
+    // indexes into `tris`
+    pub segment_set_segments: &'a [u16],
+    // indexes into `segment_set_segments`
     pub segment_sets: &'a [Range<u16>],
-    // indexes into `segment_sets`
-    pub segment_areas: &'a [Range<u16>],
-    pub start_segment_area: u16,
+    pub start_segment_set: u16,
     pub start_pos: Vec3<F32>,
     pub start_dir: Vec3<F32>,
     pub background: &'a Background,
@@ -346,6 +347,8 @@ impl<'a> Stage<'a> {
 pub struct Node {
     pub kind: NodeKind,
     pub pos: Vec3<F32>,
+    pub ori: F32,
+    pub parent_segment: Option<u16>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -355,7 +358,7 @@ pub enum NodeKind {
     Door { on_enter: Option<Event> },
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub enum Event {
     ChangeSegmentSet(u16),
     BeginTransition { on_end: Option<Box<Event>> },
@@ -402,12 +405,10 @@ pub struct AreaHeader {
     pub grid_tris: Range<u32>,
     pub grid: [[Range<u16>; 64]; 64],
     pub axes: OrderedAxes<Range<u32>>,
-    pub segments: Range<u32>,
-    // indexes into `segments`
+    pub segment_tris: Range<u32>,
+    pub segment_set_segments: Range<u32>,
     pub segment_sets: Range<u32>,
-    // indexes into `segment_sets`
-    pub segment_areas: Range<u32>,
-    pub start_segment_area: u32,
+    pub start_segment_set: u32,
     pub start_pos: Vec3<F32>,
     pub start_dir: Vec3<F32>,
     pub background: Background,
@@ -429,10 +430,12 @@ impl AreaHeader {
             axes: hdr
                 .axes
                 .map(|axis| bytemuck::cast_slice(&bytes[hdr_len..][axis.to_range()])),
-            segments: bytemuck::cast_slice(&bytes[hdr_len..][hdr.segments.to_range()]),
+            segment_tris: bytemuck::cast_slice(&bytes[hdr_len..][hdr.segment_tris.to_range()]),
+            segment_set_segments: bytemuck::cast_slice(
+                &bytes[hdr_len..][hdr.segment_set_segments.to_range()],
+            ),
             segment_sets: bytemuck::cast_slice(&bytes[hdr_len..][hdr.segment_sets.to_range()]),
-            segment_areas: bytemuck::cast_slice(&bytes[hdr_len..][hdr.segment_areas.to_range()]),
-            start_segment_area: hdr.start_segment_area as u16,
+            start_segment_set: hdr.start_segment_set as u16,
             start_pos: hdr.start_pos,
             start_dir: hdr.start_dir,
             background: &hdr.background,

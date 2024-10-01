@@ -103,9 +103,11 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
 
     let mut max_tri = 0;
 
-    let tris = scene.stage.segment_areas[scene.segment_area as usize]
+    let tris = scene.stage.segment_sets[scene.segment_set as usize]
         .to_range()
-        .flat_map(|i| scene.stage.segment_sets[i].to_range())
+        .flat_map(|i| {
+            scene.stage.segment_tris[scene.stage.segment_set_segments[i] as usize].to_range()
+        })
         // SAFETY: Segment ranges should always be correct
         .map(|i| unsafe { scene.stage.tris.get_unchecked(i) });
 
