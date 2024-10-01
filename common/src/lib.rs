@@ -11,6 +11,7 @@ extern crate alloc;
 
 pub mod util;
 
+use alloc::{boxed::Box, vec::Vec};
 use math::{F, F16, F32};
 use serde::{Deserialize, Serialize};
 use vek::*;
@@ -321,7 +322,7 @@ pub struct Stage<'a> {
     pub start_pos: Vec3<F32>,
     pub start_dir: Vec3<F32>,
     pub background: &'a Background,
-    pub nodes: alloc::vec::Vec<Node>,
+    pub nodes: Vec<Node>,
 }
 
 impl<'a> Stage<'a> {
@@ -351,7 +352,13 @@ pub struct Node {
 pub enum NodeKind {
     Coin,
     Goomba,
-    Door,
+    Door { on_enter: Option<Event> },
+}
+
+#[derive(Serialize, Deserialize)]
+pub enum Event {
+    ChangeSegmentSet(u16),
+    BeginTransition { on_end: Option<Box<Event>> },
 }
 
 #[derive(Copy, Clone, Debug)]

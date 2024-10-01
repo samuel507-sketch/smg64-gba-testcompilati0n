@@ -508,7 +508,7 @@ impl Scene {
                 .create()
                 .with(&mut *self.pos_store, Pos(node.pos));
 
-            match node.kind {
+            match &node.kind {
                 NodeKind::Coin => {
                     entity = entity
                         .with(&mut self.figure_store, Figure::new(FigureModelId::Coin))
@@ -533,7 +533,8 @@ impl Scene {
                             },
                         )
                 }
-                NodeKind::Door => {
+                NodeKind::Door { on_enter } => {
+                    assert!(on_enter.is_none());
                     entity = entity
                         .with(
                             &mut self.door_store,
