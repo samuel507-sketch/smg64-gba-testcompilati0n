@@ -163,7 +163,7 @@ impl Scene {
             StageId::Castle => {
                 let goto = Goto {
                     stage: StageId::CastleInterior,
-                    pos: Vec3::new(3.77, 7.35, 0.0).map(F32::from_f32),
+                    pos: Vec3::new(3.77, 11.33, -6.07).map(F32::from_f32),
                     cam_rpos: Vec3::one(),
                 };
                 let pos = Vec3::new(0.58, -4.1, 3.06).map(F32::from_f32);

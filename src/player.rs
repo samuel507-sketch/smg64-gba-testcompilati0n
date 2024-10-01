@@ -1052,7 +1052,7 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
                     | Action::SideJump
                     | Action::KickJump
                     | Action::BackFlip,
-                ) => F32::from_f32(1.5),
+                ) => F32::from_f32(3.5),
                 Some(Action::LongJump) => F32::from_f32(6.0),
                 Some(Action::WallJump) => F32::from_f32(2.0),
                 Some(Action::Dive | Action::Slide)

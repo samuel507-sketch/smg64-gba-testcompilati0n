@@ -44,7 +44,7 @@
         model: "castle_interior.obj",
         skybox: "data/peachs_slide/sky.png",
         start: (
-          pos: (x: 3.55, y: 7.05, z: 0.0),
+          pos: (x: 3.77, y: 11.33, z: -6.07),
           ori: 0.5,
         ),
         segmented: Some((
