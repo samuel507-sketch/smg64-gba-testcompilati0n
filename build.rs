@@ -12,8 +12,9 @@ use common::{
         MarioYahoo, PssBg, SnBg, WaggyHahawl, WaggyHey, WaggyHwaah, WaggyYah, WarloHau, WarloHuh,
         WarloWahaa, WarloWuaa,
     },
-    AreaHeader, AxisElem, Background, Billboard, ColorConstants, FigureTri, ModelPoint, ModelTri,
-    ModelVert, Node, NodeKind, OrderedAxes, Range, Stage, StageTri, Surface, SurfaceKind, Texture,
+    AreaHeader, AxisElem, Background, Billboard, ColorConstants, Event, FigureTri, ModelPoint,
+    ModelTri, ModelVert, Node, NodeKind, OrderedAxes, Range, Stage, StageTri, Surface, SurfaceKind,
+    Texture,
 };
 use math::{F, F16, F32};
 
@@ -92,7 +93,7 @@ struct ModelData<Tri> {
     textures: Vec<Texture>,
     axes: OrderedAxes<Vec<AxisElem>>,
     segments: Vec<(String, Range<u16>)>,
-    nodes: Vec<(String, Vec3<f32>)>,
+    nodes: Vec<(String, Vec3<f32>, f32)>,
 }
 
 impl<Tri: ModelTri> ModelData<Tri> {
@@ -314,7 +315,11 @@ impl<Tri: ModelTri> ModelData<Tri> {
                         color,
                     });
                 } else if let Some(node) = node {
-                    nodes.push((node.to_string(), origin));
+                    let norm = (get_pos(1) - get_pos(0))
+                        .cross(get_pos(2) - get_pos(0))
+                        .map(|e| e.to_f32());
+                    let ori = norm[0].atan2(norm[1]);
+                    nodes.push((node.to_string(), origin.xy().with_z(min.z), ori));
                 } else {
                     for tri in poly.triangles() {
                         let tri_idx = tris.len() as u16;
@@ -806,6 +811,13 @@ pub enum EventMeta {
 }
 
 #[derive(Deserialize)]
+pub struct NodeMeta {
+    pub kind: NodeKindMeta,
+    #[serde(default)]
+    pub parent_segment: Option<String>,
+}
+
+#[derive(Deserialize)]
 pub enum NodeKindMeta {
     Coin,
     Goomba,
@@ -834,7 +846,7 @@ pub struct AreaMeta {
     skybox: PathBuf,
     start: StartMeta,
     #[serde(default)]
-    nodes: BTreeMap<String, NodeKindMeta>,
+    nodes: BTreeMap<String, NodeMeta>,
     #[serde(default)]
     segmented: Option<SegmentMeta>,
 }
@@ -1063,70 +1075,95 @@ fn main() {
                     let axes = model
                         .axes
                         .map(|axis| write_buf(bytemuck::cast_slice(&axis[..])));
-                    let segments = write_buf(bytemuck::cast_slice(
+                    let segment_tris = write_buf(bytemuck::cast_slice(
                         &model.segments.iter().map(|(_, r)| *r).collect::<Vec<_>>(),
                     ));
 
-                    let get_segment_id = |name: &str| {
+                    let get_segment_set_id = |name: &str| {
                         if let Some(s) = &area.segmented {
                             s.sets
                                 .keys()
                                 .enumerate()
                                 .find(|(_, n)| **n == name)
-                                .expect("no such start segment")
-                                .0 as u32
+                                .expect("no such segment")
+                                .0 as u16
                         } else {
                             panic!("Segment ID, but segmentation not enabled")
                         }
                     };
-                    let (segment_areas, segment_sets, start_segment_area) =
+                    let (segment_sets, segment_set_segments, start_segment_set) =
                         if let Some(s) = &area.segmented {
-                            let mut segment_sets = Vec::new();
-                            let segment_areas = s
+                            let mut segment_set_segments = Vec::<u16>::new();
+                            let segment_sets = s
                                 .sets
                                 .values()
                                 .map(|set| {
-                                    let before_len = segment_sets.len();
-                                    segment_sets.extend(set.iter().map(|s| {
+                                    let before_len = segment_set_segments.len();
+                                    segment_set_segments.extend(set.iter().map(|s| {
                                         model
                                             .segments
                                             .iter()
-                                            .find(|(n, _)| n == s)
+                                            .enumerate()
+                                            .find(|(_, (n, _))| n == s)
                                             .expect("no such segment!")
-                                            .1
+                                            .0 as u16
                                     }));
-                                    (before_len as u16..segment_sets.len() as u16).into()
+                                    (before_len as u16..segment_set_segments.len() as u16).into()
                                 })
                                 .collect::<Vec<Range<_>>>();
-                            (segment_areas, segment_sets, get_segment_id(&s.start))
-                        } else {
                             (
-                                vec![(0..1).into()],
-                                vec![(0..model.tris.len() as u16).into()],
-                                0,
+                                segment_sets,
+                                segment_set_segments,
+                                get_segment_set_id(&s.start),
                             )
+                        } else {
+                            (vec![(0..1).into()], vec![0], 0)
                         };
-                    let (segment_areas, segment_sets) = (
-                        write_buf(bytemuck::cast_slice(&segment_areas[..])),
+                    let (segment_sets, segment_set_segments) = (
                         write_buf(bytemuck::cast_slice(&segment_sets[..])),
+                        write_buf(bytemuck::cast_slice(&segment_set_segments[..])),
                     );
 
                     // Nodes
 
+                    fn build_event(
+                        e: &EventMeta,
+                        get_segment_set_id: impl Fn(&str) -> u16,
+                    ) -> Event {
+                        match e {
+                            EventMeta::ChangeSegmentSet(n) => {
+                                Event::ChangeSegmentSet(get_segment_set_id(n))
+                            }
+                            _ => todo!(),
+                        }
+                    }
+
                     let mut nodes = Vec::new();
-                    for (node, pos) in model.nodes {
-                        let kind = match &area.nodes[&node] {
+                    for (node, pos, ori) in model.nodes {
+                        let entry = &area.nodes[&node];
+                        let kind = match &entry.kind {
                             NodeKindMeta::Coin => NodeKind::Coin,
                             NodeKindMeta::Goomba => NodeKind::Goomba,
-                            NodeKindMeta::Door { on_enter } => {
-                                assert!(on_enter.is_none(), "event support not complete");
-                                NodeKind::Door { on_enter: None }
-                            }
+                            NodeKindMeta::Door { on_enter } => NodeKind::Door {
+                                on_enter: on_enter
+                                    .as_ref()
+                                    .map(|e| build_event(e, get_segment_set_id)),
+                            },
                         };
 
                         nodes.push(Node {
                             kind,
                             pos: pos.map(F32::from_f32),
+                            ori: F32::from_f32(ori),
+                            parent_segment: entry.parent_segment.as_deref().map(|s| {
+                                model
+                                    .segments
+                                    .iter()
+                                    .enumerate()
+                                    .find(|(_, (n, _))| n == s)
+                                    .expect("no such segment!")
+                                    .0 as u16
+                            }),
                         });
                     }
                     let nodes = write_buf(
@@ -1142,10 +1179,10 @@ fn main() {
                         grid_tris,
                         grid,
                         axes,
-                        segments,
+                        segment_tris,
+                        segment_set_segments,
                         segment_sets,
-                        segment_areas,
-                        start_segment_area,
+                        start_segment_set: start_segment_set as u32,
                         start_pos: area.start.pos.map(F32::from_f32),
                         start_dir: Vec2::new(
                             (area.start.ori * TAU).sin(),

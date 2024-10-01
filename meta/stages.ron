@@ -13,7 +13,7 @@
           ori: 0.5,
         ),
         nodes: {
-          "coin": Coin,
+          "coin": ( kind: Coin ),
         },
       ),
     },
@@ -53,9 +53,18 @@
           sets: {
             "atrium": ["r0-node"],
             "bob": ["r1-node"],
-            "ccm": ["r2-node"],
           },
         )),
+        nodes: {
+          "bob_door_in": (
+            kind: Door( on_enter: Some(ChangeSegmentSet("bob")) ),
+            parent_segment: Some("r0-node"),
+          ),
+          "bob_door_out": (
+            kind: Door( on_enter: Some(ChangeSegmentSet("atrium")) ),
+            parent_segment: Some("r1-node"),
+          ),
+        },
       ),
     },
   ),
@@ -73,7 +82,7 @@
           ori: 0.75,
         ),
         nodes: {
-          "goomba": Goomba,
+          "goomba": ( kind: Goomba ),
         },
       ),
     },

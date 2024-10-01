@@ -12,12 +12,13 @@ pub struct Transition {
     timer: F32,
     enter: bool,
     goto: Option<Goto>,
+    event: Option<Event>,
 }
 
 pub struct Scene {
     pub stage: Stage<'static>,
     pub stage_id: StageId,
-    pub segment_area: u16,
+    pub segment_set: u16,
 
     // Singletons
     pub time: F32,
@@ -40,6 +41,7 @@ pub struct Scene {
     pub coin_store: ecs::Store<Coin>,
     pub platform_store: ecs::Store<Platform>,
     pub enemy_store: ecs::Store<Enemy>,
+    pub parent_segment_store: ecs::Store<ParentSegment>,
 }
 
 unsafe impl Send for Scene {}
@@ -53,7 +55,7 @@ impl Scene {
         let this = SCENE.get_mut_unchecked().insert(Self {
             stage: stage::load(stage_id),
             stage_id,
-            segment_area: 0,
+            segment_set: 0,
             time: F32::zero(),
             camera: {
                 #[link_section = ".ewram"]
@@ -90,6 +92,7 @@ impl Scene {
             coin_store: Default::default(),
             platform_store: Default::default(),
             enemy_store: Default::default(),
+            parent_segment_store: Default::default(),
         });
 
         this.change(stage_id);
@@ -102,13 +105,6 @@ impl Scene {
 
     pub fn change(&mut self, stage_id: StageId) {
         self.stage_id = stage_id;
-
-        self.stage = stage::load(stage_id);
-        self.segment_area = self.stage.start_segment_area as u16;
-        self.time = F32::zero();
-        self.water_level = None;
-        *self.camera = Camera::new(Vec3::zero());
-        self.camera.pos = self.stage.start_pos - self.stage.start_dir;
 
         // Save some aspects of player state
         let player_model_id = self
@@ -129,7 +125,16 @@ impl Scene {
             &mut self.coin_store,
             &mut self.platform_store,
             &mut self.enemy_store,
+            &mut self.parent_segment_store,
         );
+
+        self.stage = stage::load(stage_id);
+        self.transition = None;
+        self.time = F32::zero();
+        self.water_level = None;
+        *self.camera = Camera::new(Vec3::zero());
+        self.camera.pos = self.stage.start_pos - self.stage.start_dir;
+        self.change_segment_set(self.stage.start_segment_set as u16);
 
         // Spawn player
         let player = Player::new();
@@ -502,20 +507,64 @@ impl Scene {
             _ => None,
         };
 
+        unsafe { Audio::global().set_bg(bg_music) }
+    }
+
+    #[inline(never)]
+    pub fn change_segment_set(&mut self, segment_set: u16) {
+        self.segment_set = segment_set;
+
+        let is_active_in = |segment, segment_set| {
+            self.stage.segment_sets[segment_set as usize]
+                .to_range()
+                .any(|i| self.stage.segment_set_segments[i] == segment)
+        };
+
+        // Delete any entities that are not active in the new segment set
+        let mut to_delete = ArrayVec::<_, 8>::new();
+        for (entity_id, parent_segment) in self
+            .entities
+            .join((&*self.entities, &self.parent_segment_store))
+        {
+            if !is_active_in(parent_segment.0, self.segment_set) {
+                to_delete.push(entity_id);
+            }
+        }
+        if !to_delete.is_empty() {
+            for entity_id in to_delete {
+                self.entities.delete(entity_id);
+            }
+            self.maintain_entities();
+        }
+
         for node in &self.stage.nodes {
-            let mut entity = self
-                .entities
-                .create()
-                .with(&mut *self.pos_store, Pos(node.pos));
+            let parent_segment = if let Some(parent_segment) = node.parent_segment {
+                if is_active_in(parent_segment, self.segment_set) {
+                    Some(ParentSegment(parent_segment))
+                } else {
+                    // The node isn't for us!
+                    continue;
+                }
+            } else {
+                None
+            };
+
+            let mut entity = self.entities.create();
+
+            if let Some(parent_segment) = parent_segment {
+                entity = entity.with(&mut self.parent_segment_store, parent_segment);
+            }
 
             match &node.kind {
                 NodeKind::Coin => {
                     entity = entity
+                        .with(&mut *self.pos_store, Pos(node.pos))
                         .with(&mut self.figure_store, Figure::new(FigureModelId::Coin))
                         .with(&mut self.coin_store, Coin {})
                 }
                 NodeKind::Goomba => {
                     entity = entity
+                        .with(&mut *self.pos_store, Pos(node.pos))
                         .with(&mut self.vel_store, Vel(Vec3::zero()))
                         .with(&mut self.ori_store, Ori(Vec3::zero()))
                         .with(
@@ -534,24 +583,29 @@ impl Scene {
                         )
                 }
                 NodeKind::Door { on_enter } => {
-                    assert!(on_enter.is_none());
                     entity = entity
+                        .with(
+                            &mut *self.pos_store,
+                            Pos(node.pos
+                                + node
+                                    .ori
+                                    .sin_cos()
+                                    .rotated_z(F32::from_f32(TAU * -0.25))
+                                    .with_z(F32::zero())
+                                    * F32::from_f32(0.35)),
+                        )
                         .with(
                             &mut self.door_store,
                             Door {
-                                flip: true,
                                 regen_transform: true,
-                                goto: None, // TODO: pass this in
+                                goto: None,
+                                event: on_enter.clone(),
                                 ..Default::default()
                             },
                         )
                         .with(
                             &mut self.ori_store,
-                            Ori(Vec3::new(
-                                F32::from_f32(TAU * -0.25),
-                                F32::zero(),
-                                F32::zero(),
-                            )),
+                            Ori(Vec3::new(node.ori, F32::zero(), F32::zero())),
                         )
                         .with(&mut self.figure_store, Figure::new(FigureModelId::Door))
                 }
@@ -583,8 +637,6 @@ impl Scene {
                 figure.shadow = Some(pos.xy().with_z(shadow_z));
             }
         }
-
-        unsafe { Audio::global().set_bg(bg_music) }
     }
 
     #[inline]
@@ -633,7 +685,7 @@ impl Scene {
                 if door_pos
                     .get(&self.pos_store)
                     .distance_squared(**player_pos.get(&self.pos_store))
-                    < F32::from_f32(0.75.powi(2))
+                    < F32::from_f32(0.5.powi(2))
                     && player.on_ground.is_some()
                     && player.action.is_none()
                 {
@@ -644,6 +696,7 @@ impl Scene {
                         timer: F32::zero(),
                         enter: true,
                         goto: door.goto,
+                        event: door.event.clone(),
                     });
                     let flip = if door.flip { -F32::one() } else { F32::one() };
                     **player_ori.get_mut(&mut self.ori_store) = Vec3::new(
@@ -651,9 +704,13 @@ impl Scene {
                         F32::zero(),
                         F32::zero(),
                     );
-                    **player_pos.get_mut(&mut self.pos_store) = door_figure.transform.transform(
-                        Vec3::new(F32::from_f32(-5.0), F32::from_f32(10.0), F32::zero()),
-                    );
+                    let enter_pos = door_figure.transform.transform(Vec3::new(
+                        F32::from_f32(-5.0),
+                        F32::from_f32(10.0),
+                        F32::zero(),
+                    ));
+                    **player_pos.get_mut(&mut self.pos_store) = enter_pos;
+                    player.old_pos = enter_pos;
                     **player_vel = Vec3::zero();
                     return;
                 }
@@ -671,6 +728,7 @@ impl Scene {
                         timer: F32::zero(),
                         enter: true,
                         goto: star.goto,
+                        event: None,
                     });
                     player.anim_time = F32::zero();
                     **player_ori.get_mut(&mut self.ori_store) = Vec3::new(
@@ -738,6 +796,7 @@ impl Scene {
                         pos: Vec3::new(3.77, 7.35, 0.0).map(F32::from_f32),
                         cam_rpos: Vec3::one(),
                     }),
+                    event: None,
                 });
             }
 
@@ -761,8 +820,11 @@ impl Scene {
             }
         }
 
-        for entity_id in to_delete {
-            self.entities.delete(entity_id);
+        if !to_delete.is_empty() {
+            for entity_id in to_delete {
+                self.entities.delete(entity_id);
+            }
+            self.maintain_entities();
         }
 
         // Spin stars
@@ -818,21 +880,34 @@ impl Scene {
                     timer: F32::zero(),
                     enter: false,
                     goto: None,
+                    event: None,
                 });
-            } else {
-                // Cancel Goto animation
-                if let Some(player) = self
-                    .entities
-                    .join(&mut *self.player_store)
-                    .get(self.player_id)
-                {
-                    if matches!(player.action, Some(player::Action::Goto(_, _))) {
-                        player.action = None;
-                    }
+            }
+
+            // Cancel Goto animation
+            if let Some((player, player_vel)) = self
+                .entities
+                .join((&mut *self.player_store, &mut self.vel_store))
+                .get(self.player_id)
+            {
+                if matches!(player.action, Some(player::Action::Goto(_, _))) {
+                    player.action = None;
+                    **player_vel = Vec3::zero();
+                }
+            }
+
+            if let Some(e) = transition.event {
+                match e {
+                    Event::ChangeSegmentSet(ss) => self.change_segment_set(ss),
+                    _ => todo!(),
                 }
             }
         }
 
+        self.maintain_entities();
+    }
+
+    fn maintain_entities(&mut self) {
         self.entities.maintain(
             &mut self.pos_store,
             &mut self.ori_store,
@@ -844,6 +919,7 @@ impl Scene {
             &mut self.coin_store,
             &mut self.platform_store,
             &mut self.enemy_store,
+            &mut self.parent_segment_store,
         );
     }
 
@@ -1000,6 +1076,7 @@ pub struct Door {
     pub regen_transform: bool,
     pub flip: bool,
     pub goto: Option<Goto>,
+    pub event: Option<Event>,
     pub open_timer: Option<F32>,
 }
 
@@ -1010,6 +1087,8 @@ pub struct Star {
 
 #[derive(Default)]
 pub struct Coin {}
+
+pub struct ParentSegment(u16);
 
 crate::make_ecs! {
     #[derive(Default)]
@@ -1024,6 +1103,7 @@ crate::make_ecs! {
         coin: Coin[24],
         platform: Platform[8],
         enemy: Enemy[16],
+        parent_segment: ParentSegment[32],
     }
 }
 
