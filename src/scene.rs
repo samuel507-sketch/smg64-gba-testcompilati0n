@@ -675,14 +675,6 @@ impl Scene {
                     player.old_pos = **pos;
                 }
                 self.camera.pos = goto.pos + goto.cam_rpos;
-                // After changing stage, we reverse the transition
-                self.transition = Some(Transition {
-                    length: F32::from_f32(1.5),
-                    timer: F32::zero(),
-                    enter: false,
-                    goto: None,
-                    event: None,
-                });
             }
 
             // Cancel Goto animation
@@ -702,16 +694,19 @@ impl Scene {
                     Event::ChangeSegmentSet(ss) => self.change_segment_set(ss),
                     Event::ChangeStage(s) => {
                         self.change(s);
-                        // After changing stage, we reverse the transition
-                        self.transition = Some(Transition {
-                            length: F32::from_f32(1.5),
-                            timer: F32::zero(),
-                            enter: false,
-                            goto: None,
-                            event: None,
-                        });
                     }
                 }
+            }
+
+            if transition.enter {
+                // After the transition, we reverse the transition
+                self.transition = Some(Transition {
+                    length: F32::from_f32(1.5),
+                    timer: F32::zero(),
+                    enter: false,
+                    goto: None,
+                    event: None,
+                });
             }
         }
 
