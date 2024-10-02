@@ -201,9 +201,7 @@ impl Scene {
 
                 None
             }
-            StageId::CastleInterior => {
-                Some(SoundId::CastleBg)
-            }
+            StageId::CastleInterior => Some(SoundId::CastleBg),
             StageId::CastleCourtyard => None,
             StageId::BobombBattlefield => {
                 self.entities
