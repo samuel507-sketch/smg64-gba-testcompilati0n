@@ -538,25 +538,7 @@ impl Fb {
     }
 
     #[inline]
-    pub fn render_tri_clipped(
-        self,
-        a: Vec3<F32>,
-        b: Vec3<F32>,
-        c: Vec3<F32>,
-        uv_a: Vec2<F32>,
-        uv_b: Vec2<F32>,
-        uv_c: Vec2<F32>,
-        fill: Fill,
-        prng: u16,
-        config: &Config,
-        metrics: &Metrics,
-    ) {
-        metrics.polygons_drawn.count(1);
-        self.render_tri_subclip(a, b, c, uv_a, uv_b, uv_c, fill, prng, config, metrics);
-    }
-
-    #[inline]
-    pub fn render_tri(
+    fn render_tri_clip(
         self,
         a: Vec3<F32>,
         b: Vec3<F32>,
@@ -570,8 +552,6 @@ impl Fb {
         config: &Config,
         metrics: &Metrics,
     ) {
-        metrics.polygons_drawn.count(1);
-
         let clip_start = metrics.clip_timer.start();
 
         let tri = Tri {
@@ -619,8 +599,9 @@ impl Fb {
                 let is_clip = $is_clip;
                 // Clipping triangles can sometimes produce absurd results due to imprecision. Clamping the vertices
                 // to the frustum plane prevent out-of-bounds triangles.
+                // TODO: Maybe remove this if unused?
                 let clamp = |v: Vertex<_, _>| Vertex {
-                    pos: $clamp(v.pos),
+                    pos: v.pos,//$clamp(v.pos),
                     attr: v.attr,
                 };
                 for idx in 0..clip_len {
@@ -742,8 +723,32 @@ impl Fb {
                 );
             }
         }
+    }
 
-        return;
+    #[inline]
+    pub fn render_tri(
+        self,
+        a: Vec3<F32>,
+        b: Vec3<F32>,
+        c: Vec3<F32>,
+        uv_a: Vec2<F32>,
+        uv_b: Vec2<F32>,
+        uv_c: Vec2<F32>,
+        clip_mask: u8,
+        fill: Fill,
+        prng: u16,
+        config: &Config,
+        metrics: &Metrics,
+    ) {
+        metrics.polygons_drawn.count(1);
+
+        if clip_mask == 0 {
+            return self.render_tri_subclip(a, b, c, uv_a, uv_b, uv_c, fill, prng, config, metrics);
+        } else {
+            return self.render_tri_clip(
+                a, b, c, uv_a, uv_b, uv_c, clip_mask, fill, prng, config, metrics,
+            );
+        }
     }
 }
 
@@ -751,10 +756,10 @@ impl Fb {
 #[inline]
 fn intersect(edge: Edge<Vec3<F32>, Vec2<F32>>, plane: &Plane) -> Vertex<Vec3<F32>, Vec2<F32>> {
     let ba = (edge.a.pos - edge.b.pos).dot(plane.dir).conv::<6>();
-    let t = ba.recip_prec::<16, 14>()
-        * (edge.a.pos - plane.pos)
-            .map(|e| e.conv::<11>())
-            .dot(plane.dir.map(|e| e.conv::<11>()));
+    let t = (edge.a.pos - plane.pos)
+        .map(|e| e.conv::<11>())
+        .dot(plane.dir.map(|e| e.conv::<11>()))
+        * ba.recip_prec::<16, 14>();
     Vertex {
         pos: edge.a.pos + (edge.b.pos - edge.a.pos).map(|e| e * t),
         attr: edge.a.attr + (edge.b.attr - edge.a.attr).map(|e| t.mul_pre_shift(e).conv()),

@@ -917,7 +917,7 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
             && let Some((_, surf_norm)) = player.on_ground.or(player.on_slope)
             && matches!(player.action, Some(Action::Slide))
         {
-            vel.0 = (surf_norm.xy() * F32::from_f32(2.0)).with_z(F32::from_f32(3.5));
+            vel.0 += (surf_norm.xy() * F32::from_f32(2.0)).with_z(F32::from_f32(3.5));
             player.anim_time = F32::zero();
 
             if let Some(sound) = figure.model_id.map_action_sfx(ActionSfx::Jump(0)) {
