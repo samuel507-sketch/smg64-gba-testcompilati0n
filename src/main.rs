@@ -48,14 +48,13 @@ use crate::{
     menu::Menu,
     player::Player,
     scene::{Figure, Pos, Scene, Vel},
-    stage::StageId,
     texture::TextureId,
     ui::{Text, Ui, UiElement},
     util::{in_default, in_iwram, in_rom, index, rand, Asset, GlobalState, Metrics},
 };
 use common::{
     AxisElem, Background, Billboard, Event, FigureModel, ModelPoint, ModelVert, NodeKind,
-    OrderedAxes, Sound, Stage, StageTri, Surface, SurfaceKind, Texture,
+    OrderedAxes, Sound, Stage, StageId, StageTri, Surface, SurfaceKind, Texture,
 };
 use math::{
     transform::{recip, view_clip, Edge, Plane, Transform, Vertex},

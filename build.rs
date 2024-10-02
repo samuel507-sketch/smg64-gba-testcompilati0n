@@ -805,23 +805,11 @@ fn generate_lut_map(
 }
 
 #[derive(Deserialize)]
-pub enum EventMeta {
-    ChangeSegmentSet(String),
-    BeginTransition { on_end: Option<Box<EventMeta>> },
-}
+pub struct ConfigMode;
 
-#[derive(Deserialize)]
-pub struct NodeMeta {
-    pub kind: NodeKindMeta,
-    #[serde(default)]
-    pub parent_segment: Option<String>,
-}
-
-#[derive(Deserialize)]
-pub enum NodeKindMeta {
-    Coin,
-    Goomba,
-    Door { on_enter: Option<EventMeta> },
+impl common::NodeMode for ConfigMode {
+    type Segment = String;
+    type SegmentSet = String;
 }
 
 #[derive(Deserialize)]
@@ -846,7 +834,7 @@ pub struct AreaMeta {
     skybox: PathBuf,
     start: StartMeta,
     #[serde(default)]
-    nodes: BTreeMap<String, NodeMeta>,
+    nodes: BTreeMap<String, Node<ConfigMode>>,
     #[serde(default)]
     segmented: Option<SegmentMeta>,
 }
@@ -1130,14 +1118,14 @@ fn main() {
                     // Nodes
 
                     fn build_event(
-                        e: &EventMeta,
+                        e: &Event<ConfigMode>,
                         get_segment_set_id: impl Fn(&str) -> u16,
                     ) -> Event {
                         match e {
-                            EventMeta::ChangeSegmentSet(n) => {
+                            Event::ChangeSegmentSet(n) => {
                                 Event::ChangeSegmentSet(get_segment_set_id(n))
                             }
-                            _ => todo!(),
+                            Event::ChangeStage(s) => Event::ChangeStage(*s),
                         }
                     }
 
@@ -1145,9 +1133,9 @@ fn main() {
                     for (node, pos, ori) in model.nodes {
                         let entry = &area.nodes[&node];
                         let kind = match &entry.kind {
-                            NodeKindMeta::Coin => NodeKind::Coin,
-                            NodeKindMeta::Goomba => NodeKind::Goomba,
-                            NodeKindMeta::Door { on_enter } => NodeKind::Door {
+                            NodeKind::Coin => NodeKind::Coin,
+                            NodeKind::Goomba => NodeKind::Goomba,
+                            NodeKind::Door { on_enter } => NodeKind::Door {
                                 on_enter: on_enter
                                     .as_ref()
                                     .map(|e| build_event(e, get_segment_set_id)),

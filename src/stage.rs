@@ -2,21 +2,6 @@ use super::*;
 
 use common::AreaHeader;
 
-#[derive(Copy, Clone, PartialEq)]
-pub enum StageId {
-    Castle,
-    BobombBattlefield,
-    WhompsFortress,
-    CastleInterior,
-    CastleCourtyard,
-    CoolCoolMountain,
-    JollyRogerBay,
-    BowserInTheDarkWorld,
-    PeachsSlide,
-    TallTallMountain,
-    TickTockClock,
-}
-
 pub fn load(id: StageId) -> Stage<'static> {
     match id {
         StageId::Castle => stage!("pc.data"),

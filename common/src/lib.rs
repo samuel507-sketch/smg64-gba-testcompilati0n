@@ -13,7 +13,7 @@ pub mod util;
 
 use alloc::{boxed::Box, vec::Vec};
 use math::{F, F16, F32};
-use serde::{Deserialize, Serialize};
+use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use vek::*;
 
 pub type Idx = u16;
@@ -305,6 +305,21 @@ impl<T> OrderedAxes<T> {
     }
 }
 
+#[derive(Copy, Clone, PartialEq, Serialize, Deserialize)]
+pub enum StageId {
+    Castle,
+    BobombBattlefield,
+    WhompsFortress,
+    CastleInterior,
+    CastleCourtyard,
+    CoolCoolMountain,
+    JollyRogerBay,
+    BowserInTheDarkWorld,
+    PeachsSlide,
+    TallTallMountain,
+    TickTockClock,
+}
+
 pub struct Stage<'a> {
     pub points: &'a [ModelPoint],
     pub tris: &'a [StageTri],
@@ -323,7 +338,7 @@ pub struct Stage<'a> {
     pub start_pos: Vec3<F32>,
     pub start_dir: Vec3<F32>,
     pub background: &'a Background,
-    pub nodes: Vec<Node>,
+    pub nodes: Vec<Node<BakedNodeMode>>,
 }
 
 impl<'a> Stage<'a> {
@@ -343,25 +358,42 @@ impl<'a> Stage<'a> {
     }
 }
 
-#[derive(Serialize, Deserialize)]
-pub struct Node {
-    pub kind: NodeKind,
-    pub pos: Vec3<F32>,
-    pub ori: F32,
-    pub parent_segment: Option<u16>,
-}
-
-#[derive(Serialize, Deserialize)]
-pub enum NodeKind {
-    Coin,
-    Goomba,
-    Door { on_enter: Option<Event> },
+pub trait NodeMode {
+    type Segment: Serialize + DeserializeOwned;
+    type SegmentSet: Serialize + DeserializeOwned;
 }
 
 #[derive(Clone, Serialize, Deserialize)]
-pub enum Event {
-    ChangeSegmentSet(u16),
-    BeginTransition { on_end: Option<Box<Event>> },
+pub struct BakedNodeMode;
+
+impl NodeMode for BakedNodeMode {
+    type Segment = u16;
+    type SegmentSet = u16;
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(bound(serialize = "M: Serialize"))]
+#[serde(bound(deserialize = "M: DeserializeOwned"))]
+pub struct Node<M: NodeMode = BakedNodeMode> {
+    pub kind: NodeKind<M>,
+    #[serde(default)]
+    pub pos: Vec3<F32>,
+    #[serde(default)]
+    pub ori: F32,
+    pub parent_segment: Option<M::Segment>,
+}
+
+#[derive(Serialize, Deserialize)]
+pub enum NodeKind<M: NodeMode = BakedNodeMode> {
+    Coin,
+    Goomba,
+    Door { on_enter: Option<Event<M>> },
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub enum Event<M: NodeMode = BakedNodeMode> {
+    ChangeSegmentSet(M::SegmentSet),
+    ChangeStage(StageId),
 }
 
 #[derive(Copy, Clone, Debug)]
