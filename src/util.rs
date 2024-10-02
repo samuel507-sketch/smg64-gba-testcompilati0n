@@ -286,6 +286,18 @@ pub fn index<T>(slice: &[T], index: usize) -> &T {
     &slice[index]
 }
 
+// Really, this function should be `unsafe` but it's too annoying
+#[inline(always)]
+#[track_caller]
+pub fn index_mut<T>(slice: &mut [T], index: usize) -> &mut T {
+    #[cfg(feature = "gotta_go_fast")]
+    unsafe {
+        slice.get_unchecked_mut(index)
+    }
+    #[cfg(not(feature = "gotta_go_fast"))]
+    &mut slice[index]
+}
+
 pub fn closest_axis<'a>(
     axes: &'a OrderedAxes<&'static [AxisElem]>,
     cam_output: &CameraOutput,

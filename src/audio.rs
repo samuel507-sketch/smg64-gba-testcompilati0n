@@ -293,7 +293,7 @@ pub fn vblank_tick() {
 
             for i in 0..n {
                 unsafe {
-                    *new_samples.get_unchecked_mut(i) +=
+                    *index_mut(new_samples, i) +=
                         *index(&chan.samples, chan.pos.int() as usize) as i16;
                 }
                 chan.pos += chan.skip_rate.conv();

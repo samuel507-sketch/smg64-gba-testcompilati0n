@@ -626,28 +626,28 @@ impl Fb {
                             (false, false, false) => is_clipped = old_is_clipped,
                             // All clipped, skip
                             (true, true, true) => {
-                                *clip_queue.get_unchecked_mut(idx) = {
+                                *index_mut(clip_queue, idx) = {
                                     is_clipped = old_is_clipped;
                                     None
                                 }
                             }
                             // Two vertices clipped, triangle dimensions get shrunk
                             (false, true, true) => {
-                                *clip_queue.get_unchecked_mut(idx) = Some(Tri::new(
+                                *index_mut(clip_queue, idx) = Some(Tri::new(
                                     tri.a,
                                     intersect(Edge::new(tri.a, tri.b), &plane),
                                     intersect(Edge::new(tri.a, tri.c), &plane),
                                 ));
                             }
                             (true, false, true) => {
-                                *clip_queue.get_unchecked_mut(idx) = Some(Tri::new(
+                                *index_mut(clip_queue, idx) = Some(Tri::new(
                                     intersect(Edge::new(tri.b, tri.a), &plane),
                                     tri.b,
                                     intersect(Edge::new(tri.b, tri.c), &plane),
                                 ));
                             }
                             (true, true, false) => {
-                                *clip_queue.get_unchecked_mut(idx) = Some(Tri::new(
+                                *index_mut(clip_queue, idx) = Some(Tri::new(
                                     intersect(Edge::new(tri.c, tri.a), &plane),
                                     intersect(Edge::new(tri.c, tri.b), &plane),
                                     tri.c,
@@ -659,8 +659,8 @@ impl Fb {
                                 let b =
                                     Tri::new(ba, tri.c, intersect(Edge::new(tri.c, tri.a), &plane));
                                 let a = Tri::new(ba, tri.b, tri.c);
-                                *clip_queue.get_unchecked_mut(idx) = Some(b);
-                                *clip_queue.get_unchecked_mut(clip_len) = Some(a);
+                                *index_mut(clip_queue, idx) = Some(b);
+                                *index_mut(clip_queue, clip_len) = Some(a);
                                 clip_len += 1;
                             }
                             (false, true, false) => {
@@ -668,8 +668,8 @@ impl Fb {
                                 let b =
                                     Tri::new(cb, tri.a, intersect(Edge::new(tri.a, tri.b), &plane));
                                 let a = Tri::new(cb, tri.c, tri.a);
-                                *clip_queue.get_unchecked_mut(idx) = Some(b);
-                                *clip_queue.get_unchecked_mut(clip_len) = Some(a);
+                                *index_mut(clip_queue, idx) = Some(b);
+                                *index_mut(clip_queue, clip_len) = Some(a);
                                 clip_len += 1;
                             }
                             (false, false, true) => {
@@ -677,8 +677,8 @@ impl Fb {
                                 let b =
                                     Tri::new(ac, tri.b, intersect(Edge::new(tri.b, tri.c), &plane));
                                 let a = Tri::new(ac, tri.a, tri.b);
-                                *clip_queue.get_unchecked_mut(idx) = Some(b);
-                                *clip_queue.get_unchecked_mut(clip_len) = Some(a);
+                                *index_mut(clip_queue, idx) = Some(b);
+                                *index_mut(clip_queue, clip_len) = Some(a);
                                 clip_len += 1;
                             }
                         }

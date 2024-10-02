@@ -151,6 +151,9 @@ cargo asm --config arch/gba.toml -p sm64-gba --bin sm64-gba --color --rust --sim
 
 # Disassemble math code
 cargo asm --target armv5te-unknown-linux-gnueabi --rust -p sm64-gba-math --lib
+
+# Inspect symbols in address order
+arm-none-eabi-nm -S -C target/gba/release/sm64-gba | sort
 ```
 
 ## Testing

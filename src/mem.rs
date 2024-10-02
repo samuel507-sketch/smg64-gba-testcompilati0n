@@ -16,6 +16,7 @@ unsafe impl Sync for Allocator {}
 
 unsafe impl GlobalAlloc for Allocator {
     #[inline]
+    #[track_caller]
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         self.0
             .get_mut_unchecked()
@@ -24,6 +25,7 @@ unsafe impl GlobalAlloc for Allocator {
             .as_ptr()
     }
     #[inline]
+    #[track_caller]
     unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
         self.0
             .get_mut_unchecked()
@@ -31,6 +33,7 @@ unsafe impl GlobalAlloc for Allocator {
     }
 }
 
+#[inline(never)]
 pub fn init() {
     #[link_section = ".ewram"]
     static HEAP: GlobalState<[MaybeUninit<u8>; 32 * 1024]> =

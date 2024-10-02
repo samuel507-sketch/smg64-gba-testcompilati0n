@@ -649,6 +649,14 @@ pub struct FigureModel<'a> {
     pub textures: &'a [Texture],
 }
 
+impl<'a> FigureModel<'a> {
+    pub fn points_per_keyframe(&self) -> usize {
+        self.keyframes
+            .get(0)
+            .map_or(self.points.len(), |kf| (kf.1 - kf.0) as usize)
+    }
+}
+
 pub mod sounds {
     use super::*;
 

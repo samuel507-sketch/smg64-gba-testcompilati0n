@@ -49,6 +49,7 @@ unsafe impl Sync for Scene {}
 
 impl Scene {
     /// SAFETY: Must only be called once.
+    #[inline(never)]
     pub unsafe fn global(stage_id: StageId) -> &'static mut Self {
         #[link_section = ".ewram"]
         static SCENE: GlobalState<Option<Scene>> = GlobalState::new(None);
@@ -103,6 +104,7 @@ impl Scene {
         self.entities.join(&*self.player_store).get(self.player_id)
     }
 
+    #[inline(never)]
     pub fn change(&mut self, stage_id: StageId) {
         self.stage_id = stage_id;
 
@@ -134,7 +136,6 @@ impl Scene {
         self.water_level = None;
         *self.camera = Camera::new(Vec3::zero());
         self.camera.pos = self.stage.start_pos - self.stage.start_dir;
-        self.change_segment_set(self.stage.start_segment_set as u16);
 
         // Spawn player
         let player = Player::new();
@@ -158,6 +159,8 @@ impl Scene {
                 )
                 .finish(),
         );
+
+        self.change_segment_set(self.stage.start_segment_set as u16);
 
         let bg_music = match stage_id {
             StageId::Castle => {
@@ -442,7 +445,7 @@ impl Scene {
         player::handle_input(self, dt, keys, keys_change);
     }
 
-    #[inline]
+    #[inline(never)]
     pub fn tick(&mut self, dt: F32) {
         self.time += dt;
 
@@ -697,7 +700,17 @@ impl Scene {
             if let Some(e) = transition.event {
                 match e {
                     Event::ChangeSegmentSet(ss) => self.change_segment_set(ss),
-                    Event::ChangeStage(s) => self.change(s),
+                    Event::ChangeStage(s) => {
+                        self.change(s);
+                        // After changing stage, we reverse the transition
+                        self.transition = Some(Transition {
+                            length: F32::from_f32(1.5),
+                            timer: F32::zero(),
+                            enter: false,
+                            goto: None,
+                            event: None,
+                        });
+                    }
                 }
             }
         }
@@ -705,6 +718,7 @@ impl Scene {
         self.maintain_entities();
     }
 
+    #[inline(never)]
     fn maintain_entities(&mut self) {
         self.entities.maintain(
             &mut self.pos_store,
@@ -721,7 +735,7 @@ impl Scene {
         );
     }
 
-    #[inline]
+    #[inline(never)]
     fn tick_camera(&mut self, dt: F32) {
         let dt_pow = 1.0.powf(dt.to_f32());
 
@@ -776,7 +790,7 @@ impl Scene {
         }
     }
 
-    #[inline]
+    #[inline(never)]
     pub fn render(&mut self, fb: Fb, config: &Config, metrics: &Metrics) {
         stage::render(self, fb, config, metrics);
 
