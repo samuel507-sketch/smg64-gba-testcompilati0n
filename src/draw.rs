@@ -252,7 +252,7 @@ impl Fb {
             T: core::ops::Mul<F32, Output = T>,
             T: core::ops::Div<F32, Output = T>,
         {
-            (end - start) * recip::<{ 1 << 3 }, 8192>(span.conv::<3>().to_raw())
+            (end - start) * recip::<{ 1 << 5 }, 8192>(span.conv::<5>().to_raw())
         }
 
         let b_to_a = a.y - b.y;
@@ -276,16 +276,16 @@ impl Fb {
         let uv_row = delta(uv_b, uv_a, b_to_a);
         let (uv_dx, _uv_dy) = {
             // Prevent overflows
-            const PREC: i64 = 2;
+            const PREC: i64 = 4;
             let (dx_c, dy_c) = ((a.y - b.y).shr(PREC), (b.x - a.x).shr(PREC));
             let (dx_a, dy_a) = ((b.y - c.y).shr(PREC), (c.x - b.x).shr(PREC));
             let (dx_b, dy_b) = ((c.y - a.y).shr(PREC), (a.x - c.x).shr(PREC));
 
             // TODO: Don't round `area`?
-            let div_inv = recip::<{ 1 << 7 }, 8192>(area.int().min(8191));
+            let div_inv = recip::<{ 1 << 4 }, 8192>(area.shr(PREC).int().min(8191));
             (
-                (uv_a * dx_a + uv_b * dx_b + uv_c * dx_c).map(|e| (e * div_inv).shr(7 - PREC)),
-                (uv_a * dy_a + uv_b * dy_b + uv_c * dy_c).map(|e| (e * div_inv).shr(7 - PREC)),
+                (uv_a * dx_a + uv_b * dx_b + uv_c * dx_c).map(|e| (e * div_inv).shr(4)),
+                (uv_a * dy_a + uv_b * dy_b + uv_c * dy_c).map(|e| (e * div_inv).shr(4)),
             )
         };
 
