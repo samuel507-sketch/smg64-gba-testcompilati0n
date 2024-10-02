@@ -697,7 +697,7 @@ impl Scene {
             if let Some(e) = transition.event {
                 match e {
                     Event::ChangeSegmentSet(ss) => self.change_segment_set(ss),
-                    _ => todo!(),
+                    Event::ChangeStage(s) => self.change(s),
                 }
             }
         }
