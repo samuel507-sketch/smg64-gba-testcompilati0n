@@ -50,7 +50,7 @@ use crate::{
     scene::{Figure, Pos, Scene, Vel},
     texture::TextureId,
     ui::{Text, Ui, UiElement},
-    util::{in_default, in_iwram, in_rom, index, rand, Asset, GlobalState, Metrics},
+    util::{in_default, in_iwram, in_rom, index, index_mut, rand, Asset, GlobalState, Metrics},
 };
 use common::{
     AxisElem, Background, Billboard, Event, FigureModel, ModelPoint, ModelVert, NodeKind,
@@ -252,8 +252,34 @@ extern "C" fn main() -> ! {
             for _ in 0..20000 {
                 black_box(());
             }
+            if black_box(
+                &scene
+                    .entities
+                    .join(&scene.figure_store)
+                    .get(scene.player_id)
+                    .unwrap()
+                    .points,
+            )
+            .as_ref()
+            .map_or(false, |p| p.len() > 192)
+            {
+                panic!("Broken");
+            }
 
             scene.render(fb, &config, &metrics);
+            if black_box(
+                &scene
+                    .entities
+                    .join(&scene.figure_store)
+                    .get(scene.player_id)
+                    .unwrap()
+                    .points,
+            )
+            .as_ref()
+            .map_or(false, |p| p.len() > 192)
+            {
+                panic!("Broken");
+            }
 
             // Select graphics mode, then flip the display buffer
             DISPCNT.write(
@@ -301,6 +327,7 @@ extern "C" fn main() -> ! {
                 .for_each(|e| ui.add_element(e));
             // row += 1;
         }
+
         if let Some(player) = scene.player() {
             for e in UiElement::healthbar(player.health, Vec2::new(200, 8)) {
                 ui.add_element(e);

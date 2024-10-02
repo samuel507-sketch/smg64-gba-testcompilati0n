@@ -110,6 +110,10 @@
             kind: Door( on_enter: Some(ChangeSegmentSet("atrium")) ),
             parent_segment: Some("r7-node"),
           ),
+          "courtyard_door": (
+            kind: Door( on_enter: Some(ChangeStage(CastleCourtyard)) ),
+            parent_segment: Some("r4-node"),
+          ),
         },
       ),
     },

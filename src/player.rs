@@ -819,7 +819,7 @@ pub fn animate(scene: &mut Scene, dt: F32) {
             _ => F32::from_f32(0.000001f32.powf(dt.to_f32())),
         };
         let point_range = model.keyframes[anim.0 as usize + frame as usize];
-        let points_to_animate = model.points.len() / (model.keyframes.len() + 1);
+        let points_to_animate = model.points_per_keyframe();
 
         // Make sure we have space for animating points
         let points = if let Some(points) = &mut figure.points

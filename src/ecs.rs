@@ -1,4 +1,5 @@
 use core::{
+    fmt,
     marker::PhantomData,
     mem::{size_of, MaybeUninit},
     num::NonZeroU8,
@@ -18,6 +19,14 @@ impl<T: Storable> Clone for Id<T> {
 impl<T: Storable> PartialEq for Id<T> {
     fn eq(&self, other: &Self) -> bool {
         self.0 == other.0 && self.1 == other.1
+    }
+}
+impl<T: Storable> fmt::Debug for Id<T>
+where
+    T::Gen: fmt::Debug,
+{
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        write!(f, "{:?}", (&self.0, &self.1))
     }
 }
 
@@ -107,7 +116,8 @@ where
     pub unsafe fn get_mut(&mut self, id: Id<C>) -> &mut C {
         let _ = Self::WITNESS_MASK_LIMIT;
 
-        self.comps.get_unchecked_mut(id.idx()).assume_init_mut()
+        // self.comps.get_unchecked_mut(id.idx()).assume_init_mut()
+        self.comps[id.idx()].assume_init_mut()
     }
 
     pub fn iter_indices(&self) -> impl Iterator<Item = usize> {
