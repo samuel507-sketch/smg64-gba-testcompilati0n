@@ -53,6 +53,12 @@
           sets: {
             "atrium": ["r0-node"],
             "bob": ["r1-node"],
+         // "bowser": ["r2-node"],
+            "ccm": ["r3-node"],
+            "hallway": ["r4-node"],
+            "fortress": ["r5-node"],
+            "slide": ["r6-node"],
+            "jrb": ["r7-node"],
           },
         )),
         nodes: {
@@ -63,6 +69,46 @@
           "bob_door_out": (
             kind: Door( on_enter: Some(ChangeSegmentSet("atrium")) ),
             parent_segment: Some("r1-node"),
+          ),
+          "ccm_door_in": (
+            kind: Door( on_enter: Some(ChangeSegmentSet("ccm")) ),
+            parent_segment: Some("r0-node"),
+          ),
+          "ccm_door_out": (
+            kind: Door( on_enter: Some(ChangeSegmentSet("atrium")) ),
+            parent_segment: Some("r3-node"),
+          ),
+          "hallway_door_in": (
+            kind: Door( on_enter: Some(ChangeSegmentSet("hallway")) ),
+            parent_segment: Some("r0-node"),
+          ),
+          "hallway_door_out": (
+            kind: Door( on_enter: Some(ChangeSegmentSet("atrium")) ),
+            parent_segment: Some("r4-node"),
+          ),
+          "fortress_door_in": (
+            kind: Door( on_enter: Some(ChangeSegmentSet("fortress")) ),
+            parent_segment: Some("r0-node"),
+          ),
+          "fortress_door_out": (
+            kind: Door( on_enter: Some(ChangeSegmentSet("atrium")) ),
+            parent_segment: Some("r5-node"),
+          ),
+          "slide_door_in": (
+            kind: Door( on_enter: Some(ChangeSegmentSet("slide")) ),
+            parent_segment: Some("r0-node"),
+          ),
+          "slide_door_out": (
+            kind: Door( on_enter: Some(ChangeSegmentSet("atrium")) ),
+            parent_segment: Some("r6-node"),
+          ),
+          "jrb_door_in": (
+            kind: Door( on_enter: Some(ChangeSegmentSet("jrb")) ),
+            parent_segment: Some("r0-node"),
+          ),
+          "jrb_door_out": (
+            kind: Door( on_enter: Some(ChangeSegmentSet("atrium")) ),
+            parent_segment: Some("r7-node"),
           ),
         },
       ),
