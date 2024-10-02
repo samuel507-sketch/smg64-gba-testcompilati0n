@@ -1075,9 +1075,12 @@ fn main() {
                     let axes = model
                         .axes
                         .map(|axis| write_buf(bytemuck::cast_slice(&axis[..])));
-                    let segment_tris = write_buf(bytemuck::cast_slice(
-                        &model.segments.iter().map(|(_, r)| *r).collect::<Vec<_>>(),
-                    ));
+                    let segments = if area.segmented.is_some() {
+                        model.segments.iter().map(|(_, r)| *r).collect::<Vec<_>>()
+                    } else {
+                        vec![(0..model.tris.len() as u16).into()]
+                    };
+                    let segment_tris = write_buf(bytemuck::cast_slice(&segments[..]));
 
                     let get_segment_set_id = |name: &str| {
                         if let Some(s) = &area.segmented {
