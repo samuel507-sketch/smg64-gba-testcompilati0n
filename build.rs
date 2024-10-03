@@ -12,9 +12,9 @@ use common::{
         MarioYahoo, PssBg, SnBg, WaggyHahawl, WaggyHey, WaggyHwaah, WaggyYah, WarloHau, WarloHuh,
         WarloWahaa, WarloWuaa,
     },
-    AreaHeader, AxisElem, Background, Billboard, ColorConstants, Event, FigureTri, ModelPoint,
-    ModelTri, ModelVert, Node, NodeKind, OrderedAxes, Range, Stage, StageTri, Surface, SurfaceKind,
-    Texture,
+    AreaHeader, AxisElem, Background, Billboard, ColorConstants, Event, Face, FigureTri,
+    ModelPoint, ModelTri, ModelVert, Node, NodeKind, OrderedAxes, Range, Stage, StageTri, Surface,
+    SurfaceKind, Texture,
 };
 use math::{F, F16, F32};
 
@@ -25,6 +25,7 @@ use std::{
     collections::{BTreeMap, HashMap},
     f32::consts::TAU,
     fs, io,
+    num::NonZeroU16,
     path::PathBuf,
 };
 use vek::*;
@@ -38,11 +39,13 @@ fn parse_mat_attr<'a>(
     bool,              // double-sided
     bool,              // billboard
     Option<&'a str>,   // node
+    Option<&'a str>,   // face
 ) {
     let mut uv_anim = None;
     let mut double_sided = false;
     let mut is_billboard = false;
     let mut node = None;
+    let mut face = None;
     let surface = Surface(if let Some((_, attr)) = mat.rsplit_once(':') {
         attr.split(',').fold(0, |a, attr| {
             let mut parts = attr.split('=').map(str::trim);
@@ -57,6 +60,10 @@ fn parse_mat_attr<'a>(
                 }
                 (Some("node"), Some(n)) => {
                     node = Some(n);
+                    0
+                }
+                (Some("face"), Some(f)) => {
+                    face = Some(f);
                     0
                 }
                 (Some("animate_u"), Some(n)) => {
@@ -83,7 +90,7 @@ fn parse_mat_attr<'a>(
         0
     });
 
-    (surface, uv_anim, double_sided, is_billboard, node)
+    (surface, uv_anim, double_sided, is_billboard, node, face)
 }
 
 struct ModelData<Tri> {
@@ -107,6 +114,7 @@ impl<Tri: ModelTri> ModelData<Tri> {
         supports_underwater: bool,
         is_figure: bool,
         palette: &[exoquant::Color],
+        faces: &BTreeMap<String, Face<ConfigMode>>,
     ) -> Self {
         println!("cargo::rerun-if-changed={}/{}", asset_dir, obj_fname);
         println!("cargo::rerun-if-changed={}/{}", asset_dir, mtl_fname);
@@ -275,7 +283,7 @@ impl<Tri: ModelTri> ModelData<Tri> {
                 let mat = poly.material().map_or("", |m| m.name());
 
                 // Parse surface properties
-                let (surface, uv_anim, double_sided, is_billboard, node) =
+                let (surface, uv_anim, double_sided, is_billboard, node, face) =
                     parse_mat_attr(mat, &obj_fname);
                 let uv_anim = uv_anim.unwrap_or_else(Vec2::zero);
 
@@ -379,16 +387,28 @@ impl<Tri: ModelTri> ModelData<Tri> {
                             flat_color
                         };
                         let uv_anim = uv_anim.map(|e| F16::from_f32(e * 32.0));
+                        let face = face.map(|f| {
+                            NonZeroU16::new(
+                                faces
+                                    .keys()
+                                    .enumerate()
+                                    .find(|(_, k)| *k == f)
+                                    .expect("no such face")
+                                    .0 as u16
+                                    + 1,
+                            )
+                            .unwrap()
+                        });
                         tris.push(Tri::new(
                             a, b, c, norm, min, max, tex_m0, tex_m1, tex_water, color, surface,
-                            uv_anim,
+                            face, uv_anim,
                         ));
 
                         // If the triangle is double-sided, duplicate it but reversed so it's visible from both sides
                         if (is_figure && tex.map_or(false, |e| e.4)) || double_sided {
                             tris.push(Tri::new(
                                 a, c, b, -norm, min, max, tex_m0, tex_m1, tex_water, color,
-                                surface, uv_anim,
+                                surface, face, uv_anim,
                             ));
                         }
                     }
@@ -836,6 +856,8 @@ pub struct AreaMeta {
     #[serde(default)]
     nodes: BTreeMap<String, Node<ConfigMode>>,
     #[serde(default)]
+    faces: BTreeMap<String, Face<ConfigMode>>,
+    #[serde(default)]
     segmented: Option<SegmentMeta>,
 }
 
@@ -1042,6 +1064,7 @@ fn main() {
                         area.supports_underwater,
                         false,
                         &palette,
+                        &area.faces,
                     );
 
                     let (grid_tris, grid) = model.generate_grid();
@@ -1162,6 +1185,22 @@ fn main() {
                             .unwrap()[..],
                     );
 
+                    // Faces
+                    let faces = area
+                        .faces
+                        .values()
+                        .map(|f| Face {
+                            on_touch: f
+                                .on_touch
+                                .as_ref()
+                                .map(|e| build_event(e, get_segment_set_id)),
+                        })
+                        .collect::<Vec<_>>();
+                    let faces = write_buf(
+                        &bincode::serde::encode_to_vec(&faces, bincode::config::standard())
+                            .unwrap()[..],
+                    );
+
                     let mut bytes = bytemuck::bytes_of(&AreaHeader {
                         points,
                         tris,
@@ -1183,6 +1222,7 @@ fn main() {
                         .map(F32::from_f32),
                         background: generate_background(&area.skybox, &palette),
                         nodes,
+                        faces,
                     })
                     .to_vec();
                     bytes.append(&mut buf);
@@ -1208,7 +1248,18 @@ fn main() {
         ) => {
             (#[inline(never)] || {
                 #[allow(unused_mut)]
-                let mut model = ModelData::generate::<false>($asset_dir, $obj_fname, $mtl_fname, $shading_base, $shading, Vec3::unit_z(), false, true, &palette);
+                let mut model = ModelData::generate::<false>(
+                    $asset_dir,
+                    $obj_fname,
+                    $mtl_fname,
+                    $shading_base,
+                    $shading,
+                    Vec3::unit_z(),
+                    false,
+                    true,
+                    &palette,
+                    &BTreeMap::default(),
+                );
 
                 #[allow(unused_mut)]
                 let mut keyframes = Vec::new();
@@ -1217,7 +1268,18 @@ fn main() {
                 $({
                     let anim_start = keyframes.len() as u32;
                     $({
-                        let mut anim = ModelData::<FigureTri>::generate::<true>($asset_dir, $anim_model, $mtl_fname, $shading_base, $shading, Vec3::unit_z(), false, true, &palette);
+                        let mut anim = ModelData::<FigureTri>::generate::<true>(
+                            $asset_dir,
+                            $anim_model,
+                            $mtl_fname,
+                            $shading_base,
+                            $shading,
+                            Vec3::unit_z(),
+                            false,
+                            true,
+                            &palette,
+                            &BTreeMap::default(),
+                        );
                         let keyframe_start = model.points.len() as u32;
                         model.points.append(&mut anim.points);
                         let keyframe_end = model.points.len() as u32;

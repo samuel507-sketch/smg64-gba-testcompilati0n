@@ -690,12 +690,7 @@ impl Scene {
             }
 
             if let Some(e) = transition.event {
-                match e {
-                    Event::ChangeSegmentSet(ss) => self.change_segment_set(ss),
-                    Event::ChangeStage(s) => {
-                        self.change(s);
-                    }
-                }
+                self.perform_event(&e);
             }
 
             if transition.enter {
@@ -711,6 +706,16 @@ impl Scene {
         }
 
         self.maintain_entities();
+    }
+
+    #[inline(never)]
+    pub fn perform_event(&mut self, e: &Event) {
+        match e {
+            Event::ChangeSegmentSet(ss) => self.change_segment_set(*ss),
+            Event::ChangeStage(s) => {
+                self.change(*s);
+            }
+        }
     }
 
     #[inline(never)]

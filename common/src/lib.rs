@@ -12,6 +12,7 @@ extern crate alloc;
 pub mod util;
 
 use alloc::{boxed::Box, vec::Vec};
+use core::num::NonZeroU16;
 use math::{F, F16, F32};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use vek::*;
@@ -79,6 +80,7 @@ pub trait ModelTri {
         tex_water: u16,
         color: u16,
         surface: Surface,
+        face: Option<NonZeroU16>,
         uv_anim: Vec2<F16>,
     ) -> Self;
     fn verts(&self) -> [ModelVert; 3];
@@ -117,6 +119,7 @@ pub struct StageTri {
     pub tex_water: u16,
     pub color: u16,
     pub surface: Surface,
+    pub face: Option<NonZeroU16>,
     pub uv_anim: Vec2<F16>,
 }
 
@@ -126,6 +129,9 @@ impl StageTri {
     }
     pub fn uv_anim_fixed(&self) -> Vec2<F32> {
         self.uv_anim.map(F16::cast)
+    }
+    pub fn face(&self) -> Option<usize> {
+        self.face.map(|f| f.get() as usize - 1)
     }
 }
 
@@ -142,6 +148,7 @@ impl ModelTri for StageTri {
         tex_water: u16,
         color: u16,
         surface: Surface,
+        face: Option<NonZeroU16>,
         uv_anim: Vec2<F16>,
     ) -> Self {
         Self {
@@ -156,6 +163,7 @@ impl ModelTri for StageTri {
             tex_water,
             color,
             surface,
+            face,
             uv_anim,
         }
     }
@@ -196,6 +204,7 @@ impl ModelTri for FigureTri {
         tex_water: u16,
         color: u16,
         _surface: Surface,
+        _face: Option<NonZeroU16>,
         _uv_anim: Vec2<F16>,
     ) -> Self {
         Self {
@@ -339,6 +348,7 @@ pub struct Stage<'a> {
     pub start_dir: Vec3<F32>,
     pub background: &'a Background,
     pub nodes: Vec<Node<BakedNodeMode>>,
+    pub faces: Vec<Face<BakedNodeMode>>,
 }
 
 impl<'a> Stage<'a> {
@@ -369,6 +379,12 @@ pub struct BakedNodeMode;
 impl NodeMode for BakedNodeMode {
     type Segment = u16;
     type SegmentSet = u16;
+}
+
+// TODO: Rename to `Surface`
+#[derive(Serialize, Deserialize)]
+pub struct Face<M: NodeMode = BakedNodeMode> {
+    pub on_touch: Option<Event<M>>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -445,6 +461,7 @@ pub struct AreaHeader {
     pub start_dir: Vec3<F32>,
     pub background: Background,
     pub nodes: Range<u32>,
+    pub faces: Range<u32>,
 }
 
 impl AreaHeader {
@@ -473,6 +490,12 @@ impl AreaHeader {
             background: &hdr.background,
             nodes: bincode::serde::decode_from_slice(
                 &bytes[hdr_len..][hdr.nodes.to_range()],
+                bincode::config::standard(),
+            )
+            .unwrap()
+            .0,
+            faces: bincode::serde::decode_from_slice(
+                &bytes[hdr_len..][hdr.faces.to_range()],
                 bincode::config::standard(),
             )
             .unwrap()

@@ -115,6 +115,11 @@
             parent_segment: Some("r4-node"),
           ),
         },
+        faces: {
+          "bob_painting": (
+            on_touch: Some(ChangeStage(BobombBattlefield)),
+          ),
+        },
       ),
     },
   ),
