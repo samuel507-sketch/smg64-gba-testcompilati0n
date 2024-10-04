@@ -164,10 +164,12 @@ macro_rules! impl_fixed_repr {
             }
 
             #[inline]
+            #[track_caller]
             pub const fn shl(self, n: i64) -> Self {
                 Self(self.0 << n)
             }
             #[inline]
+            #[track_caller]
             pub const fn shr(self, n: i64) -> Self {
                 Self(self.0 >> n)
             }
@@ -540,6 +542,7 @@ macro_rules! impl_fixed_repr {
         impl<const N: i64> core::ops::Shl<i64> for F<$ty, N> {
             type Output = Self;
             #[inline]
+            #[track_caller]
             fn shl(self, other: i64) -> Self::Output {
                 F(self.0 << other)
             }
@@ -548,6 +551,7 @@ macro_rules! impl_fixed_repr {
         impl<const N: i64> core::ops::Shr<i64> for F<$ty, N> {
             type Output = Self;
             #[inline]
+            #[track_caller]
             fn shr(self, other: i64) -> Self::Output {
                 F(self.0 >> other)
             }
