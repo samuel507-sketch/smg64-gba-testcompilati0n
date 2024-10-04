@@ -717,6 +717,7 @@ impl Fb {
         for tri in unsafe { clip_queue.get_unchecked(..clip_len) } {
             if let Some(tri) = tri {
                 prng = prng.wrapping_add(13223);
+
                 self.render_tri_subclip(
                     tri.a.pos, tri.b.pos, tri.c.pos, tri.a.attr, tri.b.attr, tri.c.attr, fill,
                     prng, config, metrics,

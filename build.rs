@@ -323,9 +323,9 @@ impl<Tri: ModelTri> ModelData<Tri> {
                         color,
                     });
                 } else if let Some(node) = node {
-                    let norm = (get_pos(1) - get_pos(0))
-                        .cross(get_pos(2) - get_pos(0))
-                        .map(|e| e.to_f32());
+                    let norm = (get_pos(0) - get_pos(1))
+                        .map(|e| e.to_f32())
+                        .cross((get_pos(2) - get_pos(0)).map(|e| e.to_f32()));
                     let ori = norm[0].atan2(norm[1]);
                     nodes.push((node.to_string(), origin.xy().with_z(min.z), ori));
                 } else {
