@@ -484,13 +484,9 @@ impl Fb {
             .map2(p.xy(), |e, p| recip.mul_raw(p).conv() * e)
             + self.ndc_offset;
 
-        // #[cfg(not(feature = "gotta_go_fast"))] {
-        //     assert!(t.x >= F32::from_int(-1) && t.x <= F32::from_int(Self::W as i32 + 1), "p = {:?}, t.x = {:?}", p, t.x);
-        //     assert!(t.y >= F32::from_int(-1) && t.y <= F32::from_int(config.screen_height as i32 + 1), "p = {:?}, t.x = {:?}", p, t.y);
-        // }
-        let t = t.map2(Vec2::new(Self::W, config.screen_height), |e, sz| {
-            e.clamp(F32::zero(), F32::from_int(sz as i32))
-        });
+        // let t = t.map2(Vec2::new(Self::W, config.screen_height), |e, sz| {
+        //     e.clamp(F32::zero(), F32::from_int(sz as i32))
+        // });
 
         t
     }
