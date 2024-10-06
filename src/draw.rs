@@ -252,7 +252,7 @@ impl Fb {
             T: core::ops::Mul<F32, Output = T>,
             T: core::ops::Div<F32, Output = T>,
         {
-            (end - start) * recip::<{ 1 << 5 }, 8192>(span.conv::<5>().to_raw())
+            (end - start) * recip::<{ 1 << 3 }, 8192>(span.conv::<3>().to_raw())
         }
 
         let b_to_a = a.y - b.y;
@@ -276,16 +276,16 @@ impl Fb {
         let uv_row = delta(uv_b, uv_a, b_to_a);
         let (uv_dx, _uv_dy) = {
             // Prevent overflows
-            const PREC: i64 = 4;
+            const PREC: i64 = 2;
             let (dx_c, dy_c) = ((a.y - b.y).shr(PREC), (b.x - a.x).shr(PREC));
             let (dx_a, dy_a) = ((b.y - c.y).shr(PREC), (c.x - b.x).shr(PREC));
             let (dx_b, dy_b) = ((c.y - a.y).shr(PREC), (a.x - c.x).shr(PREC));
 
             // TODO: Don't round `area`?
-            let div_inv = recip::<{ 1 << 4 }, 8192>(area.shr(PREC).int().min(8191));
+            let div_inv = recip::<{ 1 << 5 }, 8192>(area.shr(PREC).int().min(8191));
             (
-                (uv_a * dx_a + uv_b * dx_b + uv_c * dx_c).map(|e| (e * div_inv).shr(4)),
-                (uv_a * dy_a + uv_b * dy_b + uv_c * dy_c).map(|e| (e * div_inv).shr(4)),
+                (uv_a * dx_a + uv_b * dx_b + uv_c * dx_c).map(|e| (e * div_inv).shr(5)),
+                (uv_a * dy_a + uv_b * dy_b + uv_c * dy_c).map(|e| (e * div_inv).shr(5)),
             )
         };
 
@@ -479,9 +479,20 @@ impl Fb {
 
         let recip = recip::<14>(p.z.max(F32::one()));
 
-        self.ndc_scale
+        let t = self
+            .ndc_scale
             .map2(p.xy(), |e, p| recip.mul_raw(p).conv() * e)
-            + self.ndc_offset
+            + self.ndc_offset;
+
+        // #[cfg(not(feature = "gotta_go_fast"))] {
+        //     assert!(t.x >= F32::from_int(-1) && t.x <= F32::from_int(Self::W as i32 + 1), "p = {:?}, t.x = {:?}", p, t.x);
+        //     assert!(t.y >= F32::from_int(-1) && t.y <= F32::from_int(config.screen_height as i32 + 1), "p = {:?}, t.x = {:?}", p, t.y);
+        // }
+        let t = t.map2(Vec2::new(Self::W, config.screen_height), |e, sz| {
+            e.clamp(F32::zero(), F32::from_int(sz as i32))
+        });
+
+        t
     }
 
     #[link_section = ".fast_text"]
@@ -760,10 +771,10 @@ fn intersect(edge: Edge<Vec3<F32>, Vec2<F32>>, plane: &Plane) -> Vertex<Vec3<F32
     let t = (edge.a.pos - plane.pos)
         .map(|e| e.conv::<11>())
         .dot(plane.dir.map(|e| e.conv::<11>()))
-        * ba.recip_prec::<16, 14>();
+        * ba.recip_prec::<12, 14>();
     Vertex {
         pos: edge.a.pos + (edge.b.pos - edge.a.pos).map(|e| e * t),
-        attr: edge.a.attr + (edge.b.attr - edge.a.attr).map(|e| t.mul_pre_shift(e).conv()),
+        attr: edge.a.attr + (edge.b.attr - edge.a.attr).map(|e| e * t),
     }
 }
 
