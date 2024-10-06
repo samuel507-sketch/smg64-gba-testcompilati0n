@@ -460,7 +460,7 @@ impl Fb {
         const LUT_SIZE: usize = 16;
         // Custom recip LUT for projection, designed to be very quick
         #[inline]
-        pub const fn recip<const M: i64>(x: F<i32, 6>) -> F<i32, M> {
+        fn recip<const M: i64>(x: F<i32, 6>) -> F<i32, M> {
             const fn generate_lut<const M: i64>() -> [F<i32, M>; 1 << LUT_SIZE] {
                 let mut arr = [F::from_raw(0); 1 << LUT_SIZE];
                 let mut i = 0;
@@ -474,7 +474,7 @@ impl Fb {
             let lut = const { generate_lut::<M>() };
             // Don't do anything fancy. Interpret fixed-point number as u32, AND-out higher bits and use as index
             // Much, much faster
-            lut[(x.to_bits() & const { (1 << LUT_SIZE) - 1 }) as usize]
+            *index(&lut, x.to_bits() as usize)
         }
 
         let recip = recip::<14>(p.z.max(F32::one()).conv());
