@@ -119,6 +119,18 @@
           "bob_painting": (
             on_touch: Some(ChangeStage(BobombBattlefield)),
           ),
+          "ccm_painting": (
+            on_touch: Some(ChangeStage(CoolCoolMountain)),
+          ),
+          "wf_painting": (
+            on_touch: Some(ChangeStage(WhompsFortress)),
+          ),
+          "jrb_painting": (
+            on_touch: Some(ChangeStage(JollyRogerBay)),
+          ),
+          "peach_window": (
+            on_touch: Some(ChangeStage(PeachsSlide)),
+          ),
         },
       ),
     },
