@@ -460,12 +460,12 @@ impl Fb {
         const LUT_SIZE: usize = 16;
         // Custom recip LUT for projection, designed to be very quick
         #[inline]
-        pub const fn recip<const M: i64>(x: F32) -> F<i32, M> {
+        pub const fn recip<const M: i64>(x: F<i32, 6>) -> F<i32, M> {
             const fn generate_lut<const M: i64>() -> [F<i32, M>; 1 << LUT_SIZE] {
                 let mut arr = [F::from_raw(0); 1 << LUT_SIZE];
                 let mut i = 0;
                 while i < 1 << LUT_SIZE {
-                    arr[i] = F::<i32, M>::from_f32((1 << 8) as f32 / i as f32);
+                    arr[i] = F::<i32, M>::from_f32((1 << 6) as f32 / i as f32);
                     i += 1;
                 }
                 arr
@@ -477,7 +477,7 @@ impl Fb {
             lut[(x.to_bits() & const { (1 << LUT_SIZE) - 1 }) as usize]
         }
 
-        let recip = recip::<14>(p.z.max(F32::one()));
+        let recip = recip::<14>(p.z.max(F32::one()).conv());
 
         let t = self
             .ndc_scale
