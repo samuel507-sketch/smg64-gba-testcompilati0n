@@ -48,14 +48,13 @@ use crate::{
     menu::Menu,
     player::Player,
     scene::{Figure, Pos, Scene, Vel},
-    stage::StageId,
     texture::TextureId,
     ui::{Text, Ui, UiElement},
-    util::{in_default, in_iwram, in_rom, index, rand, Asset, GlobalState, Metrics},
+    util::{in_default, in_iwram, in_rom, index, index_mut, rand, Asset, GlobalState, Metrics},
 };
 use common::{
-    AxisElem, Background, Billboard, FigureModel, ModelPoint, ModelVert, OrderedAxes, Sound, Stage,
-    StageTri, Surface, SurfaceKind, Texture,
+    AxisElem, Background, Billboard, Event, FigureModel, ModelPoint, ModelVert, NodeKind,
+    OrderedAxes, Sound, Stage, StageId, StageTri, Surface, SurfaceKind, Texture,
 };
 use math::{
     transform::{recip, view_clip, Edge, Plane, Transform, Vertex},
@@ -187,6 +186,11 @@ extern "C" fn main() -> ! {
             last_keys = keys;
 
             if let Some(m) = &mut menu {
+                if keys_change.r() {
+                    scene.change_segment_set(
+                        (scene.segment_set + 1) % scene.stage.segment_sets.len() as u16,
+                    );
+                }
                 if !m.update(keys_change, scene, &mut config, ui) {
                     menu = None;
                 }
@@ -248,8 +252,34 @@ extern "C" fn main() -> ! {
             for _ in 0..20000 {
                 black_box(());
             }
+            if black_box(
+                &scene
+                    .entities
+                    .join(&scene.figure_store)
+                    .get(scene.player_id)
+                    .unwrap()
+                    .points,
+            )
+            .as_ref()
+            .map_or(false, |p| p.len() > 192)
+            {
+                panic!("Broken");
+            }
 
             scene.render(fb, &config, &metrics);
+            if black_box(
+                &scene
+                    .entities
+                    .join(&scene.figure_store)
+                    .get(scene.player_id)
+                    .unwrap()
+                    .points,
+            )
+            .as_ref()
+            .map_or(false, |p| p.len() > 192)
+            {
+                panic!("Broken");
+            }
 
             // Select graphics mode, then flip the display buffer
             DISPCNT.write(
@@ -297,6 +327,7 @@ extern "C" fn main() -> ! {
                 .for_each(|e| ui.add_element(e));
             // row += 1;
         }
+
         if let Some(player) = scene.player() {
             for e in UiElement::healthbar(player.health, Vec2::new(200, 8)) {
                 ui.add_element(e);

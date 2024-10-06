@@ -7,9 +7,14 @@
 #![allow(incomplete_features)]
 #![no_std]
 
+extern crate alloc;
+
 pub mod util;
 
+use alloc::{boxed::Box, vec::Vec};
+use core::num::NonZeroU16;
 use math::{F, F16, F32};
+use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use vek::*;
 
 pub type Idx = u16;
@@ -75,6 +80,7 @@ pub trait ModelTri {
         tex_water: u16,
         color: u16,
         surface: Surface,
+        face: Option<NonZeroU16>,
         uv_anim: Vec2<F16>,
     ) -> Self;
     fn verts(&self) -> [ModelVert; 3];
@@ -113,6 +119,7 @@ pub struct StageTri {
     pub tex_water: u16,
     pub color: u16,
     pub surface: Surface,
+    pub face: Option<NonZeroU16>,
     pub uv_anim: Vec2<F16>,
 }
 
@@ -122,6 +129,9 @@ impl StageTri {
     }
     pub fn uv_anim_fixed(&self) -> Vec2<F32> {
         self.uv_anim.map(F16::cast)
+    }
+    pub fn face(&self) -> Option<usize> {
+        self.face.map(|f| f.get() as usize - 1)
     }
 }
 
@@ -138,6 +148,7 @@ impl ModelTri for StageTri {
         tex_water: u16,
         color: u16,
         surface: Surface,
+        face: Option<NonZeroU16>,
         uv_anim: Vec2<F16>,
     ) -> Self {
         Self {
@@ -152,6 +163,7 @@ impl ModelTri for StageTri {
             tex_water,
             color,
             surface,
+            face,
             uv_anim,
         }
     }
@@ -192,6 +204,7 @@ impl ModelTri for FigureTri {
         tex_water: u16,
         color: u16,
         _surface: Surface,
+        _face: Option<NonZeroU16>,
         _uv_anim: Vec2<F16>,
     ) -> Self {
         Self {
@@ -301,6 +314,21 @@ impl<T> OrderedAxes<T> {
     }
 }
 
+#[derive(Copy, Clone, PartialEq, Serialize, Deserialize)]
+pub enum StageId {
+    Castle,
+    BobombBattlefield,
+    WhompsFortress,
+    CastleInterior,
+    CastleCourtyard,
+    CoolCoolMountain,
+    JollyRogerBay,
+    BowserInTheDarkWorld,
+    PeachsSlide,
+    TallTallMountain,
+    TickTockClock,
+}
+
 pub struct Stage<'a> {
     pub points: &'a [ModelPoint],
     pub tris: &'a [StageTri],
@@ -309,11 +337,18 @@ pub struct Stage<'a> {
     pub grid_tris: &'a [u16],
     pub grid: &'a [[Range<u16>; 64]; 64],
     pub axes: OrderedAxes<&'a [AxisElem]>,
+    // indexes into `tris`
+    pub segment_tris: &'a [Range<u16>],
+    // indexes into `tris`
+    pub segment_set_segments: &'a [u16],
+    // indexes into `segment_set_segments`
+    pub segment_sets: &'a [Range<u16>],
+    pub start_segment_set: u16,
     pub start_pos: Vec3<F32>,
     pub start_dir: Vec3<F32>,
     pub background: &'a Background,
-    pub coins: &'a [Vec3<F32>],
-    pub goombas: &'a [Vec3<F32>],
+    pub nodes: Vec<Node<BakedNodeMode>>,
+    pub faces: Vec<Face<BakedNodeMode>>,
 }
 
 impl<'a> Stage<'a> {
@@ -331,6 +366,50 @@ impl<'a> Stage<'a> {
                 .map(|idx| &self.tris[*idx as usize])
         }
     }
+}
+
+pub trait NodeMode {
+    type Segment: Serialize + DeserializeOwned;
+    type SegmentSet: Serialize + DeserializeOwned;
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct BakedNodeMode;
+
+impl NodeMode for BakedNodeMode {
+    type Segment = u16;
+    type SegmentSet = u16;
+}
+
+// TODO: Rename to `Surface`
+#[derive(Serialize, Deserialize)]
+pub struct Face<M: NodeMode = BakedNodeMode> {
+    pub on_touch: Option<Event<M>>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(bound(serialize = "M: Serialize"))]
+#[serde(bound(deserialize = "M: DeserializeOwned"))]
+pub struct Node<M: NodeMode = BakedNodeMode> {
+    pub kind: NodeKind<M>,
+    #[serde(default)]
+    pub pos: Vec3<F32>,
+    #[serde(default)]
+    pub ori: F32,
+    pub parent_segment: Option<M::Segment>,
+}
+
+#[derive(Serialize, Deserialize)]
+pub enum NodeKind<M: NodeMode = BakedNodeMode> {
+    Coin,
+    Goomba,
+    Door { on_enter: Option<Event<M>> },
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub enum Event<M: NodeMode = BakedNodeMode> {
+    ChangeSegmentSet(M::SegmentSet),
+    ChangeStage(StageId),
 }
 
 #[derive(Copy, Clone, Debug)]
@@ -374,11 +453,15 @@ pub struct AreaHeader {
     pub grid_tris: Range<u32>,
     pub grid: [[Range<u16>; 64]; 64],
     pub axes: OrderedAxes<Range<u32>>,
+    pub segment_tris: Range<u32>,
+    pub segment_set_segments: Range<u32>,
+    pub segment_sets: Range<u32>,
+    pub start_segment_set: u32,
     pub start_pos: Vec3<F32>,
     pub start_dir: Vec3<F32>,
     pub background: Background,
-    pub coins: Range<u32>,
-    pub goombas: Range<u32>,
+    pub nodes: Range<u32>,
+    pub faces: Range<u32>,
 }
 
 impl AreaHeader {
@@ -396,11 +479,27 @@ impl AreaHeader {
             axes: hdr
                 .axes
                 .map(|axis| bytemuck::cast_slice(&bytes[hdr_len..][axis.to_range()])),
+            segment_tris: bytemuck::cast_slice(&bytes[hdr_len..][hdr.segment_tris.to_range()]),
+            segment_set_segments: bytemuck::cast_slice(
+                &bytes[hdr_len..][hdr.segment_set_segments.to_range()],
+            ),
+            segment_sets: bytemuck::cast_slice(&bytes[hdr_len..][hdr.segment_sets.to_range()]),
+            start_segment_set: hdr.start_segment_set as u16,
             start_pos: hdr.start_pos,
             start_dir: hdr.start_dir,
             background: &hdr.background,
-            coins: bytemuck::cast_slice(&bytes[hdr_len..][hdr.coins.to_range()]),
-            goombas: bytemuck::cast_slice(&bytes[hdr_len..][hdr.goombas.to_range()]),
+            nodes: bincode::serde::decode_from_slice(
+                &bytes[hdr_len..][hdr.nodes.to_range()],
+                bincode::config::standard(),
+            )
+            .unwrap()
+            .0,
+            faces: bincode::serde::decode_from_slice(
+                &bytes[hdr_len..][hdr.faces.to_range()],
+                bincode::config::standard(),
+            )
+            .unwrap()
+            .0,
         }
     }
 }
@@ -571,6 +670,14 @@ pub struct FigureModel<'a> {
     pub billboards: &'a [Billboard],
     pub axes: OrderedAxes<&'a [AxisElem]>,
     pub textures: &'a [Texture],
+}
+
+impl<'a> FigureModel<'a> {
+    pub fn points_per_keyframe(&self) -> usize {
+        self.keyframes
+            .get(0)
+            .map_or(self.points.len(), |kf| (kf.1 - kf.0) as usize)
+    }
 }
 
 pub mod sounds {

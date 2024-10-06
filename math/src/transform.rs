@@ -148,7 +148,7 @@ where
             } else {
                 i as i32 - LIM as i32
             };
-            let res = NUMERATOR as f32 / (x as f32);
+            let res = NUMERATOR as f32 / x as f32;
             arr[i] = F32::from_f32(res);
             i += 1;
         }

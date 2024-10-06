@@ -12,8 +12,9 @@ use common::{
         MarioYahoo, PssBg, SnBg, WaggyHahawl, WaggyHey, WaggyHwaah, WaggyYah, WarloHau, WarloHuh,
         WarloWahaa, WarloWuaa,
     },
-    AreaHeader, AxisElem, Background, Billboard, ColorConstants, FigureTri, ModelPoint, ModelTri,
-    ModelVert, OrderedAxes, Range, Stage, StageTri, Surface, SurfaceKind, Texture,
+    AreaHeader, AxisElem, Background, Billboard, ColorConstants, Event, Face, FigureTri,
+    ModelPoint, ModelTri, ModelVert, Node, NodeKind, OrderedAxes, Range, Stage, StageTri, Surface,
+    SurfaceKind, Texture,
 };
 use math::{F, F16, F32};
 
@@ -24,6 +25,7 @@ use std::{
     collections::{BTreeMap, HashMap},
     f32::consts::TAU,
     fs, io,
+    num::NonZeroU16,
     path::PathBuf,
 };
 use vek::*;
@@ -37,11 +39,13 @@ fn parse_mat_attr<'a>(
     bool,              // double-sided
     bool,              // billboard
     Option<&'a str>,   // node
+    Option<&'a str>,   // face
 ) {
     let mut uv_anim = None;
     let mut double_sided = false;
     let mut is_billboard = false;
     let mut node = None;
+    let mut face = None;
     let surface = Surface(if let Some((_, attr)) = mat.rsplit_once(':') {
         attr.split(',').fold(0, |a, attr| {
             let mut parts = attr.split('=').map(str::trim);
@@ -56,6 +60,10 @@ fn parse_mat_attr<'a>(
                 }
                 (Some("node"), Some(n)) => {
                     node = Some(n);
+                    0
+                }
+                (Some("face"), Some(f)) => {
+                    face = Some(f);
                     0
                 }
                 (Some("animate_u"), Some(n)) => {
@@ -82,7 +90,7 @@ fn parse_mat_attr<'a>(
         0
     });
 
-    (surface, uv_anim, double_sided, is_billboard, node)
+    (surface, uv_anim, double_sided, is_billboard, node, face)
 }
 
 struct ModelData<Tri> {
@@ -91,7 +99,8 @@ struct ModelData<Tri> {
     billboards: Vec<Billboard>,
     textures: Vec<Texture>,
     axes: OrderedAxes<Vec<AxisElem>>,
-    nodes: Vec<(String, Vec3<f32>)>,
+    segments: Vec<(String, Range<u16>)>,
+    nodes: Vec<(String, Vec3<f32>, f32)>,
 }
 
 impl<Tri: ModelTri> ModelData<Tri> {
@@ -105,6 +114,7 @@ impl<Tri: ModelTri> ModelData<Tri> {
         supports_underwater: bool,
         is_figure: bool,
         palette: &[exoquant::Color],
+        faces: &BTreeMap<String, Face<ConfigMode>>,
     ) -> Self {
         println!("cargo::rerun-if-changed={}/{}", asset_dir, obj_fname);
         println!("cargo::rerun-if-changed={}/{}", asset_dir, mtl_fname);
@@ -257,6 +267,7 @@ impl<Tri: ModelTri> ModelData<Tri> {
         let mut tris = Vec::new();
         let mut billboards = Vec::new();
         let mut nodes = Vec::new();
+        let mut segments = Vec::new();
 
         for pos in model.positions() {
             let p = Vec3::<f32>::from(*pos).map(|e| F16::from_raw((e * 1000.0) as i16));
@@ -266,12 +277,13 @@ impl<Tri: ModelTri> ModelData<Tri> {
             });
         }
 
-        for (_, obj) in model.objects() {
+        for (obj_name, obj) in model.objects() {
+            let obj_tri_start = tris.len();
             for poly in obj.polygons() {
                 let mat = poly.material().map_or("", |m| m.name());
 
                 // Parse surface properties
-                let (surface, uv_anim, double_sided, is_billboard, node) =
+                let (surface, uv_anim, double_sided, is_billboard, node, face) =
                     parse_mat_attr(mat, &obj_fname);
                 let uv_anim = uv_anim.unwrap_or_else(Vec2::zero);
 
@@ -311,7 +323,11 @@ impl<Tri: ModelTri> ModelData<Tri> {
                         color,
                     });
                 } else if let Some(node) = node {
-                    nodes.push((node.to_string(), origin));
+                    let norm = (get_pos(0) - get_pos(1))
+                        .map(|e| e.to_f32())
+                        .cross((get_pos(2) - get_pos(0)).map(|e| e.to_f32()));
+                    let ori = norm[0].atan2(norm[1]);
+                    nodes.push((node.to_string(), origin.xy().with_z(min.z), ori));
                 } else {
                     for tri in poly.triangles() {
                         let tri_idx = tris.len() as u16;
@@ -371,21 +387,38 @@ impl<Tri: ModelTri> ModelData<Tri> {
                             flat_color
                         };
                         let uv_anim = uv_anim.map(|e| F16::from_f32(e * 32.0));
+                        let face = face.map(|f| {
+                            NonZeroU16::new(
+                                faces
+                                    .keys()
+                                    .enumerate()
+                                    .find(|(_, k)| *k == f)
+                                    .expect("no such face")
+                                    .0 as u16
+                                    + 1,
+                            )
+                            .unwrap()
+                        });
                         tris.push(Tri::new(
                             a, b, c, norm, min, max, tex_m0, tex_m1, tex_water, color, surface,
-                            uv_anim,
+                            face, uv_anim,
                         ));
 
                         // If the triangle is double-sided, duplicate it but reversed so it's visible from both sides
                         if (is_figure && tex.map_or(false, |e| e.4)) || double_sided {
                             tris.push(Tri::new(
                                 a, c, b, -norm, min, max, tex_m0, tex_m1, tex_water, color,
-                                surface, uv_anim,
+                                surface, face, uv_anim,
                             ));
                         }
                     }
                 }
             }
+
+            segments.push((
+                obj_name.to_string(),
+                (obj_tri_start as u16..tris.len() as u16).into(),
+            ));
         }
 
         let mut axis_pos_x = Vec::new();
@@ -480,6 +513,7 @@ impl<Tri: ModelTri> ModelData<Tri> {
                 pos_z: axis_pos_z,
                 neg_z: axis_neg_z,
             },
+            segments,
             nodes,
         }
     }
@@ -791,9 +825,11 @@ fn generate_lut_map(
 }
 
 #[derive(Deserialize)]
-pub enum NodeMeta {
-    Coin,
-    Goomba,
+pub struct ConfigMode;
+
+impl common::NodeMode for ConfigMode {
+    type Segment = String;
+    type SegmentSet = String;
 }
 
 #[derive(Deserialize)]
@@ -804,6 +840,13 @@ pub struct StartMeta {
 }
 
 #[derive(Deserialize)]
+pub struct SegmentMeta {
+    segments: Vec<String>,
+    start: String,
+    sets: BTreeMap<String, Vec<String>>,
+}
+
+#[derive(Deserialize)]
 pub struct AreaMeta {
     model: PathBuf,
     #[serde(default)]
@@ -811,7 +854,11 @@ pub struct AreaMeta {
     skybox: PathBuf,
     start: StartMeta,
     #[serde(default)]
-    nodes: BTreeMap<String, NodeMeta>,
+    nodes: BTreeMap<String, Node<ConfigMode>>,
+    #[serde(default)]
+    faces: BTreeMap<String, Face<ConfigMode>>,
+    #[serde(default)]
+    segmented: Option<SegmentMeta>,
 }
 
 #[derive(Deserialize)]
@@ -1002,126 +1049,186 @@ fn main() {
         ron::from_str(&std::fs::read_to_string("meta/stages.ron").unwrap())
             .unwrap_or_else(|err| panic!("in `stages.ron`: {err}"));
     for stage in stages {
-        let areas = stage
-            .areas
-            .iter()
-            .map(|(name, area)| {
-                let model = ModelData::generate::<false>(
-                    stage.asset_dir.to_str().unwrap(),
-                    area.model.to_str().unwrap(),
-                    &area.model.to_str().unwrap().replace(".obj", ".mtl"),
-                    0.0,
-                    0.7,
-                    sun_dir,
-                    area.supports_underwater,
-                    false,
-                    &palette,
-                );
+        let areas =
+            stage
+                .areas
+                .iter()
+                .map(|(name, area)| {
+                    let model = ModelData::generate::<false>(
+                        stage.asset_dir.to_str().unwrap(),
+                        area.model.to_str().unwrap(),
+                        &area.model.to_str().unwrap().replace(".obj", ".mtl"),
+                        0.0,
+                        0.7,
+                        sun_dir,
+                        area.supports_underwater,
+                        false,
+                        &palette,
+                        &area.faces,
+                    );
 
-                let (grid_tris, grid) = model.generate_grid();
+                    let (grid_tris, grid) = model.generate_grid();
 
-                let mut buf = Vec::<u8>::new();
-                let points = {
-                    while buf.len() % 8 != 0 {
-                        buf.push(0)
-                    }
-                    let before = buf.len();
-                    buf.extend_from_slice(bytemuck::cast_slice(&model.points[..]));
-                    (before as u32..buf.len() as u32).into()
-                };
-                let tris = {
-                    while buf.len() % 8 != 0 {
-                        buf.push(0)
-                    }
-                    let before = buf.len();
-                    buf.extend_from_slice(bytemuck::cast_slice(&model.tris[..]));
-                    (before as u32..buf.len() as u32).into()
-                };
-                let billboards = {
-                    while buf.len() % 8 != 0 {
-                        buf.push(0)
-                    }
-                    let before = buf.len();
-                    buf.extend_from_slice(bytemuck::cast_slice(&model.billboards[..]));
-                    (before as u32..buf.len() as u32).into()
-                };
-                let textures = {
-                    while buf.len() % 8 != 0 {
-                        buf.push(0)
-                    }
-                    let before = buf.len();
-                    buf.extend_from_slice(bytemuck::cast_slice(&model.textures[..]));
-                    (before as u32..buf.len() as u32).into()
-                };
-                let grid_tris = {
-                    while buf.len() % 8 != 0 {
-                        buf.push(0)
-                    }
-                    let before = buf.len();
-                    buf.extend_from_slice(bytemuck::cast_slice(&grid_tris[..]));
-                    (before as u32..buf.len() as u32).into()
-                };
-                let axes = model.axes.map(|axis| {
-                    while buf.len() % 8 != 0 {
-                        buf.push(0)
-                    }
-                    let before = buf.len();
-                    buf.extend_from_slice(bytemuck::cast_slice(&axis[..]));
-                    (before as u32..buf.len() as u32).into()
-                });
+                    let mut buf = Vec::<u8>::new();
+                    let mut write_buf = |bytes: &[u8]| {
+                        while buf.len() % 8 != 0 {
+                            buf.push(0)
+                        }
+                        let before = buf.len();
+                        buf.extend_from_slice(bytes);
+                        (before as u32..buf.len() as u32).into()
+                    };
+                    let points = write_buf(bytemuck::cast_slice(&model.points[..]));
+                    let tris = write_buf(bytemuck::cast_slice(&model.tris[..]));
+                    let billboards = write_buf(bytemuck::cast_slice(&model.billboards[..]));
+                    let textures = write_buf(bytemuck::cast_slice(&model.textures[..]));
+                    let grid_tris = write_buf(bytemuck::cast_slice(&grid_tris[..]));
+                    let axes = model
+                        .axes
+                        .map(|axis| write_buf(bytemuck::cast_slice(&axis[..])));
+                    let segments = if area.segmented.is_some() {
+                        model.segments.iter().map(|(_, r)| *r).collect::<Vec<_>>()
+                    } else {
+                        vec![(0..model.tris.len() as u16).into()]
+                    };
+                    let segment_tris = write_buf(bytemuck::cast_slice(&segments[..]));
 
-                // Nodes
+                    let get_segment_set_id = |name: &str| {
+                        if let Some(s) = &area.segmented {
+                            s.sets
+                                .keys()
+                                .enumerate()
+                                .find(|(_, n)| **n == name)
+                                .expect("no such segment")
+                                .0 as u16
+                        } else {
+                            panic!("Segment ID, but segmentation not enabled")
+                        }
+                    };
+                    let (segment_sets, segment_set_segments, start_segment_set) =
+                        if let Some(s) = &area.segmented {
+                            let mut segment_set_segments = Vec::<u16>::new();
+                            let segment_sets = s
+                                .sets
+                                .values()
+                                .map(|set| {
+                                    let before_len = segment_set_segments.len();
+                                    segment_set_segments.extend(set.iter().map(|s| {
+                                        model
+                                            .segments
+                                            .iter()
+                                            .enumerate()
+                                            .find(|(_, (n, _))| n == s)
+                                            .expect("no such segment!")
+                                            .0 as u16
+                                    }));
+                                    (before_len as u16..segment_set_segments.len() as u16).into()
+                                })
+                                .collect::<Vec<Range<_>>>();
+                            (
+                                segment_sets,
+                                segment_set_segments,
+                                get_segment_set_id(&s.start),
+                            )
+                        } else {
+                            (vec![(0..1).into()], vec![0], 0)
+                        };
+                    let (segment_sets, segment_set_segments) = (
+                        write_buf(bytemuck::cast_slice(&segment_sets[..])),
+                        write_buf(bytemuck::cast_slice(&segment_set_segments[..])),
+                    );
 
-                let mut coins = Vec::<Vec3<F32>>::new();
-                let mut goombas = Vec::<Vec3<F32>>::new();
-                for (node, pos) in model.nodes {
-                    match &area.nodes[&node] {
-                        NodeMeta::Coin => coins.push(pos.map(F32::from_f32)),
-                        NodeMeta::Goomba => goombas.push(pos.map(F32::from_f32)),
-                    }
-                }
+                    // Nodes
 
-                let coins = {
-                    while buf.len() % 8 != 0 {
-                        buf.push(0)
+                    fn build_event(
+                        e: &Event<ConfigMode>,
+                        get_segment_set_id: impl Fn(&str) -> u16,
+                    ) -> Event {
+                        match e {
+                            Event::ChangeSegmentSet(n) => {
+                                Event::ChangeSegmentSet(get_segment_set_id(n))
+                            }
+                            Event::ChangeStage(s) => Event::ChangeStage(*s),
+                        }
                     }
-                    let before = buf.len();
-                    buf.extend_from_slice(bytemuck::cast_slice(&coins[..]));
-                    (before as u32..buf.len() as u32).into()
-                };
-                let goombas = {
-                    while buf.len() % 8 != 0 {
-                        buf.push(0)
-                    }
-                    let before = buf.len();
-                    buf.extend_from_slice(bytemuck::cast_slice(&goombas[..]));
-                    (before as u32..buf.len() as u32).into()
-                };
 
-                let mut bytes = bytemuck::bytes_of(&AreaHeader {
-                    points,
-                    tris,
-                    billboards,
-                    textures,
-                    grid_tris,
-                    grid,
-                    axes,
-                    start_pos: area.start.pos.map(F32::from_f32),
-                    start_dir: Vec2::new(
-                        (area.start.ori * TAU).sin(),
-                        (area.start.ori * TAU).cos(),
-                    )
-                    .with_z(0.0)
-                    .map(F32::from_f32),
-                    background: generate_background(&area.skybox, &palette),
-                    coins,
-                    goombas,
+                    let mut nodes = Vec::new();
+                    for (node, pos, ori) in model.nodes {
+                        let entry = &area.nodes[&node];
+                        let kind = match &entry.kind {
+                            NodeKind::Coin => NodeKind::Coin,
+                            NodeKind::Goomba => NodeKind::Goomba,
+                            NodeKind::Door { on_enter } => NodeKind::Door {
+                                on_enter: on_enter
+                                    .as_ref()
+                                    .map(|e| build_event(e, get_segment_set_id)),
+                            },
+                        };
+
+                        nodes.push(Node {
+                            kind,
+                            pos: pos.map(F32::from_f32),
+                            ori: F32::from_f32(ori),
+                            parent_segment: entry.parent_segment.as_deref().map(|s| {
+                                model
+                                    .segments
+                                    .iter()
+                                    .enumerate()
+                                    .find(|(_, (n, _))| n == s)
+                                    .expect("no such segment!")
+                                    .0 as u16
+                            }),
+                        });
+                    }
+                    let nodes = write_buf(
+                        &bincode::serde::encode_to_vec(&nodes, bincode::config::standard())
+                            .unwrap()[..],
+                    );
+
+                    // Faces
+                    let faces = area
+                        .faces
+                        .values()
+                        .map(|f| Face {
+                            on_touch: f
+                                .on_touch
+                                .as_ref()
+                                .map(|e| build_event(e, get_segment_set_id)),
+                        })
+                        .collect::<Vec<_>>();
+                    let faces = write_buf(
+                        &bincode::serde::encode_to_vec(&faces, bincode::config::standard())
+                            .unwrap()[..],
+                    );
+
+                    let mut bytes = bytemuck::bytes_of(&AreaHeader {
+                        points,
+                        tris,
+                        billboards,
+                        textures,
+                        grid_tris,
+                        grid,
+                        axes,
+                        segment_tris,
+                        segment_set_segments,
+                        segment_sets,
+                        start_segment_set: start_segment_set as u32,
+                        start_pos: area.start.pos.map(F32::from_f32),
+                        start_dir: Vec2::new(
+                            (area.start.ori * TAU).sin(),
+                            (area.start.ori * TAU).cos(),
+                        )
+                        .with_z(0.0)
+                        .map(F32::from_f32),
+                        background: generate_background(&area.skybox, &palette),
+                        nodes,
+                        faces,
+                    })
+                    .to_vec();
+                    bytes.append(&mut buf);
+                    (name, bytes)
                 })
-                .to_vec();
-                bytes.append(&mut buf);
-                (name, bytes)
-            })
-            .collect::<Vec<_>>();
+                .collect::<Vec<_>>();
 
         assert_eq!(areas.len(), 1, "TODO: support stages with multiple areas");
 
@@ -1141,7 +1248,18 @@ fn main() {
         ) => {
             (#[inline(never)] || {
                 #[allow(unused_mut)]
-                let mut model = ModelData::generate::<false>($asset_dir, $obj_fname, $mtl_fname, $shading_base, $shading, Vec3::unit_z(), false, true, &palette);
+                let mut model = ModelData::generate::<false>(
+                    $asset_dir,
+                    $obj_fname,
+                    $mtl_fname,
+                    $shading_base,
+                    $shading,
+                    Vec3::unit_z(),
+                    false,
+                    true,
+                    &palette,
+                    &BTreeMap::default(),
+                );
 
                 #[allow(unused_mut)]
                 let mut keyframes = Vec::new();
@@ -1150,7 +1268,18 @@ fn main() {
                 $({
                     let anim_start = keyframes.len() as u32;
                     $({
-                        let mut anim = ModelData::<FigureTri>::generate::<true>($asset_dir, $anim_model, $mtl_fname, $shading_base, $shading, Vec3::unit_z(), false, true, &palette);
+                        let mut anim = ModelData::<FigureTri>::generate::<true>(
+                            $asset_dir,
+                            $anim_model,
+                            $mtl_fname,
+                            $shading_base,
+                            $shading,
+                            Vec3::unit_z(),
+                            false,
+                            true,
+                            &palette,
+                            &BTreeMap::default(),
+                        );
                         let keyframe_start = model.points.len() as u32;
                         model.points.append(&mut anim.points);
                         let keyframe_end = model.points.len() as u32;

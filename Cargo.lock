@@ -94,6 +94,25 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9d297deb1925b89f2ccc13d7635fa0714f12c87adce1c75356b39ca9b7178567"
 
 [[package]]
+name = "bincode"
+version = "2.0.0-rc.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f11ea1a0346b94ef188834a65c068a03aec181c94896d481d7a0a40d85b0ce95"
+dependencies = [
+ "bincode_derive",
+ "serde",
+]
+
+[[package]]
+name = "bincode_derive"
+version = "2.0.0-rc.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7e30759b3b99a1b802a7a3aa21c85c3ded5c28e1c83170d82d70f08bbf7f3e4c"
+dependencies = [
+ "virtue",
+]
+
+[[package]]
 name = "bit_field"
 version = "0.10.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -935,6 +954,7 @@ name = "sm64-gba"
 version = "0.1.0"
 dependencies = [
  "arrayvec",
+ "bincode",
  "bytemuck",
  "exoquant",
  "gba",
@@ -954,10 +974,12 @@ dependencies = [
 name = "sm64-gba-common"
 version = "0.1.0"
 dependencies = [
+ "bincode",
  "bytemuck",
  "derive_more",
  "gba",
  "micromath",
+ "serde",
  "sm64-gba-math",
  "vek",
 ]
@@ -968,6 +990,7 @@ version = "0.1.0"
 dependencies = [
  "bytemuck",
  "num-traits",
+ "serde",
  "vek",
 ]
 
@@ -1117,6 +1140,12 @@ name = "version-compare"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "852e951cb7832cb45cb1169900d19760cfa39b82bc0ea9c0e5a14ae88411c98b"
+
+[[package]]
+name = "virtue"
+version = "0.0.13"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9dcc60c0624df774c82a0ef104151231d37da4962957d691c011c852b2473314"
 
 [[package]]
 name = "voladdress"

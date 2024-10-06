@@ -151,6 +151,9 @@ cargo asm --config arch/gba.toml -p sm64-gba --bin sm64-gba --color --rust --sim
 
 # Disassemble math code
 cargo asm --target armv5te-unknown-linux-gnueabi --rust -p sm64-gba-math --lib
+
+# Inspect symbols in address order
+arm-none-eabi-nm -S -C target/gba/release/sm64-gba | sort
 ```
 
 ## Testing
@@ -176,3 +179,5 @@ Attributes include:
 not* triangular the surface or you will end up with multiple billboards
 - `node=<name>`: label the surface as the origin of a particular world node. Can
 be used to create entities, specify the spawn point, and much more
+- `face=<name>`: label the surface as having particular non-trivial properties
+(TODO: rename to `surface` and squash all other attributes into this)

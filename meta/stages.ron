@@ -13,7 +13,7 @@
           ori: 0.5,
         ),
         nodes: {
-          "coin": Coin,
+          "coin": ( kind: Coin ),
         },
       ),
     },
@@ -44,9 +44,94 @@
         model: "castle_interior.obj",
         skybox: "data/peachs_slide/sky.png",
         start: (
-          pos: (x: 3.55, y: 7.05, z: 0.0),
+          pos: (x: 3.77, y: 11.33, z: -6.07),
           ori: 0.5,
         ),
+        segmented: Some((
+          segments: ["r0-node", "r1-node", "r2-node", "r3-node", "r4-node", "r5-node", "r6-node", "r7-node"],
+          start: "atrium",
+          sets: {
+            "atrium": ["r0-node"],
+            "bob": ["r1-node"],
+         // "bowser": ["r2-node"],
+            "ccm": ["r3-node"],
+            "hallway": ["r4-node"],
+            "fortress": ["r5-node"],
+            "slide": ["r6-node"],
+            "jrb": ["r7-node"],
+          },
+        )),
+        nodes: {
+          "bob_door_in": (
+            kind: Door( on_enter: Some(ChangeSegmentSet("bob")) ),
+            parent_segment: Some("r0-node"),
+          ),
+          "bob_door_out": (
+            kind: Door( on_enter: Some(ChangeSegmentSet("atrium")) ),
+            parent_segment: Some("r1-node"),
+          ),
+          "ccm_door_in": (
+            kind: Door( on_enter: Some(ChangeSegmentSet("ccm")) ),
+            parent_segment: Some("r0-node"),
+          ),
+          "ccm_door_out": (
+            kind: Door( on_enter: Some(ChangeSegmentSet("atrium")) ),
+            parent_segment: Some("r3-node"),
+          ),
+          "hallway_door_in": (
+            kind: Door( on_enter: Some(ChangeSegmentSet("hallway")) ),
+            parent_segment: Some("r0-node"),
+          ),
+          "hallway_door_out": (
+            kind: Door( on_enter: Some(ChangeSegmentSet("atrium")) ),
+            parent_segment: Some("r4-node"),
+          ),
+          "fortress_door_in": (
+            kind: Door( on_enter: Some(ChangeSegmentSet("fortress")) ),
+            parent_segment: Some("r0-node"),
+          ),
+          "fortress_door_out": (
+            kind: Door( on_enter: Some(ChangeSegmentSet("atrium")) ),
+            parent_segment: Some("r5-node"),
+          ),
+          "slide_door_in": (
+            kind: Door( on_enter: Some(ChangeSegmentSet("slide")) ),
+            parent_segment: Some("r0-node"),
+          ),
+          "slide_door_out": (
+            kind: Door( on_enter: Some(ChangeSegmentSet("atrium")) ),
+            parent_segment: Some("r6-node"),
+          ),
+          "jrb_door_in": (
+            kind: Door( on_enter: Some(ChangeSegmentSet("jrb")) ),
+            parent_segment: Some("r0-node"),
+          ),
+          "jrb_door_out": (
+            kind: Door( on_enter: Some(ChangeSegmentSet("atrium")) ),
+            parent_segment: Some("r7-node"),
+          ),
+          "courtyard_door": (
+            kind: Door( on_enter: Some(ChangeStage(CastleCourtyard)) ),
+            parent_segment: Some("r4-node"),
+          ),
+        },
+        faces: {
+          "bob_painting": (
+            on_touch: Some(ChangeStage(BobombBattlefield)),
+          ),
+          "ccm_painting": (
+            on_touch: Some(ChangeStage(CoolCoolMountain)),
+          ),
+          "wf_painting": (
+            on_touch: Some(ChangeStage(WhompsFortress)),
+          ),
+          "jrb_painting": (
+            on_touch: Some(ChangeStage(JollyRogerBay)),
+          ),
+          "peach_window": (
+            on_touch: Some(ChangeStage(PeachsSlide)),
+          ),
+        },
       ),
     },
   ),
@@ -64,7 +149,7 @@
           ori: 0.75,
         ),
         nodes: {
-          "goomba": Goomba,
+          "goomba": ( kind: Goomba ),
         },
       ),
     },

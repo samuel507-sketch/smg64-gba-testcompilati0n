@@ -282,10 +282,10 @@ impl Fb {
             let (dx_b, dy_b) = ((c.y - a.y).shr(PREC), (a.x - c.x).shr(PREC));
 
             // TODO: Don't round `area`?
-            let div_inv = recip::<{ 1 << 7 }, 8192>(area.int().min(8191));
+            let div_inv = recip::<{ 1 << 5 }, 8192>(area.shr(PREC).int().min(8191));
             (
-                (uv_a * dx_a + uv_b * dx_b + uv_c * dx_c).map(|e| (e * div_inv).shr(7 - PREC)),
-                (uv_a * dy_a + uv_b * dy_b + uv_c * dy_c).map(|e| (e * div_inv).shr(7 - PREC)),
+                (uv_a * dx_a + uv_b * dx_b + uv_c * dx_c).map(|e| (e * div_inv).shr(5)),
+                (uv_a * dy_a + uv_b * dy_b + uv_c * dy_c).map(|e| (e * div_inv).shr(5)),
             )
         };
 
@@ -460,12 +460,12 @@ impl Fb {
         const LUT_SIZE: usize = 16;
         // Custom recip LUT for projection, designed to be very quick
         #[inline]
-        pub const fn recip<const M: i64>(x: F32) -> F<i32, M> {
+        fn recip<const M: i64>(x: F<i32, 6>) -> F<i32, M> {
             const fn generate_lut<const M: i64>() -> [F<i32, M>; 1 << LUT_SIZE] {
                 let mut arr = [F::from_raw(0); 1 << LUT_SIZE];
                 let mut i = 0;
                 while i < 1 << LUT_SIZE {
-                    arr[i] = F::<i32, M>::from_f32((1 << 8) as f32 / i as f32);
+                    arr[i] = F::<i32, M>::from_f32((1 << 6) as f32 / i as f32);
                     i += 1;
                 }
                 arr
@@ -474,14 +474,21 @@ impl Fb {
             let lut = const { generate_lut::<M>() };
             // Don't do anything fancy. Interpret fixed-point number as u32, AND-out higher bits and use as index
             // Much, much faster
-            lut[(x.to_bits() & const { (1 << LUT_SIZE) - 1 }) as usize]
+            *index(&lut, x.to_bits() as usize)
         }
 
-        let recip = recip::<14>(p.z.max(F32::one()));
+        let recip = recip::<14>(p.z.max(F32::one()).conv());
 
-        self.ndc_scale
+        let t = self
+            .ndc_scale
             .map2(p.xy(), |e, p| recip.mul_raw(p).conv() * e)
-            + self.ndc_offset
+            + self.ndc_offset;
+
+        // let t = t.map2(Vec2::new(Self::W, config.screen_height), |e, sz| {
+        //     e.clamp(F32::zero(), F32::from_int(sz as i32))
+        // });
+
+        t
     }
 
     #[link_section = ".fast_text"]
@@ -538,25 +545,7 @@ impl Fb {
     }
 
     #[inline]
-    pub fn render_tri_clipped(
-        self,
-        a: Vec3<F32>,
-        b: Vec3<F32>,
-        c: Vec3<F32>,
-        uv_a: Vec2<F32>,
-        uv_b: Vec2<F32>,
-        uv_c: Vec2<F32>,
-        fill: Fill,
-        prng: u16,
-        config: &Config,
-        metrics: &Metrics,
-    ) {
-        metrics.polygons_drawn.count(1);
-        self.render_tri_subclip(a, b, c, uv_a, uv_b, uv_c, fill, prng, config, metrics);
-    }
-
-    #[inline]
-    pub fn render_tri(
+    fn render_tri_clip(
         self,
         a: Vec3<F32>,
         b: Vec3<F32>,
@@ -570,8 +559,6 @@ impl Fb {
         config: &Config,
         metrics: &Metrics,
     ) {
-        metrics.polygons_drawn.count(1);
-
         let clip_start = metrics.clip_timer.start();
 
         let tri = Tri {
@@ -614,9 +601,16 @@ impl Fb {
         let mut is_clipped = false;
 
         macro_rules! do_clip {
-            ($plane:expr, $is_clip:expr) => {
+            ($plane:expr, $is_clip:expr, $clamp:expr) => {
                 let plane = $plane;
                 let is_clip = $is_clip;
+                // Clipping triangles can sometimes produce absurd results due to imprecision. Clamping the vertices
+                // to the frustum plane prevent out-of-bounds triangles.
+                // TODO: Maybe remove this if unused?
+                let clamp = |v: Vertex<_, _>| Vertex {
+                    pos: v.pos,//$clamp(v.pos),
+                    attr: v.attr,
+                };
                 for idx in 0..clip_len {
                     if let Some(tri) = &clip_queue[idx] {
                         let old_is_clipped = is_clipped;
@@ -626,59 +620,59 @@ impl Fb {
                             (false, false, false) => is_clipped = old_is_clipped,
                             // All clipped, skip
                             (true, true, true) => {
-                                *clip_queue.get_unchecked_mut(idx) = {
+                                *index_mut(clip_queue, idx) = {
                                     is_clipped = old_is_clipped;
                                     None
                                 }
                             }
                             // Two vertices clipped, triangle dimensions get shrunk
                             (false, true, true) => {
-                                *clip_queue.get_unchecked_mut(idx) = Some(Tri::new(
+                                *index_mut(clip_queue, idx) = Some(Tri::new(
                                     tri.a,
-                                    intersect(Edge::new(tri.a, tri.b), &plane),
-                                    intersect(Edge::new(tri.a, tri.c), &plane),
+                                    clamp(intersect(Edge::new(tri.a, tri.b), &plane)),
+                                    clamp(intersect(Edge::new(tri.a, tri.c), &plane)),
                                 ));
                             }
                             (true, false, true) => {
-                                *clip_queue.get_unchecked_mut(idx) = Some(Tri::new(
-                                    intersect(Edge::new(tri.b, tri.a), &plane),
+                                *index_mut(clip_queue, idx) = Some(Tri::new(
+                                    clamp(intersect(Edge::new(tri.b, tri.a), &plane)),
                                     tri.b,
-                                    intersect(Edge::new(tri.b, tri.c), &plane),
+                                    clamp(intersect(Edge::new(tri.b, tri.c), &plane)),
                                 ));
                             }
                             (true, true, false) => {
-                                *clip_queue.get_unchecked_mut(idx) = Some(Tri::new(
-                                    intersect(Edge::new(tri.c, tri.a), &plane),
-                                    intersect(Edge::new(tri.c, tri.b), &plane),
+                                *index_mut(clip_queue, idx) = Some(Tri::new(
+                                    clamp(intersect(Edge::new(tri.c, tri.a), &plane)),
+                                    clamp(intersect(Edge::new(tri.c, tri.b), &plane)),
                                     tri.c,
                                 ));
                             }
                             // One vertex clipped, triangle gets turned into two
                             (true, false, false) => {
-                                let ba = intersect(Edge::new(tri.b, tri.a), &plane);
+                                let ba = clamp(intersect(Edge::new(tri.b, tri.a), &plane));
                                 let b =
-                                    Tri::new(ba, tri.c, intersect(Edge::new(tri.c, tri.a), &plane));
+                                    Tri::new(ba, tri.c, clamp(intersect(Edge::new(tri.c, tri.a), &plane)));
                                 let a = Tri::new(ba, tri.b, tri.c);
-                                *clip_queue.get_unchecked_mut(idx) = Some(b);
-                                *clip_queue.get_unchecked_mut(clip_len) = Some(a);
+                                *index_mut(clip_queue, idx) = Some(b);
+                                *index_mut(clip_queue, clip_len) = Some(a);
                                 clip_len += 1;
                             }
                             (false, true, false) => {
-                                let cb = intersect(Edge::new(tri.c, tri.b), &plane);
+                                let cb = clamp(intersect(Edge::new(tri.c, tri.b), &plane));
                                 let b =
-                                    Tri::new(cb, tri.a, intersect(Edge::new(tri.a, tri.b), &plane));
+                                    Tri::new(cb, tri.a, clamp(intersect(Edge::new(tri.a, tri.b), &plane)));
                                 let a = Tri::new(cb, tri.c, tri.a);
-                                *clip_queue.get_unchecked_mut(idx) = Some(b);
-                                *clip_queue.get_unchecked_mut(clip_len) = Some(a);
+                                *index_mut(clip_queue, idx) = Some(b);
+                                *index_mut(clip_queue, clip_len) = Some(a);
                                 clip_len += 1;
                             }
                             (false, false, true) => {
-                                let ac = intersect(Edge::new(tri.a, tri.c), &plane);
+                                let ac = clamp(intersect(Edge::new(tri.a, tri.c), &plane));
                                 let b =
-                                    Tri::new(ac, tri.b, intersect(Edge::new(tri.b, tri.c), &plane));
+                                    Tri::new(ac, tri.b, clamp(intersect(Edge::new(tri.b, tri.c), &plane)));
                                 let a = Tri::new(ac, tri.a, tri.b);
-                                *clip_queue.get_unchecked_mut(idx) = Some(b);
-                                *clip_queue.get_unchecked_mut(clip_len) = Some(a);
+                                *index_mut(clip_queue, idx) = Some(b);
+                                *index_mut(clip_queue, clip_len) = Some(a);
                                 clip_len += 1;
                             }
                         }
@@ -689,19 +683,35 @@ impl Fb {
 
         unsafe {
             // if clip_mask & 0b10000 != 0 {
-            do_clip!(PN, |p: Vec3<F32>| p.z < F32::one());
+            do_clip!(PN, |p: Vec3<F32>| p.z < F32::one(), |p: Vec3<F32>| p);
             // }
             if clip_mask & 0b00100 != 0 {
-                do_clip!(PB, |p: Vec3<F32>| -p.y > p.z);
+                do_clip!(PB, |p: Vec3<F32>| -p.y > p.z, |p: Vec3<F32>| Vec3::new(
+                    p.x,
+                    p.y.min(p.z),
+                    p.z
+                ));
             }
             if clip_mask & 0b01000 != 0 {
-                do_clip!(PT, |p: Vec3<F32>| p.y > p.z);
+                do_clip!(PT, |p: Vec3<F32>| p.y > p.z, |p: Vec3<F32>| Vec3::new(
+                    p.x,
+                    p.y.max(-p.z),
+                    p.z
+                ));
             }
             if clip_mask & 0b00001 != 0 {
-                do_clip!(PL, |p: Vec3<F32>| p.x > p.z);
+                do_clip!(PL, |p: Vec3<F32>| p.x > p.z, |p: Vec3<F32>| Vec3::new(
+                    p.x.max(-p.z),
+                    p.y,
+                    p.z
+                ));
             }
             if clip_mask & 0b00010 != 0 {
-                do_clip!(PR, |p: Vec3<F32>| -p.x > p.z);
+                do_clip!(PR, |p: Vec3<F32>| -p.x > p.z, |p: Vec3<F32>| Vec3::new(
+                    p.x.min(p.z),
+                    p.y,
+                    p.z
+                ));
             }
         }
 
@@ -714,14 +724,39 @@ impl Fb {
         for tri in unsafe { clip_queue.get_unchecked(..clip_len) } {
             if let Some(tri) = tri {
                 prng = prng.wrapping_add(13223);
+
                 self.render_tri_subclip(
                     tri.a.pos, tri.b.pos, tri.c.pos, tri.a.attr, tri.b.attr, tri.c.attr, fill,
                     prng, config, metrics,
                 );
             }
         }
+    }
 
-        return;
+    #[inline]
+    pub fn render_tri(
+        self,
+        a: Vec3<F32>,
+        b: Vec3<F32>,
+        c: Vec3<F32>,
+        uv_a: Vec2<F32>,
+        uv_b: Vec2<F32>,
+        uv_c: Vec2<F32>,
+        clip_mask: u8,
+        fill: Fill,
+        prng: u16,
+        config: &Config,
+        metrics: &Metrics,
+    ) {
+        metrics.polygons_drawn.count(1);
+
+        if clip_mask == 0 {
+            return self.render_tri_subclip(a, b, c, uv_a, uv_b, uv_c, fill, prng, config, metrics);
+        } else {
+            return self.render_tri_clip(
+                a, b, c, uv_a, uv_b, uv_c, clip_mask, fill, prng, config, metrics,
+            );
+        }
     }
 }
 
@@ -729,13 +764,13 @@ impl Fb {
 #[inline]
 fn intersect(edge: Edge<Vec3<F32>, Vec2<F32>>, plane: &Plane) -> Vertex<Vec3<F32>, Vec2<F32>> {
     let ba = (edge.a.pos - edge.b.pos).dot(plane.dir).conv::<6>();
-    let t = ba.recip_prec::<16, 14>()
-        * (edge.a.pos - plane.pos)
-            .map(|e| e.conv::<11>())
-            .dot(plane.dir.map(|e| e.conv::<11>()));
+    let t = (edge.a.pos - plane.pos)
+        .map(|e| e.conv::<11>())
+        .dot(plane.dir.map(|e| e.conv::<11>()))
+        * ba.recip_prec::<12, 14>();
     Vertex {
         pos: edge.a.pos + (edge.b.pos - edge.a.pos).map(|e| e * t),
-        attr: edge.a.attr + (edge.b.attr - edge.a.attr).map(|e| t.mul_pre_shift(e).conv()),
+        attr: edge.a.attr + (edge.b.attr - edge.a.attr).map(|e| e * t),
     }
 }
 

@@ -15,6 +15,7 @@ pub mod transform;
 
 use core::{f32::consts::TAU, intrinsics::likely};
 use num_traits::cast;
+use serde::{Deserialize, Serialize};
 use vek::*;
 
 pub trait FixedRepr:
@@ -163,10 +164,12 @@ macro_rules! impl_fixed_repr {
             }
 
             #[inline]
+            #[track_caller]
             pub const fn shl(self, n: i64) -> Self {
                 Self(self.0 << n)
             }
             #[inline]
+            #[track_caller]
             pub const fn shr(self, n: i64) -> Self {
                 Self(self.0 >> n)
             }
@@ -539,6 +542,7 @@ macro_rules! impl_fixed_repr {
         impl<const N: i64> core::ops::Shl<i64> for F<$ty, N> {
             type Output = Self;
             #[inline]
+            #[track_caller]
             fn shl(self, other: i64) -> Self::Output {
                 F(self.0 << other)
             }
@@ -547,6 +551,7 @@ macro_rules! impl_fixed_repr {
         impl<const N: i64> core::ops::Shr<i64> for F<$ty, N> {
             type Output = Self;
             #[inline]
+            #[track_caller]
             fn shr(self, other: i64) -> Self::Output {
                 F(self.0 >> other)
             }
@@ -783,7 +788,18 @@ impl_fixed_repr!(i32, u32, 32, i64);
 impl_fixed_repr!(i64, u64, 64, i128);
 
 #[derive(
-    Copy, Clone, Default, Debug, PartialEq, Eq, PartialOrd, Ord, bytemuck::Pod, bytemuck::Zeroable,
+    Copy,
+    Clone,
+    Default,
+    Debug,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    bytemuck::Pod,
+    bytemuck::Zeroable,
+    Serialize,
+    Deserialize,
 )]
 #[repr(transparent)]
 pub struct F<T = i32, const N: i64 = 8>(T);

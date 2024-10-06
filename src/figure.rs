@@ -1,6 +1,6 @@
 use super::*;
 
-#[derive(Copy, Clone)]
+#[derive(Copy, Clone, Debug)]
 #[allow(dead_code)]
 pub enum FigureModelId {
     Mario,
@@ -37,6 +37,7 @@ pub fn load(id: FigureModelId) -> FigureModel<'static> {
 
 #[inline]
 pub fn render(
+    model_id: FigureModelId,
     model: &FigureModel<'static>,
     figure_points: &[ModelPoint],
     figure_transform: &Transform,
@@ -53,7 +54,7 @@ pub fn render(
         entries: [(Vec3<F32>, u8); MAX_POINTS],
     }
 
-    const MAX_POINTS: usize = 128;
+    const MAX_POINTS: usize = 192;
     #[link_section = ".ewram"]
     static POINTS: GlobalState<PointBuf> = GlobalState::new(PointBuf {
         entries: [(Vec3::new(F32::zero(), F32::zero(), F32::zero()), 0); MAX_POINTS],
@@ -63,7 +64,13 @@ pub fn render(
     metrics.input_points.count(model.points.len());
 
     #[cfg(any(debug_assertions, not(feature = "gotta_go_fast")))]
-    assert!(figure_points.len() < MAX_POINTS, "{}", model.points.len());
+    assert!(
+        figure_points.len() < MAX_POINTS,
+        "{:?}.points.len > {} ({})",
+        model_id,
+        MAX_POINTS,
+        figure_points.len()
+    );
 
     // Transform
     {
@@ -73,8 +80,7 @@ pub fn render(
             // Transform vertices to screen space, compute clip code
             let pos = index(&figure_points, point_idx).pos_fixed();
             unsafe {
-                transform
-                    .transform_with_clip_fast(&pos, points.entries.get_unchecked_mut(point_idx));
+                transform.transform_with_clip_fast(&pos, index_mut(&mut points.entries, point_idx));
             }
             metrics.points_transformed.count(1);
         }
@@ -136,13 +142,9 @@ pub fn render(
 
         let clip_mask = a_clip | b_clip | c_clip;
         metrics.tri_fetch_timer.stop(tri_fetch_start);
-        if clip_mask == 0 {
-            fb.render_tri_clipped(a, b, c, uv_a, uv_b, uv_c, fill, prng, config, metrics);
-        } else {
-            fb.render_tri(
-                a, b, c, uv_a, uv_b, uv_c, clip_mask, fill, prng, config, metrics,
-            );
-        }
+        fb.render_tri(
+            a, b, c, uv_a, uv_b, uv_c, clip_mask, fill, prng, config, metrics,
+        );
         tri_fetch_start = metrics.tri_fetch_timer.start();
     }
     metrics.tri_fetch_timer.stop(tri_fetch_start);

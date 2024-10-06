@@ -271,7 +271,15 @@ pub fn vblank_tick() {
                         >= (chan.skip_rate * SAMPLES_PER_VBLANK as i32).int() as usize,
                     "looping sound must be longer than a vblank"
                 );
-                SAMPLES_PER_VBLANK as usize
+                // Handle edge-case where we get to the end of the sound
+                if chan.pos.int() as usize + SAMPLES_PER_VBLANK as usize >= chan.samples.len() {
+                    (SAMPLES_PER_VBLANK as usize).min(
+                        (F32::from_int(chan.samples.len() as i32 - chan.pos.int()) / chan.skip_rate)
+                            .int() as usize,
+                    )
+                } else {
+                    SAMPLES_PER_VBLANK as usize
+                }
             } else {
                 if chan.pos.conv() >= chan.len {
                     *c = None;
@@ -293,7 +301,7 @@ pub fn vblank_tick() {
 
             for i in 0..n {
                 unsafe {
-                    *new_samples.get_unchecked_mut(i) +=
+                    *index_mut(new_samples, i) +=
                         *index(&chan.samples, chan.pos.int() as usize) as i16;
                 }
                 chan.pos += chan.skip_rate.conv();

@@ -1,4 +1,5 @@
 use core::{
+    fmt,
     marker::PhantomData,
     mem::{size_of, MaybeUninit},
     num::NonZeroU8,
@@ -20,6 +21,14 @@ impl<T: Storable> PartialEq for Id<T> {
         self.0 == other.0 && self.1 == other.1
     }
 }
+impl<T: Storable> fmt::Debug for Id<T>
+where
+    T::Gen: fmt::Debug,
+{
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        write!(f, "{:?}", (&self.0, &self.1))
+    }
+}
 
 impl<T: Storable> Id<T> {
     fn new(idx: usize, gen: T::Gen) -> Self {
@@ -28,7 +37,7 @@ impl<T: Storable> Id<T> {
         unsafe { Self(NonZeroU8::new_unchecked(idx as u8 + 1), gen, PhantomData) }
     }
 
-    fn idx(&self) -> usize {
+    pub fn idx(&self) -> usize {
         self.0.get() as usize - 1
     }
 
@@ -88,7 +97,7 @@ where
 
         let mask = 1 << idx as u32;
         if self.bitmap & mask != 0 {
-            self.bitmap &= !mask;
+            self.bitmap ^= mask;
             // SAFETY: We've just checked inhabitance
             unsafe { Some(self.comps[idx].assume_init_read()) }
         } else {
@@ -107,7 +116,8 @@ where
     pub unsafe fn get_mut(&mut self, id: Id<C>) -> &mut C {
         let _ = Self::WITNESS_MASK_LIMIT;
 
-        self.comps.get_unchecked_mut(id.idx()).assume_init_mut()
+        // self.comps.get_unchecked_mut(id.idx()).assume_init_mut()
+        self.comps[id.idx()].assume_init_mut()
     }
 
     pub fn iter_indices(&self) -> impl Iterator<Item = usize> {
@@ -265,10 +275,19 @@ where
         [(); C::MAX]:,
         C: Component<E>,
     {
-        let comp_id = store.insert(comp);
-        // Safety: ID originates from within ECS
-        unsafe {
-            *C::get_id_mut(self.entities.entities.get_mut(self.id)) = Some(Id::new(comp_id, ()));
+        // ID is valid
+        let entity = unsafe { self.entities.entities.get_mut(self.id) };
+        if let Some(comp_id) = C::get_id(entity) {
+            // We just fetched the comp ID, it must be valid
+            unsafe {
+                *store.get_mut(comp_id) = comp;
+            }
+        } else {
+            let comp_id = store.insert(comp);
+            // Safety: ID originates from within ECS
+            unsafe {
+                *C::get_id_mut(entity) = Some(Id::new(comp_id, ()));
+            }
         }
         self
     }
@@ -429,9 +448,11 @@ macro_rules! make_ecs {
                 while self.to_delete != 0 {
                     let mask = 1 << idx;
                     if self.to_delete & mask != 0 {
-                        self.entities.remove(idx);
+                        let entity = self.entities.remove(idx).unwrap();
                         $(
-                            $comp.remove(idx);
+                            if let Some(comp_id) = <$comp_ty as $crate::ecs::Component<$entity_name>>::get_id(&entity) {
+                                $comp.remove(comp_id.idx());
+                            }
                         )*
                         self.to_delete ^= mask;
                     }

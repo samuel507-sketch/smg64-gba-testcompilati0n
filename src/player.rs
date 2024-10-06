@@ -111,7 +111,7 @@ fn resolve_tri_collision(
     particles: &mut crate::scene::ParticleMgr,
     floor_snap: &mut Option<Vec3<F32>>,
     platform_supports_player: &mut bool,
-) {
+) -> bool {
     let (_, norm, surface) = tri;
 
     const FLOOR_THRESHOLD: f32 = 0.8;
@@ -135,6 +135,15 @@ fn resolve_tri_collision(
         };
         (Barrier::Floor, floor_min_snap)
     };
+
+    // Update the shadow if the triangle is vertically closer
+    let hit_z = phys::tri_z_at(pos.xy(), tri);
+    if hit_z
+        .filter(|hz| *hz <= pos.z + PLAYER_MID)
+        .map_or(false, |hz| player.floor_z.map_or(true, |f_z| hz > f_z))
+    {
+        player.floor_z = hit_z;
+    }
 
     if let Some((snap_old, snap_new)) = phys::tri_collision_on(
         p0,
@@ -218,15 +227,9 @@ fn resolve_tri_collision(
                 vel.z = vel.z.min(F32::zero());
             }
         }
-    }
-
-    // Update the shadow if the triangle is vertically closer
-    let hit_z = phys::tri_z_at(pos.xy(), tri);
-    if hit_z
-        .filter(|hz| *hz <= pos.z + PLAYER_MID)
-        .map_or(false, |hz| player.floor_z.map_or(true, |f_z| hz > f_z))
-    {
-        player.floor_z = hit_z;
+        true
+    } else {
+        false
     }
 }
 
@@ -238,6 +241,8 @@ pub fn tick(scene: &mut Scene, dt: F32) {
         &mut scene.ori_store,
         &mut scene.vel_store,
     ));
+
+    let mut events = ArrayVec::<_, 4>::new();
 
     for (player, pos, ori, vel) in join {
         // Player body size
@@ -304,7 +309,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
 
                 let p0 = player.old_pos + mid_offset;
                 let p1 = **pos + mid_offset;
-                resolve_tri_collision(
+                let is_touch = resolve_tri_collision(
                     tri_data,
                     p0,
                     p1,
@@ -317,6 +322,14 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                     &mut floor_snap,
                     &mut false,
                 );
+
+                // on_touch
+                if is_touch
+                    && let Some(face_idx) = tri.face()
+                    && let Some(on_touch) = scene.stage.faces[face_idx].on_touch.clone()
+                {
+                    events.push(on_touch);
+                }
             }
 
             for (platform, figure) in scene
@@ -585,6 +598,10 @@ pub fn tick(scene: &mut Scene, dt: F32) {
 
         player.ori_dir = ori.x.sin_cos();
     }
+
+    for e in events {
+        scene.perform_event(&e);
+    }
 }
 
 #[inline]
@@ -819,7 +836,7 @@ pub fn animate(scene: &mut Scene, dt: F32) {
             _ => F32::from_f32(0.000001f32.powf(dt.to_f32())),
         };
         let point_range = model.keyframes[anim.0 as usize + frame as usize];
-        let points_to_animate = model.points.len() / (model.keyframes.len() + 1);
+        let points_to_animate = model.points_per_keyframe();
 
         // Make sure we have space for animating points
         let points = if let Some(points) = &mut figure.points
@@ -917,7 +934,7 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
             && let Some((_, surf_norm)) = player.on_ground.or(player.on_slope)
             && matches!(player.action, Some(Action::Slide))
         {
-            vel.0 = (surf_norm.xy() * F32::from_f32(2.0)).with_z(F32::from_f32(3.5));
+            vel.0 += (surf_norm.xy() * F32::from_f32(2.0)).with_z(F32::from_f32(3.5));
             player.anim_time = F32::zero();
 
             if let Some(sound) = figure.model_id.map_action_sfx(ActionSfx::Jump(0)) {
@@ -1052,7 +1069,7 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
                     | Action::SideJump
                     | Action::KickJump
                     | Action::BackFlip,
-                ) => F32::from_f32(1.5),
+                ) => F32::from_f32(3.5),
                 Some(Action::LongJump) => F32::from_f32(6.0),
                 Some(Action::WallJump) => F32::from_f32(2.0),
                 Some(Action::Dive | Action::Slide)
