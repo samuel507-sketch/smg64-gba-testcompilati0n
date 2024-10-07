@@ -320,6 +320,7 @@ pub enum StageId {
     BobombBattlefield,
     WhompsFortress,
     CastleInterior,
+    CastleBasement,
     CastleCourtyard,
     CoolCoolMountain,
     JollyRogerBay,
