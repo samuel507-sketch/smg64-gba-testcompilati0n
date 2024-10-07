@@ -136,6 +136,22 @@
     },
   ),
   (
+    name: "Castle Basement",
+    mnemonic: "pc_basement",
+    asset_dir: "data/castle_basement/",
+    start_area: "main",
+    areas: {
+      "main": (
+        model: "castle_basement.obj",
+        skybox: "data/peachs_slide/sky.png",
+        start: (
+          pos: (x: 4.00, y: 4.00, z: -4.00),
+          ori: 1.0,
+        ),
+      ),
+    },
+  ),
+  (
     name: "Bob-omb Battlefield",
     mnemonic: "bob",
     asset_dir: "data/bob/",
