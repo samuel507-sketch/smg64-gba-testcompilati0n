@@ -41,60 +41,58 @@ pub enum ActionSfx {
     Dive,
 }
 
-impl FigureModelId {
-    pub fn map_action_sfx(&self, sfx: ActionSfx) -> Option<SoundId> {
-        match (self, sfx) {
-            // Mario
-            (FigureModelId::Mario, ActionSfx::Footstep) => Some(SoundId::MarioStepGrass),
-            (FigureModelId::Mario, ActionSfx::LongJump) => Some(SoundId::MarioYahoo),
-            (FigureModelId::Mario, ActionSfx::BackFlip) => Some(SoundId::MarioWah),
-            (FigureModelId::Mario, ActionSfx::Jump(0)) => Some(SoundId::MarioWah),
-            (FigureModelId::Mario, ActionSfx::Jump(1)) => Some(SoundId::MarioYah),
-            (FigureModelId::Mario, ActionSfx::Jump(_)) => Some(SoundId::MarioYahoo),
-            (FigureModelId::Mario, ActionSfx::WallJump) => Some(SoundId::MarioWah),
-            (FigureModelId::Mario, ActionSfx::Dive) => Some(SoundId::MarioHooHoo),
-            #[allow(unreachable_patterns)]
-            (FigureModelId::Mario, sfx) => panic!("mario should have an assigned sfx for {sfx:?}"),
+pub fn map_action_sfx(model_id: FigureModelId, sfx: ActionSfx) -> Option<SoundId> {
+    match (model_id, sfx) {
+        // Mario
+        (FigureModelId::Mario, ActionSfx::Footstep) => Some(SoundId::MarioStepGrass),
+        (FigureModelId::Mario, ActionSfx::LongJump) => Some(SoundId::MarioYahoo),
+        (FigureModelId::Mario, ActionSfx::BackFlip) => Some(SoundId::MarioWah),
+        (FigureModelId::Mario, ActionSfx::Jump(0)) => Some(SoundId::MarioWah),
+        (FigureModelId::Mario, ActionSfx::Jump(1)) => Some(SoundId::MarioYah),
+        (FigureModelId::Mario, ActionSfx::Jump(_)) => Some(SoundId::MarioYahoo),
+        (FigureModelId::Mario, ActionSfx::WallJump) => Some(SoundId::MarioWah),
+        (FigureModelId::Mario, ActionSfx::Dive) => Some(SoundId::MarioHooHoo),
+        #[allow(unreachable_patterns)]
+        (FigureModelId::Mario, sfx) => panic!("mario should have an assigned sfx for {sfx:?}"),
 
-            // Larry
-            (FigureModelId::Larry, ActionSfx::LongJump) => Some(SoundId::LarryHahaa),
-            (FigureModelId::Larry, ActionSfx::BackFlip) => Some(SoundId::LarryHuh),
-            (FigureModelId::Larry, ActionSfx::Jump(0)) => Some(SoundId::LarryHuh),
-            (FigureModelId::Larry, ActionSfx::Jump(1)) => Some(SoundId::LarryHooHoo),
-            (FigureModelId::Larry, ActionSfx::Jump(_)) => Some(SoundId::LarryHahaa),
-            (FigureModelId::Larry, ActionSfx::WallJump) => Some(SoundId::LarryHuh),
-            (FigureModelId::Larry, ActionSfx::Dive) => Some(SoundId::LarryYahahaha),
+        // Larry
+        (FigureModelId::Larry, ActionSfx::LongJump) => Some(SoundId::LarryHahaa),
+        (FigureModelId::Larry, ActionSfx::BackFlip) => Some(SoundId::LarryHuh),
+        (FigureModelId::Larry, ActionSfx::Jump(0)) => Some(SoundId::LarryHuh),
+        (FigureModelId::Larry, ActionSfx::Jump(1)) => Some(SoundId::LarryHooHoo),
+        (FigureModelId::Larry, ActionSfx::Jump(_)) => Some(SoundId::LarryHahaa),
+        (FigureModelId::Larry, ActionSfx::WallJump) => Some(SoundId::LarryHuh),
+        (FigureModelId::Larry, ActionSfx::Dive) => Some(SoundId::LarryYahahaha),
 
-            // Yoshi
-            (FigureModelId::Yoshi, ActionSfx::LongJump) => Some(SoundId::JoshHippo),
-            (FigureModelId::Yoshi, ActionSfx::BackFlip) => Some(SoundId::JoshHuh),
-            (FigureModelId::Yoshi, ActionSfx::Jump(0)) => Some(SoundId::JoshHuh),
-            (FigureModelId::Yoshi, ActionSfx::Jump(1)) => Some(SoundId::JoshDum),
-            (FigureModelId::Yoshi, ActionSfx::Jump(_)) => Some(SoundId::JoshHippo),
-            (FigureModelId::Yoshi, ActionSfx::WallJump) => Some(SoundId::JoshHuh),
-            (FigureModelId::Yoshi, ActionSfx::Dive) => Some(SoundId::JoshHahn),
+        // Yoshi
+        (FigureModelId::Yoshi, ActionSfx::LongJump) => Some(SoundId::JoshHippo),
+        (FigureModelId::Yoshi, ActionSfx::BackFlip) => Some(SoundId::JoshHuh),
+        (FigureModelId::Yoshi, ActionSfx::Jump(0)) => Some(SoundId::JoshHuh),
+        (FigureModelId::Yoshi, ActionSfx::Jump(1)) => Some(SoundId::JoshDum),
+        (FigureModelId::Yoshi, ActionSfx::Jump(_)) => Some(SoundId::JoshHippo),
+        (FigureModelId::Yoshi, ActionSfx::WallJump) => Some(SoundId::JoshHuh),
+        (FigureModelId::Yoshi, ActionSfx::Dive) => Some(SoundId::JoshHahn),
 
-            // Luigi
-            (FigureModelId::Luigi, ActionSfx::LongJump) => Some(SoundId::WaggyHahawl),
-            (FigureModelId::Luigi, ActionSfx::BackFlip) => Some(SoundId::WaggyYah),
-            (FigureModelId::Luigi, ActionSfx::Jump(0)) => Some(SoundId::WaggyYah),
-            (FigureModelId::Luigi, ActionSfx::Jump(1)) => Some(SoundId::WaggyHey),
-            (FigureModelId::Luigi, ActionSfx::Jump(_)) => Some(SoundId::WaggyHahawl),
-            (FigureModelId::Luigi, ActionSfx::WallJump) => Some(SoundId::WaggyYah),
-            (FigureModelId::Luigi, ActionSfx::Dive) => Some(SoundId::WaggyHwaah),
+        // Luigi
+        (FigureModelId::Luigi, ActionSfx::LongJump) => Some(SoundId::WaggyHahawl),
+        (FigureModelId::Luigi, ActionSfx::BackFlip) => Some(SoundId::WaggyYah),
+        (FigureModelId::Luigi, ActionSfx::Jump(0)) => Some(SoundId::WaggyYah),
+        (FigureModelId::Luigi, ActionSfx::Jump(1)) => Some(SoundId::WaggyHey),
+        (FigureModelId::Luigi, ActionSfx::Jump(_)) => Some(SoundId::WaggyHahawl),
+        (FigureModelId::Luigi, ActionSfx::WallJump) => Some(SoundId::WaggyYah),
+        (FigureModelId::Luigi, ActionSfx::Dive) => Some(SoundId::WaggyHwaah),
 
-            // Wario
-            (FigureModelId::Wario, ActionSfx::LongJump) => Some(SoundId::WarloWahaa),
-            (FigureModelId::Wario, ActionSfx::BackFlip) => Some(SoundId::WarloHau),
-            (FigureModelId::Wario, ActionSfx::Jump(0)) => Some(SoundId::WarloHau),
-            (FigureModelId::Wario, ActionSfx::Jump(1)) => Some(SoundId::WarloHuh),
-            (FigureModelId::Wario, ActionSfx::Jump(_)) => Some(SoundId::WarloWahaa),
-            (FigureModelId::Wario, ActionSfx::WallJump) => Some(SoundId::WarloHau),
-            (FigureModelId::Wario, ActionSfx::Dive) => Some(SoundId::WarloWuaa),
+        // Wario
+        (FigureModelId::Wario, ActionSfx::LongJump) => Some(SoundId::WarloWahaa),
+        (FigureModelId::Wario, ActionSfx::BackFlip) => Some(SoundId::WarloHau),
+        (FigureModelId::Wario, ActionSfx::Jump(0)) => Some(SoundId::WarloHau),
+        (FigureModelId::Wario, ActionSfx::Jump(1)) => Some(SoundId::WarloHuh),
+        (FigureModelId::Wario, ActionSfx::Jump(_)) => Some(SoundId::WarloWahaa),
+        (FigureModelId::Wario, ActionSfx::WallJump) => Some(SoundId::WarloHau),
+        (FigureModelId::Wario, ActionSfx::Dive) => Some(SoundId::WarloWuaa),
 
-            (_, ActionSfx::Footstep) => Some(SoundId::MarioStepGrass),
-            _ => None,
-        }
+        (_, ActionSfx::Footstep) => Some(SoundId::MarioStepGrass),
+        _ => None,
     }
 }
 

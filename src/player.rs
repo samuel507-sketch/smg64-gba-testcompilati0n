@@ -787,7 +787,8 @@ pub fn animate(scene: &mut Scene, dt: F32) {
                     } else {
                         let frame = ((player.anim_time * F32::from_f32(7.0)).int() % 4 - 2).abs();
                         if player.time_since_footstep > F32::from_f32(0.27) {
-                            if let Some(sound) = figure.model_id.map_action_sfx(ActionSfx::Footstep)
+                            if let Some(sound) =
+                                audio::map_action_sfx(figure.model_id, ActionSfx::Footstep)
                             {
                                 unsafe {
                                     Audio::global().play_sfx(sound);
@@ -892,7 +893,8 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
                 if vel.xy().magnitude_squared() > F32::from_f32(0.1) {
                     **vel =
                         (vel.xy().normalized() * F32::from_f32(8.0)).with_z(F32::from_f32(2.65));
-                    if let Some(sound) = figure.model_id.map_action_sfx(ActionSfx::LongJump) {
+                    if let Some(sound) = audio::map_action_sfx(figure.model_id, ActionSfx::LongJump)
+                    {
                         unsafe {
                             Audio::global().play_sfx(sound);
                         }
@@ -901,7 +903,8 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
                 } else {
                     **vel = (player.ori_dir * F32::from_f32(-1.5)).with_z(F32::from_f32(6.0));
                     player.anim_time = F32::zero();
-                    if let Some(sound) = figure.model_id.map_action_sfx(ActionSfx::BackFlip) {
+                    if let Some(sound) = audio::map_action_sfx(figure.model_id, ActionSfx::BackFlip)
+                    {
                         unsafe {
                             Audio::global().play_sfx(sound);
                         }
@@ -914,7 +917,7 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
                 ori.x -= F32::from_f32(TAU * 0.25);
                 player.anim_time = F32::zero();
 
-                if let Some(sound) = figure.model_id.map_action_sfx(ActionSfx::Jump(2)) {
+                if let Some(sound) = audio::map_action_sfx(figure.model_id, ActionSfx::Jump(2)) {
                     unsafe {
                         Audio::global().play_sfx(sound);
                     }
@@ -937,7 +940,7 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
             vel.0 += (surf_norm.xy() * F32::from_f32(2.0)).with_z(F32::from_f32(3.5));
             player.anim_time = F32::zero();
 
-            if let Some(sound) = figure.model_id.map_action_sfx(ActionSfx::Jump(0)) {
+            if let Some(sound) = audio::map_action_sfx(figure.model_id, ActionSfx::Jump(0)) {
                 unsafe {
                     Audio::global().play_sfx(sound);
                 }
@@ -955,7 +958,7 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
                 (md.reflected(wall_dir) + wall_dir).map(|e| e >> 1)
             }) * F32::from_f32(5.0);
             vel.z = F32::from_f32(4.0);
-            if let Some(sound) = figure.model_id.map_action_sfx(ActionSfx::WallJump) {
+            if let Some(sound) = audio::map_action_sfx(figure.model_id, ActionSfx::WallJump) {
                 unsafe {
                     Audio::global().play_sfx(sound);
                 }
@@ -986,14 +989,14 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
                 **vel = (vel.xy().normalized() * F32::from_f32(6.5))
                     .with_z(vel.z.max(F32::from_f32(3.0)));
 
-                if let Some(sound) = figure.model_id.map_action_sfx(ActionSfx::Dive) {
+                if let Some(sound) = audio::map_action_sfx(figure.model_id, ActionSfx::Dive) {
                     unsafe {
                         Audio::global().play_sfx(sound);
                     }
                 }
             } else if !matches!(player.action, Some(Action::KickJump)) && player.on_ground.is_none()
             {
-                if let Some(sound) = figure.model_id.map_action_sfx(ActionSfx::Dive) {
+                if let Some(sound) = audio::map_action_sfx(figure.model_id, ActionSfx::Dive) {
                     unsafe {
                         Audio::global().play_sfx(sound);
                     }
@@ -1003,7 +1006,7 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
                 player.anim_time = F32::zero();
                 vel.z = F32::from_f32(2.5);
             } else if player.on_ground.is_some() {
-                if let Some(sound) = figure.model_id.map_action_sfx(ActionSfx::Jump(0)) {
+                if let Some(sound) = audio::map_action_sfx(figure.model_id, ActionSfx::Jump(0)) {
                     unsafe {
                         Audio::global().play_sfx(sound);
                     }
@@ -1132,7 +1135,7 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
             if keys_change.a() && on_surface && keys.down() {
                 vel.z = F32::from_f32(3.0);
                 player.anim_time = F32::zero();
-                if let Some(sound) = figure.model_id.map_action_sfx(ActionSfx::Jump(0)) {
+                if let Some(sound) = audio::map_action_sfx(figure.model_id, ActionSfx::Jump(0)) {
                     unsafe {
                         Audio::global().play_sfx(sound);
                     }
@@ -1178,7 +1181,7 @@ pub fn do_regular_jump(player: &mut Player, vel: &mut Vel, figure: &Figure) {
     vel.z = z_vel;
     player.anim_time = F32::zero();
 
-    if let Some(sound) = figure.model_id.map_action_sfx(ActionSfx::Jump(jump_id)) {
+    if let Some(sound) = audio::map_action_sfx(figure.model_id, ActionSfx::Jump(jump_id)) {
         unsafe {
             Audio::global().play_sfx(sound);
         }

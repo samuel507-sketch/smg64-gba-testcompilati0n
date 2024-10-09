@@ -13,7 +13,7 @@
           ori: 0.5,
         ),
         nodes: {
-          "coin": ( kind: Coin ),
+          "coin": ( kind: Collectable( model_id: Coin ) ),
         },
       ),
     },
