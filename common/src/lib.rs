@@ -330,6 +330,22 @@ pub enum StageId {
     TickTockClock,
 }
 
+#[derive(Copy, Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum FigureModelId {
+    Mario,
+    Goomba,
+    Toad,
+    Koopa,
+    Larry,
+    Door,
+    Star,
+    Yoshi,
+    Wario,
+    Luigi,
+    Coin,
+    BobBridge,
+}
+
 pub struct Stage<'a> {
     pub points: &'a [ModelPoint],
     pub tris: &'a [StageTri],
@@ -402,7 +418,7 @@ pub struct Node<M: NodeMode = BakedNodeMode> {
 
 #[derive(Serialize, Deserialize)]
 pub enum NodeKind<M: NodeMode = BakedNodeMode> {
-    Coin,
+    Collectable { model_id: FigureModelId },
     Goomba,
     Door { on_enter: Option<Event<M>> },
 }

@@ -1156,7 +1156,9 @@ fn main() {
                     for (node, pos, ori) in model.nodes {
                         let entry = &area.nodes[&node];
                         let kind = match &entry.kind {
-                            NodeKind::Coin => NodeKind::Coin,
+                            NodeKind::Collectable { model_id } => NodeKind::Collectable {
+                                model_id: *model_id,
+                            },
                             NodeKind::Goomba => NodeKind::Goomba,
                             NodeKind::Door { on_enter } => NodeKind::Door {
                                 on_enter: on_enter

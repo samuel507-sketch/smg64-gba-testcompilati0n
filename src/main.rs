@@ -44,7 +44,6 @@ use crate::{
     draw::{color_constants, Fb, Fill, TextureFill},
     ecs::{Id, Joinable as _},
     enemy::Enemy,
-    figure::FigureModelId,
     menu::Menu,
     player::Player,
     scene::{Figure, Pos, Scene, Vel},
@@ -53,8 +52,8 @@ use crate::{
     util::{in_default, in_iwram, in_rom, index, index_mut, rand, Asset, GlobalState, Metrics},
 };
 use common::{
-    AxisElem, Background, Billboard, Event, FigureModel, ModelPoint, ModelVert, NodeKind,
-    OrderedAxes, Sound, Stage, StageId, StageTri, Surface, SurfaceKind, Texture,
+    AxisElem, Background, Billboard, Event, FigureModel, FigureModelId, ModelPoint, ModelVert,
+    NodeKind, OrderedAxes, Sound, Stage, StageId, StageTri, Surface, SurfaceKind, Texture,
 };
 use math::{
     transform::{recip, view_clip, Edge, Plane, Transform, Vertex},

@@ -38,7 +38,7 @@ pub struct Scene {
     pub door_store: ecs::Store<Door>,
     pub star_store: ecs::Store<Star>,
     pub figure_store: ecs::Store<Figure>,
-    pub coin_store: ecs::Store<Coin>,
+    pub collectable_store: ecs::Store<Collectable>,
     pub platform_store: ecs::Store<Platform>,
     pub enemy_store: ecs::Store<Enemy>,
     pub parent_segment_store: ecs::Store<ParentSegment>,
@@ -90,7 +90,7 @@ impl Scene {
             door_store: Default::default(),
             star_store: Default::default(),
             figure_store: Default::default(),
-            coin_store: Default::default(),
+            collectable_store: Default::default(),
             platform_store: Default::default(),
             enemy_store: Default::default(),
             parent_segment_store: Default::default(),
@@ -124,7 +124,7 @@ impl Scene {
             &mut self.door_store,
             &mut self.star_store,
             &mut self.figure_store,
-            &mut self.coin_store,
+            &mut self.collectable_store,
             &mut self.platform_store,
             &mut self.enemy_store,
             &mut self.parent_segment_store,
@@ -358,11 +358,11 @@ impl Scene {
             }
 
             match &node.kind {
-                NodeKind::Coin => {
+                NodeKind::Collectable { model_id } => {
                     entity = entity
                         .with(&mut *self.pos_store, Pos(node.pos))
-                        .with(&mut self.figure_store, Figure::new(FigureModelId::Coin))
-                        .with(&mut self.coin_store, Coin {})
+                        .with(&mut self.figure_store, Figure::new(*model_id))
+                        .with(&mut self.collectable_store, Collectable {})
                 }
                 NodeKind::Goomba => {
                     entity = entity
@@ -543,12 +543,13 @@ impl Scene {
                 }
             }
 
-            // Allow player to collect coins
-            for (entity_id, _, coin_pos) in
-                self.entities
-                    .join((&*self.entities, self.coin_store.has(), &*self.pos_store))
-            {
-                if coin_pos.distance_squared(
+            // Allow player to collect collectables
+            for (entity_id, _, collectable_pos) in self.entities.join((
+                &*self.entities,
+                self.collectable_store.has(),
+                &*self.pos_store,
+            )) {
+                if collectable_pos.distance_squared(
                     **player_pos.get(&self.pos_store) + Vec3::unit_z() * F32::from_f32(0.2),
                 ) < F32::from_f32(0.35.powi(2))
                 {
@@ -729,7 +730,7 @@ impl Scene {
             &mut self.door_store,
             &mut self.star_store,
             &mut self.figure_store,
-            &mut self.coin_store,
+            &mut self.collectable_store,
             &mut self.platform_store,
             &mut self.enemy_store,
             &mut self.parent_segment_store,
@@ -899,7 +900,7 @@ pub struct Star {
 }
 
 #[derive(Default)]
-pub struct Coin {}
+pub struct Collectable {}
 
 pub struct ParentSegment(u16);
 
@@ -913,7 +914,7 @@ crate::make_ecs! {
         door: Door[12],
         star: Star[8],
         figure: Figure[32],
-        coin: Coin[24],
+        collectable: Collectable[24],
         platform: Platform[8],
         enemy: Enemy[16],
         parent_segment: ParentSegment[32],

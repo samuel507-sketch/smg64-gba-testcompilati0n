@@ -1,22 +1,5 @@
 use super::*;
 
-#[derive(Copy, Clone, Debug)]
-#[allow(dead_code)]
-pub enum FigureModelId {
-    Mario,
-    Goomba,
-    Toad,
-    Koopa,
-    Larry,
-    Door,
-    Star,
-    Yoshi,
-    Wario,
-    Luigi,
-    Coin,
-    BobBridge,
-}
-
 pub fn load(id: FigureModelId) -> FigureModel<'static> {
     use common::figures as f;
     match id {
