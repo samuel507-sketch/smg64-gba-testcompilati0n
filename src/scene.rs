@@ -281,6 +281,7 @@ impl Scene {
                 self.water_level = Some(F32::from_f32(4.0));
                 Some(SoundId::DddBg)
             }
+            StageId::BigBoosHaunt => Some(SoundId::BbhBg),
             StageId::BowserInTheDarkWorld => Some(SoundId::KrBg),
             StageId::PeachsSlide => {
                 self.entities
@@ -410,6 +411,11 @@ impl Scene {
                             Ori(Vec3::new(node.ori, F32::zero(), F32::zero())),
                         )
                         .with(&mut self.figure_store, Figure::new(FigureModelId::Door))
+                }
+                NodeKind::WarpBBH => {
+                    entity = entity
+                        .with(&mut *self.pos_store, Pos(node.pos))
+                        .with(&mut self.figure_store, Figure::new(FigureModelId::WarpBBH))
                 }
             }
 

@@ -12,6 +12,7 @@ pub fn load(id: StageId) -> Stage<'static> {
         StageId::CoolCoolMountain => stage!("ccm.data"),
         StageId::WhompsFortress => stage!("wf.data"),
         StageId::JollyRogerBay => stage!("jrb.data"),
+        StageId::BigBoosHaunt => stage!("bbh.data"),
         StageId::BowserInTheDarkWorld => stage!("dw.data"),
         StageId::PeachsSlide => stage!("pss.data"),
         StageId::TallTallMountain => stage!("ttm.data"),

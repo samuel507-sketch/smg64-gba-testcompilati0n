@@ -31,6 +31,9 @@
           pos: (x: 0.00, y: 0.00, z: 0.00),
           ori: 0.0,
         ),
+        nodes: {
+          "warpbbh": ( kind: WarpBBH ),
+        },
       ),
     },
   ),
@@ -215,6 +218,22 @@
         start: (
           pos: (x: 23.35, y: 2.0, z: 4.35),
           ori: 0.0,
+        ),
+      ),
+    },
+  ),
+  (
+    name: "Big Boo's Haunt",
+    mnemonic: "bbh",
+    asset_dir: "data/bbh/",
+    start_area: "main",
+    areas: {
+      "main": (
+        model: "bbh.obj",
+        skybox: "data/bbh/sky.png",
+        start: (
+          pos: (x: -4.00, y: 18.00, z: 0.00),
+          ori: 0.5,
         ),
       ),
     },

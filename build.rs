@@ -4,12 +4,12 @@ extern crate std;
 
 use common::{
     figures::{
-        BobBridge, Coin, Door, Goomba, Koopa, Larry, Luigi, Mario, Star, Toad, Wario, Yoshi,
+        BobBridge, Coin, Door, Goomba, Koopa, Larry, Luigi, Mario, Star, Toad, Wario, Yoshi, WarpBBH,
     },
     sounds::{
         BobBg, CastleBg, DddBg, JoshDum, JoshHahn, JoshHippo, JoshHuh, KrBg, LarryHahaa,
         LarryHooHoo, LarryHuh, LarryYahahaha, MarioHooHoo, MarioStepGrass, MarioWah, MarioYah,
-        MarioYahoo, PssBg, SnBg, WaggyHahawl, WaggyHey, WaggyHwaah, WaggyYah, WarloHau, WarloHuh,
+        MarioYahoo, PssBg, SnBg, BbhBg, WaggyHahawl, WaggyHey, WaggyHwaah, WaggyYah, WarloHau, WarloHuh,
         WarloWahaa, WarloWuaa,
     },
     AreaHeader, AxisElem, Background, Billboard, ColorConstants, Event, Face, FigureTri,
@@ -1000,6 +1000,7 @@ fn main() {
     process_sound!(SnBg, "sn_bg.data", "data/music/sn.wav");
     process_sound!(KrBg, "kr_bg.data", "data/music/kr.wav");
     process_sound!(PssBg, "pss_bg.data", "data/music/pss.wav");
+    process_sound!(BbhBg, "bbh_bg.data", "data/music/bbh.wav");
     process_sound!(MarioYah, "mario_yah.data", "data/sfx/yah.wav");
     process_sound!(MarioWah, "mario_wah.data", "data/sfx/wah.wav");
     process_sound!(MarioYahoo, "mario_yahoo.data", "data/sfx/yahoo.wav");
@@ -1163,6 +1164,7 @@ fn main() {
                                     .as_ref()
                                     .map(|e| build_event(e, get_segment_set_id)),
                             },
+                            NodeKind::WarpBBH => NodeKind::WarpBBH,
                         };
 
                         nodes.push(Node {
@@ -1607,6 +1609,15 @@ fn main() {
         "bob_bridge.obj",
         "bob_bridge.mtl",
         BobBridge,
+        (0.0, 0.0),
+        [],
+    );
+    process_figure!(
+        "warp_bbh.data",
+        "data/warp_bbh",
+        "warp_bbh.obj",
+        "warp_bbh.mtl",
+        WarpBBH,
         (0.0, 0.0),
         [],
     );

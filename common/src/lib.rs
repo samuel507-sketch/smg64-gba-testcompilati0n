@@ -324,6 +324,7 @@ pub enum StageId {
     CastleCourtyard,
     CoolCoolMountain,
     JollyRogerBay,
+    BigBoosHaunt,
     BowserInTheDarkWorld,
     PeachsSlide,
     TallTallMountain,
@@ -405,6 +406,7 @@ pub enum NodeKind<M: NodeMode = BakedNodeMode> {
     Coin,
     Goomba,
     Door { on_enter: Option<Event<M>> },
+    WarpBBH,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -659,6 +661,15 @@ pub mod figures {
         anims = 0,
         keyframes = 0,
     );
+    figure!(
+        WarpBBH,
+        points = 46,
+        tris = 140,
+        billboards = 0,
+        texs = 2,
+        anims = 0,
+        keyframes = 0,
+    );
 }
 
 pub struct FigureModel<'a> {
@@ -720,6 +731,7 @@ pub mod sounds {
     sounds!(SnBg, 672526);
     sounds!(KrBg, 427809);
     sounds!(PssBg, 567880);
+    sounds!(BbhBg, 655283);
     sounds!(MarioYah, 1960);
     sounds!(MarioWah, 2392);
     sounds!(MarioYahoo, 7576);
