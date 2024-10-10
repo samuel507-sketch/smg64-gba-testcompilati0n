@@ -14,6 +14,9 @@
         ),
         nodes: {
           "coin": ( kind: Collectable( model_id: Coin ) ),
+          "moat_door": (
+            kind: Door( on_enter: Some(ChangeStage(CastleBasement)) ),
+          ),
         },
       ),
     },
@@ -160,6 +163,27 @@
           pos: (x: 4.00, y: 4.00, z: -4.00),
           ori: 1.0,
         ),
+        segmented: Some((
+          segments: ["r0-node", "r1-node", "r2-node", "r3-node", "r4-node"],
+          start: "entrance",
+          sets: {
+            "entrance": ["r0-node"],
+            "bowser": ["r1-node"],
+            "maze": ["r2-node"],
+            "moat": ["r3-node"],
+            "hmc": ["r4-node"],
+          },
+        )),
+        nodes: {
+          "maze_door_in": (
+            kind: Door( on_enter: Some(ChangeSegmentSet("maze")) ),
+            parent_segment: Some("r0-node"),
+          ),
+          "maze_door_out": (
+            kind: Door( on_enter: Some(ChangeSegmentSet("entrance")) ),
+            parent_segment: Some("r2-node"),
+          ),
+		},
       ),
     },
   ),
