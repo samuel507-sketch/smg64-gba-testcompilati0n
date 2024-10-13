@@ -182,8 +182,49 @@
           "maze_door_out": (
             kind: Door( on_enter: Some(ChangeSegmentSet("entrance")) ),
             parent_segment: Some("r2-node"),
+		  ),
+          "entrance_door_in": (
+            kind: Door( on_enter: Some(ChangeSegmentSet("entrance")) ),
+            parent_segment: Some("r3-node"),
+		  ),
+          "entrance_door_out": (
+            kind: Door( on_enter: Some(ChangeSegmentSet("moat")) ),
+            parent_segment: Some("r0-node"),
+		  ),
+          "moat_door_in": (
+            kind: Door( on_enter: Some(ChangeSegmentSet("moat")) ),
+            parent_segment: Some("r2-node"),
+		  ),
+          "moat_door_out": (
+            kind: Door( on_enter: Some(ChangeSegmentSet("maze")) ),
+            parent_segment: Some("r3-node"),
+		  ),
+          "hmc_door_in": (
+            kind: Door( on_enter: Some(ChangeSegmentSet("hmc")) ),
+            parent_segment: Some("r2-node"),
+		  ),
+          "hmc_door_out": (
+            kind: Door( on_enter: Some(ChangeSegmentSet("maze")) ),
+            parent_segment: Some("r4-node"),
+		  ),
+          "castle_door": (
+            kind: Door( on_enter: Some(ChangeStage(Castle)) ),
           ),
 		},
+        faces: {
+          "lll_painting": (
+            on_touch: Some(ChangeStage(BobombBattlefield)),
+          ),
+          "ssl_painting": (
+            on_touch: Some(ChangeStage(BobombBattlefield)),
+          ),
+          "hmc_painting": (
+            on_touch: Some(ChangeStage(BobombBattlefield)),
+          ),
+          "ddd_painting": (
+            on_touch: Some(ChangeStage(BobombBattlefield)),
+          ),
+        },
       ),
     },
   ),
