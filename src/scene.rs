@@ -323,7 +323,7 @@ impl Scene {
         };
 
         // Delete any entities that are not active in the new segment set
-        let mut to_delete = ArrayVec::<_, 8>::new();
+        let mut to_delete = ArrayVec::<_, 32>::new();
         for (entity_id, parent_segment) in self
             .entities
             .join((&*self.entities, &self.parent_segment_store))
