@@ -1332,14 +1332,20 @@ fn main() {
         [
             [
                 "mario0002.obj",
+                "mario0047.obj",
                 "mario0025.obj",
                 "mario0026.obj",
+                "mario0048.obj",
                 "mario0027.obj"
             ], // Stand
             ["mario0003.obj", "mario0004.obj", "mario0005.obj"], // Run
             ["mario0006.obj"],                                   // Jump
             ["mario0008.obj"],                                   // Crouch
-            ["mario0009.obj"],                                   // Long jump
+            [
+                "mario0024.obj",
+                "mario0052.obj",
+                "mario0009.obj"
+			], // Long jump
             ["mario0007.obj"],                                   // Dive
             ["mario0010.obj"],                                   // Flip
             ["mario0011.obj"],                                   // Double jump
@@ -1366,7 +1372,7 @@ fn main() {
             ["mario0039.obj"],                                   // Side jump
             ["mario0044.obj", "mario0045.obj", "mario0046.obj"], // Crawl
             ["mario0040.obj"],                                   // Kick
-            ["mario0041.obj"],                                   // Punch
+            ["mario0049.obj", "mario0041.obj"],                  // Punch
         ],
     );
     process_figure!(
@@ -1430,7 +1436,7 @@ fn main() {
             ["larry0003.obj", "larry0004.obj", "larry0005.obj"], // Run
             ["larry0006.obj"],                                   // Jump
             ["larry0008.obj"],                                   // Crouch
-            ["larry0009.obj"],                                   // Long jump
+            ["larry0052.obj", "larry0024.obj", "larry0009.obj"], // Long jump
             ["larry0007.obj"],                                   // Dive
             ["larry0010.obj"],                                   // Flip
             ["larry0011.obj"],                                   // Double jump
@@ -1457,7 +1463,7 @@ fn main() {
             ["larry0039.obj"],                                   // Side jump
             ["larry0044.obj", "larry0045.obj", "larry0046.obj"], // Crawl
             ["larry0040.obj"],                                   // Kick
-            ["larry0041.obj"],                                   // Punch
+            ["larry0048.obj", "larry0041.obj"],                  // Punch
         ],
     );
     process_figure!(
@@ -1472,7 +1478,12 @@ fn main() {
                 "wario0002.obj",
                 "wario0025.obj",
                 "wario0026.obj",
-                "wario0027.obj"
+                "wario0027.obj",
+                "wario0047.obj",
+                "wario0048.obj",
+                "wario0049.obj",
+                "wario0050.obj",
+                "wario0051.obj"
             ], // Stand
             ["wario0003.obj", "wario0004.obj", "wario0005.obj"], // Run
             ["wario0006.obj"],                                   // Jump
@@ -1502,6 +1513,8 @@ fn main() {
             ["wario0036.obj", "wario0037.obj"],                  // Wall walk left
             ["wario0038.obj"],                                   // Butt slide
             ["wario0039.obj"],                                   // Side jump
+            ["wario0040.obj"],                                   // Kick
+            ["wario0053.obj", "wario0041.obj"],                  // Punch
         ],
     );
     process_figure!(

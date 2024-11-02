@@ -569,7 +569,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                 } else if matches!(player.action, Some(Action::BackFlip)) {
                     F32::zero()
                 } else if player.on_ground.is_some() {
-                    (F32::from_f32(-0.5) + (tgt_ori - ori.x).abs() * F32::from_f32(1.0))
+                    (F32::from_f32(-0.5) + (tgt_ori - ori.x).abs() * F32::from_f32(0.5))
                         .clamp(F32::from_f32(0.5), F32::one())
                 } else {
                     F32::from_f32(1.5)
@@ -699,7 +699,7 @@ pub fn animate(scene: &mut Scene, dt: F32) {
             Some(Action::Jump(_)) if vel.z > F32::from_f32(2.5) => (model.anims[7], 0),
             Some(Action::Jump(_)) if vel.z > F32::from_f32(-2.5) => (model.anims[6], 0),
             Some(Action::Jump(_)) => (model.anims[8], 0),
-            Some(Action::LongJump) => (model.anims[4], 0),
+            Some(Action::LongJump) => (model.anims[4], (player.anim_time * F32::from_f32(1.6)).int().min(2)),
             Some(Action::WallJump) => (model.anims[10], 0),
             Some(Action::KickJump) if player.anim_time < F32::from_f32(0.3) => (model.anims[25], 0),
             Some(Action::KickJump) => (model.anims[8], 0),
@@ -724,7 +724,8 @@ pub fn animate(scene: &mut Scene, dt: F32) {
             }
             Some(Action::GroundPound(tick)) if tick < GROUND_POUND_FREEZE => (model.anims[6], 0),
             Some(Action::GroundPound(_)) => (model.anims[11], 0),
-            Some(Action::Punch(_)) => (model.anims[26], 0),
+            Some(Action::Punch(_)) if player.anim_time < F32::from_f32(0.2) => (model.anims[26], 0),
+            Some(Action::Punch(_)) => (model.anims[26], 1),
             Some(Action::Crawling) => (
                 model.anims[24],
                 [0, 1, 0, 2][(player.anim_time * F32::from_f32(7.0)).int() as usize % 4],
@@ -765,7 +766,12 @@ pub fn animate(scene: &mut Scene, dt: F32) {
                     } else {
                         (
                             model.anims[0],
-                            (player.anim_time * F32::from_f32(1.25)).int() % 4,
+                            match figure.model_id {
+                                FigureModelId::Mario => [0, 0, 0, 0, 0, 1, 2, 2, 2, 1, 3, 4, 5, 5, 5, 5, 4][(player.anim_time * F32::from_f32(5.50)).int() as usize % 17], //MARIO
+                                FigureModelId::Larry => (player.anim_time * F32::from_f32(1.5)).int() % 4, //LARRY
+                                FigureModelId::Wario => [0, 0, 0, 1, 2, 2, 2, 2, 3, 3, 3, 4, 5, 6, 5, 6, 7, 8, 0, 0, 0][(player.anim_time * F32::from_f32(5.50)).int() as usize % 21], //WARIO
+                                other => panic!("idle anim not implemented for {other:?}"),
+                            }
                         )
                     }
                 } else {
@@ -832,9 +838,9 @@ pub fn animate(scene: &mut Scene, dt: F32) {
             None => (model.anims[10], 0),
         };
         let blend = match player.action {
-            None if is_standing => F32::from_f32(0.1f32.powf(dt.to_f32())),
+            None if is_standing => F32::from_f32(0.010f32.powf(dt.to_f32())),
             None if player.swimming.is_some() => F32::from_f32(0.05f32.powf(dt.to_f32())),
-            _ => F32::from_f32(0.000001f32.powf(dt.to_f32())),
+            _ => F32::from_f32(0.0000005f32.powf(dt.to_f32())),
         };
         let point_range = model.keyframes[anim.0 as usize + frame as usize];
         let points_to_animate = model.points_per_keyframe();
@@ -899,6 +905,7 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
                             Audio::global().play_sfx(sound);
                         }
                     }
+                    player.anim_time = F32::zero();
                     player.action = Some(Action::LongJump);
                 } else {
                     **vel = (player.ori_dir * F32::from_f32(-1.5)).with_z(F32::from_f32(6.0));

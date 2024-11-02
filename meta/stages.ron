@@ -114,6 +114,18 @@
             kind: Door( on_enter: Some(ChangeStage(CastleCourtyard)) ),
             parent_segment: Some("r4-node"),
           ),
+          "atrium_entrance": (
+            kind: Door( on_enter: Some(ChangeStage(Castle)) ),
+            parent_segment: Some("r0-node"),
+          ),
+          "second_floor_entrance": (
+            kind: Door( on_enter: Some(ChangeStage(Castle)) ),
+            parent_segment: Some("r0-node"),
+          ),
+          "basement_entrance": (
+            kind: Door( on_enter: Some(ChangeStage(CastleBasement)) ),
+            parent_segment: Some("r4-node"),
+          ),
         },
         faces: {
           "bob_painting": (
