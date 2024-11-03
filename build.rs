@@ -1341,11 +1341,7 @@ fn main() {
             ["mario0003.obj", "mario0004.obj", "mario0005.obj"], // Run
             ["mario0006.obj"],                                   // Jump
             ["mario0008.obj"],                                   // Crouch
-            [
-                "mario0024.obj",
-                "mario0052.obj",
-                "mario0009.obj"
-			], // Long jump
+            ["mario0024.obj", "mario0052.obj", "mario0009.obj"], // Long jump
             ["mario0007.obj"],                                   // Dive
             ["mario0010.obj"],                                   // Flip
             ["mario0011.obj"],                                   // Double jump
