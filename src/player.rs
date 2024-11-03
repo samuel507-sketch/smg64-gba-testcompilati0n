@@ -699,7 +699,10 @@ pub fn animate(scene: &mut Scene, dt: F32) {
             Some(Action::Jump(_)) if vel.z > F32::from_f32(2.5) => (model.anims[7], 0),
             Some(Action::Jump(_)) if vel.z > F32::from_f32(-2.5) => (model.anims[6], 0),
             Some(Action::Jump(_)) => (model.anims[8], 0),
-            Some(Action::LongJump) => (model.anims[4], (player.anim_time * F32::from_f32(1.6)).int().min(2)),
+            Some(Action::LongJump) => (
+                model.anims[4],
+                (player.anim_time * F32::from_f32(1.6)).int().min(2),
+            ),
             Some(Action::WallJump) => (model.anims[10], 0),
             Some(Action::KickJump) if player.anim_time < F32::from_f32(0.3) => (model.anims[25], 0),
             Some(Action::KickJump) => (model.anims[8], 0),
@@ -767,11 +770,23 @@ pub fn animate(scene: &mut Scene, dt: F32) {
                         (
                             model.anims[0],
                             match figure.model_id {
-                                FigureModelId::Mario => [0, 0, 0, 0, 0, 1, 2, 2, 2, 1, 3, 4, 5, 5, 5, 5, 4][(player.anim_time * F32::from_f32(5.50)).int() as usize % 17], //MARIO
-                                FigureModelId::Larry => (player.anim_time * F32::from_f32(1.5)).int() % 4, //LARRY
-                                FigureModelId::Wario => [0, 0, 0, 1, 2, 2, 2, 2, 3, 3, 3, 4, 5, 6, 5, 6, 7, 8, 0, 0, 0][(player.anim_time * F32::from_f32(5.50)).int() as usize % 21], //WARIO
+                                FigureModelId::Mario => {
+                                    [0, 0, 0, 0, 0, 1, 2, 2, 2, 1, 3, 4, 5, 5, 5, 5, 4][(player
+                                        .anim_time
+                                        * F32::from_f32(5.50))
+                                    .int()
+                                        as usize
+                                        % 17]
+                                } //MARIO
+                                FigureModelId::Larry => {
+                                    (player.anim_time * F32::from_f32(1.5)).int() % 4
+                                } //LARRY
+                                FigureModelId::Wario => [
+                                    0, 0, 0, 1, 2, 2, 2, 2, 3, 3, 3, 4, 5, 6, 5, 6, 7, 8, 0, 0, 0,
+                                ]
+                                    [(player.anim_time * F32::from_f32(5.50)).int() as usize % 21], //WARIO
                                 other => panic!("idle anim not implemented for {other:?}"),
-                            }
+                            },
                         )
                     }
                 } else {

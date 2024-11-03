@@ -572,7 +572,7 @@ pub mod figures {
         points = 3504,
         tris = 135,
         billboards = 0,
-        texs = 64,
+        texs = 62,
         anims = 27,
         keyframes = 47,
     );
