@@ -623,10 +623,10 @@ pub mod figures {
     );
     figure!(
         Toad,
-        points = 56,
-        tris = 68,
+        points = 49,
+        tris = 66,
         billboards = 0,
-        texs = 18,
+        texs = 14,
         anims = 0,
         keyframes = 0,
     );

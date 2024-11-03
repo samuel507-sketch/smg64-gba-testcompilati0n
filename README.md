@@ -125,7 +125,7 @@ Requirements:
 
 ```
 # Build the game executable
-cargo --config arch/gba.toml run --release
+cargo --config arch/gba.toml build --release
 
 # Copy the contents of the game executable's ELF into a ROM binary
 arm-none-eabi-objcopy -O binary target/gba/release/sm64-gba target/sm64-gba.gba

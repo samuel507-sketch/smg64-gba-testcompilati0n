@@ -17,6 +17,7 @@
           "moat_door": (
             kind: Door( on_enter: Some(ChangeStage(CastleBasement)) ),
           ),
+
         },
       ),
     },
