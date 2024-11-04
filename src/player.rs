@@ -15,6 +15,7 @@ pub enum Action {
     KickJump,
     Dive,
     Slide,
+    SlideKick,
     FlipJump,
     SideJump,
     BackFlip,
@@ -88,7 +89,10 @@ impl Player {
     }
 
     pub fn is_sliding(&self) -> bool {
-        matches!(self.action, Some(Action::Dive | Action::Slide))
+        matches!(
+            self.action,
+            Some(Action::Dive | Action::Slide | Action::SlideKick)
+        )
     }
 
     pub fn is_turning(&self, vel: &Vel) -> bool {
@@ -203,6 +207,7 @@ fn resolve_tri_collision(
                 player.action = match player.action {
                     Some(Action::Dive) => Some(Action::Dive),
                     Some(Action::Slide) => Some(Action::Slide),
+                    Some(Action::SlideKick) => Some(Action::SlideKick),
                     _ => {
                         if player.ori_dir.dot(norm.xy()) > F32::zero() {
                             Some(Action::Slide)
@@ -226,8 +231,10 @@ fn resolve_tri_collision(
                 // Arrest velocity relative to barrier
                 let arrest = norm * norm.dot(vel.0);
                 // Bonk!
-                if matches!(player.action, Some(Action::Dive | Action::LongJump))
-                    && vel.xy().dot(-norm.xy()) > F32::from_f32(4.0)
+                if matches!(
+                    player.action,
+                    Some(Action::Dive | Action::LongJump | Action::SlideKick)
+                ) && vel.xy().dot(-norm.xy()) > F32::from_f32(4.0)
                 {
                     if let Some(sound) = audio::map_action_sfx(model_id, ActionSfx::Bonk) {
                         unsafe {
@@ -501,7 +508,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                 | Action::WallJump
                 | Action::KickJump,
             ) if player.on_ground.is_some() => None,
-            Some(Action::Dive | Action::Slide)
+            Some(Action::Dive | Action::Slide | Action::SlideKick)
                 if player.on_ground.is_some()
                     && vel.magnitude_squared() < F32::from_f32(0.3.powi(2)) =>
             {
@@ -786,6 +793,7 @@ pub fn animate(scene: &mut Scene, dt: F32) {
             Some(Action::KickJump) => (model.anims[8], 0),
             Some(Action::Dive) => (model.anims[5], 0),
             Some(Action::Slide) => (model.anims[22], 0),
+            Some(Action::SlideKick) => (model.anims[29], 0),
             Some(Action::FlipJump) => (model.anims[6], 0),
             Some(Action::SideJump) if vel.z > F32::from_f32(2.0) => (model.anims[23], 0),
             Some(Action::SideJump) if vel.z > F32::from_f32(-2.0) => (model.anims[6], 0),
@@ -1056,7 +1064,7 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
 
         if (keys_change.l() || keys_change.a())
             && matches!(player.on_ground, Some((surf, _)) if !surf.is(SurfaceKind::Slide))
-            && matches!(player.action, Some(Action::Dive))
+            && matches!(player.action, Some(Action::Dive | Action::SlideKick))
         {
             // Cancel dive
             player.action = Some(Action::FlipJump);
@@ -1072,10 +1080,15 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
             if vel.xy().magnitude_squared() != F32::zero()
                 && (vel.xy().magnitude_squared() > F32::from_f32(1.5) || player.move_dir.is_some())
             {
-                // Diving
-                player.action = Some(Action::Dive);
-                **vel = (vel.xy().normalized() * F32::from_f32(6.5))
-                    .with_z(vel.z.max(F32::from_f32(3.0)));
+                if player.crouching {
+                    player.action = Some(Action::SlideKick);
+                    **vel = (vel.xy().normalized() * F32::from_f32(6.5))
+                        .with_z(vel.z.max(F32::from_f32(1.5)));
+                } else {
+                    player.action = Some(Action::Dive);
+                    **vel = (vel.xy().normalized() * F32::from_f32(6.5))
+                        .with_z(vel.z.max(F32::from_f32(3.0)));
+                }
 
                 if let Some(sound) = audio::map_action_sfx(figure.model_id, ActionSfx::Dive) {
                     unsafe {
@@ -1163,7 +1176,7 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
                 ) => F32::from_f32(3.5),
                 Some(Action::LongJump) => F32::from_f32(6.0),
                 Some(Action::WallJump) => F32::from_f32(2.0),
-                Some(Action::Dive | Action::Slide)
+                Some(Action::Dive | Action::Slide | Action::SlideKick)
                     if player.on_slope.is_some() || player.on_ground.is_some() =>
                 {
                     // Only allow movement side to side
@@ -1171,7 +1184,7 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
                     F32::from_f32(0.5)
                         + (side.dot(vel.xy()).abs() * F32::from_f32(1.5)).min(F32::from_f32(4.0))
                 }
-                Some(Action::Dive | Action::Slide) => F32::from_f32(4.0),
+                Some(Action::Dive | Action::Slide | Action::SlideKick) => F32::from_f32(4.0),
                 Some(Action::WallSlide) => F32::from_f32(10.0),
                 Some(Action::GroundPound(_, _)) => F32::zero(),
                 Some(Action::Punch(_)) => F32::zero(),
