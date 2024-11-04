@@ -575,8 +575,8 @@ pub mod figures {
         tris = 135,
         billboards = 0,
         texs = 62,
-        anims = 27,
-        keyframes = 47,
+        anims = 29,
+        keyframes = 49,
     );
     figure!(
         Larry,

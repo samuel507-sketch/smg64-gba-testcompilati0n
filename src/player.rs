@@ -25,6 +25,7 @@ pub enum Action {
     Goto(F32, GotoKind),
     PowerSwim(F32),
     Crawling,
+    Hurt,
 }
 
 pub const GROUND_POUND_FREEZE: F32 = F32::from_f32(0.45);
@@ -220,7 +221,29 @@ fn resolve_tri_collision(
                     player.on_wall = Some(norm);
                 }
                 // Arrest velocity relative to barrier
-                vel.0 -= norm * norm.dot(vel.0);
+                let arrest = norm * norm.dot(vel.0);
+                // Bonk!
+                if matches!(player.action, Some(Action::Dive | Action::LongJump))
+                    && vel.xy().dot(-norm.xy()) > F32::from_f32(5.0)
+                {
+                    player.action = Some(Action::Hurt);
+                    vel.0 = norm * F32::from_f32(1.5) + Vec3::unit_z() * F32::from_f32(1.0);
+                    for i in 0..6 {
+                        let left = Vec3::unit_z().cross(norm);
+                        let right = left.cross(norm);
+                        let sparkle_pos = **pos
+                            + (left * (rand() - F32::from_f32(0.5))
+                                + right * (rand() - F32::from_f32(0.5)))
+                                * F32::from_f32(0.5);
+                        let _ = particles.create_sparkle(
+                            sparkle_pos,
+                            F32::from_f32(0.5),
+                            F32::from_f32(0.1),
+                        );
+                    }
+                } else {
+                    vel.0 -= arrest;
+                }
             }
             Barrier::Ceiling => {
                 // Bonk!
@@ -489,6 +512,12 @@ pub fn tick(scene: &mut Scene, dt: F32) {
             {
                 Some(Action::Crawling)
             }
+            Some(Action::Hurt)
+                if player.on_ground.is_some()
+                    && vel.magnitude_squared() <= F32::from_f32(0.1.powi(2)) =>
+            {
+                None
+            }
             action => action,
         };
 
@@ -566,7 +595,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                     } else {
                         F32::from_f32(0.5)
                     }
-                } else if matches!(player.action, Some(Action::BackFlip)) {
+                } else if matches!(player.action, Some(Action::BackFlip | Action::Hurt)) {
                     F32::zero()
                 } else if player.on_ground.is_some() {
                     (F32::from_f32(-0.5) + (tgt_ori - ori.x).abs() * F32::from_f32(0.5))
@@ -774,6 +803,8 @@ pub fn animate(scene: &mut Scene, dt: F32) {
             Some(Action::Goto(tick, GotoKind::Star)) => {
                 (model.anims[15], (tick * F32::from_f32(3.5)).int().min(3))
             }
+            Some(Action::Hurt) if player.on_ground.is_some() => (model.anims[28], 0),
+            Some(Action::Hurt) => (model.anims[27], 0),
             None if player.on_ground.is_some() => {
                 if player.crouching {
                     if is_moving {
@@ -1115,6 +1146,7 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
                 Some(Action::Punch(_)) => F32::zero(),
                 Some(Action::Goto(_, _)) => F32::zero(),
                 Some(Action::Crawling) => F32::from_f32(1.0) * slip,
+                Some(Action::Hurt) => F32::zero(),
                 None if player.crouching => F32::zero(),
                 None => {
                     let factor = if vel.xy().magnitude_squared() > F32::from_f32(0.1f32.powi(2))

@@ -407,10 +407,14 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
         });
     }
     for particle in &scene.particles.particles {
+        let (tex_id, remap_lut) = match particle.kind {
+            ParticleKind::Dust => (TextureId::Dust, Some(&color_constants().lighten)),
+            ParticleKind::Sparkle => (TextureId::Sparkle, None),
+        };
         billboards.push(stage::BillboardEntry {
             billboard: &particle.billboard,
-            texture: texture::load(TextureId::Dust),
-            remap_lut: Some(&color_constants().lighten),
+            texture: texture::load(tex_id),
+            remap_lut,
             is_angled: false,
             next: 0,
         });

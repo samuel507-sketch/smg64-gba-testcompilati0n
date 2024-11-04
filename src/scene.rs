@@ -993,6 +993,24 @@ impl ParticleMgr {
         });
     }
 
+    pub fn create_sparkle(&mut self, pos: Vec3<F32>, lifetime: F32, size: F32) {
+        let sz = size.to_raw() as i16;
+        let _ = self.particles.try_push(Particle {
+            lifetime,
+            initial_size: size,
+            billboard: Billboard {
+                origin: ModelPoint::from_fixed(pos),
+                angle: F32::zero(),
+                bounds_min: Vec2::new(-sz, -sz),
+                bounds_max: Vec2::new(sz, sz),
+                tex_m0: 0,
+                tex_m1: 0,
+                color: 0,
+            },
+            kind: ParticleKind::Sparkle,
+        });
+    }
+
     #[inline]
     pub fn tick(&mut self, dt: F32) {
         in_iwram(|| {
@@ -1017,4 +1035,5 @@ pub struct Particle {
 
 pub enum ParticleKind {
     Dust,
+    Sparkle,
 }

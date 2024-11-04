@@ -924,6 +924,11 @@ fn main() {
         bytemuck::bytes_of(&make_texture("data/sprites/shadow.png", &palette)),
     )
     .unwrap();
+    fs::write(
+        "processed/sparkle_tex.data",
+        bytemuck::bytes_of(&make_texture("data/sprites/sparkle.png", &palette)),
+    )
+    .unwrap();
 
     fs::write(
         "processed/color_constants.data",
@@ -1369,6 +1374,8 @@ fn main() {
             ["mario0044.obj", "mario0045.obj", "mario0046.obj"], // Crawl
             ["mario0040.obj"],                                   // Kick
             ["mario0049.obj", "mario0041.obj"],                  // Punch
+            ["mario0085.obj"],                                   // Bonk
+            ["mario0043.obj"],                                   // Sat down (tired)
         ],
     );
     process_figure!(

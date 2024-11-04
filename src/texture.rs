@@ -6,6 +6,7 @@ pub enum TextureId {
     Tree,
     Dust,
     Shadow,
+    Sparkle,
 }
 
 pub fn load(id: TextureId) -> &'static Texture {
@@ -13,5 +14,6 @@ pub fn load(id: TextureId) -> &'static Texture {
         TextureId::Tree => asset!("tree_tex.data" => common::Texture),
         TextureId::Dust => asset!("dust_tex.data" => common::Texture),
         TextureId::Shadow => asset!("shadow_tex.data" => common::Texture),
+        TextureId::Sparkle => asset!("sparkle_tex.data" => common::Texture),
     }
 }
