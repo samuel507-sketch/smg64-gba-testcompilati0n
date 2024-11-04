@@ -633,7 +633,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                 } else if matches!(player.action, Some(Action::BackFlip | Action::Hurt)) {
                     F32::zero()
                 } else if player.on_ground.is_some() {
-                    (F32::from_f32(-0.5) + (tgt_ori - ori.x).abs() * F32::from_f32(0.5))
+                    (F32::from_f32(-0.5) + (tgt_ori - ori.x).abs() * F32::from_f32(0.25))
                         .clamp(F32::from_f32(0.5), F32::one())
                 } else {
                     F32::from_f32(1.5)
@@ -891,7 +891,7 @@ pub fn animate(scene: &mut Scene, dt: F32) {
                             }
                             player.time_since_footstep = F32::zero();
                         }
-                        if false && player.time_since_footstep < F32::from_f32(0.1) {
+                        if player.time_since_footstep < F32::from_f32(0.1) {
                             let dust_offset = (player.ori_dir.yx()
                                 * Vec2::new(0.07, -0.07).map(F32::from_f32))
                             .with_z(F32::zero());
