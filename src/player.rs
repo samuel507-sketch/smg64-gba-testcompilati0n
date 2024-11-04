@@ -604,6 +604,27 @@ pub fn tick(scene: &mut Scene, dt: F32) {
     }
 }
 
+fn figure_idle_seq(model_id: FigureModelId) -> (F32, &'static [u8]) {
+    match model_id {
+        FigureModelId::Mario => (
+            F32::from_f32(5.5),
+            &[0, 0, 0, 0, 0, 1, 2, 2, 2, 1, 3, 4, 5, 5, 5, 5, 4],
+        ),
+        FigureModelId::Larry => (F32::from_f32(1.5), &[0, 1, 2, 3]),
+        FigureModelId::Wario => (
+            F32::from_f32(5.5),
+            &[
+                0, 0, 0, 1, 2, 2, 2, 2, 3, 3, 3, 4, 5, 6, 5, 6, 7, 8, 0, 0, 0,
+            ],
+        ),
+        FigureModelId::Yoshi => (
+            F32::from_f32(2.5),
+            &[0, 0, 0, 1, 1, 2, 2, 3, 3, 3, 2, 2, 1, 1],
+        ),
+        other => panic!("idle anim not implemented for {other:?}"),
+    }
+}
+
 #[inline]
 pub fn animate(scene: &mut Scene, dt: F32) {
     let join = scene.entities.join((
@@ -767,27 +788,10 @@ pub fn animate(scene: &mut Scene, dt: F32) {
                     if player.on_wall.is_some() {
                         (model.anims[19], 0)
                     } else {
-                        (
-                            model.anims[0],
-                            match figure.model_id {
-                                FigureModelId::Mario => {
-                                    [0, 0, 0, 0, 0, 1, 2, 2, 2, 1, 3, 4, 5, 5, 5, 5, 4][(player
-                                        .anim_time
-                                        * F32::from_f32(5.50))
-                                    .int()
-                                        as usize
-                                        % 17]
-                                } //MARIO
-                                FigureModelId::Larry => {
-                                    (player.anim_time * F32::from_f32(1.5)).int() % 4
-                                } //LARRY
-                                FigureModelId::Wario => [
-                                    0, 0, 0, 1, 2, 2, 2, 2, 3, 3, 3, 4, 5, 6, 5, 6, 7, 8, 0, 0, 0,
-                                ]
-                                    [(player.anim_time * F32::from_f32(5.50)).int() as usize % 21], //WARIO
-                                other => panic!("idle anim not implemented for {other:?}"),
-                            },
-                        )
+                        (model.anims[0], {
+                            let (speed, seq) = figure_idle_seq(figure.model_id);
+                            seq[(player.anim_time * speed).int() as usize % seq.len()] as i32
+                        })
                     }
                 } else {
                     // Wall shimmy

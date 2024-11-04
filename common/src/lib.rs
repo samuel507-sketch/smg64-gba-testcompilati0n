@@ -538,7 +538,7 @@ pub mod figures {
             #[derive(Copy, Clone, Debug)]
             #[repr(C)]
             pub struct $name {
-                pub points: [ModelPoint; $points],
+                pub points: [ModelPoint; $points * (1 + $keyframes)],
                 pub anims: [(u32, u32); $anims],
                 pub keyframes: [(u32, u32); $keyframes],
                 pub tris: [FigureTri; $tris],
@@ -552,6 +552,8 @@ pub mod figures {
             unsafe impl bytemuck::Pod for $name {}
 
             impl $name {
+                pub const KEYFRAMES: usize = $keyframes;
+
                 pub fn as_figure_model(&self) -> FigureModel<'_> {
                     FigureModel {
                         points: &self.points[..],
@@ -569,7 +571,7 @@ pub mod figures {
 
     figure!(
         Mario,
-        points = 3504,
+        points = 73,
         tris = 135,
         billboards = 0,
         texs = 62,
@@ -578,7 +580,7 @@ pub mod figures {
     );
     figure!(
         Larry,
-        points = 4048,
+        points = 88,
         tris = 158,
         billboards = 0,
         texs = 20,
@@ -587,16 +589,16 @@ pub mod figures {
     );
     figure!(
         Yoshi,
-        points = 3610,
+        points = 95,
         tris = 154,
         billboards = 0,
         texs = 18,
         anims = 24,
-        keyframes = 37,
+        keyframes = 39,
     );
     figure!(
         Wario,
-        points = 3312,
+        points = 72,
         tris = 133,
         billboards = 0,
         texs = 64,
@@ -605,7 +607,7 @@ pub mod figures {
     );
     figure!(
         Luigi,
-        points = 3192,
+        points = 84,
         tris = 158,
         billboards = 0,
         texs = 64,
