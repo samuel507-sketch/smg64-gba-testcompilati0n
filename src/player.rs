@@ -526,7 +526,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                     let dust_pos = **pos + F32::from_int(i).sin_cos() * F32::from_f32(0.3);
                     let _ = scene.particles.create_dust(
                         dust_pos,
-                        F32::from_f32(0.2),
+                        F32::from_f32(0.5),
                         F32::from_f32(0.15),
                     );
                 }
