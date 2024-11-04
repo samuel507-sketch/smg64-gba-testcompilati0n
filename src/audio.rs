@@ -152,6 +152,7 @@ pub struct Audio {
     bufs: [[i8; BUFFER_SIZE]; 2],
     buf_toggle: bool,
     channels: [Option<PlayingSound>; CHANNELS],
+    playback_speed: F32,
 }
 
 impl Audio {
@@ -163,7 +164,12 @@ impl Audio {
             bufs: [[0; BUFFER_SIZE]; 2],
             buf_toggle: false,
             channels: [None; CHANNELS],
+            playback_speed: F32::one(),
         })
+    }
+
+    pub fn set_playback_speed(&mut self, playback_speed: F32) {
+        self.playback_speed = playback_speed;
     }
 
     pub fn set_bg(&mut self, id: Option<SoundId>) {
@@ -259,6 +265,8 @@ pub fn vblank_tick() {
 
     for c in audio.channels.iter_mut() {
         if let Some(chan) = c {
+            let skip_rate = chan.skip_rate * audio.playback_speed;
+
             // Work out how many samples we need to mix from the source buffer
             let n = if chan.is_looping {
                 // For sounds that loop, we need to modulo the sound position around to the front of the source buffer.
@@ -269,14 +277,13 @@ pub fn vblank_tick() {
                 }
 
                 debug_assert!(
-                    chan.samples.len()
-                        >= (chan.skip_rate * SAMPLES_PER_VBLANK as i32).int() as usize,
+                    chan.samples.len() >= (skip_rate * SAMPLES_PER_VBLANK as i32).int() as usize,
                     "looping sound must be longer than a vblank"
                 );
                 // Handle edge-case where we get to the end of the sound
                 if chan.pos.int() as usize + SAMPLES_PER_VBLANK as usize >= chan.samples.len() {
                     (SAMPLES_PER_VBLANK as usize).min(
-                        (F32::from_int(chan.samples.len() as i32 - chan.pos.int()) / chan.skip_rate)
+                        (F32::from_int(chan.samples.len() as i32 - chan.pos.int()) / skip_rate)
                             .int() as usize,
                     )
                 } else {
@@ -289,7 +296,7 @@ pub fn vblank_tick() {
                 }
                 // For sounds that do not loop, we limit the number of samples that get mixed in to avoid overflowing the source buffer.
                 let samples_left = ((chan.len - chan.pos.conv()).max(F32::zero())
-                    * chan.skip_rate.recip())
+                    * skip_rate.recip())
                 .int() as usize;
 
                 // Stop the sound if there are no more samples to play
@@ -306,7 +313,7 @@ pub fn vblank_tick() {
                     *index_mut(new_samples, i) +=
                         *index(&chan.samples, chan.pos.int() as usize) as i16;
                 }
-                chan.pos += chan.skip_rate.conv();
+                chan.pos += skip_rate.conv();
             }
         }
     }
