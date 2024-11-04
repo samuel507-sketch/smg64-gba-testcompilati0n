@@ -12,6 +12,7 @@ pub enum SoundId {
     MarioWah,
     MarioYahoo,
     MarioHooHoo,
+    MarioOoph,
     LarryHuh,
     LarryHooHoo,
     LarryHahaa,
@@ -39,6 +40,7 @@ pub enum ActionSfx {
     BackFlip,
     WallJump,
     Dive,
+    Bonk,
 }
 
 pub fn map_action_sfx(model_id: FigureModelId, sfx: ActionSfx) -> Option<SoundId> {
@@ -52,6 +54,7 @@ pub fn map_action_sfx(model_id: FigureModelId, sfx: ActionSfx) -> Option<SoundId
         (FigureModelId::Mario, ActionSfx::Jump(_)) => Some(SoundId::MarioYahoo),
         (FigureModelId::Mario, ActionSfx::WallJump) => Some(SoundId::MarioWah),
         (FigureModelId::Mario, ActionSfx::Dive) => Some(SoundId::MarioHooHoo),
+        (FigureModelId::Mario, ActionSfx::Bonk) => Some(SoundId::MarioOoph),
         #[allow(unreachable_patterns)]
         (FigureModelId::Mario, sfx) => panic!("mario should have an assigned sfx for {sfx:?}"),
 
@@ -109,6 +112,7 @@ pub fn load(id: SoundId) -> Sound<'static> {
         SoundId::MarioWah => asset!("mario_wah.data" => s::MarioWah).as_sound(),
         SoundId::MarioYahoo => asset!("mario_yahoo.data" => s::MarioYahoo).as_sound(),
         SoundId::MarioHooHoo => asset!("mario_hoohoo.data" => s::MarioHooHoo).as_sound(),
+        SoundId::MarioOoph => asset!("mario_ooph.data" => s::MarioOoph).as_sound(),
         SoundId::LarryHuh => asset!("larry_huh.data" => s::LarryHuh).as_sound(),
         SoundId::LarryHooHoo => asset!("larry_hoohoo.data" => s::LarryHooHoo).as_sound(),
         SoundId::LarryHahaa => asset!("larry_hahaa.data" => s::LarryHahaa).as_sound(),

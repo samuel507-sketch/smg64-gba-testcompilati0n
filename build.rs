@@ -8,9 +8,9 @@ use common::{
     },
     sounds::{
         BobBg, CastleBg, DddBg, JoshDum, JoshHahn, JoshHippo, JoshHuh, KrBg, LarryHahaa,
-        LarryHooHoo, LarryHuh, LarryYahahaha, MarioHooHoo, MarioStepGrass, MarioWah, MarioYah,
-        MarioYahoo, PssBg, SnBg, WaggyHahawl, WaggyHey, WaggyHwaah, WaggyYah, WarloHau, WarloHuh,
-        WarloWahaa, WarloWuaa,
+        LarryHooHoo, LarryHuh, LarryYahahaha, MarioHooHoo, MarioOoph, MarioStepGrass, MarioWah,
+        MarioYah, MarioYahoo, PssBg, SnBg, WaggyHahawl, WaggyHey, WaggyHwaah, WaggyYah, WarloHau,
+        WarloHuh, WarloWahaa, WarloWuaa,
     },
     AreaHeader, AxisElem, Background, Billboard, ColorConstants, Event, Face, FigureTri,
     ModelPoint, ModelTri, ModelVert, Node, NodeKind, OrderedAxes, Range, Stage, StageTri, Surface,
@@ -1009,6 +1009,7 @@ fn main() {
     process_sound!(MarioWah, "mario_wah.data", "data/sfx/wah.wav");
     process_sound!(MarioYahoo, "mario_yahoo.data", "data/sfx/yahoo.wav");
     process_sound!(MarioHooHoo, "mario_hoohoo.data", "data/sfx/hoohoo.wav");
+    process_sound!(MarioOoph, "mario_ooph.data", "data/sfx/ooph.wav");
     process_sound!(LarryHuh, "larry_huh.data", "data/sfx/LarrySM64GBA000.wav");
     process_sound!(
         LarryHooHoo,
