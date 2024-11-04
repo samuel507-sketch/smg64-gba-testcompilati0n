@@ -1294,7 +1294,7 @@ fn main() {
                 let model = || -> Result<_, ()> {
                     Ok($ty {
                         points: *<&[_; _]>::try_from(&model.points[..])
-                            .map_err(|err| println!("---- ERROR ---- {} is the wrong length for {}.points: {err}", model.points.len(), stringify!($ty)))?,
+                            .map_err(|err| println!("---- ERROR ---- {} is the wrong length for {}.points: {err}", model.points.len() / (1 + $ty::KEYFRAMES), stringify!($ty)))?,
                         keyframes: *<&[_; _]>::try_from(&keyframes[..])
                             .map_err(|err| println!("---- ERROR ---- {} is the wrong length for {}.keyframes: {err}", keyframes.len(), stringify!($ty)))?,
                         anims: *<&[_; _]>::try_from(&anims[..])
@@ -1388,7 +1388,7 @@ fn main() {
             ["yoshi0003.obj", "yoshi0004.obj", "yoshi0005.obj"], // Run
             ["yoshi0006.obj"],                                   // Jump
             ["yoshi0008.obj"],                                   // Crouch
-            ["yoshi0009.obj"],                                   // Long jump
+            ["yoshi0009.obj", "yoshi0009.obj", "yoshi0009.obj"], // Long jump
             ["yoshi0007.obj"],                                   // Dive
             ["yoshi0010.obj"],                                   // Flip
             ["yoshi0011.obj"],                                   // Double jump
