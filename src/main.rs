@@ -46,7 +46,7 @@ use crate::{
     enemy::Enemy,
     menu::Menu,
     player::Player,
-    scene::{Figure, Pos, Scene, Vel},
+    scene::{Figure, ParticleKind, Pos, Scene, Vel},
     texture::TextureId,
     ui::{Text, Ui, UiElement},
     util::{in_default, in_iwram, in_rom, index, index_mut, rand, Asset, GlobalState, Metrics},
