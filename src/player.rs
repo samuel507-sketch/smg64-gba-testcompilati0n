@@ -19,7 +19,8 @@ pub enum Action {
     SideJump,
     BackFlip,
     WallSlide,
-    GroundPound(F32),
+    // (on_ground, timeout)
+    GroundPound(bool, F32),
     Punch(F32),
     // Replace with `Forced`
     Goto(F32, GotoKind),
@@ -29,6 +30,7 @@ pub enum Action {
 }
 
 pub const GROUND_POUND_FREEZE: F32 = F32::from_f32(0.45);
+pub const GROUND_POUND_FINISH: F32 = F32::from_f32(0.45);
 
 #[derive(Copy, Clone)]
 pub enum Barrier {
@@ -236,12 +238,14 @@ fn resolve_tri_collision(
                     player.action = Some(Action::Hurt);
                     vel.0 = norm * F32::from_f32(1.5) + Vec3::unit_z() * F32::from_f32(1.0);
                     for i in 0..6 {
-                        let left = Vec3::unit_z().cross(norm);
-                        let right = left.cross(norm);
+                        let x = Vec3::unit_z().cross(norm);
+                        let y = x.cross(norm);
+
                         let sparkle_pos = **pos
-                            + (left * (rand() - F32::from_f32(0.5))
-                                + right * (rand() - F32::from_f32(0.5)))
-                                * F32::from_f32(0.75);
+                            + Vec2::new(x, y)
+                                .map2(F32::from_int(i).sin_cos(), |dir, angle| dir * angle)
+                                .sum()
+                                * F32::from_f32(0.4);
                         let _ = particles.create_sparkle(
                             sparkle_pos,
                             F32::from_f32(0.5),
@@ -280,7 +284,8 @@ pub fn tick(scene: &mut Scene, dt: F32) {
         let mid_offset = Vec3::unit_z() * PLAYER_MID;
         let waist_depth = scene.water_level.map(|wl| wl - PLAYER_MID);
 
-        if !matches!(player.action, Some(Action::GroundPound(tick)) if tick < GROUND_POUND_FREEZE) {
+        if !matches!(player.action, Some(Action::GroundPound(false, tick)) if tick < GROUND_POUND_FREEZE)
+        {
             let mut vel_offset = **vel * dt;
 
             // When swimming, clamp position due to velocity change to below the water
@@ -509,8 +514,21 @@ pub fn tick(scene: &mut Scene, dt: F32) {
             {
                 None
             }
-            Some(Action::GroundPound(_)) if player.on_ground.is_some() => None,
-            Some(Action::GroundPound(tick)) => Some(Action::GroundPound(tick + dt)),
+            Some(Action::GroundPound(false, tick)) if player.on_ground.is_some() => {
+                for i in 0..12 {
+                    let dust_pos = **pos + F32::from_int(i).sin_cos() * F32::from_f32(0.3);
+                    let _ = scene.particles.create_dust(
+                        dust_pos,
+                        F32::from_f32(0.2),
+                        F32::from_f32(0.15),
+                    );
+                }
+                Some(Action::GroundPound(true, F32::zero()))
+            }
+            Some(Action::GroundPound(true, tick)) if tick > GROUND_POUND_FINISH => None,
+            Some(Action::GroundPound(on_ground, tick)) => {
+                Some(Action::GroundPound(on_ground, tick + dt))
+            }
             Some(Action::Punch(tick)) if tick > F32::from_f32(0.3) => None,
             Some(Action::Punch(tick)) => Some(Action::Punch(tick + dt)),
             // Cancel crouch
@@ -690,7 +708,7 @@ pub fn animate(scene: &mut Scene, dt: F32) {
         } else if player.action == Some(Action::Jump(2)) {
             let half_tau = F32::from_f32(TAU * 0.5);
             vel.z.clamp(-half_tau, half_tau) + half_tau
-        } else if let Some(Action::GroundPound(tick)) = player.action {
+        } else if let Some(Action::GroundPound(false, tick)) = player.action {
             let tau = F32::from_f32(TAU);
             -(tick * F32::from_f32(20.0)).min(tau)
         } else if let Some((_, norm)) = player.on_ground
@@ -785,8 +803,11 @@ pub fn animate(scene: &mut Scene, dt: F32) {
                 }
                 (model.anims[9], 0)
             }
-            Some(Action::GroundPound(tick)) if tick < GROUND_POUND_FREEZE => (model.anims[6], 0),
-            Some(Action::GroundPound(_)) => (model.anims[11], 0),
+            Some(Action::GroundPound(false, tick)) if tick < GROUND_POUND_FREEZE => {
+                (model.anims[6], 0)
+            }
+            Some(Action::GroundPound(false, _)) => (model.anims[11], 0),
+            Some(Action::GroundPound(true, _)) => (model.anims[22], 0),
             Some(Action::Punch(_)) if player.anim_time < F32::from_f32(0.2) => (model.anims[26], 0),
             Some(Action::Punch(_)) => (model.anims[26], 1),
             Some(Action::Crawling) => (
@@ -1099,7 +1120,7 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
             )
         {
             **vel = Vec3::zero();
-            player.action = Some(Action::GroundPound(F32::zero()));
+            player.action = Some(Action::GroundPound(false, F32::zero()));
         }
 
         player.crouching = player.on_ground.is_some() && keys.r();
@@ -1152,7 +1173,7 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
                 }
                 Some(Action::Dive | Action::Slide) => F32::from_f32(4.0),
                 Some(Action::WallSlide) => F32::from_f32(10.0),
-                Some(Action::GroundPound(_)) => F32::zero(),
+                Some(Action::GroundPound(_, _)) => F32::zero(),
                 Some(Action::Punch(_)) => F32::zero(),
                 Some(Action::Goto(_, _)) => F32::zero(),
                 Some(Action::Crawling) => F32::from_f32(1.0) * slip,
