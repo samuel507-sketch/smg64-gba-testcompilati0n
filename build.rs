@@ -1377,6 +1377,7 @@ fn main() {
             ["mario0049.obj", "mario0041.obj"],                  // Punch
             ["mario0085.obj"],                                   // Bonk
             ["mario0043.obj"],                                   // Sat down (tired)
+            ["mario0053.obj"],                                   // Slide kick
         ],
     );
     process_figure!(
