@@ -106,6 +106,7 @@ fn resolve_tri_collision(
     p1: Vec3<F32>,
     terminal_vel: Option<F32>,
     was_on_ground: bool,
+    model_id: FigureModelId,
     pos: &mut Pos,
     vel: &mut Vel,
     player: &mut Player,
@@ -224,8 +225,14 @@ fn resolve_tri_collision(
                 let arrest = norm * norm.dot(vel.0);
                 // Bonk!
                 if matches!(player.action, Some(Action::Dive | Action::LongJump))
-                    && vel.xy().dot(-norm.xy()) > F32::from_f32(5.0)
+                    && vel.xy().dot(-norm.xy()) > F32::from_f32(4.0)
                 {
+                    if let Some(sound) = audio::map_action_sfx(model_id, ActionSfx::Bonk) {
+                        unsafe {
+                            Audio::global().play_sfx(sound);
+                        }
+                    }
+
                     player.action = Some(Action::Hurt);
                     vel.0 = norm * F32::from_f32(1.5) + Vec3::unit_z() * F32::from_f32(1.0);
                     for i in 0..6 {
@@ -234,11 +241,11 @@ fn resolve_tri_collision(
                         let sparkle_pos = **pos
                             + (left * (rand() - F32::from_f32(0.5))
                                 + right * (rand() - F32::from_f32(0.5)))
-                                * F32::from_f32(0.5);
+                                * F32::from_f32(0.75);
                         let _ = particles.create_sparkle(
                             sparkle_pos,
                             F32::from_f32(0.5),
-                            F32::from_f32(0.1),
+                            F32::from_f32(0.15),
                         );
                     }
                 } else {
@@ -260,6 +267,7 @@ fn resolve_tri_collision(
 pub fn tick(scene: &mut Scene, dt: F32) {
     let join = scene.entities.join((
         &mut *scene.player_store,
+        &scene.figure_store,
         &mut *scene.pos_store,
         &mut scene.ori_store,
         &mut scene.vel_store,
@@ -267,7 +275,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
 
     let mut events = ArrayVec::<_, 4>::new();
 
-    for (player, pos, ori, vel) in join {
+    for (player, figure, pos, ori, vel) in join {
         // Player body size
         let mid_offset = Vec3::unit_z() * PLAYER_MID;
         let waist_depth = scene.water_level.map(|wl| wl - PLAYER_MID);
@@ -338,6 +346,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                     p1,
                     terminal_vel,
                     was_on_ground,
+                    figure.model_id,
                     pos,
                     vel,
                     player,
@@ -388,6 +397,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                         p1,
                         terminal_vel,
                         was_on_ground,
+                        figure.model_id,
                         pos,
                         vel,
                         player,

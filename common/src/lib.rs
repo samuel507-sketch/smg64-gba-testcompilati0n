@@ -742,6 +742,7 @@ pub mod sounds {
     sounds!(MarioWah, 2392);
     sounds!(MarioYahoo, 7576);
     sounds!(MarioHooHoo, 4976);
+    sounds!(MarioOoph, 4928);
     sounds!(LarryHuh, 4016);
     sounds!(LarryHooHoo, 4576);
     sounds!(LarryHahaa, 7898);
