@@ -347,6 +347,7 @@ extern "C" fn main() -> ! {
         dt = (F32::from_int(frame_end as i32 >> 6) / F32::from_int(256))
             .min(F32::from_f32(1.0 / 8.0))
             * F32::from_f32(config.game_speed);
+        unsafe { Audio::global().set_playback_speed(F32::from_f32(config.game_speed)) };
 
         tick += 1;
     }
