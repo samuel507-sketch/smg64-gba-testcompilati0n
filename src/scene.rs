@@ -749,7 +749,7 @@ impl Scene {
             let focus = pos.xy(); // + vel.xy() * F32::from_f32(0.1)
             let dist_sq = (self.camera.pos.xy() - focus).magnitude_squared();
             let focus_z =
-                pos.z + F32::from_f32(0.4) + (dist_sq - F32::from_f32(1.5)) * F32::from_f32(0.15);
+                pos.z + F32::from_f32(0.4) + (dist_sq - F32::from_f32(1.5)) * F32::from_f32(0.08);
 
             // Orient camera toward player
             self.camera.ori.x = (self.camera.pos.x - focus.x).atan2(focus.y - self.camera.pos.y);
@@ -770,7 +770,7 @@ impl Scene {
                 tgt_pitch + F32::from_f32(0.25),
             );
 
-            let dist_range = 1.0..1.5;
+            let dist_range = 0.9..1.5;
             if dist_sq > F32::from_f32(dist_range.end.powi(2)) {
                 self.camera.pos = (focus
                     + (self.camera.pos.xy() - focus).normalized() * F32::from_f32(dist_range.end))
@@ -782,7 +782,7 @@ impl Scene {
                         * F32::from_f32(dist_range.start))
                 .with_z(self.camera.pos.z);
             }
-            let tgt_z = focus_z + (dist_sq + F32::from_f32(2.0)) * F32::from_f32(0.15);
+            let tgt_z = focus_z + (dist_sq + F32::from_f32(1.5)) * F32::from_f32(0.15);
             let z_lerp = if player.on_ground.is_some() || tgt_z < self.camera.pos.z {
                 0.25
             } else {

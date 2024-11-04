@@ -446,7 +446,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
         } else if matches!(player.action, Some(Action::WallSlide)) {
             (F32_12::zero(), F32_12::from_f32(6.0))
         } else {
-            (F32_12::from_f32(2.0), F32_12::zero())
+            (F32_12::from_f32(1.5), F32_12::zero())
         };
         // Combine with friction due to player action
         let surf_fric = match player.action {
@@ -657,7 +657,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                     F32::zero()
                 }
             },
-            F32::from_f32(0.1) * dt_pow,
+            F32::from_f32(0.15) * dt_pow,
         );
 
         player.ori_dir = ori.x.sin_cos();
@@ -1204,7 +1204,7 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
                         F32::one()
                     };
 
-                    factor * F32::from_f32(10.5) * slip
+                    factor * F32::from_f32(9.5) * slip
                 }
             };
 
