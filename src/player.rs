@@ -62,7 +62,7 @@ pub struct Player {
     pub move_dir: Option<Vec2<F32>>,
     pub ori_dir: Vec2<F32>,
     pub crouching: bool,
-    pub try_monkeybars: bool,
+    pub grabbing_ceiling: bool,
     // Some(on_surface)
     pub swimming: Option<bool>,
     pub turn_rate: F32,
@@ -86,7 +86,7 @@ impl Player {
             move_dir: None,
             ori_dir: Vec2::unit_y(),
             crouching: false,
-            try_monkeybars: false,
+            grabbing_ceiling: false,
             swimming: None,
             turn_rate: F32::zero(),
             wanted_ori: None,
@@ -127,13 +127,14 @@ fn resolve_tri_collision(
 ) -> bool {
     let (_, norm, surface) = tri;
 
-    let is_monkeybars = player.try_monkeybars && surface.is(SurfaceKind::Monkeybars);
-
     const FLOOR_THRESHOLD: f32 = 0.8;
     const WALL_THRESHOLD: f32 = 0.2;
     let (barrier, min_snap) = if norm.z < F32::from_f32(-WALL_THRESHOLD) {
-        let ceiling_min_snap = if is_monkeybars {
-            F32::from_f32(-0.25)
+        // When doing monkey bars, the player snaps to the ceiling
+        let ceiling_min_snap = if let Some(Action::Monkeybars) = player.action
+            && surface.is(SurfaceKind::Monkeybars)
+        {
+            F32::from_f32(-0.1)
         } else {
             F32::zero()
         };
@@ -187,12 +188,6 @@ fn resolve_tri_collision(
             if floor_snap.map_or(true, |fs| snap_displacement.z > fs.z) {
                 *floor_snap = Some(snap_displacement);
             }
-        } else if matches!(barrier, Barrier::Ceiling)
-            && surface.is(SurfaceKind::Monkeybars)
-            && player.try_monkeybars
-        {
-            player.action = Some(Action::Monkeybars);
-            **pos += snap_displacement;
         } else {
             **pos += snap_displacement;
         }
@@ -288,7 +283,7 @@ fn resolve_tri_collision(
             }
             Barrier::Ceiling => {
                 player.on_ceiling = Some(surface);
-                if is_monkeybars {
+                if matches!(player.action, Some(Action::Monkeybars)) {
                     vel.z = F32::zero();
                 } else {
                     // Bonk!
@@ -489,7 +484,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
         };
         if surf_fric > F32_12::zero() {
             // To avoid precision issues, snap small velocities to zero
-            if player.on_ground.is_some()
+            if (player.on_ground.is_some() || matches!(player.action, Some(Action::Monkeybars)))
                 && vel.xy().magnitude_squared() < F32::from_f32(0.025)
                 && player.move_dir.is_none()
             {
@@ -573,7 +568,8 @@ pub fn tick(scene: &mut Scene, dt: F32) {
             Some(Action::Monkeybars)
                 if !player
                     .on_ceiling
-                    .map_or(false, |s| s.is(SurfaceKind::Monkeybars)) =>
+                    .map_or(false, |s| s.is(SurfaceKind::Monkeybars))
+                    || !player.grabbing_ceiling =>
             {
                 None
             }
@@ -863,10 +859,11 @@ pub fn animate(scene: &mut Scene, dt: F32) {
                 model.anims[24],
                 [0, 1, 0, 2][(player.anim_time * F32::from_f32(7.0)).int() as usize % 4],
             ),
-            Some(Action::Monkeybars) => (
-                model.anims[30],
-                (player.anim_time * F32::from_f32(7.0)).int() % 8,
-            ),
+            Some(Action::Monkeybars) => (model.anims[30], {
+                let idx = (player.anim_time * F32::from_f32(7.0)).int();
+                // If moving, animate normally. If not moving, snap to nearest hanging position
+                (if is_moving { idx } else { (idx + 2) / 4 * 4 }) % 8
+            }),
             Some(Action::Goto(tick, GotoKind::Door)) if tick < F32::from_f32(0.3) => {
                 (model.anims[13], 0)
             }
@@ -1027,7 +1024,7 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
             return;
         }
 
-        player.try_monkeybars = false;
+        player.grabbing_ceiling = false;
 
         // Jumping
         if keys_change.a() && player.on_ground.is_some() && player.action.is_none() {
@@ -1071,7 +1068,13 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
                 do_regular_jump(player, vel, figure);
             };
         } else if keys.a() {
-            player.try_monkeybars = true;
+            if player
+                .on_ceiling
+                .map_or(false, |s| s.is(SurfaceKind::Monkeybars))
+            {
+                player.action = Some(Action::Monkeybars);
+                player.grabbing_ceiling = true;
+            }
             if matches!(player.action, Some(Action::Jump(_))) && vel.z > F32::zero() {
                 vel.z += F32::from_f32(3.25) * dt;
             }
