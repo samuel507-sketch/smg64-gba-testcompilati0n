@@ -73,6 +73,9 @@ use gba::prelude::*;
 use micromath::F32Ext;
 use vek::*;
 
+pub const DEBUG_SUBDIVISION: bool = false;
+pub const DEBUG_COLLISION: bool = false;
+
 #[macro_export]
 macro_rules! logln {
     ($($x:tt)*) => {

@@ -93,6 +93,7 @@ pub enum SurfaceKind {
     Unsolid = 1 << 2,
     Floor = 1 << 3,
     AnimateUV = 1 << 4,
+    Monkeybars = 1 << 5,
 }
 
 #[derive(Copy, Clone, Debug, bytemuck::Zeroable, bytemuck::Pod)]
@@ -371,7 +372,7 @@ pub struct Stage<'a> {
 impl<'a> Stage<'a> {
     pub const GRID_SCALE: i32 = 3;
 
-    pub fn tris_at(&self, pos: Vec2<F32>) -> impl ExactSizeIterator<Item = &StageTri> {
+    pub fn tris_indices_at(&self, pos: Vec2<F32>) -> impl ExactSizeIterator<Item = u16> + '_ {
         // TODO: Don't use a border. Instead, have this method accept an AABR
         let pos = pos.map(|e| (e.int().div_euclid(Self::GRID_SCALE as i32) + 32) as usize);
         // TODO: Debug safety?
@@ -380,8 +381,13 @@ impl<'a> Stage<'a> {
             self.grid_tris
                 .get_unchecked(range.to_range())
                 .iter()
-                .map(|idx| &self.tris[*idx as usize])
+                .copied()
         }
+    }
+
+    pub fn tris_at(&self, pos: Vec2<F32>) -> impl ExactSizeIterator<Item = &StageTri> {
+        self.tris_indices_at(pos)
+            .map(|idx| &self.tris[idx as usize])
     }
 }
 
@@ -575,8 +581,8 @@ pub mod figures {
         tris = 135,
         billboards = 0,
         texs = 62,
-        anims = 30,
-        keyframes = 50,
+        anims = 31,
+        keyframes = 58,
     );
     figure!(
         Larry,

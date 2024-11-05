@@ -20,6 +20,7 @@ pub enum Action {
     SideJump,
     BackFlip,
     WallSlide,
+    Monkeybars,
     // (on_ground, timeout)
     GroundPound(bool, F32),
     Punch(F32),
@@ -56,10 +57,12 @@ pub struct Player {
     pub on_ground: Option<(Surface, Vec3<F32>)>,
     pub on_slope: Option<(Surface, Vec3<F32>)>,
     pub on_wall: Option<Vec3<F32>>,
+    pub on_ceiling: Option<Surface>,
     pub old_pos: Vec3<F32>,
     pub move_dir: Option<Vec2<F32>>,
     pub ori_dir: Vec2<F32>,
     pub crouching: bool,
+    pub try_monkeybars: bool,
     // Some(on_surface)
     pub swimming: Option<bool>,
     pub turn_rate: F32,
@@ -78,10 +81,12 @@ impl Player {
             on_ground: None,
             on_slope: None,
             on_wall: None,
+            on_ceiling: None,
             old_pos: Vec3::zero(),
             move_dir: None,
             ori_dir: Vec2::unit_y(),
             crouching: false,
+            try_monkeybars: false,
             swimming: None,
             turn_rate: F32::zero(),
             wanted_ori: None,
@@ -103,7 +108,7 @@ impl Player {
     }
 }
 
-const PLAYER_MID: F32 = F32::from_f32(0.2);
+const PLAYER_MID: F32 = F32::from_f32(0.3);
 
 #[inline]
 fn resolve_tri_collision(
@@ -122,10 +127,17 @@ fn resolve_tri_collision(
 ) -> bool {
     let (_, norm, surface) = tri;
 
+    let is_monkeybars = player.try_monkeybars && surface.is(SurfaceKind::Monkeybars);
+
     const FLOOR_THRESHOLD: f32 = 0.8;
     const WALL_THRESHOLD: f32 = 0.2;
     let (barrier, min_snap) = if norm.z < F32::from_f32(-WALL_THRESHOLD) {
-        (Barrier::Ceiling, F32::zero())
+        let ceiling_min_snap = if is_monkeybars {
+            F32::from_f32(-0.25)
+        } else {
+            F32::zero()
+        };
+        (Barrier::Ceiling, ceiling_min_snap)
     } else if norm.z < F32::from_f32(WALL_THRESHOLD) {
         (Barrier::Wall, F32::zero())
     } else if (surface.is(SurfaceKind::Slide) || norm.z < F32::from_f32(FLOOR_THRESHOLD))
@@ -153,25 +165,36 @@ fn resolve_tri_collision(
         player.floor_z = hit_z;
     }
 
+    // The offset applied to the snapping distance, giving the player dimensionality.
+    // We use the surface normal to lerp between a smaller and larger radius, resulting in the player having an
+    // 'oval' shape, for the sake of collision resolution.
+    let snap_offset = Lerp::lerp(PLAYER_MID / 2, PLAYER_MID, norm.z.abs());
+
     if let Some((snap_old, snap_new)) = phys::tri_collision_on(
         p0,
         p1,
         tri,
         // Only collide with the triangle if we were in front of it previously and are now behind it
-        |so, sn| sn + PLAYER_MID >= min_snap && so <= F32::zero(),
+        |so, sn| sn + snap_offset >= min_snap && so <= F32::zero(),
     ) {
         // Offset the new snap position by the collider width
-        let snap_new = snap_new + PLAYER_MID;
+        let snap_new = snap_new + snap_offset;
 
-        let snap_offset = norm * snap_new;
+        let snap_displacement = norm * snap_new;
         // This is a bit hacky. We track the 'most vertically positive' offset to a floor so that we don't end up
         // trying to snap *down* to a floor that's beneath our current floor. Not particularly neat code.
         if matches!(barrier, Barrier::Floor) {
-            if floor_snap.map_or(true, |fs| snap_offset.z > fs.z) {
-                *floor_snap = Some(snap_offset);
+            if floor_snap.map_or(true, |fs| snap_displacement.z > fs.z) {
+                *floor_snap = Some(snap_displacement);
             }
+        } else if matches!(barrier, Barrier::Ceiling)
+            && surface.is(SurfaceKind::Monkeybars)
+            && player.try_monkeybars
+        {
+            player.action = Some(Action::Monkeybars);
+            **pos += snap_displacement;
         } else {
-            **pos += snap_offset;
+            **pos += snap_displacement;
         }
         match barrier {
             // Swimming is special-cased: all barriers behave like ceilings
@@ -264,8 +287,13 @@ fn resolve_tri_collision(
                 }
             }
             Barrier::Ceiling => {
-                // Bonk!
-                vel.z = vel.z.min(F32::zero());
+                player.on_ceiling = Some(surface);
+                if is_monkeybars {
+                    vel.z = F32::zero();
+                } else {
+                    // Bonk!
+                    vel.z = vel.z.min(F32::zero());
+                }
             }
         }
         true
@@ -338,6 +366,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
         player.on_ground = None;
         player.on_slope = None;
         player.on_wall = None;
+        player.on_ceiling = None;
         player.floor_z = None;
 
         let mut floor_snap = None;
@@ -443,7 +472,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
             } else {
                 (F32_12::from_f32(1.4), F32_12::zero())
             }
-        } else if matches!(player.action, Some(Action::WallSlide)) {
+        } else if matches!(player.action, Some(Action::WallSlide | Action::Monkeybars)) {
             (F32_12::zero(), F32_12::from_f32(6.0))
         } else {
             (F32_12::from_f32(1.5), F32_12::zero())
@@ -540,6 +569,14 @@ pub fn tick(scene: &mut Scene, dt: F32) {
             Some(Action::Punch(tick)) => Some(Action::Punch(tick + dt)),
             // Cancel crouch
             Some(Action::Crawling) if !player.crouching || player.move_dir.is_none() => None,
+            // Cancel monkey bars
+            Some(Action::Monkeybars)
+                if !player
+                    .on_ceiling
+                    .map_or(false, |s| s.is(SurfaceKind::Monkeybars)) =>
+            {
+                None
+            }
             // Start crouch
             None if player.crouching
                 && player.move_dir.is_some()
@@ -620,24 +657,25 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                     tgt_ori + F32::from_f32(TAU)
                 };
 
-                let lerp_rate = if matches!(player.action, Some(Action::Crawling)) {
-                    F32::from_f32(0.4)
-                } else if player.is_turning(vel) {
-                    F32::zero()
-                } else if matches!(player.action, Some(Action::SideJump)) {
-                    if vel.z > F32::zero() {
+                let lerp_rate =
+                    if matches!(player.action, Some(Action::Crawling | Action::Monkeybars)) {
+                        F32::from_f32(0.4)
+                    } else if player.is_turning(vel) {
                         F32::zero()
+                    } else if matches!(player.action, Some(Action::SideJump)) {
+                        if vel.z > F32::zero() {
+                            F32::zero()
+                        } else {
+                            F32::from_f32(0.5)
+                        }
+                    } else if matches!(player.action, Some(Action::BackFlip | Action::Hurt)) {
+                        F32::zero()
+                    } else if player.on_ground.is_some() {
+                        (F32::from_f32(-0.5) + (tgt_ori - ori.x).abs() * F32::from_f32(0.25))
+                            .clamp(F32::from_f32(0.5), F32::one())
                     } else {
-                        F32::from_f32(0.5)
-                    }
-                } else if matches!(player.action, Some(Action::BackFlip | Action::Hurt)) {
-                    F32::zero()
-                } else if player.on_ground.is_some() {
-                    (F32::from_f32(-0.5) + (tgt_ori - ori.x).abs() * F32::from_f32(0.25))
-                        .clamp(F32::from_f32(0.5), F32::one())
-                } else {
-                    F32::from_f32(1.5)
-                };
+                        F32::from_f32(1.5)
+                    };
 
                 ori.x = Lerp::lerp_unclamped(
                     ori.x,
@@ -749,6 +787,9 @@ pub fn animate(scene: &mut Scene, dt: F32) {
         let anim_dt = match player.action {
             Some(Action::Jump(2) | Action::BackFlip) => F32::zero(),
             Some(Action::Jump(_) | Action::FlipJump | Action::SideJump) => dt,
+            Some(Action::Monkeybars) => {
+                dt * vel.xy().magnitude_squared().sqrt() * F32::from_f32(2.5)
+            }
             _ => {
                 dt * Ord::max(
                     vel.xy().magnitude_squared().sqrt() * F32::from_f32(0.55),
@@ -821,6 +862,10 @@ pub fn animate(scene: &mut Scene, dt: F32) {
             Some(Action::Crawling) => (
                 model.anims[24],
                 [0, 1, 0, 2][(player.anim_time * F32::from_f32(7.0)).int() as usize % 4],
+            ),
+            Some(Action::Monkeybars) => (
+                model.anims[30],
+                (player.anim_time * F32::from_f32(7.0)).int() % 8,
             ),
             Some(Action::Goto(tick, GotoKind::Door)) if tick < F32::from_f32(0.3) => {
                 (model.anims[13], 0)
@@ -982,6 +1027,8 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
             return;
         }
 
+        player.try_monkeybars = false;
+
         // Jumping
         if keys_change.a() && player.on_ground.is_some() && player.action.is_none() {
             if player.crouching {
@@ -1023,9 +1070,11 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
             } else {
                 do_regular_jump(player, vel, figure);
             };
-        } else if keys.a() && matches!(player.action, Some(Action::Jump(_))) && vel.z > F32::zero()
-        {
-            vel.z += F32::from_f32(3.25) * dt;
+        } else if keys.a() {
+            player.try_monkeybars = true;
+            if matches!(player.action, Some(Action::Jump(_))) && vel.z > F32::zero() {
+                vel.z += F32::from_f32(3.25) * dt;
+            }
         }
 
         // Jump out of slide
@@ -1190,6 +1239,7 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
                 Some(Action::Punch(_)) => F32::zero(),
                 Some(Action::Goto(_, _)) => F32::zero(),
                 Some(Action::Crawling) => F32::from_f32(1.0) * slip,
+                Some(Action::Monkeybars) => F32::from_f32(3.0),
                 Some(Action::Hurt) => F32::zero(),
                 None if player.crouching => F32::zero(),
                 None => {

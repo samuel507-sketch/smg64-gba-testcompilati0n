@@ -54,6 +54,7 @@ fn parse_mat_attr<'a>(
                 (Some("slippery"), None) => SurfaceKind::Slippery as u16,
                 (Some("unsolid"), None) => SurfaceKind::Unsolid as u16,
                 (Some("floor"), None) => SurfaceKind::Floor as u16,
+                (Some("monkeybars"), None) => SurfaceKind::Monkeybars as u16,
                 (Some("billboard"), None) => {
                     is_billboard = true;
                     0
@@ -1378,6 +1379,16 @@ fn main() {
             ["mario0085.obj"],                                   // Bonk
             ["mario0043.obj"],                                   // Sat down (tired)
             ["mario0053.obj"],                                   // Slide kick
+            [
+                "mario0054.obj",
+                "mario0055.obj",
+                "mario0056.obj",
+                "mario0057.obj",
+                "mario0058.obj",
+                "mario0059.obj",
+                "mario0060.obj",
+                "mario0061.obj",
+            ], // Monkey bars
         ],
     );
     process_figure!(

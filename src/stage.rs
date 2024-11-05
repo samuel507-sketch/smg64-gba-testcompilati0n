@@ -102,14 +102,14 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
 
     let mut max_tri = 0;
 
-    let tris = scene.stage.segment_sets[scene.segment_set as usize]
+    for i in scene.stage.segment_sets[scene.segment_set as usize]
         .to_range()
         .flat_map(|i| {
             scene.stage.segment_tris[scene.stage.segment_set_segments[i] as usize].to_range()
         })
-        .map(|i| index(&scene.stage.tris, i));
+    {
+        let tri = index(&scene.stage.tris, i);
 
-    for tri in tris {
         // let (axis, _, axis_test) = util::closest_axis(&scene.stage.axes, &cam_output);
         // for e in axis {
         //     if e.axis_test.cast() < axis_test {
@@ -171,13 +171,32 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
             (tri.tex_m0, tri.tex_m1)
         };
 
+        let color = if DEBUG_COLLISION {
+            let player_pos = scene
+                .entities
+                .join(&*scene.pos_store)
+                .get(scene.player_id)
+                .unwrap();
+            if scene
+                .stage
+                .tris_indices_at(player_pos.xy())
+                .any(|x| x as usize == i)
+            {
+                0x01
+            } else {
+                tri.color
+            }
+        } else {
+            tri.color
+        };
+
         index_mut(&mut points.tris, max_tri).0 = GeneratedTri {
             a: vert_a,
             b: vert_b,
             c: vert_c,
             tex_m0: index(scene.stage.textures, tex_m0 as usize),
             tex_m1: index(scene.stage.textures, tex_m1 as usize),
-            color: tri.color,
+            color,
             clip_mask: 0,
         };
         #[cfg(any(debug_assertions, not(feature = "gotta_go_fast")))]
@@ -525,6 +544,7 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
         let mut next = *stage_bin;
         while next != BIN_END {
             let tri;
+            let old_next = next;
             (tri, next) = *index(&points.tris, next as usize);
 
             let a = index(&points.entries, tri.a.point as usize).0;
@@ -535,7 +555,7 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
 
             let (m0, m1) = unsafe { (&*tri.tex_m0, &*tri.tex_m1) };
             let color = tri.color & 0xFF;
-            let fill = if config.stage_textures {
+            let fill = if config.stage_textures && !DEBUG_COLLISION {
                 if tri.color & 0x8000 != 0 {
                     if config.double_hres {
                         Fill::TextureAlphaDouble(TextureFill { m0, m1, color })
