@@ -1608,14 +1608,16 @@ fn main() {
         [
             [
                 "luigi0002.obj",
+                "luigi0047.obj",
                 "luigi0025.obj",
                 "luigi0026.obj",
+                "luigi0048.obj",
                 "luigi0027.obj"
             ], // Stand
             ["luigi0003.obj", "luigi0004.obj", "luigi0005.obj"], // Run
             ["luigi0006.obj"],                                   // Jump
             ["luigi0008.obj"],                                   // Crouch
-            ["luigi0009.obj"],                                   // Long jump
+            ["luigi0024.obj", "luigi0052.obj", "luigi0009.obj"], // Long jump
             ["luigi0007.obj"],                                   // Dive
             ["luigi0010.obj"],                                   // Flip
             ["luigi0011.obj"],                                   // Double jump
@@ -1640,6 +1642,12 @@ fn main() {
             ["luigi0036.obj", "luigi0037.obj"],                  // Wall walk left
             ["luigi0038.obj"],                                   // Butt slide
             ["luigi0039.obj"],                                   // Side jump
+            ["luigi0044.obj", "luigi0045.obj", "luigi0046.obj"], // Crawl
+            ["luigi0040.obj"],                                   // Kick
+            ["luigi0049.obj", "luigi0041.obj"],                  // Punch
+            ["luigi0085.obj"],                                   // Bonk
+            ["luigi0043.obj"],                                   // Sat down (tired)
+            ["luigi0053.obj"],                                   // Slide kick
         ],
     );
 
