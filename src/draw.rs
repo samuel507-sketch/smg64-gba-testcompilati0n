@@ -519,7 +519,7 @@ impl Fb {
         let c = self.project_point(c, config);
 
         unsafe {
-            if false {
+            if DEBUG_SUBDIVISION {
                 self.put_tri(a, b, c, uv_a, uv_b, uv_c, FlatFill(prng), metrics);
             } else {
                 match fill {
