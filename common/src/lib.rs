@@ -584,8 +584,8 @@ pub mod figures {
         tris = 158,
         billboards = 0,
         texs = 20,
-        anims = 27,
-        keyframes = 45,
+        anims = 30,
+        keyframes = 50,
     );
     figure!(
         Yoshi,
