@@ -786,7 +786,7 @@ impl Scene {
                 Some(player::Action::Monkeybars) => F32::from_f32(-0.08),
                 _ => F32::from_f32(0.15),
             };
-            let tgt_z = focus_z + (dist_sq + F32::from_f32(1.5)) * rel_z;
+            let tgt_z = focus_z + (dist_sq + F32::from_f32(1.5)) * rel_z; // + self.time.sin() * F32::from_f32(2.0);
             let z_lerp = if player.on_ground.is_some() || tgt_z < self.camera.pos.z {
                 0.25
             } else {
