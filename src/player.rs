@@ -705,7 +705,7 @@ fn figure_idle_seq(model_id: FigureModelId) -> (F32, &'static [u8]) {
             F32::from_f32(5.5),
             &[0, 0, 0, 0, 0, 1, 2, 2, 2, 1, 3, 4, 5, 5, 5, 5, 4],
         ),
-        FigureModelId::Larry => (F32::from_f32(1.5), &[0, 1, 2, 3]),
+        FigureModelId::Larry => (F32::from_f32(2.0), &[0, 1, 2, 3, 4, 5]),
         FigureModelId::Wario => (
             F32::from_f32(5.5),
             &[
@@ -715,6 +715,10 @@ fn figure_idle_seq(model_id: FigureModelId) -> (F32, &'static [u8]) {
         FigureModelId::Yoshi => (
             F32::from_f32(2.5),
             &[0, 0, 0, 1, 1, 2, 2, 3, 3, 3, 2, 2, 1, 1],
+        ),
+        FigureModelId::Luigi => (
+            F32::from_f32(5.5),
+            &[0, 0, 0, 0, 0, 1, 2, 2, 2, 1, 3, 4, 5, 5, 5, 5, 4],
         ),
         other => panic!("idle anim not implemented for {other:?}"),
     }
