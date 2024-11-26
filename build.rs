@@ -1389,6 +1389,7 @@ fn main() {
                 "mario0060.obj",
                 "mario0061.obj",
             ], // Monkey bars
+            ["mario0062.obj"],                                   // Skid
         ],
     );
     process_figure!(
