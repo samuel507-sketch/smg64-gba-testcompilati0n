@@ -613,8 +613,19 @@ pub fn tick(scene: &mut Scene, dt: F32) {
             F32::one().powf(dt)
         };
 
+        #[inline]
+        fn step_toward(a: F32, b: F32, by: F32) -> F32 {
+            let sign = if b > a { F32::one() } else { -F32::one() };
+
+            if (b - a) * sign < by {
+                b
+            } else {
+                a + by * sign
+            }
+        }
+
         // Lerp orientation
-        player.turn_rate = Lerp::lerp_unclamped(
+        player.turn_rate = step_toward(
             player.turn_rate,
             if matches!(player.action, Some(Action::Goto(_, _))) {
                 F32::zero()
@@ -691,7 +702,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                     F32::zero()
                 }
             },
-            F32::from_f32(0.1) * dt_pow,
+            F32::from_f32(2.5) * dt,
         );
 
         player.ori_dir = ori.x.sin_cos();
@@ -756,7 +767,7 @@ pub fn animate(scene: &mut Scene, dt: F32) {
             && player.action.is_none()
         {
             // F32::zero()
-            -vel.magnitude_squared() * F32::from_f32(0.02)
+            -vel.magnitude_squared() * F32::from_f32(0.05)
                 - norm.xy().dot(player.ori_dir) * F32::from_f32(0.5)
         } else {
             F32::zero()
