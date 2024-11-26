@@ -470,9 +470,9 @@ pub fn tick(scene: &mut Scene, dt: F32) {
         } else if matches!(player.action, Some(Action::WallSlide | Action::Monkeybars)) {
             (F32_12::zero(), F32_12::from_f32(6.0))
         } else {
-            (F32_12::from_f32(1.5), F32_12::zero())
+            (F32_12::from_f32(1.65), F32_12::zero())
         };
-        // Combine with friction due to player action
+        // Combine with fricti on due to player action
         let surf_fric = match player.action {
             // Wall shimmy
             _ if player.on_wall.is_some() && player.on_ground.is_some() && !player.crouching => {
@@ -670,7 +670,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                         (F32::from_f32(-0.5) + (tgt_ori - ori.x).abs() * F32::from_f32(0.25))
                             .clamp(F32::from_f32(0.5), F32::one())
                     } else {
-                        F32::from_f32(1.5)
+                        F32::from_f32(1.4)
                     };
 
                 ori.x = Lerp::lerp_unclamped(
@@ -691,7 +691,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                     F32::zero()
                 }
             },
-            F32::from_f32(0.15) * dt_pow,
+            F32::from_f32(0.1) * dt_pow,
         );
 
         player.ori_dir = ori.x.sin_cos();
@@ -788,7 +788,7 @@ pub fn animate(scene: &mut Scene, dt: F32) {
             }
             _ => {
                 dt * Ord::max(
-                    vel.xy().magnitude_squared().sqrt() * F32::from_f32(0.55),
+                    vel.xy().magnitude_squared().sqrt() * F32::from_f32(0.6),
                     F32::from_f32(1.0),
                 )
             }
@@ -798,6 +798,8 @@ pub fn animate(scene: &mut Scene, dt: F32) {
 
         let is_moving = vel.magnitude_squared() > F32::from_f32(0.01);
         let is_standing = player.on_ground.is_some() && !player.crouching && !is_moving;
+        let is_turning = player.on_ground.is_some() && player.is_turning(vel);
+        let is_skidding = player.on_ground.is_some() && player.move_dir.is_none() && is_moving;
 
         if player.is_sliding() && (player.on_slope.is_some() || player.on_ground.is_some()) {
             let dust_pos = player.old_pos + (**pos - player.old_pos) * rand()
@@ -807,7 +809,7 @@ pub fn animate(scene: &mut Scene, dt: F32) {
                 .create_dust(dust_pos, F32::from_f32(0.2), F32::from_f32(0.15));
         }
 
-        if player.is_turning(vel) {
+        if is_turning || is_skidding {
             let _ = scene
                 .particles
                 .create_dust(**pos, F32::from_f32(0.2), F32::from_f32(0.15));
@@ -905,52 +907,49 @@ pub fn animate(scene: &mut Scene, dt: F32) {
                             seq[(player.anim_time * speed).int() as usize % seq.len()] as i32
                         })
                     }
+                // Wall shimmy
+                } else if let Some(wall_dir) = player.on_wall {
+                    (
+                        if wall_dir.cross(Vec3::unit_z()).dot(**vel) > F32::zero() {
+                            model.anims[20]
+                        } else {
+                            model.anims[21]
+                        },
+                        (player.anim_time * F32::from_f32(4.5)).int() % 2,
+                    )
+                } else if is_turning {
+                    (model.anims[12], 0)
+                } else if is_skidding {
+                    (model.anims[31], 0)
                 } else {
-                    // Wall shimmy
-                    if let Some(wall_dir) = player.on_wall {
-                        (
-                            if wall_dir.cross(Vec3::unit_z()).dot(**vel) > F32::zero() {
-                                model.anims[20]
-                            } else {
-                                model.anims[21]
-                            },
-                            (player.anim_time * F32::from_f32(4.5)).int() % 2,
-                        )
-                    } else if player
-                        .move_dir
-                        .map_or(false, |md| md.dot(vel.xy()) < F32::zero())
-                    {
-                        (model.anims[12], 0)
-                    } else {
-                        let frame = ((player.anim_time * F32::from_f32(7.0)).int() % 4 - 2).abs();
-                        if player.time_since_footstep > F32::from_f32(0.27) {
-                            if let Some(sound) =
-                                audio::map_action_sfx(figure.model_id, ActionSfx::Footstep)
-                            {
-                                unsafe {
-                                    Audio::global().play_sfx(sound);
-                                }
+                    let frame = ((player.anim_time * F32::from_f32(7.0)).int() % 4 - 2).abs();
+                    if player.time_since_footstep > F32::from_f32(0.27) {
+                        if let Some(sound) =
+                            audio::map_action_sfx(figure.model_id, ActionSfx::Footstep)
+                        {
+                            unsafe {
+                                Audio::global().play_sfx(sound);
                             }
-                            player.time_since_footstep = F32::zero();
                         }
-                        if player.time_since_footstep < F32::from_f32(0.1) {
-                            let dust_offset = (player.ori_dir.yx()
-                                * Vec2::new(0.07, -0.07).map(F32::from_f32))
-                            .with_z(F32::zero());
-                            let dust_offset = if (1..=2).contains(&frame) {
-                                dust_offset
-                            } else {
-                                -dust_offset
-                            };
-                            let _ = scene.particles.create_dust(
-                                **pos + dust_offset,
-                                F32::from_f32(0.5),
-                                F32::from_f32(0.1),
-                            );
-                        }
-
-                        (model.anims[1], frame)
+                        player.time_since_footstep = F32::zero();
                     }
+                    if player.time_since_footstep < F32::from_f32(0.1) {
+                        let dust_offset = (player.ori_dir.yx()
+                            * Vec2::new(0.07, -0.07).map(F32::from_f32))
+                        .with_z(F32::zero());
+                        let dust_offset = if (1..=2).contains(&frame) {
+                            dust_offset
+                        } else {
+                            -dust_offset
+                        };
+                        let _ = scene.particles.create_dust(
+                            **pos + dust_offset,
+                            F32::from_f32(0.5),
+                            F32::from_f32(0.1),
+                        );
+                    }
+
+                    (model.anims[1], frame)
                 }
             }
             Some(Action::PowerSwim(tick)) => {
