@@ -345,6 +345,7 @@ pub enum FigureModelId {
     Luigi,
     Coin,
     BobBridge,
+    Sign,
 }
 
 pub struct Stage<'a> {
@@ -680,6 +681,15 @@ pub mod figures {
         tris = 12,
         billboards = 0,
         texs = 2,
+        anims = 0,
+        keyframes = 0,
+    );
+    figure!(
+        Sign,
+        points = 14,
+        tris = 19,
+        billboards = 0,
+        texs = 4,
         anims = 0,
         keyframes = 0,
     );

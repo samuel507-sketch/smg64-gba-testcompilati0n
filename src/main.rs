@@ -255,34 +255,8 @@ extern "C" fn main() -> ! {
             for _ in 0..20000 {
                 black_box(());
             }
-            if black_box(
-                &scene
-                    .entities
-                    .join(&scene.figure_store)
-                    .get(scene.player_id)
-                    .unwrap()
-                    .points,
-            )
-            .as_ref()
-            .map_or(false, |p| p.len() > 192)
-            {
-                panic!("Broken");
-            }
 
             scene.render(fb, &config, &metrics);
-            if black_box(
-                &scene
-                    .entities
-                    .join(&scene.figure_store)
-                    .get(scene.player_id)
-                    .unwrap()
-                    .points,
-            )
-            .as_ref()
-            .map_or(false, |p| p.len() > 192)
-            {
-                panic!("Broken");
-            }
 
             // Select graphics mode, then flip the display buffer
             DISPCNT.write(
