@@ -681,13 +681,13 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                         (F32::from_f32(-0.5) + (tgt_ori - ori.x).abs() * F32::from_f32(0.25))
                             .clamp(F32::from_f32(0.5), F32::one())
                     } else {
-                        F32::from_f32(1.4)
+                        F32::from_f32(1.6)
                     };
 
-                ori.x = Lerp::lerp_unclamped(
+                ori.x = step_toward(
                     ori.x,
                     tgt_ori,
-                    lerp_rate * (F32::from_f32(1.0) + (tgt_ori - ori.x).abs()).recip() * dt_pow,
+                    lerp_rate * (F32::one() + (tgt_ori - ori.x).abs() * 10) * dt,
                 );
                 if ori.x > F32::from_f32(TAU) {
                     ori.x -= F32::from_f32(TAU)
@@ -1095,7 +1095,7 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
             && let Some((_, surf_norm)) = player.on_ground.or(player.on_slope)
             && matches!(player.action, Some(Action::Slide))
         {
-            vel.0 += (surf_norm.xy() * F32::from_f32(2.0)).with_z(F32::from_f32(3.5));
+            vel.0 = (vel.0.xy() + surf_norm.xy() * F32::from_f32(2.0)).with_z(F32::from_f32(3.0));
             player.anim_time = F32::zero();
 
             if let Some(sound) = audio::map_action_sfx(figure.model_id, ActionSfx::Jump(0)) {
