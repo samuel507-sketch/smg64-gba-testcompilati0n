@@ -799,7 +799,7 @@ pub fn animate(scene: &mut Scene, dt: F32) {
             }
             _ => {
                 dt * Ord::max(
-                    vel.xy().magnitude_squared().sqrt() * F32::from_f32(0.6),
+                    vel.xy().magnitude_squared().sqrt() * F32::from_f32(0.5),
                     F32::from_f32(1.0),
                 )
             }

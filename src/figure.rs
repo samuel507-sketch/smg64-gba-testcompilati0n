@@ -15,6 +15,7 @@ pub fn load(id: FigureModelId) -> FigureModel<'static> {
         FigureModelId::Luigi => asset!("luigi.data" => f::Luigi).as_figure_model(),
         FigureModelId::Coin => asset!("coin.data" => f::Coin).as_figure_model(),
         FigureModelId::BobBridge => asset!("bob_bridge.data" => f::BobBridge).as_figure_model(),
+        FigureModelId::Sign => asset!("sign.data" => f::Sign).as_figure_model(),
     }
 }
 
