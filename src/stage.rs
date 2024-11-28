@@ -87,8 +87,6 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
     const MAX_POINTS: usize = 3072;
     const BIN_COUNT: usize = 1024;
     const MAX_TRIS: usize = 3072;
-    const IS_ACTIVE: u8 = 0;
-    const IS_INACTIVE: u8 = 0xFF;
     #[link_section = ".ewram"]
     static POINTS: GlobalState<PointBuf> = GlobalState::new(PointBuf {
         entries: [(Vec3::new(F32::zero(), F32::zero(), F32::zero()), 0); MAX_POINTS],
@@ -105,10 +103,15 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
     for i in scene.stage.segment_sets[scene.segment_set as usize]
         .to_range()
         .flat_map(|i| {
-            scene.stage.segment_tris[scene.stage.segment_set_segments[i] as usize].to_range()
+            index(
+                &scene.stage.segment_tris,
+                *index(&scene.stage.segment_set_segments, i) as usize,
+            )
+            .to_range()
         })
     {
         let tri = index(&scene.stage.tris, i);
+        let out_tri = &mut index_mut(&mut points.tris, max_tri).0;
 
         // let (axis, _, axis_test) = util::closest_axis(&scene.stage.axes, &cam_output);
         // for e in axis {
@@ -122,7 +125,7 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
         let a = get_point(tri.a.point);
 
         // Cull the triangle if we're behind it
-        if (a - cam_output.camera.pos).dot(tri.norm_fixed()) > F32::zero() {
+        if (a - cam_output.camera.pos).dot(tri.norm_fixed()) >= F32::zero() {
             metrics.backface_culls.count(1);
             continue;
         }
@@ -140,10 +143,6 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
             }
         }
 
-        index_mut(&mut points.entries, tri.a.point as usize).1 = IS_ACTIVE;
-        index_mut(&mut points.entries, tri.b.point as usize).1 = IS_ACTIVE;
-        index_mut(&mut points.entries, tri.c.point as usize).1 = IS_ACTIVE;
-
         let is_underwater = scene.water_level.map_or(false, |wl| {
             let b = get_point(tri.b.point);
             let c = get_point(tri.c.point);
@@ -156,6 +155,14 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
             }
         });
 
+        let (tex_m0, tex_m1) = if is_underwater {
+            (tri.tex_water, tri.tex_water)
+        } else {
+            (tri.tex_m0, tri.tex_m1)
+        };
+        out_tri.tex_m0 = index(scene.stage.textures, tex_m0 as usize);
+        out_tri.tex_m1 = index(scene.stage.textures, tex_m1 as usize);
+
         let (mut vert_a, mut vert_b, mut vert_c) = (tri.a, tri.b, tri.c);
 
         if tri.surface.is(SurfaceKind::AnimateUV) {
@@ -165,13 +172,11 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
             vert_c.offset_uv(uv_offset);
         }
 
-        let (tex_m0, tex_m1) = if is_underwater {
-            (tri.tex_water, tri.tex_water)
-        } else {
-            (tri.tex_m0, tri.tex_m1)
-        };
+        out_tri.a = vert_a;
+        out_tri.b = vert_b;
+        out_tri.c = vert_c;
 
-        let color = if DEBUG_COLLISION {
+        out_tri.color = if DEBUG_COLLISION {
             let player_pos = scene
                 .entities
                 .join(&*scene.pos_store)
@@ -190,15 +195,6 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
             tri.color
         };
 
-        index_mut(&mut points.tris, max_tri).0 = GeneratedTri {
-            a: vert_a,
-            b: vert_b,
-            c: vert_c,
-            tex_m0: index(scene.stage.textures, tex_m0 as usize),
-            tex_m1: index(scene.stage.textures, tex_m1 as usize),
-            color,
-            clip_mask: 0,
-        };
         #[cfg(any(debug_assertions, not(feature = "gotta_go_fast")))]
         assert!(max_tri + 1 < MAX_TRIS);
         max_tri += 1;
@@ -211,13 +207,11 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
     let transform_start = metrics.transform_timer.start();
     for point_idx in 0..scene.stage.points.len() {
         // Transform vertices to screen space, compute clip code
-        if index(&points.entries, point_idx).1 == IS_ACTIVE {
-            let pos = index(&scene.stage.points, point_idx).pos_fixed();
-            cam_output
-                .to_screen
-                .transform_with_clip_fast(&pos, index_mut(&mut points.entries, point_idx));
-            metrics.points_transformed.count(1);
-        }
+        let pos = index(&scene.stage.points, point_idx).pos_fixed();
+        cam_output
+            .to_screen
+            .transform_with_clip_fast(&pos, index_mut(&mut points.entries, point_idx));
+        metrics.points_transformed.count(1);
     }
     let mut max_point = scene.stage.points.len();
 
@@ -554,7 +548,7 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
             let (uv_a, uv_b, uv_c) = (tri.a.uv_fixed(), tri.b.uv_fixed(), tri.c.uv_fixed());
 
             let (m0, m1) = unsafe { (&*tri.tex_m0, &*tri.tex_m1) };
-            let color = tri.color & 0xFF;
+            let color = tri.color as u8;
             let fill = if config.stage_textures && !DEBUG_COLLISION {
                 if tri.color & 0x8000 != 0 {
                     if config.double_hres {
@@ -595,9 +589,4 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
         }
     }
     metrics.tri_fetch_timer.stop(tri_fetch_start);
-
-    // Reset points buffer
-    points.entries[0..max_point]
-        .iter_mut()
-        .for_each(|e| e.1 = IS_INACTIVE);
 }

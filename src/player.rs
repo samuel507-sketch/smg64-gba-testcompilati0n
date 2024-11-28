@@ -680,13 +680,13 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                     } else if matches!(player.action, Some(Action::BackFlip | Action::Hurt)) {
                         F32::zero()
                     } else if player.on_ground.is_some() {
-                        if player.is_sliding() {
+                        if player.is_sliding() && false {
                             F32::from_f32(4.5)
                         } else {
                             F32::from_f32(0.5) * (F32::one() + (tgt_ori - ori.x).abs() * 8)
                         }
                     } else {
-                        F32::from_f32(3.5)
+                        F32::from_f32(1.0) * (F32::one() + (tgt_ori - ori.x).abs() * 6)
                     };
 
                 ori.x = step_toward(ori.x, tgt_ori, lerp_rate * dt);
@@ -1237,7 +1237,7 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
                     | Action::KickJump
                     | Action::BackFlip,
                 ) => F32::from_f32(3.5),
-                Some(Action::LongJump) => F32::from_f32(6.0),
+                Some(Action::LongJump) => F32::from_f32(7.5),
                 Some(Action::WallJump) => F32::from_f32(2.0),
                 Some(Action::Dive | Action::Slide | Action::SlideKick)
                     if player.on_slope.is_some() || player.on_ground.is_some() =>
@@ -1340,7 +1340,7 @@ pub fn do_regular_jump(player: &mut Player, vel: &mut Vel, figure: &Figure) {
         0
     };
     let z_vel = match jump_id {
-        0 => F32::from_f32(3.25),
+        0 => F32::from_f32(3.5),
         1 => F32::from_f32(4.0),
         _ => F32::from_f32(5.5),
     };

@@ -99,7 +99,7 @@ pub fn render(
             index(model.textures, tri.tex_m0 as usize),
             index(model.textures, tri.tex_m1 as usize),
         );
-        let color = tri.color;
+        let color = tri.color as u8;
         let fill = if config.figure_textures {
             if tri.color & 0x8000 != 0 {
                 if config.double_hres {
