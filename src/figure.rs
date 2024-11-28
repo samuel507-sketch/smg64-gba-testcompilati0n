@@ -71,7 +71,6 @@ pub fn render(
         metrics.transform_timer.stop(transform_start);
     }
 
-    let mut tri_fetch_start = metrics.tri_fetch_timer.start();
     for billboard in model.billboards {
         in_rom(|| {
             let texture = index(&model.textures, billboard.tex_m0 as usize);
@@ -81,6 +80,7 @@ pub fn render(
         });
     }
 
+    let mut tri_fetch_start = metrics.tri_fetch_timer.start();
     for e in axis {
         let tri = unsafe { &model.tris.get_unchecked(e.tri_idx as usize) };
 

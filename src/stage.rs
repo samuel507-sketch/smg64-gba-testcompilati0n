@@ -33,19 +33,6 @@ const BIN_END: u16 = 0xFFFF;
 #[link_section = ".fast_text"]
 #[instruction_set(arm::a32)]
 pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
-    if black_box(
-        &scene
-            .entities
-            .join(&scene.figure_store)
-            .get(scene.player_id)
-            .unwrap()
-            .points,
-    )
-    .as_ref()
-    .map_or(false, |p| p.len() > 192)
-    {
-        panic!("Broken");
-    }
     let cam_output = scene.camera.to_output();
 
     #[derive(Copy, Clone)]
@@ -143,6 +130,19 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
             }
         }
 
+        let (mut vert_a, mut vert_b, mut vert_c) = (tri.a, tri.b, tri.c);
+
+        if tri.surface.is(SurfaceKind::AnimateUV) {
+            let uv_offset = (tri.uv_anim_fixed() * scene.time) % F32::from_int(32);
+            vert_a.offset_uv(uv_offset);
+            vert_b.offset_uv(uv_offset);
+            vert_c.offset_uv(uv_offset);
+        }
+
+        out_tri.a = vert_a;
+        out_tri.b = vert_b;
+        out_tri.c = vert_c;
+
         let is_underwater = scene.water_level.map_or(false, |wl| {
             let b = get_point(tri.b.point);
             let c = get_point(tri.c.point);
@@ -162,19 +162,6 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
         };
         out_tri.tex_m0 = index(scene.stage.textures, tex_m0 as usize);
         out_tri.tex_m1 = index(scene.stage.textures, tex_m1 as usize);
-
-        let (mut vert_a, mut vert_b, mut vert_c) = (tri.a, tri.b, tri.c);
-
-        if tri.surface.is(SurfaceKind::AnimateUV) {
-            let uv_offset = (tri.uv_anim_fixed() * scene.time) % F32::from_int(32);
-            vert_a.offset_uv(uv_offset);
-            vert_b.offset_uv(uv_offset);
-            vert_c.offset_uv(uv_offset);
-        }
-
-        out_tri.a = vert_a;
-        out_tri.b = vert_b;
-        out_tri.c = vert_c;
 
         out_tri.color = if DEBUG_COLLISION {
             let player_pos = scene
@@ -238,15 +225,14 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
                 ..vert
             };
             unsafe {
-                index_mut(&mut points.tris, max_tri).0 = GeneratedTri {
-                    a: offset_vert(tri.a),
-                    b: offset_vert(tri.b),
-                    c: offset_vert(tri.c),
-                    tex_m0: model.textures.get_unchecked(tri.tex_m0 as usize),
-                    tex_m1: model.textures.get_unchecked(tri.tex_m1 as usize),
-                    color: tri.color,
-                    clip_mask: 0, // Will be generated later
-                };
+                let out_tri = &mut index_mut(&mut points.tris, max_tri).0;
+
+                out_tri.a = offset_vert(tri.a);
+                out_tri.b = offset_vert(tri.b);
+                out_tri.c = offset_vert(tri.c);
+                out_tri.tex_m0 = model.textures.get_unchecked(tri.tex_m0 as usize);
+                out_tri.tex_m1 = model.textures.get_unchecked(tri.tex_m1 as usize);
+                out_tri.color = tri.color;
             }
             max_tri += 1;
         }
@@ -327,16 +313,19 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
                 tri.c = ab;
 
                 // Add new tri
-                index_mut(&mut points.tris, max_tri).0 = GeneratedTri {
-                    a: old_b,
-                    b: old_c,
-                    c: ab,
-                    tex_m0: tri.tex_m0,
-                    tex_m1: tri.tex_m1,
-                    color: tri.color,
-                    clip_mask: 0, // Will be generated later
-                };
-                max_tri += 1;
+                {
+                    let tex_m0 = tri.tex_m0;
+                    let tex_m1 = tri.tex_m1;
+                    let color = tri.color;
+                    let out_tri = &mut index_mut(&mut points.tris, max_tri).0;
+                    out_tri.a = old_b;
+                    out_tri.b = old_c;
+                    out_tri.c = ab;
+                    out_tri.tex_m0 = tex_m0;
+                    out_tri.tex_m1 = tex_m1;
+                    out_tri.color = color;
+                    max_tri += 1;
+                }
 
                 // Add new vertices
                 let ab_pos = (a + b).map(|e| e >> 1);
@@ -463,7 +452,6 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
     metrics.sort_timer.stop(sort_start);
 
     // Iterate through bins
-    let mut tri_fetch_start = metrics.tri_fetch_timer.start();
     for (stage_bin, figure_bin, billboard_bin) in points.sorted_bins.iter().rev() {
         // Draw figures from bin
         let mut next = *figure_bin;
@@ -471,8 +459,6 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
             // SAFETY: Id<Figure> was generated in this method so much be valid
             let figure = unsafe { scene.figure_store.get(figure_id) };
             next = figure.next;
-
-            metrics.tri_fetch_timer.stop(tri_fetch_start);
 
             if let Some(shadow_pos) = figure.shadow {
                 let sz = 40;
@@ -512,7 +498,6 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
                 config,
                 metrics,
             );
-            tri_fetch_start = metrics.tri_fetch_timer.start();
         }
 
         // Draw billboards from bin
@@ -536,6 +521,7 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
 
         // Draw stage triangles from bin
         let mut next = *stage_bin;
+        let mut tri_fetch_start = metrics.tri_fetch_timer.start();
         while next != BIN_END {
             let tri;
             let old_next = next;
@@ -587,6 +573,6 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
             );
             tri_fetch_start = metrics.tri_fetch_timer.start();
         }
+        metrics.tri_fetch_timer.stop(tri_fetch_start);
     }
-    metrics.tri_fetch_timer.stop(tri_fetch_start);
 }
