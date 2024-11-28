@@ -365,3 +365,85 @@ pub fn rand() -> F32 {
 
     F32::from_int(new as i32 % 256) / 256
 }
+
+#[inline(always)]
+unsafe fn load32_slot0(p: *const i32) -> (i32, i32, i32) {
+    let (a, b, c): (i32, i32, i32);
+    #[cfg(target(arch = "arm"))]
+    {
+        core::arch::asm!(
+            "ldmia {0}, {{r0, r1, r2}}",
+            in(reg) p, lateout("r0") a, lateout("r1") b, lateout("r2") c,
+            options(pure, nostack, readonly, preserves_flags),
+        );
+    }
+    #[cfg(not(target(arch = "arm")))]
+    {
+        a = p.add(0).read();
+        b = p.add(1).read();
+        c = p.add(2).read();
+    }
+    (a, b, c)
+}
+
+#[inline(always)]
+unsafe fn load32_slot1(p: *const i32) -> (i32, i32, i32) {
+    let (a, b, c): (i32, i32, i32);
+    #[cfg(target(arch = "arm"))]
+    {
+        core::arch::asm!(
+            "ldmia {0}, {{r3, r4, r5}}",
+            in(reg) p, lateout("r3") a, lateout("r4") b, lateout("r5") c,
+            options(pure, nostack, readonly, preserves_flags),
+        );
+    }
+    #[cfg(not(target(arch = "arm")))]
+    {
+        a = p.add(0).read();
+        b = p.add(1).read();
+        c = p.add(2).read();
+    }
+    (a, b, c)
+}
+
+#[inline(always)]
+unsafe fn load32_slot2(p: *const i32) -> (i32, i32, i32) {
+    let (a, b, c): (i32, i32, i32);
+    #[cfg(target(arch = "arm"))]
+    {
+        core::arch::asm!(
+            "ldmia {0}, {{r7, r8, r9}}",
+            in(reg) p, lateout("r7") a, lateout("r8") b, lateout("r9") c,
+            options(pure, nostack, readonly, preserves_flags),
+        );
+    }
+    #[cfg(not(target(arch = "arm")))]
+    {
+        a = p.add(0).read();
+        b = p.add(1).read();
+        c = p.add(2).read();
+    }
+    (a, b, c)
+}
+
+pub trait LoadMultiple {
+    fn load<const SLOT: usize>(&self) -> Self;
+}
+
+impl<const N: i64> LoadMultiple for Vec3<F<i32, N>> {
+    #[inline(always)]
+    fn load<const SLOT: usize>(&self) -> Self {
+        let (x, y, z) = if SLOT == 0 {
+            unsafe { load32_slot0(self as *const _ as *const _) }
+        } else if SLOT == 1 {
+            unsafe { load32_slot1(self as *const _ as *const _) }
+        } else {
+            unsafe { load32_slot2(self as *const _ as *const _) }
+        };
+        Vec3 {
+            x: F::from_raw(x),
+            y: F::from_raw(y),
+            z: F::from_raw(z),
+        }
+    }
+}
