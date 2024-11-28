@@ -321,8 +321,7 @@ extern "C" fn main() -> ! {
         // Cycle counter is in units of 1024 = (1 << 10)
         // Fixed-point requires left shift of 8
         // So, right shift of 24 - 8 - 10 = 16
-        dt = (F32::from_int(frame_end as i32 >> 6) / F32::from_int(256))
-            .min(F32::from_f32(1.0 / 8.0))
+        dt = F32::from_raw(frame_end as i32 >> 6).min(F32::from_f32(1.0 / 8.0))
             * F32::from_f32(config.game_speed);
         unsafe { Audio::global().set_playback_speed(F32::from_f32(config.game_speed)) };
 

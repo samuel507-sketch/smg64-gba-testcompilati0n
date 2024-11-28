@@ -176,7 +176,7 @@ fn resolve_tri_collision(
         p1,
         tri,
         // Only collide with the triangle if we were in front of it previously and are now behind it
-        |so, sn| sn + snap_offset >= min_snap && so <= F32::zero(),
+        |so, sn| sn + snap_offset > min_snap && so <= F32::zero(),
     ) {
         // Offset the new snap position by the collider width
         let snap_new = snap_new + snap_offset;
@@ -666,29 +666,30 @@ pub fn tick(scene: &mut Scene, dt: F32) {
 
                 let lerp_rate =
                     if matches!(player.action, Some(Action::Crawling | Action::Monkeybars)) {
-                        F32::from_f32(0.4)
+                        F32::from_f32(4.0)
                     } else if player.is_turning(vel) {
                         F32::zero()
                     } else if matches!(player.action, Some(Action::SideJump)) {
                         if vel.z > F32::zero() {
                             F32::zero()
                         } else {
-                            F32::from_f32(0.5)
+                            F32::from_f32(3.0)
                         }
+                    } else if matches!(player.action, Some(Action::WallJump | Action::WallSlide)) {
+                        F32::from_f32(10.0)
                     } else if matches!(player.action, Some(Action::BackFlip | Action::Hurt)) {
                         F32::zero()
                     } else if player.on_ground.is_some() {
-                        (F32::from_f32(-0.5) + (tgt_ori - ori.x).abs() * F32::from_f32(0.25))
-                            .clamp(F32::from_f32(0.5), F32::one())
+                        if player.is_sliding() {
+                            F32::from_f32(4.5)
+                        } else {
+                            F32::from_f32(0.5) * (F32::one() + (tgt_ori - ori.x).abs() * 8)
+                        }
                     } else {
-                        F32::from_f32(1.6)
+                        F32::from_f32(3.5)
                     };
 
-                ori.x = step_toward(
-                    ori.x,
-                    tgt_ori,
-                    lerp_rate * (F32::one() + (tgt_ori - ori.x).abs() * 10) * dt,
-                );
+                ori.x = step_toward(ori.x, tgt_ori, lerp_rate * dt);
                 if ori.x > F32::from_f32(TAU) {
                     ori.x -= F32::from_f32(TAU)
                 }
@@ -702,7 +703,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                     F32::zero()
                 }
             },
-            F32::from_f32(2.5) * dt,
+            F32::from_f32(1.0) * dt,
         );
 
         player.ori_dir = ori.x.sin_cos();
