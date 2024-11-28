@@ -39,7 +39,7 @@ pub enum Fill<'a> {
 pub struct TextureFill<'a, const ALPHA: bool, const DOUBLE: bool, const FLAT: bool> {
     pub m0: &'a Texture,
     pub m1: &'a Texture,
-    pub color: u16,
+    pub color: u8,
 }
 
 impl<'a, const ALPHA: bool, const DOUBLE: bool, const FLAT: bool> Filler
@@ -60,7 +60,7 @@ impl<'a, const ALPHA: bool, const DOUBLE: bool, const FLAT: bool> Filler
             self.m1
         };
 
-        (tex.texels.as_ptr(), self.color as u8)
+        (tex.texels.as_ptr(), self.color)
     }
     #[inline]
     unsafe fn write_pixel(
