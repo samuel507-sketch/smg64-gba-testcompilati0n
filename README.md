@@ -16,14 +16,14 @@ following have been used in its creation:
 - Disassembly of the original SM64 ROMs
 - Information observed in SM64 decompilation projects
 - Propertiary technical information about the original SM64
-- Use of Nintendo patents or other intellectual property not falling under free use
+- Use of Nintendo patents or other intellectual property not broadly considered fair use
 
 An exception to this are the game's assets, which *are* based on rips from a combination of SM64 and SM64 DS. However,
 effort has been made to keep the code and assets logically distinct, allowing the code to be freely reused by anybody
 that wants to make use of it, without infringing on Nintendo's intellectual property. We do not condone the public
 redistribution of proprietary Nintendo assets.
 
-Note that a license has not yet been chosed for the source code. A reasonable assumption is that the code will be
+Note that a license has not yet been chosen for the source code. A reasonable assumption is that the code will be
 placed under a 'credit required, for non-profit use only' style license, allowing its use in personal, hobby, and fan
 projects but not commercial ventures.
 
