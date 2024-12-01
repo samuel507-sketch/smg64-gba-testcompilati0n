@@ -176,7 +176,7 @@ fn resolve_tri_collision(
         p1,
         tri,
         // Only collide with the triangle if we were in front of it previously and are now behind it
-        |so, sn| sn + snap_offset > min_snap && so <= F32::zero(),
+        |so, sn| sn + snap_offset >= min_snap && so <= F32::zero(),
     ) {
         // Offset the new snap position by the collider width
         let snap_new = snap_new + snap_offset;
