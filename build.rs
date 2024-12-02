@@ -134,7 +134,7 @@ impl<Tri: ModelTri> ModelData<Tri> {
         let mut texture_map = HashMap::new();
         let mut material_map = HashMap::new();
 
-        let mut gen_texture = |mat, intensity: f32| {
+        let mut gen_texture = |textures: &mut Vec<_>, mat, intensity: f32| {
             const INTENSITY_LEVELS: u32 = 6;
             let intensity_disc =
                 (intensity * INTENSITY_LEVELS as f32 / shading.max(0.01)).round() as u32;
@@ -307,7 +307,7 @@ impl<Tri: ModelTri> ModelData<Tri> {
 
                 // Special case: billboards
                 if is_billboard {
-                    let tex = gen_texture(mat, 1.0);
+                    let tex = gen_texture(&mut textures, mat, 1.0);
                     let tex_m0 = tex.map_or(0, |e| e.0) as u16;
                     let tex_m1 = tex.map_or(0, |e| e.1) as u16;
                     let color = tex.map_or(0, |t| t.5);
@@ -345,13 +345,7 @@ impl<Tri: ModelTri> ModelData<Tri> {
                         let tex = if IS_KEYFRAME {
                             None
                         } else {
-                            gen_texture(mat, intensity)
-                        };
-
-                        let obj_color = if let Some((_, _, _, avg_color, _, _)) = tex {
-                            avg_color
-                        } else {
-                            Vec3::broadcast(255.0)
+                            gen_texture(&mut textures, mat, intensity)
                         };
 
                         let vert = |i: usize| ModelVert {
@@ -364,6 +358,12 @@ impl<Tri: ModelTri> ModelData<Tri> {
                                     tri.vertices()[i].uv().unwrap_or_default()[1] * 32.0,
                                 ),
                             ),
+                        };
+
+                        let obj_color = if let Some((tex_m0, _, _, avg_color, _, _)) = tex {
+                            avg_color
+                        } else {
+                            Vec3::broadcast(255.0)
                         };
 
                         let (a, b, c) = (vert(0), vert(1), vert(2));
@@ -382,7 +382,41 @@ impl<Tri: ModelTri> ModelData<Tri> {
                         let tex_m1 = tex.map_or(0, |e| e.1) as u16;
                         let tex_water = tex.map_or(0, |e| e.2) as u16;
                         let flat_color = tex.map_or(0, |t| t.5);
-                        let color = if tex.map_or(false, |e| e.4) {
+                        let color = if let Some((tex_m0, _, _, _, _, _)) = tex {
+                            // Calculate an appropriate colour from the triangle by finding the most common texel within the triangle's area
+                            let uvs = [0, 1, 2].map(|i| {
+                                (Vec3::<f32>::from(tri.vertices()[i].uv().unwrap_or_default()).xy()
+                                    * 32.0)
+                                    .as_::<i32>()
+                            });
+                            let uv_range = Aabr::new_empty(uvs[0])
+                                .expanded_to_contain_point(uvs[1])
+                                .expanded_to_contain_point(uvs[2]);
+                            let texel_at = |p: Vec2<i32>| {
+                                textures[tex_m0].texels
+                                    [(p.y.rem_euclid(32) * 32 + p.x.rem_euclid(32)) as usize]
+                            };
+                            let mut palette_counts = [0; 256];
+                            for x in uv_range.min.x..=uv_range.max.x {
+                                for y in uv_range.min.y..=uv_range.max.y {
+                                    let p = Vec2::new(x, y);
+                                    let mask = [0, 1, 2]
+                                        .map(|i| p.determine_side(uvs[i], uvs[(i + 1) % 3]) >= 0);
+                                    if mask == [true; 3] || mask == [false; 3] {
+                                        palette_counts[texel_at(p) as usize] += 1;
+                                    }
+                                }
+                            }
+                            palette_counts
+                                .iter()
+                                .enumerate()
+                                .skip(1)
+                                .filter(|(_, count)| **count > 1)
+                                .max_by_key(|(_, count)| *count)
+                                .map(|(idx, _)| idx as u8)
+                                .unwrap_or(texel_at(uvs[0])) as u16
+                                | 0x8000
+                        } else if tex.map_or(false, |e| e.4) {
                             flat_color | 0x8000
                         } else {
                             flat_color
