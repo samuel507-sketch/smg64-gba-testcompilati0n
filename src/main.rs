@@ -199,26 +199,24 @@ extern "C" fn main() -> ! {
                 if !m.update(keys_change, scene, &mut config, ui) {
                     menu = None;
                 }
+            } else if keys.select() && keys_change.start() {
+                scene.change(match scene.stage_id {
+                    StageId::Castle => StageId::CastleInterior,
+                    StageId::CastleInterior => StageId::CastleBasement,
+                    StageId::CastleBasement => StageId::CastleCourtyard,
+                    StageId::CastleCourtyard => StageId::BobombBattlefield,
+                    StageId::BobombBattlefield => StageId::WhompsFortress,
+                    StageId::WhompsFortress => StageId::CoolCoolMountain,
+                    StageId::CoolCoolMountain => StageId::JollyRogerBay,
+                    StageId::JollyRogerBay => StageId::BowserInTheDarkWorld,
+                    StageId::BowserInTheDarkWorld => StageId::PeachsSlide,
+                    StageId::PeachsSlide => StageId::TallTallMountain,
+                    StageId::TallTallMountain => StageId::TickTockClock,
+                    StageId::TickTockClock => StageId::Castle,
+                });
             } else if keys_change.start() {
                 menu = Some(Menu::new())
             } else {
-                if keys_change.select() {
-                    scene.change(match scene.stage_id {
-                        StageId::Castle => StageId::CastleInterior,
-                        StageId::CastleInterior => StageId::CastleBasement,
-                        StageId::CastleBasement => StageId::CastleCourtyard,
-                        StageId::CastleCourtyard => StageId::BobombBattlefield,
-                        StageId::BobombBattlefield => StageId::WhompsFortress,
-                        StageId::WhompsFortress => StageId::CoolCoolMountain,
-                        StageId::CoolCoolMountain => StageId::JollyRogerBay,
-                        StageId::JollyRogerBay => StageId::BowserInTheDarkWorld,
-                        StageId::BowserInTheDarkWorld => StageId::PeachsSlide,
-                        StageId::PeachsSlide => StageId::TallTallMountain,
-                        StageId::TallTallMountain => StageId::TickTockClock,
-                        StageId::TickTockClock => StageId::Castle,
-                    });
-                }
-
                 scene.handle_input(dt, keys, keys_change);
             }
         }

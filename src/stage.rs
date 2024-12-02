@@ -359,7 +359,8 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
     }
 
     // Sort figures into depth bins
-    for (pos, figure, figure_id) in scene.entities.join((
+    for (entity_id, pos, figure, figure_id) in scene.entities.join((
+        &*scene.entities,
         &*scene.pos_store,
         &mut scene.figure_store,
         ecs::Ids::<Figure>::new(),
@@ -380,7 +381,7 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
         let (view_pos, clip) = cam_output.to_screen.transform_with_clip(**pos);
         // Skip figures outside of the view frustum
         // TODO: Take figure size into account!
-        if clip != 0 || view_pos.z > FIGURE_VD {
+        if (clip != 0 || view_pos.z > FIGURE_VD) && scene.player_id != Some(entity_id) {
             continue;
         }
         let z = z_to_index(view_pos.z);
