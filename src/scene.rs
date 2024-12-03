@@ -463,8 +463,8 @@ impl Scene {
 
         if let CameraMode::FirstPerson(offset) = &mut self.camera_mode {
             *offset += Vec2::new(
-                F32::from_int(keys.right() as i32 - keys.left() as i32) * F32::from_f32(3.0),
-                F32::from_int(keys.up() as i32 - keys.down() as i32) * F32::from_f32(2.0),
+                F32::from_int(keys.right() as i32 - keys.left() as i32) * F32::from_f32(2.5),
+                F32::from_int(keys.up() as i32 - keys.down() as i32) * F32::from_f32(2.5),
             ) * dt;
             *offset = offset.clamped(-Vec2::one(), Vec2::one());
             return;
@@ -787,6 +787,17 @@ impl Scene {
                 },
             };
 
+            // Upscale camer z_scale
+            let tgt_z_scale = match &self.camera_mode {
+                crate::scene::CameraMode::FirstPerson(_) => F32::from_f32(0.5),
+                _ => F32::one(),
+            };
+            self.camera.z_scale = Lerp::lerp(
+                self.camera.z_scale,
+                tgt_z_scale,
+                F32::from_f32(dt_pow * 0.25),
+            );
+
             let focus = pos.xy(); // + vel.xy() * F32::from_f32(0.1)
             let dist_sq = (self.camera.pos.xy() - focus).magnitude_squared();
             let focus_z = pos.z
@@ -795,8 +806,8 @@ impl Scene {
 
             if let CameraMode::FirstPerson(offset) = &self.camera_mode {
                 let tgt_pos = **pos
-                    + Vec3::unit_z() * (F32::from_f32(0.5) + offset.y * F32::from_f32(0.35))
-                    + ((ori.x + offset.x).sin_cos() * F32::from_f32(-0.5)).with_z(F32::zero());
+                    + Vec3::unit_z() * (F32::from_f32(0.5) + offset.y * F32::from_f32(0.45))
+                    + ((ori.x + offset.x).sin_cos() * F32::from_f32(-1.0)).with_z(F32::zero());
                 self.camera.pos =
                     Lerp::lerp(self.camera.pos, tgt_pos, F32::from_f32(dt_pow * 0.25));
                 self.camera.ori.x =
