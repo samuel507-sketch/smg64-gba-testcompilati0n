@@ -4,6 +4,7 @@ use super::*;
 pub struct Camera {
     pub pos: Vec3<F32>,
     pub ori: Vec3<F32>, // Yaw, pitch, roll
+    pub z_scale: F32,
 }
 
 impl Camera {
@@ -11,6 +12,7 @@ impl Camera {
         Self {
             pos,
             ori: Vec3::new(F32::zero(), F32::from_f32(-0.3), F32::zero()),
+            z_scale: F32::one(),
         }
     }
 
@@ -24,7 +26,8 @@ impl Camera {
             .rotated_x(self.ori.y)
             .rotated_y(self.ori.z)
             // Account for z = up
-            .rotated_x(F32::from_f32(TAU * -0.25));
+            .rotated_x(F32::from_f32(TAU * -0.25))
+            .scaled_3d(Vec3::new(F32::one(), F32::one(), self.z_scale));
 
         let view_to_screen = vek::row_major::Mat3::<F32>::identity()
             // Translate to clip space
