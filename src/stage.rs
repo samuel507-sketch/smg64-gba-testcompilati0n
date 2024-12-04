@@ -87,104 +87,99 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
 
     let mut max_tri = 0;
 
-    for i in scene.stage.segment_sets[scene.segment_set as usize]
-        .to_range()
-        .flat_map(|i| {
-            index(
-                &scene.stage.segment_tris,
-                *index(&scene.stage.segment_set_segments, i) as usize,
-            )
-            .to_range()
-        })
-    {
-        let tri = index(&scene.stage.tris, i);
-        let out_tri = &mut index_mut(&mut points.tris, max_tri).0;
+    for set_idx in scene.stage.segment_sets[scene.segment_set as usize].to_range() {
+        let axes = index(
+            &scene.stage.segment_tris,
+            *index(&scene.stage.segment_set_segments, set_idx) as usize,
+        );
+        let (axis, _, axis_test) = util::closest_axis(axes, &cam_output);
+        for ordered_tri in axis.to_range().map(|idx| index(&scene.stage.tri_axes, idx)) {
+            if ordered_tri.axis_offset.cast() > -axis_test {
+                break;
+            }
 
-        // let (axis, _, axis_test) = util::closest_axis(&scene.stage.axes, &cam_output);
-        // for e in axis {
-        //     if e.axis_test.cast() < axis_test {
-        //         break;
-        //     }
-        //     let tri = unsafe { &scene.stage.tris.get_unchecked(e.tri_idx as usize) };
+            let tri = index(&scene.stage.tris, ordered_tri.tri_idx as usize);
+            let out_tri = &mut index_mut(&mut points.tris, max_tri).0;
 
-        let get_point = |point: u16| index(&scene.stage.points, point as usize).pos_fixed();
+            let get_point = |point: u16| index(&scene.stage.points, point as usize).pos_fixed();
 
-        let a = get_point(tri.a.point);
+            let a = get_point(tri.a.point);
 
-        // Cull the triangle if we're behind it
-        if (a - cam_output.camera.pos).dot(tri.norm_fixed()) >= F32::zero() {
-            metrics.backface_culls.count(1);
-            continue;
-        }
-
-        // Cull the triangle if we're out of range
-        if let Some(vd) = config.view_distance {
-            let b = get_point(tri.b.point);
-            let c = get_point(tri.c.point);
-            let in_range = |vd: i32, p: Vec3<F32>| {
-                p.xy().distance_squared(cam_output.camera.pos.xy()) < F32::from_int(vd.pow(2))
-            };
-
-            if !(in_range(vd, a) || in_range(vd, b) || in_range(vd, c)) {
+            // Cull the triangle if we're behind it
+            if (a - cam_output.camera.pos).dot(tri.norm_fixed()) >= F32::zero() {
+                metrics.backface_culls.count(1);
                 continue;
             }
-        }
 
-        let (mut vert_a, mut vert_b, mut vert_c) = (tri.a, tri.b, tri.c);
+            // Cull the triangle if we're out of range
+            if let Some(vd) = config.view_distance {
+                let b = get_point(tri.b.point);
+                let c = get_point(tri.c.point);
+                let in_range = |vd: i32, p: Vec3<F32>| {
+                    p.xy().distance_squared(cam_output.camera.pos.xy()) < F32::from_int(vd.pow(2))
+                };
 
-        if tri.surface.is(SurfaceKind::AnimateUV) {
-            let uv_offset = (tri.uv_anim_fixed() * scene.time) % F32::from_int(32);
-            vert_a.offset_uv(uv_offset);
-            vert_b.offset_uv(uv_offset);
-            vert_c.offset_uv(uv_offset);
-        }
-
-        out_tri.a = vert_a;
-        out_tri.b = vert_b;
-        out_tri.c = vert_c;
-
-        let is_underwater = scene.water_level.map_or(false, |wl| {
-            let b = get_point(tri.b.point);
-            let c = get_point(tri.c.point);
-
-            let max_z = a.z.max(b.z).max(c.z);
-            if scene.camera_underwater {
-                max_z >= wl
-            } else {
-                max_z < wl
+                if !(in_range(vd, a) || in_range(vd, b) || in_range(vd, c)) {
+                    continue;
+                }
             }
-        });
 
-        let (tex_m0, tex_m1) = if is_underwater {
-            (tri.tex_water, tri.tex_water)
-        } else {
-            (tri.tex_m0, tri.tex_m1)
-        };
-        out_tri.tex_m0 = index(scene.stage.textures, tex_m0 as usize);
-        out_tri.tex_m1 = index(scene.stage.textures, tex_m1 as usize);
+            let (mut vert_a, mut vert_b, mut vert_c) = (tri.a, tri.b, tri.c);
 
-        out_tri.color = if DEBUG_COLLISION {
-            let player_pos = scene
-                .entities
-                .join(&*scene.pos_store)
-                .get(scene.player_id)
-                .unwrap();
-            if scene
-                .stage
-                .tris_indices_at(player_pos.xy())
-                .any(|x| x as usize == i)
-            {
-                0x01
+            if tri.surface.is(SurfaceKind::AnimateUV) {
+                let uv_offset = (tri.uv_anim_fixed() * scene.time) % F32::from_int(32);
+                vert_a.offset_uv(uv_offset);
+                vert_b.offset_uv(uv_offset);
+                vert_c.offset_uv(uv_offset);
+            }
+
+            out_tri.a = vert_a;
+            out_tri.b = vert_b;
+            out_tri.c = vert_c;
+
+            let is_underwater = scene.water_level.map_or(false, |wl| {
+                let b = get_point(tri.b.point);
+                let c = get_point(tri.c.point);
+
+                let max_z = a.z.max(b.z).max(c.z);
+                if scene.camera_underwater {
+                    max_z >= wl
+                } else {
+                    max_z < wl
+                }
+            });
+
+            let (tex_m0, tex_m1) = if is_underwater {
+                (tri.tex_water, tri.tex_water)
+            } else {
+                (tri.tex_m0, tri.tex_m1)
+            };
+            out_tri.tex_m0 = index(scene.stage.textures, tex_m0 as usize);
+            out_tri.tex_m1 = index(scene.stage.textures, tex_m1 as usize);
+
+            out_tri.color = if DEBUG_COLLISION {
+                let player_pos = scene
+                    .entities
+                    .join(&*scene.pos_store)
+                    .get(scene.player_id)
+                    .unwrap();
+                if scene
+                    .stage
+                    .tris_indices_at(player_pos.xy())
+                    .any(|x| x == ordered_tri.tri_idx)
+                {
+                    0x01
+                } else {
+                    tri.color
+                }
             } else {
                 tri.color
-            }
-        } else {
-            tri.color
-        };
+            };
 
-        #[cfg(any(debug_assertions, not(feature = "gotta_go_fast")))]
-        assert!(max_tri + 1 < MAX_TRIS);
-        max_tri += 1;
+            #[cfg(any(debug_assertions, not(feature = "gotta_go_fast")))]
+            assert!(max_tri + 1 < MAX_TRIS);
+            max_tri += 1;
+        }
     }
     metrics.cull_timer.stop(cull_start);
 
