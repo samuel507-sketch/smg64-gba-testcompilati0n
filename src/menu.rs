@@ -18,7 +18,7 @@ impl Menu {
 
     pub fn update(
         &mut self,
-        keys_change: KeyInput,
+        keys: &KeyMgr,
         scene: &mut Scene,
         config: &mut Config,
         ui: &mut Ui,
@@ -83,16 +83,16 @@ impl Menu {
             }
         }
 
-        if keys_change.up() {
+        if keys.pressed().up() {
             self.current_idx += items.len() - 1;
         }
-        if keys_change.down() {
+        if keys.pressed().down() {
             self.current_idx += 1;
         }
         self.current_idx = self.current_idx % items.len();
 
         // Go back
-        if keys_change.b() {
+        if keys.pressed().b() {
             match self.menu {
                 MENU_MAIN => return false,
                 MENU_OPTIONS => {
@@ -104,7 +104,7 @@ impl Menu {
         }
 
         // Select entry
-        if keys_change.a() {
+        if keys.pressed().a() {
             match (self.menu, self.current_idx) {
                 (MENU_MAIN, 0) => return false,
                 (MENU_MAIN, 1) => {
@@ -149,7 +149,7 @@ impl Menu {
             }
         }
 
-        if keys_change.select() {
+        if DEBUG_TOOLS && keys.pressed().select() {
             if let Some(figure) = scene
                 .entities
                 .join(&mut scene.figure_store)
@@ -165,6 +165,6 @@ impl Menu {
             }
         }
 
-        !keys_change.start()
+        !keys.pressed().start()
     }
 }
