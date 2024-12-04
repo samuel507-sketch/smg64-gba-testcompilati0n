@@ -164,7 +164,7 @@ extern "C" fn main() -> ! {
 
     // Enable interrupts
     DISPSTAT.write(DisplayStatus::new().with_irq_vblank(true));
-    IE.write(IrqBits::new().with_vblank(false).with_keypad(true));
+    IE.write(IrqBits::new().with_vblank(true).with_keypad(true));
     KEYCNT.write(KeyControl::new().with_irq_all(true).with_irq_enabled(true));
     IME.write(true);
 
