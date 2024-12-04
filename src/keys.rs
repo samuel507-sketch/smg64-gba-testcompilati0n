@@ -90,7 +90,7 @@ pub fn get() -> KeyMgr {
 }
 
 #[inline]
-pub fn irq() {
+pub fn read_state() {
     let keys = KEYINPUT.read();
     let held = [
         keys.a(),
@@ -112,7 +112,14 @@ pub fn irq() {
     }
 }
 
-pub fn update() {
+#[inline]
+pub fn irq() {
+    read_state();
+}
+
+#[inline]
+pub fn end_tick() {
+    read_state();
     // SAFETY: What safety?
     unsafe {
         for i in 0..KEY_COUNT {
@@ -121,10 +128,4 @@ pub fn update() {
         KEY_MGR.held = KEY_MGR.pending;
         KEY_MGR.pending = KeyState::new(false);
     }
-}
-
-#[inline]
-pub fn end_tick() {
-    irq();
-    update();
 }
