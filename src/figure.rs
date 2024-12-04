@@ -19,7 +19,9 @@ pub fn load(id: FigureModelId) -> FigureModel<'static> {
     }
 }
 
-#[inline]
+#[inline(never)]
+#[link_section = ".fast_text"]
+#[instruction_set(arm::a32)]
 pub fn render(
     model_id: FigureModelId,
     model: &FigureModel<'static>,

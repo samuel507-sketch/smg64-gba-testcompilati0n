@@ -762,7 +762,7 @@ impl Scene {
         );
     }
 
-    #[inline(never)]
+    #[inline]
     fn tick_camera(&mut self, dt: F32) {
         let dt_pow = 1.0.powf(dt.to_f32());
 

@@ -1,6 +1,8 @@
 use super::*;
 
-#[inline]
+#[inline(never)]
+#[link_section = ".fast_text"]
+#[instruction_set(arm::a32)]
 pub fn draw(
     billboard: &Billboard,
     transform: &Transform,

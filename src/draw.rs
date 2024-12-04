@@ -455,7 +455,7 @@ impl Fb {
     pub fn project_point(&self, p: Vec3<F32>, config: &Config) -> Vec2<F32> {
         const LUT_SIZE: usize = 16;
         // Custom recip LUT for projection, designed to be very quick
-        #[inline]
+        #[inline(always)]
         fn recip<const M: i64>(x: F<i32, 6>) -> F<i32, M> {
             const fn generate_lut<const M: i64>() -> [F<i32, M>; 1 << LUT_SIZE] {
                 let mut arr = [F::from_raw(0); 1 << LUT_SIZE];
@@ -489,8 +489,7 @@ impl Fb {
 
     #[link_section = ".fast_text"]
     #[optimize(speed)]
-    #[inline]
-    #[instruction_set(arm::a32)]
+    #[inline(never)]
     fn render_tri_subclip(
         self,
         a: Vec3<F32>,
