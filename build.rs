@@ -382,7 +382,7 @@ impl<Tri: ModelTri> ModelData<Tri> {
                         let tex_m1 = tex.map_or(0, |e| e.1) as u16;
                         let tex_water = tex.map_or(0, |e| e.2) as u16;
                         let flat_color = tex.map_or(0, |t| t.5);
-                        let color = if let Some((tex_m0, _, _, _, _, _)) = tex {
+                        let color = if let Some((tex_m0, _, _, _, alpha, _)) = tex {
                             // Calculate an appropriate colour from the triangle by finding the most common texel within the triangle's area
                             let uvs = [0, 1, 2].map(|i| {
                                 (Vec3::<f32>::from(tri.vertices()[i].uv().unwrap_or_default()).xy()
@@ -415,7 +415,7 @@ impl<Tri: ModelTri> ModelData<Tri> {
                                 .max_by_key(|(_, count)| *count)
                                 .map(|(idx, _)| idx as u8)
                                 .unwrap_or(texel_at(uvs[0])) as u16
-                                | 0x8000
+                                | (0x8000 * alpha as u16)
                         } else if tex.map_or(false, |e| e.4) {
                             flat_color | 0x8000
                         } else {

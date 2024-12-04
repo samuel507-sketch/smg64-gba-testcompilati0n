@@ -70,17 +70,13 @@ impl<'a, const ALPHA: bool, const DOUBLE: bool, const FLAT: bool> Filler
         px: *mut u16,
     ) {
         // TODO: This is stupid, find another way to stop the compiler screwing codegen
-        let tx0 =
-            core::mem::transmute::<_, u32>(util::load_offset(*tex, uv_idx_bytes as u32)) as u8;
+        let tx0 = util::load_offset(*tex, uv_idx_bytes as u32);
 
-        if tx0 > 0 || !ALPHA {
+        if !ALPHA || tx0 > 0 {
             if FLAT {
                 px.cast::<u8>().write(*color);
             } else if DOUBLE {
-                let mut tx1 = core::mem::transmute::<_, u32>(util::load_offset(
-                    *tex,
-                    half_uv_idx_bytes as u32,
-                )) as u8;
+                let mut tx1 = util::load_offset(*tex, half_uv_idx_bytes as u32);
 
                 // Edge case: when the second texel is transparent, just reuse the first texel
                 if tx1 == 0 && ALPHA {
