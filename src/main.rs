@@ -93,10 +93,17 @@ macro_rules! logln {
     };
 }
 
+fn halt(enable: bool) {
+    const HALTCNT: *mut u8 = 0x0400_0301 as *mut u8;
+    unsafe {
+        HALTCNT.write((enable as u8) << 7);
+    }
+}
+
 #[inline(never)]
 #[instruction_set(arm::t32)]
 fn memory_speedup() {
-    const EWRAM_SPEEDUP: bool = false;
+    const EWRAM_SPEEDUP: bool = true;
     const ROM_SPEEDUP: bool = true;
 
     unsafe {
@@ -106,15 +113,14 @@ fn memory_speedup() {
 
             const EWRAM_SWITCH: *mut u32 = 0x0400_0800 as *mut u32;
             let old_ewram_cfg = EWRAM_SWITCH.read();
-            EWRAM_SWITCH.write(0x0E000020);
-            if (0..1024).all(|i| {
-                let val = 43u32.wrapping_mul(i);
-                EWRAM.get_ptr().write_volatile(val);
-                EWRAM.get_ptr().read_volatile() == val
-            }) {
+            // Enable wait state 1 for EWRAM, enable 256K WRAM
+            EWRAM_SWITCH.write_volatile((1 << 5) | (14 << 24));
+            EWRAM.get_ptr().write_volatile(1);
+            if EWRAM.get_ptr().read_volatile() == 1 {
                 logln!("Fast EWRAM detected, speeding up...");
             } else {
-                EWRAM_SWITCH.write(old_ewram_cfg);
+                // Revert to EWRAM wait state 2
+                EWRAM_SWITCH.write_volatile((1 << 5) | (13 << 24));
                 logln!("Slow EWRAM detected, skipping speedup");
             }
         }
@@ -125,7 +131,18 @@ fn memory_speedup() {
             static ROM: u32 = UNIQUE;
 
             let old_rom_cfg = WAITCNT.read();
-            WAITCNT.write((WAITCNT.read() & 0b1111100000000000) | 0b0000011011011010);
+            // Enable as many fast wait states as possible for ROM
+            WAITCNT.write(
+                (2 << 0)
+                    | (2 << 2)
+                    | (1 << 4)
+                    | (2 << 5)
+                    | (1 << 7)
+                    | (2 << 8)
+                    | (1 << 10)
+                    | (1 << 14),
+            );
+            // WAITCNT.write((WAITCNT.read() & 0b1111100000000000) | 0b0000011011011010);
             if (0..1024).all(|_| (&ROM as *const u32).read_volatile() == UNIQUE) {
                 logln!("Fast ROM detected, speeding up...");
             } else {
@@ -147,7 +164,7 @@ extern "C" fn main() -> ! {
 
     // Enable interrupts
     DISPSTAT.write(DisplayStatus::new().with_irq_vblank(true));
-    IE.write(IrqBits::new().with_vblank(true).with_keypad(true));
+    IE.write(IrqBits::new().with_vblank(false).with_keypad(true));
     KEYCNT.write(KeyControl::new().with_irq_all(true).with_irq_enabled(true));
     IME.write(true);
 
