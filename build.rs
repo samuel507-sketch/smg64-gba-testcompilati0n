@@ -13,8 +13,8 @@ use common::{
         WarloHuh, WarloWahaa, WarloWuaa,
     },
     AreaHeader, AxisElem, Background, Billboard, ColorConstants, Event, Face, FigureTri,
-    ModelPoint, ModelTri, ModelVert, Node, NodeKind, OrderedAxes, Range, Stage, StageTri, Surface,
-    SurfaceKind, Texture,
+    ModelPoint, ModelTri, ModelVert, Node, NodeKind, OrderedAxes, OrderedTri, Range, Stage,
+    StageTri, Surface, SurfaceKind, Texture,
 };
 use math::{F, F16, F32};
 
@@ -100,7 +100,9 @@ struct ModelData<Tri> {
     billboards: Vec<Billboard>,
     textures: Vec<Texture>,
     axes: OrderedAxes<Vec<AxisElem>>,
-    segments: Vec<(String, Range<u16>)>,
+    // (axis_offset, tri_index)
+    tri_axes: Vec<OrderedTri>,
+    segments: Vec<(String, OrderedAxes<Range<u16>>)>,
     nodes: Vec<(String, Vec3<f32>, f32)>,
 }
 
@@ -268,6 +270,7 @@ impl<Tri: ModelTri> ModelData<Tri> {
         let mut tris = Vec::new();
         let mut billboards = Vec::new();
         let mut nodes = Vec::new();
+        let mut tri_axes = Vec::new();
         let mut segments = Vec::new();
 
         for pos in model.positions() {
@@ -450,10 +453,38 @@ impl<Tri: ModelTri> ModelData<Tri> {
                 }
             }
 
-            segments.push((
-                obj_name.to_string(),
-                (obj_tri_start as u16..tris.len() as u16).into(),
-            ));
+            // Generate a list of ordered axes indices, adding it to the `tri_axes` buffer
+            let mut gen_axis_dir = |dir| {
+                let start = tri_axes.len();
+                tri_axes.extend((obj_tri_start..tris.len()).map(|tri_idx| {
+                    let tri = &tris[tri_idx];
+                    let axis_offset = tri
+                        .verts()
+                        .iter()
+                        .map(|v| points[v.point as usize].pos_fixed().dot(dir))
+                        .min()
+                        .unwrap()
+                        .cast();
+                    OrderedTri {
+                        axis_offset,
+                        tri_idx: tri_idx as u16,
+                    }
+                }));
+                let end = tri_axes.len();
+                tri_axes[start..end].sort_by_key(|tri| tri.axis_offset);
+                (start as u16..end as u16).into()
+            };
+
+            let ordered_axes = OrderedAxes {
+                neg_x: gen_axis_dir(Vec3::unit_x()),
+                pos_x: gen_axis_dir(-Vec3::unit_x()),
+                neg_y: gen_axis_dir(Vec3::unit_y()),
+                pos_y: gen_axis_dir(-Vec3::unit_y()),
+                neg_z: gen_axis_dir(Vec3::unit_z()),
+                pos_z: gen_axis_dir(-Vec3::unit_z()),
+            };
+
+            segments.push((obj_name.to_string(), ordered_axes));
         }
 
         let mut axis_pos_x = Vec::new();
@@ -548,6 +579,7 @@ impl<Tri: ModelTri> ModelData<Tri> {
                 pos_z: axis_pos_z,
                 neg_z: axis_neg_z,
             },
+            tri_axes,
             segments,
             nodes,
         }
@@ -1123,15 +1155,13 @@ fn main() {
                     let tris = write_buf(bytemuck::cast_slice(&model.tris[..]));
                     let billboards = write_buf(bytemuck::cast_slice(&model.billboards[..]));
                     let textures = write_buf(bytemuck::cast_slice(&model.textures[..]));
+                    let tri_axes = write_buf(bytemuck::cast_slice(&model.tri_axes[..]));
                     let grid_tris = write_buf(bytemuck::cast_slice(&grid_tris[..]));
-                    let axes = model
-                        .axes
-                        .map(|axis| write_buf(bytemuck::cast_slice(&axis[..])));
-                    let segments = if area.segmented.is_some() {
-                        model.segments.iter().map(|(_, r)| *r).collect::<Vec<_>>()
-                    } else {
-                        vec![(0..model.tris.len() as u16).into()]
-                    };
+                    let segments = model
+                        .segments
+                        .iter()
+                        .map(|(_, axes)| *axes)
+                        .collect::<Vec<_>>();
                     let segment_tris = write_buf(bytemuck::cast_slice(&segments[..]));
 
                     let get_segment_set_id = |name: &str| {
@@ -1251,7 +1281,7 @@ fn main() {
                         textures,
                         grid_tris,
                         grid,
-                        axes,
+                        tri_axes,
                         segment_tris,
                         segment_set_segments,
                         segment_sets,

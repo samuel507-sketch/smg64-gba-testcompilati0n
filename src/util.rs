@@ -300,24 +300,27 @@ pub fn index_mut<T>(slice: &mut [T], index: usize) -> &mut T {
     &mut slice[index]
 }
 
-pub fn closest_axis<'a>(
-    axes: &'a OrderedAxes<&'static [AxisElem]>,
+#[inline]
+pub fn closest_axis<'a, T>(
+    axes: &'a OrderedAxes<T>,
     cam_output: &CameraOutput,
-) -> (&'a [AxisElem], Vec3<F32>, F32) {
+) -> (&'a T, Vec3<F32>, F32) {
     let axes = [
-        (axes.neg_x, -Vec3::unit_x(), -cam_output.camera.pos.x),
-        (axes.pos_x, Vec3::unit_x(), cam_output.camera.pos.x),
-        (axes.neg_y, -Vec3::unit_y(), -cam_output.camera.pos.y),
-        (axes.pos_y, Vec3::unit_y(), cam_output.camera.pos.y),
-        (axes.neg_z, -Vec3::unit_z(), -cam_output.camera.pos.z),
-        (axes.pos_z, Vec3::unit_z(), cam_output.camera.pos.z),
+        (&axes.neg_x, -Vec3::unit_x(), -cam_output.camera.pos.x),
+        (&axes.pos_x, Vec3::unit_x(), cam_output.camera.pos.x),
+        (&axes.neg_y, -Vec3::unit_y(), -cam_output.camera.pos.y),
+        (&axes.pos_y, Vec3::unit_y(), cam_output.camera.pos.y),
+        (&axes.neg_z, -Vec3::unit_z(), -cam_output.camera.pos.z),
+        (&axes.pos_z, Vec3::unit_z(), cam_output.camera.pos.z),
     ];
-    *axes
+    let (axis, dir, offset) = axes
         .iter()
         .max_by_key(|(_, dir, _)| cam_output.dir.dot(*dir))
-        .unwrap()
+        .unwrap();
+    (axis, *dir, *offset)
 }
 
+#[inline]
 pub fn closest_axis_figure<'a>(
     axes: &'a OrderedAxes<&'static [AxisElem]>,
     cam_output: &CameraOutput,

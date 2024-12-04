@@ -353,11 +353,11 @@ pub struct Stage<'a> {
     pub tris: &'a [StageTri],
     pub billboards: &'a [Billboard],
     pub textures: &'a [Texture],
+    pub tri_axes: &'a [OrderedTri],
     pub grid_tris: &'a [u16],
     pub grid: &'a [[Range<u16>; 64]; 64],
-    pub axes: OrderedAxes<&'a [AxisElem]>,
     // indexes into `tris`
-    pub segment_tris: &'a [Range<u16>],
+    pub segment_tris: &'a [OrderedAxes<Range<u16>>],
     // indexes into `tris`
     pub segment_set_segments: &'a [u16],
     // indexes into `segment_set_segments`
@@ -469,14 +469,21 @@ unsafe impl<T: bytemuck::Pod> bytemuck::Pod for Range<T> {}
 
 #[derive(Copy, Clone, Debug, bytemuck::Zeroable, bytemuck::Pod)]
 #[repr(C)]
+pub struct OrderedTri {
+    pub axis_offset: F16,
+    pub tri_idx: u16,
+}
+
+#[derive(Copy, Clone, Debug, bytemuck::Zeroable, bytemuck::Pod)]
+#[repr(C)]
 pub struct AreaHeader {
     pub points: Range<u32>,
     pub tris: Range<u32>,
     pub billboards: Range<u32>,
     pub textures: Range<u32>,
+    pub tri_axes: Range<u32>,
     pub grid_tris: Range<u32>,
     pub grid: [[Range<u16>; 64]; 64],
-    pub axes: OrderedAxes<Range<u32>>,
     pub segment_tris: Range<u32>,
     pub segment_set_segments: Range<u32>,
     pub segment_sets: Range<u32>,
@@ -498,11 +505,9 @@ impl AreaHeader {
             tris: bytemuck::cast_slice(&bytes[hdr_len..][hdr.tris.to_range()]),
             billboards: bytemuck::cast_slice(&bytes[hdr_len..][hdr.billboards.to_range()]),
             textures: bytemuck::cast_slice(&bytes[hdr_len..][hdr.textures.to_range()]),
+            tri_axes: bytemuck::cast_slice(&bytes[hdr_len..][hdr.tri_axes.to_range()]),
             grid_tris: bytemuck::cast_slice(&bytes[hdr_len..][hdr.grid_tris.to_range()]),
             grid: &hdr.grid,
-            axes: hdr
-                .axes
-                .map(|axis| bytemuck::cast_slice(&bytes[hdr_len..][axis.to_range()])),
             segment_tris: bytemuck::cast_slice(&bytes[hdr_len..][hdr.segment_tris.to_range()]),
             segment_set_segments: bytemuck::cast_slice(
                 &bytes[hdr_len..][hdr.segment_set_segments.to_range()],
