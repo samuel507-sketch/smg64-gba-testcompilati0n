@@ -1,9 +1,18 @@
 use super::*;
 
-#[derive(Default)]
+#[derive(Copy, Clone)]
+pub enum CameraMode {
+    // (angle, offset, zoom)
+    FirstPerson(Vec2<F32>, F32, bool),
+    Close,
+    Action,
+    Far,
+}
+
 pub struct Camera {
     pub pos: Vec3<F32>,
     pub ori: Vec3<F32>, // Yaw, pitch, roll
+    pub mode: CameraMode,
     pub z_scale: F32,
 }
 
@@ -12,6 +21,7 @@ impl Camera {
         Self {
             pos,
             ori: Vec3::new(F32::zero(), F32::from_f32(-0.3), F32::zero()),
+            mode: CameraMode::Action,
             z_scale: F32::one(),
         }
     }

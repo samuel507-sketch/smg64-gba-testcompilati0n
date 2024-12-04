@@ -447,3 +447,53 @@ impl<const N: i64> LoadMultiple for Vec3<F<i32, N>> {
         }
     }
 }
+
+#[inline]
+pub fn step_toward(a: F32, b: F32, by: F32) -> F32 {
+    let sign = if b > a { F32::one() } else { -F32::one() };
+
+    if (b - a) * sign < by {
+        b
+    } else {
+        a + by * sign
+    }
+}
+
+#[inline]
+fn modulate_spherical(a: F32) -> F32 {
+    if a > F32::from_f32(TAU) {
+        a - F32::from_f32(TAU)
+    } else if a < F32::zero() {
+        a + F32::from_f32(TAU)
+    } else {
+        a
+    }
+}
+
+#[inline]
+pub fn spherical_step_toward(a: F32, b: F32, by: F32) -> F32 {
+    let b = modulate_spherical(b);
+    let b = if (b - a).abs() < F32::from_f32(TAU * 0.5) {
+        b
+    } else if b > a {
+        b - F32::from_f32(TAU)
+    } else {
+        b + F32::from_f32(TAU)
+    };
+    let a = step_toward(a, b, by);
+    modulate_spherical(a)
+}
+
+#[inline]
+pub fn spherical_lerp_toward(a: F32, b: F32, by: F32) -> F32 {
+    let b = modulate_spherical(b);
+    let b = if (b - a).abs() < F32::from_f32(TAU * 0.5) {
+        b
+    } else if b > a {
+        b - F32::from_f32(TAU)
+    } else {
+        b + F32::from_f32(TAU)
+    };
+    let a = Lerp::lerp(a, b, by);
+    modulate_spherical(a)
+}

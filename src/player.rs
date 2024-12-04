@@ -613,17 +613,6 @@ pub fn tick(scene: &mut Scene, dt: F32) {
             F32::one().powf(dt)
         };
 
-        #[inline]
-        fn step_toward(a: F32, b: F32, by: F32) -> F32 {
-            let sign = if b > a { F32::one() } else { -F32::one() };
-
-            if (b - a) * sign < by {
-                b
-            } else {
-                a + by * sign
-            }
-        }
-
         // Lerp orientation
         player.turn_rate = step_toward(
             player.turn_rate,
@@ -689,13 +678,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                         F32::from_f32(1.0) * (F32::one() + (tgt_ori - ori.x).abs() * 6)
                     };
 
-                ori.x = step_toward(ori.x, tgt_ori, lerp_rate * dt);
-                if ori.x > F32::from_f32(TAU) {
-                    ori.x -= F32::from_f32(TAU)
-                }
-                if ori.x < F32::zero() {
-                    ori.x += F32::from_f32(TAU)
-                }
+                ori.x = spherical_step_toward(ori.x, tgt_ori, lerp_rate * dt);
 
                 if player.on_ground.is_some() {
                     (tgt_ori - ori.x) * F32::from_f32(1.75)
@@ -1011,7 +994,7 @@ pub fn animate(scene: &mut Scene, dt: F32) {
 }
 
 #[inline]
-pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: KeyInput) {
+pub fn handle_input(scene: &mut Scene, dt: F32, keys: &KeyMgr) {
     let join = scene.entities.join((
         &mut *scene.player_store,
         &*scene.pos_store,
@@ -1022,7 +1005,7 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
 
     for (player, pos, ori, vel, figure) in join {
         // Reorient camera
-        if keys_change.b() {
+        if keys.pressed().b() {
             scene.camera.pos =
                 (pos.xy() + player.ori_dir * F32::from_f32(-1.0)).with_z(scene.camera.pos.z);
         }
@@ -1038,7 +1021,7 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
         player.grabbing_ceiling = false;
 
         // Jumping
-        if keys_change.a() && player.on_ground.is_some() && player.action.is_none() {
+        if keys.pressed().a() && player.on_ground.is_some() && player.action.is_none() {
             if player.crouching {
                 if vel.xy().magnitude_squared() > F32::from_f32(0.1) {
                     **vel =
@@ -1078,7 +1061,7 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
             } else {
                 do_regular_jump(player, vel, figure);
             };
-        } else if keys.a() {
+        } else if keys.held().a() {
             if player
                 .on_ceiling
                 .map_or(false, |s| s.is(SurfaceKind::Monkeybars))
@@ -1092,7 +1075,7 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
         }
 
         // Jump out of slide
-        if keys_change.a()
+        if keys.pressed().a()
             && let Some((_, surf_norm)) = player.on_ground.or(player.on_slope)
             && matches!(player.action, Some(Action::Slide))
         {
@@ -1109,7 +1092,7 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
 
         // Wall jumping
         if let Some(wall_norm) = player.on_wall
-            && keys_change.a()
+            && keys.pressed().a()
             && player.action == Some(Action::WallSlide)
         {
             let wall_dir = wall_norm.xy().normalized();
@@ -1125,7 +1108,7 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
             player.action = Some(Action::WallJump);
         }
 
-        if (keys_change.l() || keys_change.a())
+        if (keys.pressed().l() || keys.pressed().a())
             && matches!(player.on_ground, Some((surf, _)) if !surf.is(SurfaceKind::Slide))
             && matches!(player.action, Some(Action::Dive | Action::SlideKick))
         {
@@ -1133,7 +1116,7 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
             player.action = Some(Action::FlipJump);
             player.anim_time = F32::zero();
             vel.z = F32::from_f32(2.5);
-        } else if keys_change.l()
+        } else if keys.pressed().l()
             && matches!(
                 player.action,
                 None | Some(Action::Jump(_) | Action::WallJump | Action::SideJump)
@@ -1182,7 +1165,7 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
             }
         }
 
-        if keys_change.r()
+        if keys.pressed().r()
             && player.on_ground.is_none()
             && matches!(
                 player.action,
@@ -1199,17 +1182,18 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
             player.action = Some(Action::GroundPound(false, F32::zero()));
         }
 
-        player.crouching = player.on_ground.is_some() && keys.r();
+        player.crouching = player.on_ground.is_some() && keys.held().r();
 
         player.move_dir = None;
 
-        let any_direction = keys.up() || keys.down() || keys.left() || keys.right();
+        let any_direction =
+            keys.held().up() || keys.held().down() || keys.held().left() || keys.held().right();
         if any_direction && player.swimming.is_none() {
             let dir_x = (scene.camera.ori.x + F32::from_f32(TAU * -0.25)).sin_cos()
                 * Vec2::new(F32::one(), -F32::one());
             let dir_y = scene.camera.ori.x.sin_cos() * Vec2::new(F32::one(), -F32::one());
-            let amount_x = F32::from_int(keys.left() as i32 - keys.right() as i32);
-            let amount_y = F32::from_int(keys.down() as i32 - keys.up() as i32);
+            let amount_x = F32::from_int(keys.held().left() as i32 - keys.held().right() as i32);
+            let amount_y = F32::from_int(keys.held().down() as i32 - keys.held().up() as i32);
 
             let move_dir = dir_y * amount_y + dir_x * amount_x;
             let move_dir = if move_dir.magnitude_squared() == F32::zero() {
@@ -1276,16 +1260,16 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
         }
 
         if let Some(on_surface) = player.swimming {
-            if keys.left() {
+            if keys.held().left() {
                 ori.x -= F32::from_f32(1.5) * dt;
             }
-            if keys.right() {
+            if keys.held().right() {
                 ori.x += F32::from_f32(1.5) * dt;
             }
-            if keys.up() {
+            if keys.held().up() {
                 ori.y -= F32::from_f32(1.25) * dt;
             }
-            if keys.down() {
+            if keys.held().down() {
                 ori.y += F32::from_f32(1.25) * dt;
             }
             ori.y = (ori.y * F32::from_f32(0.8.powf(dt.to_f32())))
@@ -1298,7 +1282,7 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
             const BOOST_RANGE: core::ops::Range<F32> = F32::from_f32(0.6)..F32::from_f32(0.7);
 
             // Jump out of water
-            if keys_change.a() && on_surface && keys.down() {
+            if keys.pressed().a() && on_surface && keys.held().down() {
                 vel.z = F32::from_f32(3.0);
                 player.anim_time = F32::zero();
                 if let Some(sound) = audio::map_action_sfx(figure.model_id, ActionSfx::Jump(0)) {
@@ -1308,7 +1292,7 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
                 }
                 player.action = Some(Action::Jump(0));
             // Power swimming
-            } else if keys_change.a()
+            } else if keys.pressed().a()
                 && (player.action.is_none()
                     || matches!(player.action, Some(Action::PowerSwim(tick)) if BOOST_RANGE.contains(&tick)))
             {
@@ -1317,7 +1301,7 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: KeyInput, keys_change: Key
 
             if matches!(player.action, Some(Action::PowerSwim(_))) {
                 **vel += dir * F32::from_f32(4.5) * dt;
-            } else if keys.a() {
+            } else if keys.held().a() {
                 **vel += dir * F32::from_f32(3.0) * dt;
             }
         }

@@ -15,13 +15,6 @@ pub struct Transition {
     event: Option<Event>,
 }
 
-pub enum CameraMode {
-    FirstPerson(Vec2<F32>),
-    Close,
-    Action,
-    Far,
-}
-
 pub struct Scene {
     pub stage: Stage<'static>,
     pub stage_id: StageId,
@@ -30,7 +23,6 @@ pub struct Scene {
     // Singletons
     pub time: F32,
     pub camera: &'static mut Camera,
-    pub camera_mode: CameraMode,
     pub player_id: Option<Id<Entity>>,
     pub transition: Option<Transition>,
     pub water_level: Option<F32>,
@@ -71,7 +63,6 @@ impl Scene {
                 static CAMERA: GlobalState<Option<Camera>> = GlobalState::new(None);
                 CAMERA.get_mut_unchecked().insert(Camera::new(Vec3::zero()))
             },
-            camera_mode: CameraMode::Action,
             player_id: None,
             transition: None,
             water_level: None,
@@ -451,26 +442,33 @@ impl Scene {
     }
 
     #[inline]
-    pub fn handle_input(&mut self, dt: F32, keys: KeyInput, keys_change: KeyInput) {
-        if keys.select() && keys_change.b() {
-            self.camera_mode = match self.camera_mode {
-                CameraMode::FirstPerson(_) => CameraMode::Far,
-                CameraMode::Close => CameraMode::FirstPerson(Vec2::zero()),
-                CameraMode::Action => CameraMode::Close,
-                CameraMode::Far => CameraMode::Action,
-            };
-        }
+    pub fn handle_input(&mut self, dt: F32, keys: &KeyMgr) {
+        self.camera.mode = match self.camera.mode {
+            CameraMode::FirstPerson(..) if keys.pressed().select() || keys.pressed().b() => {
+                CameraMode::Action
+            }
+            _ if keys.pressed().select() => {
+                CameraMode::FirstPerson(Vec2::zero(), F32::zero(), false)
+            }
+            mode => mode,
+        };
 
-        if let CameraMode::FirstPerson(offset) = &mut self.camera_mode {
-            *offset += Vec2::new(
-                F32::from_int(keys.right() as i32 - keys.left() as i32) * F32::from_f32(2.5),
-                F32::from_int(keys.up() as i32 - keys.down() as i32) * F32::from_f32(2.5),
+        if let CameraMode::FirstPerson(angle, offset, zoom) = &mut self.camera.mode {
+            *angle += Vec2::new(
+                F32::from_int(keys.held().right() as i32 - keys.held().left() as i32)
+                    * F32::from_f32(2.5),
+                F32::from_int(keys.held().up() as i32 - keys.held().down() as i32)
+                    * F32::from_f32(2.5),
             ) * dt;
-            *offset = offset.clamped(-Vec2::one(), Vec2::one());
+            *angle = angle.clamped(-Vec2::one(), Vec2::one());
+            *offset = (*offset - *offset * dt.shl(2)
+                + F32::from_f32(0.1) * (keys.held().r() as i32 - keys.held().l() as i32))
+                .clamped(-F32::from_f32(0.25), F32::from_f32(0.25));
+            *zoom = keys.held().a();
             return;
         }
 
-        player::handle_input(self, dt, keys, keys_change);
+        player::handle_input(self, dt, keys);
     }
 
     #[inline(never)]
@@ -777,9 +775,9 @@ impl Scene {
                 Some(player::Action::Monkeybars) => {
                     (F32::from_f32(-0.08), F32::from_f32(1.0), 0.9..1.5, 0.4)
                 }
-                _ => match self.camera_mode {
-                    CameraMode::FirstPerson(_) => {
-                        (F32::from_f32(0.0), F32::from_f32(0.4), 0.5..0.5, 0.6)
+                _ => match self.camera.mode {
+                    CameraMode::FirstPerson(..) => {
+                        (F32::from_f32(0.0), F32::from_f32(0.4), 0.5..0.5, 0.65)
                     }
                     CameraMode::Close => (F32::from_f32(0.1), F32::from_f32(0.5), 0.65..1.0, 0.5),
                     CameraMode::Action => (F32::from_f32(0.25), F32::from_f32(1.0), 0.9..1.5, 0.4),
@@ -788,8 +786,9 @@ impl Scene {
             };
 
             // Upscale camer z_scale
-            let tgt_z_scale = match &self.camera_mode {
-                crate::scene::CameraMode::FirstPerson(_) => F32::from_f32(0.5),
+            let tgt_z_scale = match &self.camera.mode {
+                CameraMode::FirstPerson(_, _, true) => F32::from_f32(0.4),
+                CameraMode::FirstPerson(_, _, false) => F32::from_f32(0.65),
                 _ => F32::one(),
             };
             self.camera.z_scale = Lerp::lerp(
@@ -798,21 +797,31 @@ impl Scene {
                 F32::from_f32(dt_pow * 0.25),
             );
 
-            let focus = pos.xy(); // + vel.xy() * F32::from_f32(0.1)
+            let focus = pos.xy();
             let dist_sq = (self.camera.pos.xy() - focus).magnitude_squared();
             let focus_z = pos.z
                 + F32::from_f32(focus_z)
                 + (dist_sq - F32::from_f32(1.5)) * F32::from_f32(0.08);
 
-            if let CameraMode::FirstPerson(offset) = &self.camera_mode {
+            if let CameraMode::FirstPerson(angle, offset, zoom) = &self.camera.mode {
+                let right = (ori.x + angle.x + F32::from_f32(TAU * 0.25)).sin_cos();
                 let tgt_pos = **pos
-                    + Vec3::unit_z() * (F32::from_f32(0.5) + offset.y * F32::from_f32(0.45))
-                    + ((ori.x + offset.x).sin_cos() * F32::from_f32(-1.0)).with_z(F32::zero());
+                    + Vec3::unit_z() * (F32::from_f32(0.65) + angle.y * F32::from_f32(0.55))
+                    + ((ori.x + angle.x).sin_cos() * F32::from_f32(-0.85) + right * *offset)
+                        .with_z(F32::zero());
                 self.camera.pos =
                     Lerp::lerp(self.camera.pos, tgt_pos, F32::from_f32(dt_pow * 0.25));
-                self.camera.ori.x =
-                    (self.camera.pos.x - focus.x).atan2(focus.y - self.camera.pos.y);
-                self.camera.ori.y = (focus_z - self.camera.pos.z).atan2(dist_sq.sqrt());
+                let tgt_ori = Vec2::new(
+                    -ori.x - angle.x,
+                    (focus_z - self.camera.pos.z).atan2(dist_sq.sqrt()),
+                );
+                self.camera.ori.x = spherical_lerp_toward(
+                    self.camera.ori.x,
+                    tgt_ori.x,
+                    F32::from_f32(dt_pow * 0.25),
+                );
+                self.camera.ori.y =
+                    Lerp::lerp(self.camera.ori.y, tgt_ori.y, F32::from_f32(dt_pow * 0.25));
             } else {
                 // Orient camera toward player
                 self.camera.ori.x =
@@ -849,8 +858,8 @@ impl Scene {
                 let z_lerp = if player.on_ground.is_some() || tgt_z < self.camera.pos.z {
                     0.25
                 } else {
-                    match self.camera_mode {
-                        CameraMode::FirstPerson(_) => unreachable!(),
+                    match self.camera.mode {
+                        CameraMode::FirstPerson(..) => unreachable!(),
                         CameraMode::Close => 0.1,
                         CameraMode::Action => 0.025,
                         CameraMode::Far => 0.025,

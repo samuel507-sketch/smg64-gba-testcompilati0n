@@ -27,6 +27,7 @@ mod draw;
 mod ecs;
 mod enemy;
 mod figure;
+mod keys;
 mod mem;
 mod menu;
 mod phys;
@@ -39,19 +40,20 @@ mod util;
 
 use crate::{
     audio::{ActionSfx, Audio, SoundId},
-    camera::{Camera, CameraOutput},
+    camera::{Camera, CameraMode, CameraOutput},
     config::Config,
     draw::{color_constants, Fb, Fill, TextureFill},
     ecs::{Id, Joinable as _},
     enemy::Enemy,
+    keys::KeyMgr,
     menu::Menu,
     player::Player,
     scene::{Figure, ParticleKind, Pos, Scene, Vel},
     texture::TextureId,
     ui::{Text, Ui, UiElement},
     util::{
-        in_default, in_iwram, in_rom, index, index_mut, rand, Asset, GlobalState, LoadMultiple,
-        Metrics,
+        in_default, in_iwram, in_rom, index, index_mut, rand, spherical_lerp_toward,
+        spherical_step_toward, step_toward, Asset, GlobalState, LoadMultiple, Metrics,
     },
 };
 use common::{
@@ -76,6 +78,7 @@ use gba::prelude::*;
 use micromath::F32Ext;
 use vek::*;
 
+pub const DEBUG_TOOLS: bool = true;
 pub const DEBUG_SUBDIVISION: bool = false;
 pub const DEBUG_COLLISION: bool = false;
 
@@ -144,7 +147,8 @@ extern "C" fn main() -> ! {
 
     // Enable interrupts
     DISPSTAT.write(DisplayStatus::new().with_irq_vblank(true));
-    IE.write(IrqBits::new().with_vblank(true));
+    IE.write(IrqBits::new().with_vblank(true).with_keypad(true));
+    KEYCNT.write(KeyControl::new().with_irq_all(true).with_irq_enabled(true));
     IME.write(true);
 
     // Enable clock
@@ -176,48 +180,66 @@ extern "C" fn main() -> ! {
     let mut config = Config::default();
     let mut menu: Option<Menu> = None;
 
-    let mut last_keys = KEYINPUT.read();
-
     RUST_IRQ_HANDLER.write(Some(irq_handler));
 
     loop {
         metrics.new_frame();
 
+        let keys = keys::get();
+
         let input_start = metrics.input_timer.start();
         {
-            let keys = KEYINPUT.read();
-            // TODO: Make use of interrupt to catch change instead to avoid missing presses
-            let keys_change = keys & !last_keys;
-            last_keys = keys;
-
             if let Some(m) = &mut menu {
-                if keys_change.r() {
-                    scene.change_segment_set(
-                        (scene.segment_set + 1) % scene.stage.segment_sets.len() as u16,
-                    );
+                // if DEBUG_TOOLS && keys.pressed().select() {
+                //     scene.change_segment_set(
+                //         (scene.segment_set + 1) % scene.stage.segment_sets.len() as u16,
+                //     );
+                // }
+                // Change stages (debug
+                if DEBUG_TOOLS {
+                    let stages = [
+                        StageId::Castle,
+                        StageId::CastleInterior,
+                        StageId::CastleBasement,
+                        StageId::CastleCourtyard,
+                        StageId::BobombBattlefield,
+                        StageId::WhompsFortress,
+                        StageId::CoolCoolMountain,
+                        StageId::JollyRogerBay,
+                        StageId::BowserInTheDarkWorld,
+                        StageId::PeachsSlide,
+                        StageId::TallTallMountain,
+                        StageId::TickTockClock,
+                    ];
+                    if keys.pressed().r() {
+                        scene.change(
+                            *stages
+                                .iter()
+                                .cycle()
+                                .skip_while(|s| **s != scene.stage_id)
+                                .nth(1)
+                                .unwrap(),
+                        );
+                    } else if keys.pressed().l() {
+                        scene.change(
+                            *stages
+                                .iter()
+                                .rev()
+                                .cycle()
+                                .skip_while(|s| **s != scene.stage_id)
+                                .nth(1)
+                                .unwrap(),
+                        );
+                    }
                 }
-                if !m.update(keys_change, scene, &mut config, ui) {
+
+                if !m.update(&keys, scene, &mut config, ui) {
                     menu = None;
                 }
-            } else if keys.select() && keys_change.start() {
-                scene.change(match scene.stage_id {
-                    StageId::Castle => StageId::CastleInterior,
-                    StageId::CastleInterior => StageId::CastleBasement,
-                    StageId::CastleBasement => StageId::CastleCourtyard,
-                    StageId::CastleCourtyard => StageId::BobombBattlefield,
-                    StageId::BobombBattlefield => StageId::WhompsFortress,
-                    StageId::WhompsFortress => StageId::CoolCoolMountain,
-                    StageId::CoolCoolMountain => StageId::JollyRogerBay,
-                    StageId::JollyRogerBay => StageId::BowserInTheDarkWorld,
-                    StageId::BowserInTheDarkWorld => StageId::PeachsSlide,
-                    StageId::PeachsSlide => StageId::TallTallMountain,
-                    StageId::TallTallMountain => StageId::TickTockClock,
-                    StageId::TickTockClock => StageId::Castle,
-                });
-            } else if keys_change.start() {
+            } else if keys.pressed().start() {
                 menu = Some(Menu::new())
             } else {
-                scene.handle_input(dt, keys, keys_change);
+                scene.handle_input(dt, &keys);
             }
         }
         metrics.input_timer.stop(input_start);
@@ -274,6 +296,8 @@ extern "C" fn main() -> ! {
             ));
         }
         metrics.render_timer.stop(render_start);
+
+        keys::end_tick();
 
         let frame_end = black_box(TIMER2_COUNT.read());
         reset_timer();
@@ -335,6 +359,9 @@ extern "C" fn main() -> ! {
 unsafe extern "C" fn irq_handler(irq: IrqBits) {
     if irq.vblank() {
         audio::vblank_tick();
+    }
+    if irq.keypad() {
+        keys::irq();
     }
 }
 
