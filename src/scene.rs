@@ -785,17 +785,13 @@ impl Scene {
                 },
             };
 
-            // Upscale camer z_scale
-            let tgt_z_scale = match &self.camera.mode {
-                CameraMode::FirstPerson(_, _, true) => F32::from_f32(0.4),
-                CameraMode::FirstPerson(_, _, false) => F32::from_f32(0.65),
+            // Upscale camera zoom
+            let tgt_zoom = match &self.camera.mode {
+                CameraMode::FirstPerson(_, _, true) => F32::from_f32(2.5),
+                CameraMode::FirstPerson(_, _, false) => F32::from_f32(1.5),
                 _ => F32::one(),
             };
-            self.camera.z_scale = Lerp::lerp(
-                self.camera.z_scale,
-                tgt_z_scale,
-                F32::from_f32(dt_pow * 0.25),
-            );
+            self.camera.zoom = Lerp::lerp(self.camera.zoom, tgt_zoom, F32::from_f32(dt_pow * 0.25));
 
             let focus = pos.xy();
             let dist_sq = (self.camera.pos.xy() - focus).magnitude_squared();
