@@ -111,6 +111,7 @@ pub struct Metrics {
     pub clipped_polygons: Counter,
     pub backface_culls: Counter,
     pub late_backface_culls: Counter,
+    pub unculled_but_clipped: Counter,
     pub input_timer: Timer,
     pub phys_timer: Timer,
     pub render_timer: Timer,
@@ -135,6 +136,7 @@ impl Metrics {
         self.clipped_polygons.reset();
         self.backface_culls.reset();
         self.late_backface_culls.reset();
+        self.unculled_but_clipped.reset();
         self.input_timer.reset();
         self.phys_timer.reset();
         self.render_timer.reset();
@@ -161,6 +163,7 @@ impl Metrics {
             logln!("clipped_polygons: {}", self.clipped_polygons.0.get());
             logln!("backface_culls: {}", self.backface_culls.0.get());
             logln!("late_backface_culls: {}", self.late_backface_culls.0.get());
+            logln!("unculled_but_clipped: {}", self.unculled_but_clipped.0.get());
         }
 
         #[cfg(feature = "timers")]

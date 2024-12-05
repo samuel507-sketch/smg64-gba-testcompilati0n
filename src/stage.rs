@@ -247,7 +247,21 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
         if a_clip & b_clip & c_clip != 0 {
             p += 1;
             cycle = 0;
+            metrics.unculled_but_clipped.count(1);
             continue;
+        }
+
+        let mut clip_mask = a_clip | b_clip | c_clip;
+
+        let any_clip = false;//clip_mask != 0;
+        if any_clip {
+            // TODO: Maybe better to flatten clipping code instead of this rotation logic?
+            // for _ in 0..4 {
+            //     If first vertex clipping against right plane:
+            //         Clip triangle
+            //         If secondary triangle generated, rotate CCW `i` times
+            //     Rotate triangle CW around camera vector once
+            // }
         }
 
         #[inline]
@@ -265,9 +279,7 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
         // subdivision for the whole polygon will always pass if any of the edges pass.
         // TODO: It would probably be faster to just check each edge in turn within one iteration?!
         let any_subdivide = should_subdivide_range(min_z, max_z, config);
-        if !any_subdivide {
-            cycle = 3;
-        } else {
+        if any_subdivide {
             // Cycle edges. We do this so that each iteration we're checking another edge
             let (old_a, old_b, old_c) = (tri.a, tri.b, tri.c);
             tri.a = old_c;
@@ -311,14 +323,23 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
 
                 // Add new vertices
                 let ab_pos = (a + b).map(|e| e >> 1);
-                *index_mut(&mut points.entries, max_point) = (ab_pos, view_clip(ab_pos));
+                let ab_clip = view_clip(ab_pos);
+                *index_mut(&mut points.entries, max_point) = (ab_pos, ab_clip);
                 max_point += 1;
+
+                // Recalculate clip codes for original triangle using new vertex
+                clip_mask = a_clip | ab_clip | c_clip;
             }
+        }
+
+        // Fast path: if none of the edges needed subdivision or clipping, we can skip straight to the end.
+        if !any_subdivide && !any_clip {
+            cycle = 3;
         }
 
         // If we're finally finished with the triangle, we insert it into a depth bin
         if cycle == 3 {
-            index_mut(&mut points.tris, p).0.clip_mask = a_clip | b_clip | c_clip;
+            index_mut(&mut points.tris, p).0.clip_mask = clip_mask;
 
             // Assign a single depth to the triangle
             let z = z_to_index(max_z);
@@ -503,9 +524,9 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
             let old_next = next;
             (tri, next) = *index(&points.tris, next as usize);
 
-            let a = index(&points.entries, tri.a.point as usize).0;
-            let b = index(&points.entries, tri.b.point as usize).0;
-            let c = index(&points.entries, tri.c.point as usize).0;
+            let (a, a_clip) = *index(&points.entries, tri.a.point as usize);
+            let (b, b_clip) = *index(&points.entries, tri.b.point as usize);
+            let (c, c_clip) = *index(&points.entries, tri.c.point as usize);
 
             let (uv_a, uv_b, uv_c) = (tri.a.uv_fixed(), tri.b.uv_fixed(), tri.c.uv_fixed());
 
@@ -541,7 +562,7 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
                 uv_a,
                 uv_b,
                 uv_c,
-                tri.clip_mask,
+                // tri.clip_mask,
                 fill,
                 tri.a.point,
                 config,
