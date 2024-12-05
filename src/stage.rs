@@ -111,19 +111,6 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
                 continue;
             }
 
-            // Cull the triangle if we're out of range
-            if let Some(vd) = config.view_distance {
-                let b = get_point(tri.b.point);
-                let c = get_point(tri.c.point);
-                let in_range = |vd: i32, p: Vec3<F32>| {
-                    p.xy().distance_squared(cam_output.camera.pos.xy()) < F32::from_int(vd.pow(2))
-                };
-
-                if !(in_range(vd, a) || in_range(vd, b) || in_range(vd, c)) {
-                    continue;
-                }
-            }
-
             let (mut vert_a, mut vert_b, mut vert_c) = (tri.a, tri.b, tri.c);
 
             if tri.surface.is(SurfaceKind::AnimateUV) {
@@ -364,13 +351,6 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
             continue;
         }
 
-        // Cull the figure if we're out of range
-        if let Some(vd) = config.view_distance {
-            if pos.xy().distance_squared(cam_output.camera.pos.xy()) >= F32::from_int(vd.pow(2)) {
-                continue;
-            }
-        }
-
         const FIGURE_VD: F32 = F32::from_f32(50.0);
 
         let (view_pos, clip) = cam_output.to_screen.transform_with_clip(**pos);
@@ -422,13 +402,6 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
     for i in 0..billboards.len() {
         let wpos = index(&*billboards, i).billboard.origin.pos_fixed();
 
-        // Cull the billboard if we're out of range
-        if let Some(vd) = config.view_distance {
-            if wpos.xy().distance_squared(cam_output.camera.pos.xy()) >= F32::from_int(vd.pow(2)) {
-                continue;
-            }
-        }
-
         // TODO: Save this information for later to reduce draw cost!
         let view_pos = cam_output.to_screen.transform(wpos);
         let z = z_to_index(view_pos.z);
@@ -447,8 +420,15 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
     }
     metrics.sort_timer.stop(sort_start);
 
+    // Only draw objects below a certain depth
+    let max_depth = if let Some(vd) = config.view_distance {
+        vd as usize
+    } else {
+        points.sorted_bins.len()
+    };
+
     // Iterate through bins
-    for (stage_bin, figure_bin, billboard_bin) in points.sorted_bins.iter().rev() {
+    for (stage_bin, figure_bin, billboard_bin) in points.sorted_bins[..max_depth].iter().rev() {
         // Draw figures from bin
         let mut next = *figure_bin;
         while let Some(figure_id) = next {

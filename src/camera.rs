@@ -13,7 +13,7 @@ pub struct Camera {
     pub pos: Vec3<F32>,
     pub ori: Vec3<F32>, // Yaw, pitch, roll
     pub mode: CameraMode,
-    pub z_scale: F32,
+    pub zoom: F32,
 }
 
 impl Camera {
@@ -22,7 +22,7 @@ impl Camera {
             pos,
             ori: Vec3::new(F32::zero(), F32::from_f32(-0.3), F32::zero()),
             mode: CameraMode::Action,
-            z_scale: F32::one(),
+            zoom: F32::one(),
         }
     }
 
@@ -37,7 +37,7 @@ impl Camera {
             .rotated_y(self.ori.z)
             // Account for z = up
             .rotated_x(F32::from_f32(TAU * -0.25))
-            .scaled_3d(Vec3::new(F32::one(), F32::one(), self.z_scale));
+            .scaled_3d(Vec3::new(self.zoom, self.zoom, F32::one()));
 
         let view_to_screen = vek::row_major::Mat3::<F32>::identity()
             // Translate to clip space

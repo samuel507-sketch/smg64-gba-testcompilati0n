@@ -136,13 +136,13 @@ impl Menu {
                 }
                 (MENU_OPTIONS, 8) => {
                     config.view_distance = if let Some(vd) = config.view_distance {
-                        if vd < 8 {
+                        if vd < 100 {
                             None
                         } else {
                             Some(vd * 2 / 3)
                         }
                     } else {
-                        Some(48)
+                        Some(512)
                     };
                 }
                 _ => unreachable!(),
