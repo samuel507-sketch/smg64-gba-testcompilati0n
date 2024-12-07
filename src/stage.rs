@@ -61,8 +61,8 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
         }
     }
 
-    struct PointBuf {
-        entries: [(Vec3<F32>, u8); MAX_POINTS],
+    struct FrameBuf {
+        points: [(Vec3<F32>, u8); MAX_POINTS],
         // (triangle index, next_bin_idx)
         tris: [(GeneratedTri, u16); MAX_TRIS],
         // (tri_idx, figure_idx, billboard_idx)
@@ -73,12 +73,12 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
     const BIN_COUNT: usize = 1024;
     const MAX_TRIS: usize = 3072;
     #[link_section = ".ewram"]
-    static POINTS: GlobalState<PointBuf> = GlobalState::new(PointBuf {
-        entries: [(Vec3::new(F32::zero(), F32::zero(), F32::zero()), 0); MAX_POINTS],
+    static FRAME: GlobalState<FrameBuf> = GlobalState::new(FrameBuf {
+        points: [(Vec3::new(F32::zero(), F32::zero(), F32::zero()), 0); MAX_POINTS],
         tris: [(GeneratedTri::zero(), 0); MAX_TRIS],
         sorted_bins: [(BIN_END, None, BIN_END); BIN_COUNT],
     });
-    let points = unsafe { POINTS.get_mut_unchecked() };
+    let frame = unsafe { FRAME.get_mut_unchecked() };
 
     // Mark vertices according to visibility
     let cull_start = metrics.cull_timer.start();
@@ -97,7 +97,7 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
             }
 
             let tri = index(&scene.stage.tris, ordered_tri.tri_idx as usize);
-            let out_tri = &mut index_mut(&mut points.tris, max_tri).0;
+            let out_tri = &mut index_mut(&mut frame.tris, max_tri).0;
 
             let get_point = |point: u16| index(&scene.stage.points, point as usize).pos_fixed();
 
@@ -109,18 +109,21 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
                 continue;
             }
 
-            let (mut vert_a, mut vert_b, mut vert_c) = (tri.a, tri.b, tri.c);
+            index_mut(&mut frame.points, tri.a.point as usize).1 = 0;
+            index_mut(&mut frame.points, tri.b.point as usize).1 = 0;
+            index_mut(&mut frame.points, tri.c.point as usize).1 = 0;
+
+            out_tri.a = tri.a;
+            out_tri.b = tri.b;
+            out_tri.c = tri.c;
 
             if tri.surface.is(SurfaceKind::AnimateUV) {
-                let uv_offset = (tri.uv_anim_fixed() * scene.time) % F32::from_int(32);
-                vert_a.offset_uv(uv_offset);
-                vert_b.offset_uv(uv_offset);
-                vert_c.offset_uv(uv_offset);
+                let uv_offset = ((tri.uv_anim_fixed() * scene.time) % F32::from_int(32))
+                    .map(|e| e.conv().cast());
+                out_tri.a.uv += uv_offset;
+                out_tri.b.uv += uv_offset;
+                out_tri.c.uv += uv_offset;
             }
-
-            out_tri.a = vert_a;
-            out_tri.b = vert_b;
-            out_tri.c = vert_c;
 
             let is_underwater = scene.water_level.map_or(false, |wl| {
                 let b = get_point(tri.b.point);
@@ -174,11 +177,14 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
     let transform_start = metrics.transform_timer.start();
     for point_idx in 0..scene.stage.points.len() {
         // Transform vertices to screen space, compute clip code
-        let pos = index(&scene.stage.points, point_idx).pos_fixed();
-        cam_output
-            .to_screen
-            .transform_with_clip_fast(&pos, index_mut(&mut points.entries, point_idx));
-        metrics.points_transformed.count(1);
+        let out_point = index_mut(&mut frame.points, point_idx);
+        if out_point.1 == 0 {
+            let pos = index(&scene.stage.points, point_idx).pos_fixed();
+            cam_output
+                .to_screen
+                .transform_with_clip_fast(&pos, out_point);
+            metrics.points_transformed.count(1);
+        }
     }
     let mut max_point = scene.stage.points.len();
 
@@ -195,7 +201,7 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
         for (idx, point) in model.points.iter().enumerate() {
             to_screen.transform_with_clip_fast(
                 &point.pos_fixed(),
-                index_mut(&mut points.entries, max_point + idx),
+                index_mut(&mut frame.points, max_point + idx),
             );
         }
 
@@ -205,7 +211,7 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
                 ..vert
             };
             unsafe {
-                let out_tri = &mut index_mut(&mut points.tris, max_tri).0;
+                let out_tri = &mut index_mut(&mut frame.tris, max_tri).0;
 
                 out_tri.a = offset_vert(tri.a);
                 out_tri.b = offset_vert(tri.b);
@@ -226,7 +232,7 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
     let z_to_index = |z: F32| (z.shl(2).int() as usize).clamp(0, BIN_COUNT - 1);
 
     let sort_start = metrics.sort_timer.start();
-    points.sorted_bins.fill((BIN_END, None, BIN_END));
+    frame.sorted_bins.fill((BIN_END, None, BIN_END));
 
     // TODO: Perform clipping before this
     // Sort stage triangles into depth bins
@@ -234,12 +240,12 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
     let mut p = 0;
     let mut cycle = 0;
     while p < max_tri {
-        let tri = &mut index_mut(&mut points.tris, p).0;
+        let tri = &mut index_mut(&mut frame.tris, p).0;
 
         let ((a, a_clip), (b, b_clip), (c, c_clip)) = (
-            *index(&points.entries, tri.a.point as usize),
-            *index(&points.entries, tri.b.point as usize),
-            *index(&points.entries, tri.c.point as usize),
+            *index(&frame.points, tri.a.point as usize),
+            *index(&frame.points, tri.b.point as usize),
+            *index(&frame.points, tri.c.point as usize),
         );
 
         // If at least one of the clipping planes obscures all of the points, skip the triangle
@@ -297,7 +303,7 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
                     let tex_m0 = tri.tex_m0;
                     let tex_m1 = tri.tex_m1;
                     let color = tri.color;
-                    let out_tri = &mut index_mut(&mut points.tris, max_tri).0;
+                    let out_tri = &mut index_mut(&mut frame.tris, max_tri).0;
                     out_tri.a = old_b;
                     out_tri.b = old_c;
                     out_tri.c = ab;
@@ -309,7 +315,7 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
 
                 // Add new vertices
                 let ab_pos = (a + b).map(|e| e >> 1);
-                *index_mut(&mut points.entries, max_point) = (ab_pos, view_clip(ab_pos));
+                *index_mut(&mut frame.points, max_point) = (ab_pos, view_clip(ab_pos));
                 max_point += 1;
             }
         }
@@ -323,13 +329,13 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
         if cycle == 3 {
             // Assign a single depth to the triangle
             let z = z_to_index(max_z);
-            match index_mut(&mut points.sorted_bins, z) {
+            match index_mut(&mut frame.sorted_bins, z) {
                 (s, _, _) if *s == BIN_END => {
                     *s = p as u16;
-                    index_mut(&mut points.tris, p).1 = BIN_END;
+                    index_mut(&mut frame.tris, p).1 = BIN_END;
                 }
                 (next, _, _) => {
-                    index_mut(&mut points.tris, p).1 = *next as u16;
+                    index_mut(&mut frame.tris, p).1 = *next as u16;
                     *next = p as u16;
                 }
             }
@@ -362,7 +368,7 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
         }
         let z = z_to_index(view_pos.z);
 
-        match index_mut(&mut points.sorted_bins, z) {
+        match index_mut(&mut frame.sorted_bins, z) {
             (_, next, _) if *next == None => {
                 *next = Some(figure_id);
                 figure.next = None;
@@ -408,7 +414,7 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
         let z = z_to_index(view_pos.z);
 
         let billboard = index_mut(&mut billboards, i);
-        match index_mut(&mut points.sorted_bins, z) {
+        match index_mut(&mut frame.sorted_bins, z) {
             (_, _, s) if *s == BIN_END => {
                 *s = i as u16;
                 billboard.next = BIN_END;
@@ -425,11 +431,11 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
     let max_depth = if let Some(vd) = config.view_distance {
         vd as usize
     } else {
-        points.sorted_bins.len()
+        frame.sorted_bins.len()
     };
 
     // Iterate through bins
-    for (stage_bin, figure_bin, billboard_bin) in points.sorted_bins[..max_depth].iter().rev() {
+    for (stage_bin, figure_bin, billboard_bin) in frame.sorted_bins[..max_depth].iter().rev() {
         // Draw figures from bin
         let mut next = *figure_bin;
         while let Some(figure_id) = next {
@@ -502,11 +508,11 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
         while next != BIN_END {
             let tri;
             let old_next = next;
-            (tri, next) = *index(&points.tris, next as usize);
+            (tri, next) = *index(&frame.tris, next as usize);
 
-            let (a, a_clip) = *index(&points.entries, tri.a.point as usize);
-            let (b, b_clip) = *index(&points.entries, tri.b.point as usize);
-            let (c, c_clip) = *index(&points.entries, tri.c.point as usize);
+            let (a, a_clip) = *index(&frame.points, tri.a.point as usize);
+            let (b, b_clip) = *index(&frame.points, tri.b.point as usize);
+            let (c, c_clip) = *index(&frame.points, tri.c.point as usize);
 
             let (uv_a, uv_b, uv_c) = (tri.a.uv_fixed(), tri.b.uv_fixed(), tri.c.uv_fixed());
 
@@ -552,4 +558,8 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
         }
         metrics.tri_fetch_timer.stop(tri_fetch_start);
     }
+
+    frame.points[0..max_point]
+        .iter_mut()
+        .for_each(|(_, mask)| *mask = 0xFF);
 }
