@@ -163,7 +163,10 @@ impl Metrics {
             logln!("clipped_polygons: {}", self.clipped_polygons.0.get());
             logln!("backface_culls: {}", self.backface_culls.0.get());
             logln!("late_backface_culls: {}", self.late_backface_culls.0.get());
-            logln!("unculled_but_clipped: {}", self.unculled_but_clipped.0.get());
+            logln!(
+                "unculled_but_clipped: {}",
+                self.unculled_but_clipped.0.get()
+            );
         }
 
         #[cfg(feature = "timers")]

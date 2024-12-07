@@ -100,6 +100,9 @@ fn halt(enable: bool) {
     }
 }
 
+static FLIP: GbaCell<bool> = GbaCell::new(false);
+static TICK: GbaCell<u32> = GbaCell::new(0);
+
 #[inline(never)]
 #[instruction_set(arm::t32)]
 fn memory_speedup() {
@@ -182,9 +185,6 @@ extern "C" fn main() -> ! {
     reset_timer();
 
     audio::init();
-
-    let mut flip = true;
-    let mut tick = 0;
 
     draw::set_palette(&color_constants().palette);
 
@@ -271,12 +271,12 @@ extern "C" fn main() -> ! {
         // Rendering
         let render_start = metrics.render_timer.start();
         {
-            flip = !flip;
+            FLIP.write(!FLIP.read());
 
             let frame_idx = if cfg!(feature = "capture_frame") {
-                (!flip) as usize
+                (!FLIP.read()) as usize
             } else {
-                flip as usize
+                FLIP.read() as usize
             };
             let fb = Fb::new(
                 VIDEO4_VRAM
@@ -304,13 +304,14 @@ extern "C" fn main() -> ! {
                     .with_video_mode(VideoMode::_4)
                     .with_show_obj(true)
                     .with_show_bg2(true)
-                    .with_show_frame1(flip),
+                    .with_show_frame1(FLIP.read()),
             );
             // Stretch the screen
             BG2PA.write(const { Fixed::<i16, 8>::from_raw((256.0 * Fb::W as f32 / 120.0) as i16) });
             BG2PD.write(Fixed::<i16, 8>::from_raw(
                 (256 * config.screen_height / 160) as i16,
             ));
+            // BG2VOFS.write(if flip { 1 } else { 0 });
         }
         metrics.render_timer.stop(render_start);
 
@@ -355,7 +356,7 @@ extern "C" fn main() -> ! {
 
         ui.update();
 
-        if tick % 16 == 0 {
+        if TICK.read() % 16 == 0 {
             metrics.display();
         }
 
@@ -367,7 +368,7 @@ extern "C" fn main() -> ! {
             * F32::from_f32(config.game_speed);
         unsafe { Audio::global().set_playback_speed(F32::from_f32(config.game_speed)) };
 
-        tick += 1;
+        TICK.write(TICK.read() + 1);
     }
 }
 
