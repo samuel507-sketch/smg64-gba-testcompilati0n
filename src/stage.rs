@@ -37,9 +37,7 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
 
     #[derive(Copy, Clone)]
     pub struct GeneratedTri {
-        pub a: ModelVert,
-        pub b: ModelVert,
-        pub c: ModelVert,
+        pub verts: [ModelVert; 3],
         pub tex_m0: *const Texture,
         pub tex_m1: *const Texture,
         pub color: u16,
@@ -51,9 +49,7 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
     impl GeneratedTri {
         pub const fn zero() -> Self {
             Self {
-                a: ModelVert::zero(),
-                b: ModelVert::zero(),
-                c: ModelVert::zero(),
+                verts: [ModelVert::zero(); 3],
                 tex_m0: core::ptr::null(),
                 tex_m1: core::ptr::null(),
                 color: 0,
@@ -113,16 +109,16 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
             index_mut(&mut frame.points, tri.b.point as usize).1 = 0;
             index_mut(&mut frame.points, tri.c.point as usize).1 = 0;
 
-            out_tri.a = tri.a;
-            out_tri.b = tri.b;
-            out_tri.c = tri.c;
+            out_tri.verts[0] = tri.a;
+            out_tri.verts[1] = tri.b;
+            out_tri.verts[2] = tri.c;
 
             if tri.surface.is(SurfaceKind::AnimateUV) {
                 let uv_offset = ((tri.uv_anim_fixed() * scene.time) % F32::from_int(32))
                     .map(|e| e.conv().cast());
-                out_tri.a.uv += uv_offset;
-                out_tri.b.uv += uv_offset;
-                out_tri.c.uv += uv_offset;
+                out_tri.verts[0].uv += uv_offset;
+                out_tri.verts[1].uv += uv_offset;
+                out_tri.verts[2].uv += uv_offset;
             }
 
             let is_underwater = scene.water_level.map_or(false, |wl| {
@@ -213,9 +209,9 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
             unsafe {
                 let out_tri = &mut index_mut(&mut frame.tris, max_tri).0;
 
-                out_tri.a = offset_vert(tri.a);
-                out_tri.b = offset_vert(tri.b);
-                out_tri.c = offset_vert(tri.c);
+                out_tri.verts[0] = offset_vert(tri.a);
+                out_tri.verts[1] = offset_vert(tri.b);
+                out_tri.verts[2] = offset_vert(tri.c);
                 out_tri.tex_m0 = model.textures.get_unchecked(tri.tex_m0 as usize);
                 out_tri.tex_m1 = model.textures.get_unchecked(tri.tex_m1 as usize);
                 out_tri.color = tri.color;
@@ -227,14 +223,11 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
     }
     metrics.transform_timer.stop(transform_start);
 
-    // Sort triangles into bins based on depth
-
-    let z_to_index = |z: F32| (z.shl(2).int() as usize).clamp(0, BIN_COUNT - 1);
-
     let sort_start = metrics.sort_timer.start();
     frame.sorted_bins.fill((BIN_END, None, BIN_END));
 
-    // TODO: Perform clipping before this
+    let z_to_index = |z: F32| (z.shl(2).int() as usize).clamp(0, BIN_COUNT - 1);
+
     // Sort stage triangles into depth bins
     // Also, subdivide triangles if required
     let mut p = 0;
@@ -243,9 +236,9 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
         let tri = &mut index_mut(&mut frame.tris, p).0;
 
         let ((a, a_clip), (b, b_clip), (c, c_clip)) = (
-            *index(&frame.points, tri.a.point as usize),
-            *index(&frame.points, tri.b.point as usize),
-            *index(&frame.points, tri.c.point as usize),
+            *index(&frame.points, tri.verts[0].point as usize),
+            *index(&frame.points, tri.verts[1].point as usize),
+            *index(&frame.points, tri.verts[2].point as usize),
         );
 
         // If at least one of the clipping planes obscures all of the points, skip the triangle
@@ -273,10 +266,10 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
         let any_subdivide = should_subdivide_range(min_z, max_z, config);
         if any_subdivide {
             // Cycle edges. We do this so that each iteration we're checking another edge
-            let (old_a, old_b, old_c) = (tri.a, tri.b, tri.c);
-            tri.a = old_c;
-            tri.b = old_a;
-            tri.c = old_b;
+            let (old_a, old_b, old_c) = (tri.verts[0], tri.verts[1], tri.verts[2]);
+            tri.verts[0] = old_c;
+            tri.verts[1] = old_a;
+            tri.verts[2] = old_b;
 
             let should_subdivide = should_subdivide_range(a.z.min(b.z), a.z.max(b.z), config);
             if should_subdivide {
@@ -296,7 +289,7 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
                 };
 
                 // Replace vertex of old tri
-                tri.c = ab;
+                tri.verts[2] = ab;
 
                 // Add new tri
                 {
@@ -304,9 +297,9 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
                     let tex_m1 = tri.tex_m1;
                     let color = tri.color;
                     let out_tri = &mut index_mut(&mut frame.tris, max_tri).0;
-                    out_tri.a = old_b;
-                    out_tri.b = old_c;
-                    out_tri.c = ab;
+                    out_tri.verts[0] = old_b;
+                    out_tri.verts[1] = old_c;
+                    out_tri.verts[2] = ab;
                     out_tri.tex_m0 = tex_m0;
                     out_tri.tex_m1 = tex_m1;
                     out_tri.color = color;
@@ -510,11 +503,15 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
             let old_next = next;
             (tri, next) = *index(&frame.tris, next as usize);
 
-            let (a, a_clip) = *index(&frame.points, tri.a.point as usize);
-            let (b, b_clip) = *index(&frame.points, tri.b.point as usize);
-            let (c, c_clip) = *index(&frame.points, tri.c.point as usize);
+            let (a, a_clip) = *index(&frame.points, tri.verts[0].point as usize);
+            let (b, b_clip) = *index(&frame.points, tri.verts[1].point as usize);
+            let (c, c_clip) = *index(&frame.points, tri.verts[2].point as usize);
 
-            let (uv_a, uv_b, uv_c) = (tri.a.uv_fixed(), tri.b.uv_fixed(), tri.c.uv_fixed());
+            let (uv_a, uv_b, uv_c) = (
+                tri.verts[0].uv_fixed(),
+                tri.verts[1].uv_fixed(),
+                tri.verts[2].uv_fixed(),
+            );
 
             let (m0, m1) = unsafe { (&*tri.tex_m0, &*tri.tex_m1) };
             let color = tri.color as u8;
@@ -550,7 +547,7 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
                 uv_c,
                 a_clip | b_clip | c_clip,
                 fill,
-                tri.a.point,
+                tri.verts[0].point,
                 config,
                 metrics,
             );
