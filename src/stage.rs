@@ -43,7 +43,6 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
         pub tex_m0: *const Texture,
         pub tex_m1: *const Texture,
         pub color: u16,
-        pub clip_mask: u8,
     }
 
     unsafe impl Send for GeneratedTri {}
@@ -58,7 +57,6 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
                 tex_m0: core::ptr::null(),
                 tex_m1: core::ptr::null(),
                 color: 0,
-                clip_mask: 0,
             }
         }
     }
@@ -230,6 +228,7 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
     let sort_start = metrics.sort_timer.start();
     points.sorted_bins.fill((BIN_END, None, BIN_END));
 
+    // TODO: Perform clipping before this
     // Sort stage triangles into depth bins
     // Also, subdivide triangles if required
     let mut p = 0;
@@ -249,19 +248,6 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
             cycle = 0;
             metrics.unculled_but_clipped.count(1);
             continue;
-        }
-
-        let mut clip_mask = a_clip | b_clip | c_clip;
-
-        let any_clip = false;//clip_mask != 0;
-        if any_clip {
-            // TODO: Maybe better to flatten clipping code instead of this rotation logic?
-            // for _ in 0..4 {
-            //     If first vertex clipping against right plane:
-            //         Clip triangle
-            //         If secondary triangle generated, rotate CCW `i` times
-            //     Rotate triangle CW around camera vector once
-            // }
         }
 
         #[inline]
@@ -323,24 +309,18 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
 
                 // Add new vertices
                 let ab_pos = (a + b).map(|e| e >> 1);
-                let ab_clip = view_clip(ab_pos);
-                *index_mut(&mut points.entries, max_point) = (ab_pos, ab_clip);
+                *index_mut(&mut points.entries, max_point) = (ab_pos, view_clip(ab_pos));
                 max_point += 1;
-
-                // Recalculate clip codes for original triangle using new vertex
-                clip_mask = a_clip | ab_clip | c_clip;
             }
         }
 
         // Fast path: if none of the edges needed subdivision or clipping, we can skip straight to the end.
-        if !any_subdivide && !any_clip {
+        if !any_subdivide {
             cycle = 3;
         }
 
         // If we're finally finished with the triangle, we insert it into a depth bin
         if cycle == 3 {
-            index_mut(&mut points.tris, p).0.clip_mask = clip_mask;
-
             // Assign a single depth to the triangle
             let z = z_to_index(max_z);
             match index_mut(&mut points.sorted_bins, z) {
@@ -562,7 +542,7 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
                 uv_a,
                 uv_b,
                 uv_c,
-                // tri.clip_mask,
+                a_clip | b_clip | c_clip,
                 fill,
                 tri.a.point,
                 config,
