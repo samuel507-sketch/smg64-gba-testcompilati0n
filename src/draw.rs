@@ -220,6 +220,14 @@ impl Fb {
         fill: F,
         metrics: &Metrics,
     ) {
+        let area = (a.y - c.y) * (a.x - b.x) - (a.x - c.x) * (a.y - b.y);
+
+        // Backface culling
+        if area <= F32::zero() {
+            metrics.late_backface_culls.count(1);
+            return;
+        }
+
         // Order polygons so that the top is in the middle
         // Required for future steps
         let min_y = a.y.min(b.y).min(c.y);
@@ -230,14 +238,6 @@ impl Fb {
         } else {
             (b, c, a, uv_b, uv_c, uv_a)
         };
-
-        let area = (a.y - c.y) * (a.x - b.x) - (a.x - c.x) * (a.y - b.y);
-
-        // Backface culling
-        if area <= F32::zero() {
-            metrics.late_backface_culls.count(1);
-            return;
-        }
 
         #[inline]
         #[track_caller]
@@ -515,30 +515,36 @@ impl Fb {
         unsafe {
             if DEBUG_SUBDIVISION {
                 self.put_tri(a, b, c, uv_a, uv_b, uv_c, FlatFill(prng), metrics);
+            } else if SMALL_FLAT_SIZE.map_or(false, |sfs| {
+                (a.y - c.y) * (a.x - b.x) - (a.x - c.x) * (a.y - b.y) <= F32::from_int(sfs)
+            }) {
+                let fill = Fill::<{ !ALPHA }, { !DOUBLE }, FLAT> { data: fill };
+                self.put_tri(a, b, c, uv_a, uv_b, uv_c, fill, metrics);
+                return;
             } else if likely(config.textures) && !DEBUG_COLLISION {
                 if unlikely(config.double_hres) {
-                    if likely(fill.color & 0x8000 != 0) {
-                        let fill = Fill::<ALPHA, DOUBLE, { !FLAT }> { data: fill };
+                    if likely(fill.color & 0x8000 == 0) {
+                        let fill = Fill::<{ !ALPHA }, DOUBLE, { !FLAT }> { data: fill };
                         self.put_tri(a, b, c, uv_a, uv_b, uv_c, fill, metrics);
                     } else {
-                        let fill = Fill::<{ !ALPHA }, DOUBLE, { !FLAT }> { data: fill };
+                        let fill = Fill::<ALPHA, DOUBLE, { !FLAT }> { data: fill };
                         self.put_tri(a, b, c, uv_a, uv_b, uv_c, fill, metrics);
                     }
                 } else {
-                    if fill.color & 0x8000 != 0 {
-                        let fill = Fill::<ALPHA, { !DOUBLE }, { !FLAT }> { data: fill };
+                    if likely(fill.color & 0x8000 == 0) {
+                        let fill = Fill::<{ !ALPHA }, { !DOUBLE }, { !FLAT }> { data: fill };
                         self.put_tri(a, b, c, uv_a, uv_b, uv_c, fill, metrics);
                     } else {
-                        let fill = Fill::<{ !ALPHA }, { !DOUBLE }, { !FLAT }> { data: fill };
+                        let fill = Fill::<ALPHA, { !DOUBLE }, { !FLAT }> { data: fill };
                         self.put_tri(a, b, c, uv_a, uv_b, uv_c, fill, metrics);
                     }
                 }
             } else {
-                if likely(fill.color & 0x8000 != 0) {
-                    let fill = Fill::<ALPHA, { !DOUBLE }, FLAT> { data: fill };
+                if likely(fill.color & 0x8000 == 0) {
+                    let fill = Fill::<{ !ALPHA }, { !DOUBLE }, FLAT> { data: fill };
                     self.put_tri(a, b, c, uv_a, uv_b, uv_c, fill, metrics);
                 } else {
-                    let fill = Fill::<{ !ALPHA }, { !DOUBLE }, FLAT> { data: fill };
+                    let fill = Fill::<ALPHA, { !DOUBLE }, FLAT> { data: fill };
                     self.put_tri(a, b, c, uv_a, uv_b, uv_c, fill, metrics);
                 }
             }
