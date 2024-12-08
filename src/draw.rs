@@ -520,7 +520,6 @@ impl Fb {
             }) {
                 let fill = Fill::<{ !ALPHA }, { !DOUBLE }, FLAT> { data: fill };
                 self.put_tri(a, b, c, uv_a, uv_b, uv_c, fill, metrics);
-                return;
             } else if likely(config.textures) && !DEBUG_COLLISION {
                 if unlikely(config.double_hres) {
                     if likely(fill.color & 0x8000 == 0) {

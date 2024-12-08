@@ -1202,7 +1202,11 @@ fn main() {
                                 get_segment_set_id(&s.start),
                             )
                         } else {
-                            (vec![(0..1).into()], vec![0], 0)
+                            (
+                                vec![(0..model.segments.len() as u16).into()],
+                                (0..model.segments.len() as u16).collect(),
+                                0,
+                            )
                         };
                     let (segment_sets, segment_set_segments) = (
                         write_buf(bytemuck::cast_slice(&segment_sets[..])),

@@ -243,7 +243,7 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
             lut
         };
 
-        *index(&lut, z.int().clamp(0, BIN_COUNT as i32) as usize) as usize
+        *index(&lut, z.int().clamp(0, lut.len() as i32 - 1) as usize) as usize
     };
 
     // Sort stage triangles into depth bins
