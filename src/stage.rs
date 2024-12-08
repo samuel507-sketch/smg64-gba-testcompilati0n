@@ -66,7 +66,7 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
     }
 
     const MAX_POINTS: usize = 3072;
-    const BIN_COUNT: usize = 1024;
+    const BIN_COUNT: usize = 256;
     const MAX_TRIS: usize = 3072;
     #[link_section = ".ewram"]
     static FRAME: GlobalState<FrameBuf> = GlobalState::new(FrameBuf {
@@ -226,7 +226,26 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
     let sort_start = metrics.sort_timer.start();
     frame.sorted_bins.fill((BIN_END, None, BIN_END));
 
-    let z_to_index = |z: F32| (z.shr(6).to_raw() as usize); //.min(BIN_COUNT - 1);
+    let z_to_index = |z: F32| {
+        // Generate a LUT that maps a z coordinate to a sort bin index
+        let lut = const {
+            let mut lut = [0u16; 1024];
+            let mut i = 0;
+            while i < lut.len() {
+                lut[i] = (i as i32 * 256).isqrt() as u16;
+                if lut[i] >= BIN_COUNT as u16 {
+                    lut[i] = 0;
+                } else {
+                    lut[i] = BIN_COUNT as u16 - lut[i];
+                }
+                i += 1;
+            }
+            lut
+        };
+
+        *index(&lut, z.int().max(0) as usize) as usize
+        // (z.shr(8).to_raw() as usize) //.min(BIN_COUNT - 1)
+    };
 
     // Sort stage triangles into depth bins
     // Also, subdivide triangles if required
@@ -353,7 +372,8 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
 
         const FIGURE_VD: F32 = F32::from_f32(50.0);
 
-        let (view_pos, clip) = cam_output.to_screen.transform_with_clip(**pos);
+        let figure_mid = Vec3::unit_z() * F32::from_f32(0.4);
+        let (view_pos, clip) = cam_output.to_screen.transform_with_clip(**pos + figure_mid);
         // Skip figures outside of the view frustum
         // TODO: Take figure size into account!
         if (clip != 0 || view_pos.z > FIGURE_VD) && scene.player_id != Some(entity_id) {
@@ -436,7 +456,7 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
     };
 
     // Iterate through bins
-    for (stage_bin, figure_bin, billboard_bin) in frame.sorted_bins[..max_depth].iter().rev() {
+    for (stage_bin, figure_bin, billboard_bin) in frame.sorted_bins[..max_depth].iter() {
         // Draw figures from bin
         let mut next = *figure_bin;
         while let Some(figure_id) = next {
@@ -515,28 +535,20 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
             let (b, b_clip) = *index(&frame.points, tri.verts[1].point as usize);
             let (c, c_clip) = *index(&frame.points, tri.verts[2].point as usize);
 
-            let (uv_a, uv_b, uv_c) = (
-                tri.verts[0].uv_fixed(),
-                tri.verts[1].uv_fixed(),
-                tri.verts[2].uv_fixed(),
-            );
-
-            let fill = FillData {
-                color: tri.color,
-                m0: unsafe { &*tri.tex_m0 },
-                m1: unsafe { &*tri.tex_m1 },
-            };
-
             metrics.tri_fetch_timer.stop(tri_fetch_start);
             fb.render_tri(
                 a,
                 b,
                 c,
-                uv_a,
-                uv_b,
-                uv_c,
+                tri.verts[0].uv_fixed(),
+                tri.verts[1].uv_fixed(),
+                tri.verts[2].uv_fixed(),
                 a_clip | b_clip | c_clip,
-                &fill,
+                FillData {
+                    color: tri.color,
+                    m0: unsafe { &*tri.tex_m0 },
+                    m1: unsafe { &*tri.tex_m1 },
+                },
                 tri.verts[0].point,
                 config,
                 metrics,
