@@ -27,7 +27,7 @@ pub trait Filler {
 #[derive(Copy, Clone)]
 #[repr(transparent)]
 pub struct Fill<'a, const ALPHA: bool, const DOUBLE: bool, const FLAT: bool> {
-    pub data: &'a FillData<'a>,
+    pub data: FillData<'a>,
 }
 
 #[derive(Copy, Clone)]
@@ -497,7 +497,7 @@ impl Fb {
         uv_a: Vec2<F32>,
         uv_b: Vec2<F32>,
         uv_c: Vec2<F32>,
-        fill: &FillData,
+        fill: FillData,
         prng: u16,
         config: &Config,
         metrics: &Metrics,
@@ -556,7 +556,7 @@ impl Fb {
         uv_b: Vec2<F32>,
         uv_c: Vec2<F32>,
         clip_mask: u8,
-        fill: &FillData,
+        fill: FillData,
         prng: u16,
         config: &Config,
         metrics: &Metrics,
@@ -698,7 +698,7 @@ impl Fb {
         uv_b: Vec2<F32>,
         uv_c: Vec2<F32>,
         clip_mask: u8,
-        fill: &FillData,
+        fill: FillData,
         prng: u16,
         config: &Config,
         metrics: &Metrics,

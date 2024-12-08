@@ -108,7 +108,7 @@ pub fn render(
         let clip_mask = a_clip | b_clip | c_clip;
         metrics.tri_fetch_timer.stop(tri_fetch_start);
         fb.render_tri(
-            a, b, c, uv_a, uv_b, uv_c, clip_mask, &fill, prng, config, metrics,
+            a, b, c, uv_a, uv_b, uv_c, clip_mask, fill, prng, config, metrics,
         );
         tri_fetch_start = metrics.tri_fetch_timer.start();
     }

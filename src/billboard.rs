@@ -1,8 +1,9 @@
 use super::*;
 
-#[inline(never)]
-#[link_section = ".fast_text"]
-#[instruction_set(arm::a32)]
+// #[inline(never)]
+// #[link_section = ".fast_text"]
+// #[instruction_set(arm::a32)]
+#[inline(always)]
 pub fn draw(
     billboard: &Billboard,
     transform: &Transform,
@@ -30,14 +31,9 @@ pub fn draw(
     let max = cam_output.view_to_screen
         * (billboard.bounds_max.map(|e| F32::from_raw(e as i32)) * scale).with_z(F32::zero());
 
-    // Near plane
-    if pos.z < F32::one() {
-        return;
-    }
-
     // Sub-pixel correction
-    let v00 = fb.project_point(pos + max, config) - F32::from_f32(0.5);
-    let v11 = fb.project_point(pos + min, config) - F32::from_f32(0.5);
+    let v00 = fb.project_point(pos + max, config);
+    let v11 = fb.project_point(pos + min, config);
 
     // Don't draw the billboard if it is not well-formed
     if !(v11 - v00)
@@ -47,9 +43,7 @@ pub fn draw(
         return;
     }
 
-    let delta = Vec2::broadcast(tsz).map2(v11 - v00, |e, d| {
-        e * unsafe { recip::<64, 1024>(d.int()) } / 64
-    });
+    let delta = Vec2::broadcast(tsz).map2(v11 - v00, |e, d| (e * d.shr(6).recip()).shr(6));
 
     let min = Vec2::max(v00, Vec2::zero()).map(|e: F32| e.ceil());
     let max = Vec2::min(
@@ -61,7 +55,7 @@ pub fn draw(
     let texels = texture.texels.as_ptr();
 
     // TODO: Too much magic here
-    #[inline]
+    #[inline(always)]
     unsafe fn draw_billboard(
         delta: Vec2<F32>,
         min: Vec2<F32>,
@@ -85,7 +79,8 @@ pub fn draw(
                 let tx_ptr = texels.add((ty.int() * tsz.int()) as usize);
                 let row_end = px_ptr.add(sz.x.int() as usize);
                 while px_ptr < row_end {
-                    let texel = util::load_offset(tx_ptr, tx.int() as u32) as u8;
+                    // let texel = util::load_offset(tx_ptr, tx.int() as u32) as u8;
+                    let texel = tx_ptr.add(tx.int() as usize).read();
                     if texel != 0 {
                         let old_px = px_ptr.cast::<u8>().read();
                         px_ptr.cast::<u8>().write(shader(texel, old_px));

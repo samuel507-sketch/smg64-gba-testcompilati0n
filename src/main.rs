@@ -12,7 +12,8 @@
     panic_info_message,
     closure_track_caller,
     const_fn_floating_point_arithmetic,
-    core_intrinsics
+    core_intrinsics,
+    isqrt
 )]
 #![allow(incomplete_features, internal_features)]
 #![no_std]
