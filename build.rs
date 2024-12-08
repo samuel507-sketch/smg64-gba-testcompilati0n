@@ -1653,6 +1653,17 @@ fn main() {
             ["luigi0085.obj"],                                   // Bonk
             ["luigi0043.obj"],                                   // Sat down (tired)
             ["luigi0053.obj"],                                   // Slide kick
+            [
+                "luigi0054.obj",
+                "luigi0055.obj",
+                "luigi0056.obj",
+                "luigi0057.obj",
+                "luigi0058.obj",
+                "luigi0059.obj",
+                "luigi0060.obj",
+                "luigi0061.obj",
+            ], // Monkey bars
+            ["luigi0062.obj"],                                   // Skid
         ],
     );
 
