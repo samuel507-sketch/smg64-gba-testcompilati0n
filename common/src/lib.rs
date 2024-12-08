@@ -596,8 +596,8 @@ pub mod figures {
         tris = 158,
         billboards = 0,
         texs = 20,
-        anims = 27,
-        keyframes = 45,
+        anims = 30,
+        keyframes = 50,
     );
     figure!(
         Yoshi,
@@ -619,12 +619,12 @@ pub mod figures {
     );
     figure!(
         Luigi,
-        points = 84,
-        tris = 158,
+        points = 73,
+        tris = 135,
         billboards = 0,
-        texs = 64,
-        anims = 24,
-        keyframes = 37,
+        texs = 62,
+        anims = 30,
+        keyframes = 50,
     );
     figure!(
         Goomba,
