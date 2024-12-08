@@ -619,10 +619,10 @@ pub mod figures {
     );
     figure!(
         Luigi,
-        points = 84,
-        tris = 158,
+        points = 73,
+        tris = 135,
         billboards = 0,
-        texs = 64,
+        texs = 62,
         anims = 30,
         keyframes = 50,
     );
