@@ -571,7 +571,7 @@ impl Fb {
 
         let mut prng = prng;
 
-        let mut clip_queue = &mut [MaybeUninit::uninit(); 8];
+        let mut clip_queue = &mut [MaybeUninit::uninit(); 16];
         clip_queue[0].write(tri);
         let mut clip_len = 1;
 
