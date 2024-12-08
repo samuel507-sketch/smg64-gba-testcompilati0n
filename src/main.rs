@@ -107,6 +107,7 @@ fn halt(enable: bool) {
 
 static FLIP: GbaCell<bool> = GbaCell::new(false);
 static TICK: GbaCell<u32> = GbaCell::new(0);
+static FRAME: GbaCell<u32> = GbaCell::new(0);
 
 #[inline(never)]
 #[instruction_set(arm::t32)]
@@ -171,8 +172,17 @@ extern "C" fn main() -> ! {
     let mut metrics = Metrics::default();
 
     // Enable interrupts
-    DISPSTAT.write(DisplayStatus::new().with_irq_vblank(true));
-    IE.write(IrqBits::new().with_vblank(true).with_keypad(true));
+    DISPSTAT.write(
+        DisplayStatus::new()
+            .with_irq_vblank(true)
+            .with_irq_hblank(false),
+    );
+    IE.write(
+        IrqBits::new()
+            .with_vblank(true)
+            .with_hblank(false)
+            .with_keypad(true),
+    );
     KEYCNT.write(KeyControl::new().with_irq_all(true).with_irq_enabled(true));
     IME.write(true);
 
@@ -380,8 +390,14 @@ extern "C" fn main() -> ! {
 #[link_section = ".fast_text"]
 #[instruction_set(arm::a32)]
 unsafe extern "C" fn irq_handler(irq: IrqBits) {
+    // if irq.hblank() {
+    //     let x = VCOUNT.read();
+    //     let wave = F32::from_int(x as i32) * F32::from_f32(0.1) + F32::from_int(FRAME.read() as i32) * F32::from_f32(0.025);
+    //     BG2X.write(Fixed::<i32, 8>::from_raw((wave.sin() * 3).to_raw()));
+    // }
     if irq.vblank() {
         audio::vblank_tick();
+        FRAME.write(FRAME.read() + 1);
     }
     if irq.keypad() {
         keys::irq();
