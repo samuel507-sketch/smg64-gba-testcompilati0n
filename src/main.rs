@@ -84,6 +84,8 @@ use vek::*;
 pub const DEBUG_TOOLS: bool = true;
 pub const DEBUG_SUBDIVISION: bool = false;
 pub const DEBUG_COLLISION: bool = false;
+// The size below which small triangles should be flat-shaded
+pub const SMALL_FLAT_SIZE: Option<i32> = None; //Some(24);
 
 #[macro_export]
 macro_rules! logln {
