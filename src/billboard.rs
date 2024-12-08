@@ -17,6 +17,10 @@ pub fn draw(
 ) {
     let tsz = F32::from_int(32);
     let pos = transform.transform(billboard.origin.pos_fixed());
+    if pos.z < F32::zero() {
+        // Cull if behind camera
+        return;
+    }
 
     let scale = if is_angled {
         // let pos_view = cam_output.to_view.transform(billboard.origin.pos_fixed());
@@ -26,6 +30,7 @@ pub fn draw(
         Vec2::one()
     };
 
+    // TODO: This can be optimised to avoid the extra transform
     let min = cam_output.view_to_screen
         * (billboard.bounds_min.map(|e| F32::from_raw(e as i32)) * scale).with_z(F32::zero());
     let max = cam_output.view_to_screen
