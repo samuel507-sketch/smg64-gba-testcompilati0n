@@ -262,7 +262,7 @@ impl<T> GlobalState<T> {
     }
 }
 
-#[inline]
+#[inline(always)]
 pub unsafe fn load_offset(base: *const u8, offset: u32) -> u8 {
     #[cfg(target(arch = "arm"))]
     {

@@ -42,7 +42,7 @@ use crate::{
     audio::{ActionSfx, Audio, SoundId},
     camera::{Camera, CameraMode, CameraOutput},
     config::Config,
-    draw::{color_constants, Fb, Fill, TextureFill},
+    draw::{color_constants, Fb, FillData},
     ecs::{Id, Joinable as _},
     enemy::Enemy,
     keys::KeyMgr,

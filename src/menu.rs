@@ -29,15 +29,10 @@ impl Menu {
         ];
         let option_items = [
             Text::from_args(format_args!("\x14   Back")),
-            if config.stage_textures {
-                Text::from_args(format_args!("\x1E   Stage textures"))
+            if config.textures {
+                Text::from_args(format_args!("\x1E   Textures"))
             } else {
-                Text::from_args(format_args!("\x1D   Stage textures"))
-            },
-            if config.figure_textures {
-                Text::from_args(format_args!("\x1E   Figure textures"))
-            } else {
-                Text::from_args(format_args!("\x1D   Figure textures"))
+                Text::from_args(format_args!("\x1D   Textures"))
             },
             if config.show_fps {
                 Text::from_args(format_args!("\x1E \x1A FPS"))
@@ -115,26 +110,25 @@ impl Menu {
                     self.current_idx = 0;
                     self.menu = MENU_MAIN;
                 }
-                (MENU_OPTIONS, 1) => config.stage_textures ^= true,
-                (MENU_OPTIONS, 2) => config.figure_textures ^= true,
-                (MENU_OPTIONS, 3) => config.show_fps ^= true,
-                (MENU_OPTIONS, 4) => config.show_pos ^= true,
-                (MENU_OPTIONS, 5) => config.double_hres ^= true,
-                (MENU_OPTIONS, 6) => {
+                (MENU_OPTIONS, 1) => config.textures ^= true,
+                (MENU_OPTIONS, 2) => config.show_fps ^= true,
+                (MENU_OPTIONS, 3) => config.show_pos ^= true,
+                (MENU_OPTIONS, 4) => config.double_hres ^= true,
+                (MENU_OPTIONS, 5) => {
                     if config.screen_height >= 160 {
                         config.screen_height = 80;
                     } else {
                         config.screen_height *= 2;
                     }
                 }
-                (MENU_OPTIONS, 7) => {
+                (MENU_OPTIONS, 6) => {
                     if config.game_speed <= 0.2 {
                         config.game_speed = 4.0;
                     } else {
                         config.game_speed *= 0.5;
                     }
                 }
-                (MENU_OPTIONS, 8) => {
+                (MENU_OPTIONS, 7) => {
                     config.view_distance = if let Some(vd) = config.view_distance {
                         if vd < 100 {
                             None

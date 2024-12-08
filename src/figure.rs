@@ -97,31 +97,10 @@ pub fn render(
 
         let (uv_a, uv_b, uv_c) = (tri.a.uv_fixed(), tri.c.uv_fixed(), tri.b.uv_fixed());
 
-        let (m0, m1) = (
-            index(model.textures, tri.tex_m0 as usize),
-            index(model.textures, tri.tex_m1 as usize),
-        );
-        let color = tri.color as u8;
-        let fill = if config.figure_textures {
-            if tri.color & 0x8000 != 0 {
-                if config.double_hres {
-                    Fill::TextureAlphaDouble(TextureFill { m0, m1, color })
-                } else {
-                    Fill::TextureAlpha(TextureFill { m0, m1, color })
-                }
-            } else {
-                if config.double_hres {
-                    Fill::TextureDouble(TextureFill { m0, m1, color })
-                } else {
-                    Fill::Texture(TextureFill { m0, m1, color })
-                }
-            }
-        } else {
-            if tri.color & 0x8000 != 0 {
-                Fill::FlatAlpha(TextureFill { m0, m1, color })
-            } else {
-                Fill::Flat(TextureFill { m0, m1, color })
-            }
+        let fill = FillData {
+            color: tri.color,
+            m0: index(model.textures, tri.tex_m0 as usize),
+            m1: index(model.textures, tri.tex_m1 as usize),
         };
 
         let prng = e.tri_idx;
@@ -129,7 +108,7 @@ pub fn render(
         let clip_mask = a_clip | b_clip | c_clip;
         metrics.tri_fetch_timer.stop(tri_fetch_start);
         fb.render_tri(
-            a, b, c, uv_a, uv_b, uv_c, clip_mask, fill, prng, config, metrics,
+            a, b, c, uv_a, uv_b, uv_c, clip_mask, &fill, prng, config, metrics,
         );
         tri_fetch_start = metrics.tri_fetch_timer.start();
     }

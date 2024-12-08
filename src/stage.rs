@@ -255,7 +255,7 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
                 // Relative test
                 && max_z - min_z > min_z.max(F32::zero()) + F32::from_f32(3.0)
                 // Don't need to subdivide, textureless polygons don't experience texture warping
-                && config.stage_textures
+                && config.textures
         }
 
         let (min_z, max_z) = (a.z.min(b.z).min(c.z), a.z.max(b.z).max(c.z));
@@ -513,28 +513,10 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
                 tri.verts[2].uv_fixed(),
             );
 
-            let (m0, m1) = unsafe { (&*tri.tex_m0, &*tri.tex_m1) };
-            let color = tri.color as u8;
-            let fill = if config.stage_textures && !DEBUG_COLLISION {
-                if tri.color & 0x8000 != 0 {
-                    if config.double_hres {
-                        Fill::TextureAlphaDouble(TextureFill { m0, m1, color })
-                    } else {
-                        Fill::TextureAlpha(TextureFill { m0, m1, color })
-                    }
-                } else {
-                    if config.double_hres {
-                        Fill::TextureDouble(TextureFill { m0, m1, color })
-                    } else {
-                        Fill::Texture(TextureFill { m0, m1, color })
-                    }
-                }
-            } else {
-                if tri.color & 0x8000 != 0 {
-                    Fill::FlatAlpha(TextureFill { m0, m1, color })
-                } else {
-                    Fill::Flat(TextureFill { m0, m1, color })
-                }
+            let fill = FillData {
+                color: tri.color,
+                m0: unsafe { &*tri.tex_m0 },
+                m1: unsafe { &*tri.tex_m1 },
             };
 
             metrics.tri_fetch_timer.stop(tri_fetch_start);
@@ -546,7 +528,7 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
                 uv_b,
                 uv_c,
                 a_clip | b_clip | c_clip,
-                fill,
+                &fill,
                 tri.verts[0].point,
                 config,
                 metrics,
