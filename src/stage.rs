@@ -233,17 +233,17 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
             let mut i = 0;
             while i < lut.len() {
                 lut[i] = (i as i32 * 256).isqrt() as u16;
-                if lut[i] >= BIN_COUNT as u16 {
-                    lut[i] = 0;
+                lut[i] = if lut[i] >= BIN_COUNT as u16 {
+                    0
                 } else {
-                    lut[i] = BIN_COUNT as u16 - lut[i];
-                }
+                    BIN_COUNT as u16 - 1 - lut[i]
+                };
                 i += 1;
             }
             lut
         };
 
-        *index(&lut, z.int().max(0) as usize) as usize
+        *index(&lut, (z.int() as usize).min(BIN_COUNT)) as usize
         // (z.shr(8).to_raw() as usize) //.min(BIN_COUNT - 1)
     };
 
