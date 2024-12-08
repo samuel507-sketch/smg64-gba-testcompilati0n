@@ -25,25 +25,24 @@ pub trait Filler {
 }
 
 #[derive(Copy, Clone)]
-pub enum Fill<'a> {
-    Flat(TextureFill<'a, false, false, true>),
-    FlatAlpha(TextureFill<'a, true, false, true>),
-    Texture(TextureFill<'a, false, false, false>),
-    TextureAlpha(TextureFill<'a, true, false, false>),
-    TextureDouble(TextureFill<'a, false, true, false>),
-    TextureAlphaDouble(TextureFill<'a, true, true, false>),
-    Map(MapFill<'a>),
+#[repr(transparent)]
+pub struct Fill<'a, const ALPHA: bool, const DOUBLE: bool, const FLAT: bool> {
+    pub data: &'a FillData<'a>,
 }
 
 #[derive(Copy, Clone)]
-pub struct TextureFill<'a, const ALPHA: bool, const DOUBLE: bool, const FLAT: bool> {
+pub struct FillData<'a> {
+    pub color: u16,
     pub m0: &'a Texture,
     pub m1: &'a Texture,
-    pub color: u8,
 }
 
+const ALPHA: bool = true;
+const DOUBLE: bool = true;
+const FLAT: bool = true;
+
 impl<'a, const ALPHA: bool, const DOUBLE: bool, const FLAT: bool> Filler
-    for TextureFill<'a, ALPHA, DOUBLE, FLAT>
+    for Fill<'a, ALPHA, DOUBLE, FLAT>
 {
     type Selected = (*const u8, u8);
     #[inline]
@@ -55,12 +54,12 @@ impl<'a, const ALPHA: bool, const DOUBLE: bool, const FLAT: bool> Filler
             .max(uv_dy.map(F32::abs).reduce_max())
             < F32::from_int(6)
         {
-            self.m0
+            self.data.m0
         } else {
-            self.m1
+            self.data.m1
         };
 
-        (tex.texels.as_ptr(), self.color)
+        (tex.texels.as_ptr(), self.data.color as u8)
     }
     #[inline]
     unsafe fn write_pixel(
@@ -80,7 +79,7 @@ impl<'a, const ALPHA: bool, const DOUBLE: bool, const FLAT: bool> Filler
 
                 // Edge case: when the second texel is transparent, just reuse the first texel
                 if tx1 == 0 && ALPHA {
-                    tx1 = tx0;
+                    tx1 = tx0 as u8;
                 }
 
                 px.write(tx0 as u16 | ((tx1 as u16) << 8));
@@ -351,7 +350,7 @@ impl Fb {
             while ptr < ptr_end {
                 fill_pixel::<F>(ptr, selection, uv, uv_dx_half, metrics);
 
-                uv = incr_by(uv, uv_dx);
+                uv = incr_by(uv, uv_dx); // uv += uv_dx;
                 ptr = ptr.add(1);
             }
         }
@@ -498,7 +497,7 @@ impl Fb {
         uv_a: Vec2<F32>,
         uv_b: Vec2<F32>,
         uv_c: Vec2<F32>,
-        fill: Fill,
+        fill: &FillData,
         prng: u16,
         config: &Config,
         metrics: &Metrics,
@@ -516,23 +515,79 @@ impl Fb {
         unsafe {
             if DEBUG_SUBDIVISION {
                 self.put_tri(a, b, c, uv_a, uv_b, uv_c, FlatFill(prng), metrics);
+            } else if config.textures && !DEBUG_COLLISION {
+                if config.double_hres {
+                    if fill.color & 0x8000 != 0 {
+                        self.put_tri(
+                            a,
+                            b,
+                            c,
+                            uv_a,
+                            uv_b,
+                            uv_c,
+                            Fill::<ALPHA, DOUBLE, { !FLAT }> { data: fill },
+                            metrics,
+                        );
+                    } else {
+                        self.put_tri(
+                            a,
+                            b,
+                            c,
+                            uv_a,
+                            uv_b,
+                            uv_c,
+                            Fill::<{ !ALPHA }, DOUBLE, { !FLAT }> { data: fill },
+                            metrics,
+                        );
+                    }
+                } else {
+                    if fill.color & 0x8000 != 0 {
+                        self.put_tri(
+                            a,
+                            b,
+                            c,
+                            uv_a,
+                            uv_b,
+                            uv_c,
+                            Fill::<ALPHA, { !DOUBLE }, { !FLAT }> { data: fill },
+                            metrics,
+                        );
+                    } else {
+                        self.put_tri(
+                            a,
+                            b,
+                            c,
+                            uv_a,
+                            uv_b,
+                            uv_c,
+                            Fill::<{ !ALPHA }, { !DOUBLE }, { !FLAT }> { data: fill },
+                            metrics,
+                        );
+                    }
+                }
             } else {
-                match fill {
-                    Fill::Flat(flat) => self.put_tri(a, b, c, uv_a, uv_b, uv_c, flat, metrics),
-                    Fill::FlatAlpha(flat) => self.put_tri(a, b, c, uv_a, uv_b, uv_c, flat, metrics),
-                    Fill::Texture(tex) => self.put_tri(a, b, c, uv_a, uv_b, uv_c, tex, metrics),
-                    Fill::TextureAlpha(tex) => {
-                        self.put_tri(a, b, c, uv_a, uv_b, uv_c, tex, metrics)
-                    }
-                    Fill::TextureDouble(tex) => {
-                        self.put_tri(a, b, c, uv_a, uv_b, uv_c, tex, metrics)
-                    }
-                    Fill::TextureAlphaDouble(tex) => {
-                        in_rom(|| self.put_tri(a, b, c, uv_a, uv_b, uv_c, tex, metrics))
-                    }
-                    Fill::Map(map) => {
-                        in_rom(|| self.put_tri(a, b, c, uv_a, uv_b, uv_c, map, metrics))
-                    }
+                if fill.color & 0x8000 != 0 {
+                    self.put_tri(
+                        a,
+                        b,
+                        c,
+                        uv_a,
+                        uv_b,
+                        uv_c,
+                        Fill::<ALPHA, { !DOUBLE }, FLAT> { data: fill },
+                        metrics,
+                    );
+                } else {
+                    self.put_tri(
+                        a,
+                        b,
+                        c,
+                        uv_a,
+                        uv_b,
+                        uv_c,
+                        Fill::<{ !ALPHA }, { !DOUBLE }, FLAT> { data: fill },
+                        metrics,
+                    );
                 }
             }
         }
@@ -549,7 +604,7 @@ impl Fb {
         uv_b: Vec2<F32>,
         uv_c: Vec2<F32>,
         clip_mask: u8,
-        fill: Fill,
+        fill: &FillData,
         prng: u16,
         config: &Config,
         metrics: &Metrics,
@@ -691,7 +746,7 @@ impl Fb {
         uv_b: Vec2<F32>,
         uv_c: Vec2<F32>,
         clip_mask: u8,
-        fill: Fill,
+        fill: &FillData,
         prng: u16,
         config: &Config,
         metrics: &Metrics,
@@ -709,7 +764,7 @@ impl Fb {
 }
 
 // The edge must intersect or touch the plane
-#[inline]
+#[inline(always)]
 fn intersect(edge: Edge<Vec3<F32>, Vec2<F32>>, dir: Vec3<F32>) -> Vertex<Vec3<F32>, Vec2<F32>> {
     let ba = (edge.a.pos - edge.b.pos).dot(dir).conv::<6>();
     let t = edge
