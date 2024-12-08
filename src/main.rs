@@ -11,7 +11,8 @@
     cell_update,
     panic_info_message,
     closure_track_caller,
-    const_fn_floating_point_arithmetic
+    const_fn_floating_point_arithmetic,
+    core_intrinsics
 )]
 #![allow(incomplete_features, internal_features)]
 #![no_std]
@@ -72,6 +73,7 @@ use core::{
     f32::consts::TAU,
     fmt::{self, Write as _},
     hint::black_box,
+    intrinsics::{likely, unlikely},
     mem::MaybeUninit,
 };
 use gba::prelude::*;

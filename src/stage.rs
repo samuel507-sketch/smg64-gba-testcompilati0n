@@ -226,7 +226,7 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
     let sort_start = metrics.sort_timer.start();
     frame.sorted_bins.fill((BIN_END, None, BIN_END));
 
-    let z_to_index = |z: F32| (z.shl(2).int() as usize).clamp(0, BIN_COUNT - 1);
+    let z_to_index = |z: F32| (z.shr(6).to_raw() as usize); //.min(BIN_COUNT - 1);
 
     // Sort stage triangles into depth bins
     // Also, subdivide triangles if required
@@ -376,26 +376,34 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
     // Generate billboard data
     let mut billboards = ArrayVec::<_, 32>::new();
     for billboard in scene.stage.billboards {
-        billboards.push(stage::BillboardEntry {
-            billboard,
-            texture: index(scene.stage.textures, billboard.tex_m0 as usize),
-            remap_lut: None,
-            is_angled: true,
-            next: 0,
-        });
+        #[cfg(not(feature = "gotta_go_fast"))]
+        assert!(!billboards.is_full());
+        unsafe {
+            billboards.push_unchecked(stage::BillboardEntry {
+                billboard,
+                texture: index(scene.stage.textures, billboard.tex_m0 as usize),
+                remap_lut: None,
+                is_angled: true,
+                next: 0,
+            });
+        }
     }
     for particle in &scene.particles.particles {
         let (tex_id, remap_lut) = match particle.kind {
             ParticleKind::Dust => (TextureId::Dust, Some(&color_constants().lighten)),
             ParticleKind::Sparkle => (TextureId::Sparkle, None),
         };
-        billboards.push(stage::BillboardEntry {
-            billboard: &particle.billboard,
-            texture: texture::load(tex_id),
-            remap_lut,
-            is_angled: false,
-            next: 0,
-        });
+        #[cfg(not(feature = "gotta_go_fast"))]
+        assert!(!billboards.is_full());
+        unsafe {
+            billboards.push_unchecked(stage::BillboardEntry {
+                billboard: &particle.billboard,
+                texture: texture::load(tex_id),
+                remap_lut,
+                is_angled: false,
+                next: 0,
+            });
+        }
     }
 
     // Sort billboards into depth bins
@@ -420,7 +428,7 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
     }
     metrics.sort_timer.stop(sort_start);
 
-    // Only draw objects below a certain depth
+    // Only draw objects within the view distance
     let max_depth = if let Some(vd) = config.view_distance {
         vd as usize
     } else {

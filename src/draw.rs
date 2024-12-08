@@ -515,79 +515,31 @@ impl Fb {
         unsafe {
             if DEBUG_SUBDIVISION {
                 self.put_tri(a, b, c, uv_a, uv_b, uv_c, FlatFill(prng), metrics);
-            } else if config.textures && !DEBUG_COLLISION {
-                if config.double_hres {
-                    if fill.color & 0x8000 != 0 {
-                        self.put_tri(
-                            a,
-                            b,
-                            c,
-                            uv_a,
-                            uv_b,
-                            uv_c,
-                            Fill::<ALPHA, DOUBLE, { !FLAT }> { data: fill },
-                            metrics,
-                        );
+            } else if likely(config.textures) && !DEBUG_COLLISION {
+                if unlikely(config.double_hres) {
+                    if likely(fill.color & 0x8000 != 0) {
+                        let fill = Fill::<ALPHA, DOUBLE, { !FLAT }> { data: fill };
+                        self.put_tri(a, b, c, uv_a, uv_b, uv_c, fill, metrics);
                     } else {
-                        self.put_tri(
-                            a,
-                            b,
-                            c,
-                            uv_a,
-                            uv_b,
-                            uv_c,
-                            Fill::<{ !ALPHA }, DOUBLE, { !FLAT }> { data: fill },
-                            metrics,
-                        );
+                        let fill = Fill::<{ !ALPHA }, DOUBLE, { !FLAT }> { data: fill };
+                        self.put_tri(a, b, c, uv_a, uv_b, uv_c, fill, metrics);
                     }
                 } else {
                     if fill.color & 0x8000 != 0 {
-                        self.put_tri(
-                            a,
-                            b,
-                            c,
-                            uv_a,
-                            uv_b,
-                            uv_c,
-                            Fill::<ALPHA, { !DOUBLE }, { !FLAT }> { data: fill },
-                            metrics,
-                        );
+                        let fill = Fill::<ALPHA, { !DOUBLE }, { !FLAT }> { data: fill };
+                        self.put_tri(a, b, c, uv_a, uv_b, uv_c, fill, metrics);
                     } else {
-                        self.put_tri(
-                            a,
-                            b,
-                            c,
-                            uv_a,
-                            uv_b,
-                            uv_c,
-                            Fill::<{ !ALPHA }, { !DOUBLE }, { !FLAT }> { data: fill },
-                            metrics,
-                        );
+                        let fill = Fill::<{ !ALPHA }, { !DOUBLE }, { !FLAT }> { data: fill };
+                        self.put_tri(a, b, c, uv_a, uv_b, uv_c, fill, metrics);
                     }
                 }
             } else {
-                if fill.color & 0x8000 != 0 {
-                    self.put_tri(
-                        a,
-                        b,
-                        c,
-                        uv_a,
-                        uv_b,
-                        uv_c,
-                        Fill::<ALPHA, { !DOUBLE }, FLAT> { data: fill },
-                        metrics,
-                    );
+                if likely(fill.color & 0x8000 != 0) {
+                    let fill = Fill::<ALPHA, { !DOUBLE }, FLAT> { data: fill };
+                    self.put_tri(a, b, c, uv_a, uv_b, uv_c, fill, metrics);
                 } else {
-                    self.put_tri(
-                        a,
-                        b,
-                        c,
-                        uv_a,
-                        uv_b,
-                        uv_c,
-                        Fill::<{ !ALPHA }, { !DOUBLE }, FLAT> { data: fill },
-                        metrics,
-                    );
+                    let fill = Fill::<{ !ALPHA }, { !DOUBLE }, FLAT> { data: fill };
+                    self.put_tri(a, b, c, uv_a, uv_b, uv_c, fill, metrics);
                 }
             }
         }
