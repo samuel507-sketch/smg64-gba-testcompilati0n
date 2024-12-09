@@ -449,7 +449,7 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
 
     // Only draw objects within the view distance
     let max_depth = if let Some(vd) = config.view_distance {
-        vd as usize
+        (vd as usize).min(frame.sorted_bins.len())
     } else {
         frame.sorted_bins.len()
     };
