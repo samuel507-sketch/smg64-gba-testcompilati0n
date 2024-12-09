@@ -283,16 +283,19 @@ impl Fb {
         // Calculate texture deltas
         let uv_row = delta2(uv_b, uv_a, b_to_a);
         let (uv_dx, _uv_dy) = {
-            let (dx_c, dy_c) = ((a.y - b.y), (b.x - a.x));
-            let (dx_a, dy_a) = ((b.y - c.y), (c.x - b.x));
-            let (dx_b, dy_b) = ((c.y - a.y), (a.x - c.x));
+            const PREC_DELTAS: i64 = 4;
+            let (dx_c, dy_c) = ((a.y - b.y).shr(PREC_DELTAS), (b.x - a.x).shr(PREC_DELTAS));
+            let (dx_a, dy_a) = ((b.y - c.y).shr(PREC_DELTAS), (c.x - b.x).shr(PREC_DELTAS));
+            let (dx_b, dy_b) = ((c.y - a.y).shr(PREC_DELTAS), (a.x - c.x).shr(PREC_DELTAS));
 
             // Prevent overflows
-            const PREC: i64 = 7;
-            let div_inv = area.shr(PREC).recip_prec_unchecked::<12, 16>();
+            const PREC_AREA: i64 = 7;
+            let div_inv = area.shr(PREC_AREA).recip_prec_unchecked::<12, 16>();
             (
-                (uv_a * dx_a + uv_b * dx_b + uv_c * dx_c).map(|e| (e * div_inv).shr(PREC)),
-                (uv_a * dy_a + uv_b * dy_b + uv_c * dy_c).map(|e| (e * div_inv).shr(PREC)),
+                (uv_a * dx_a + uv_b * dx_b + uv_c * dx_c)
+                    .map(|e| (e * div_inv).shr(PREC_AREA - PREC_DELTAS)),
+                (uv_a * dy_a + uv_b * dy_b + uv_c * dy_c)
+                    .map(|e| (e * div_inv).shr(PREC_AREA - PREC_DELTAS)),
             )
         };
 
