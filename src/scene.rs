@@ -766,22 +766,57 @@ impl Scene {
     fn tick_camera(&mut self, dt: F32) {
         let dt_pow = 1.0.powf(dt.to_f32());
 
-        if let Some((player, pos, ori)) = self
+        if let Some((player, pos, ori, figure)) = self
             .entities
-            .join((&*self.player_store, &*self.pos_store, &self.ori_store))
+            .join((
+                &*self.player_store,
+                &*self.pos_store,
+                &self.ori_store,
+                &self.figure_store,
+            ))
             .get(self.player_id)
         {
-            let (rel_z, offset, dist_range, focus_z) = match &player.action {
-                Some(player::Action::Monkeybars) => {
-                    (F32::from_f32(-0.08), F32::from_f32(1.0), 0.9..1.5, 0.4)
-                }
+            let eye_height = match &figure.model_id {
+                FigureModelId::Mario => F32::from_f32(0.65),
+                FigureModelId::Luigi => F32::from_f32(0.7),
+                FigureModelId::Wario => F32::from_f32(0.6),
+                FigureModelId::Yoshi => F32::from_f32(0.65),
+                FigureModelId::Larry => F32::from_f32(0.4),
+                _ => unimplemented!(),
+            };
+
+            let (rel_z, offset, dist_range, focus_scaled) = match &player.action {
+                Some(player::Action::Monkeybars) => (
+                    F32::from_f32(-0.08),
+                    F32::from_f32(1.0),
+                    0.9..1.5,
+                    F32::from_f32(0.6),
+                ),
                 _ => match self.camera.mode {
-                    CameraMode::FirstPerson(..) => {
-                        (F32::from_f32(0.0), F32::from_f32(0.4), 0.5..0.5, 0.65)
-                    }
-                    CameraMode::Close => (F32::from_f32(0.1), F32::from_f32(0.5), 0.65..1.0, 0.5),
-                    CameraMode::Action => (F32::from_f32(0.25), F32::from_f32(1.0), 0.9..1.5, 0.4),
-                    CameraMode::Far => (F32::from_f32(0.35), F32::from_f32(1.5), 1.75..2.0, 0.4),
+                    CameraMode::FirstPerson(..) => (
+                        F32::from_f32(0.0),
+                        F32::from_f32(0.4),
+                        0.5..0.5,
+                        F32::from_f32(1.0),
+                    ),
+                    CameraMode::Close => (
+                        F32::from_f32(0.1),
+                        F32::from_f32(0.5),
+                        0.65..1.0,
+                        F32::from_f32(0.8),
+                    ),
+                    CameraMode::Action => (
+                        F32::from_f32(0.25),
+                        F32::from_f32(1.0),
+                        0.9..1.5,
+                        F32::from_f32(0.7),
+                    ),
+                    CameraMode::Far => (
+                        F32::from_f32(0.35),
+                        F32::from_f32(1.5),
+                        1.75..2.0,
+                        F32::from_f32(0.6),
+                    ),
                 },
             };
 
@@ -796,14 +831,15 @@ impl Scene {
             let focus = pos.xy();
             let dist_sq = (self.camera.pos.xy() - focus).magnitude_squared();
             let focus_z = pos.z
-                + F32::from_f32(focus_z)
+                + eye_height * focus_scaled
                 + (dist_sq - F32::from_f32(1.5)) * F32::from_f32(0.08);
 
             if let CameraMode::FirstPerson(angle, offset, zoom) = &self.camera.mode {
                 let right = (ori.x + angle.x + F32::from_f32(TAU * 0.25)).sin_cos();
                 let tgt_pos = **pos
-                    + Vec3::unit_z() * (F32::from_f32(0.65) + angle.y * F32::from_f32(0.55))
-                    + ((ori.x + angle.x).sin_cos() * F32::from_f32(-0.85) + right * *offset)
+                    + Vec3::unit_z() * (eye_height + angle.y * eye_height * F32::from_f32(0.75))
+                    + ((ori.x + angle.x).sin_cos() * eye_height * F32::from_f32(-1.25)
+                        + right * *offset)
                         .with_z(F32::zero());
                 self.camera.pos =
                     Lerp::lerp(self.camera.pos, tgt_pos, F32::from_f32(dt_pow * 0.25));

@@ -1554,6 +1554,18 @@ fn main() {
             ["larry0085.obj"],                                   // Bonk
             ["larry0043.obj"],                                   // Sat down (tired)
             ["larry0053.obj"],                                   // Slide kick
+            // TODO: None of the below are correct
+            [
+                "larry0006.obj",
+                "larry0006.obj",
+                "larry0006.obj",
+                "larry0006.obj",
+                "larry0006.obj",
+                "larry0006.obj",
+                "larry0006.obj",
+                "larry0006.obj",
+            ], // Monkey bars
+            ["larry0039.obj"], // Skid
         ],
     );
     process_figure!(
