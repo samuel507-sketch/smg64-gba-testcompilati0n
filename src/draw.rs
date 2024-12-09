@@ -281,20 +281,18 @@ impl Fb {
         let mut x = (b.x + dx.0 * b_subpx, b.x + dx.1 * b_subpx);
 
         // Calculate texture deltas
-
         let uv_row = delta2(uv_b, uv_a, b_to_a);
         let (uv_dx, _uv_dy) = {
-            // Prevent overflows
-            const PREC: i64 = 2;
-            let (dx_c, dy_c) = ((a.y - b.y).shr(PREC), (b.x - a.x).shr(PREC));
-            let (dx_a, dy_a) = ((b.y - c.y).shr(PREC), (c.x - b.x).shr(PREC));
-            let (dx_b, dy_b) = ((c.y - a.y).shr(PREC), (a.x - c.x).shr(PREC));
+            let (dx_c, dy_c) = ((a.y - b.y), (b.x - a.x));
+            let (dx_a, dy_a) = ((b.y - c.y), (c.x - b.x));
+            let (dx_b, dy_b) = ((c.y - a.y), (a.x - c.x));
 
-            // TODO: Don't round `area`?
-            let div_inv = recip::<{ 1 << 5 }, 8192>(area.shr(PREC).int().min(8191));
+            // Prevent overflows
+            const PREC: i64 = 6;
+            let div_inv = area.shr(PREC).recip_prec_unchecked::<12, 16>();
             (
-                (uv_a * dx_a + uv_b * dx_b + uv_c * dx_c).map(|e| (e * div_inv).shr(5)),
-                (uv_a * dy_a + uv_b * dy_b + uv_c * dy_c).map(|e| (e * div_inv).shr(5)),
+                (uv_a * dx_a + uv_b * dx_b + uv_c * dx_c).map(|e| (e * div_inv).shr(PREC)),
+                (uv_a * dy_a + uv_b * dy_b + uv_c * dy_c).map(|e| (e * div_inv).shr(PREC)),
             )
         };
 
