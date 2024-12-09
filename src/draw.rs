@@ -240,14 +240,28 @@ impl Fb {
         };
 
         #[inline]
-        #[track_caller]
-        unsafe fn delta<T>(start: T, end: T, span: F32) -> T
-        where
-            T: core::ops::Sub<Output = T>,
-            T: core::ops::Mul<F32, Output = T>,
-            T: core::ops::Div<F32, Output = T>,
-        {
-            (end - start) * recip::<{ 1 << 3 }, 8192>(span.conv::<3>().to_raw())
+        unsafe fn delta(a: F32, b: F32, span: F32) -> F32 {
+            const LUT_SIZE: usize = 16;
+            const fn generate_lut<const M: i64>() -> [math::F<i32, M>; 1 << LUT_SIZE] {
+                let mut arr = [math::F::from_raw(0); 1 << LUT_SIZE];
+                let mut i = 0;
+                while i < 1 << LUT_SIZE {
+                    arr[i] = math::F::<i32, M>::from_f32((1 << 8) as f32 / (i as f32 + 0.1));
+                    // Clamp LUT values to avoid overflow during multiply
+                    if arr[i].to_raw() > math::F::<i32, M>::one().to_raw() {
+                        arr[i] = math::F::<i32, M>::one();
+                    }
+                    i += 1;
+                }
+                arr
+            }
+
+            let lut = const { generate_lut::<16>() };
+            (b - a) * *lut.get_unchecked(span.to_bits() as usize)
+        }
+        #[inline]
+        unsafe fn delta2(a: Vec2<F32>, b: Vec2<F32>, mut span: F32) -> Vec2<F32> {
+            a.map2(b, |a, b| delta(a, b, span))
         }
 
         let b_to_a = a.y - b.y;
@@ -268,7 +282,7 @@ impl Fb {
 
         // Calculate texture deltas
 
-        let uv_row = delta(uv_b, uv_a, b_to_a);
+        let uv_row = delta2(uv_b, uv_a, b_to_a);
         let (uv_dx, _uv_dy) = {
             // Prevent overflows
             const PREC: i64 = 2;
@@ -403,7 +417,7 @@ impl Fb {
             );
             dx.0 = delta(a.x, c.x, a_to_c);
             x.0 = a.x + dx.0 * a_subpx;
-            let uv_row_fp = delta(uv_a, uv_c, a_to_c);
+            let uv_row_fp = delta2(uv_a, uv_c, a_to_c);
             uv = to_combined_uv(uv_a + uv_row_fp * a_subpx);
             uv_row = to_combined_uv(uv_row_fp);
             fill_half::<F>(

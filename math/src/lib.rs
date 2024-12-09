@@ -248,34 +248,45 @@ macro_rules! impl_fixed_repr {
                 }
             }
 
+            const fn generate_recip_lut<const M: i64, const SIZE: usize>() -> [F<$ty, M>; 2 << SIZE]
+            where
+                [(); 2 << SIZE]:,
+            {
+                let mut arr = [F(0); 2 << SIZE];
+                let mut i = 0;
+                while i < 2 << SIZE {
+                    arr[i] = F::<$ty, M>::from_f32(
+                        (1 << N) as f32 / (i as f32 - (1 << SIZE) as f32),
+                    );
+                    i += 1;
+                }
+                arr
+            }
+
             #[inline]
             #[track_caller]
             pub const fn recip_prec<const M: i64, const SIZE: usize>(self) -> F<$ty, M>
             where
                 [(); 2 << SIZE]:,
             {
-                const fn generate_lut<const N: i64, const M: i64, const SIZE: usize>() -> [F<$ty, M>; 2 << SIZE]
-                where
-                    [(); 2 << SIZE]:,
-                {
-                    let mut arr = [F(0); 2 << SIZE];
-                    let mut i = 0;
-                    while i < 2 << SIZE {
-                        arr[i] = F::<$ty, M>::from_f32(
-                            (1 << N) as f32 / (i as f32 - (1 << SIZE) as f32),
-                        );
-                        i += 1;
-                    }
-                    arr
-                }
-
                 if self.0 <= -(1 << SIZE) || self.0 >= (1 << SIZE) {
                     F(0)
                 } else {
                     let offset = ((1 << SIZE) + self.0 as isize) as usize;
-                    let lut = const { generate_lut::<N, M, SIZE>() };
+                    let lut = const { Self::generate_recip_lut::<M, SIZE>() };
                     lut[offset]
                 }
+            }
+
+            #[inline]
+            #[track_caller]
+            pub unsafe fn recip_prec_unchecked<const M: i64, const SIZE: usize>(self) -> F<$ty, M>
+            where
+                [(); 2 << SIZE]:,
+            {
+                let offset = ((1 << SIZE) + self.0 as isize) as usize;
+                let lut = const { Self::generate_recip_lut::<M, SIZE>() };
+                *lut.get_unchecked(offset)
             }
 
             #[inline]
