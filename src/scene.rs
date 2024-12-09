@@ -764,7 +764,7 @@ impl Scene {
 
     #[inline]
     fn tick_camera(&mut self, dt: F32) {
-        let dt_pow = 1.0.powf(dt.to_f32());
+        let dt_pow = F32::from_f32(1.0.powf(dt.to_f32()));
 
         if let Some((player, pos, ori, figure)) = self
             .entities
@@ -789,32 +789,32 @@ impl Scene {
                 Some(player::Action::Monkeybars) => (
                     F32::from_f32(-0.08),
                     F32::from_f32(1.0),
-                    0.9..1.5,
+                    F32::from_f32(0.9)..F32::from_f32(1.5),
                     F32::from_f32(0.6),
                 ),
                 _ => match self.camera.mode {
                     CameraMode::FirstPerson(..) => (
                         F32::from_f32(0.0),
                         F32::from_f32(0.4),
-                        0.5..0.5,
+                        F32::from_f32(0.5)..F32::from_f32(0.5),
                         F32::from_f32(1.0),
                     ),
                     CameraMode::Close => (
                         F32::from_f32(0.1),
                         F32::from_f32(0.5),
-                        0.65..1.0,
+                        F32::from_f32(0.65)..F32::from_f32(1.0),
                         F32::from_f32(0.8),
                     ),
                     CameraMode::Action => (
                         F32::from_f32(0.25),
                         F32::from_f32(1.0),
-                        0.9..1.5,
+                        F32::from_f32(0.9)..F32::from_f32(1.5),
                         F32::from_f32(0.7),
                     ),
                     CameraMode::Far => (
                         F32::from_f32(0.35),
                         F32::from_f32(1.5),
-                        1.75..2.0,
+                        F32::from_f32(1.75)..F32::from_f32(2.0),
                         F32::from_f32(0.6),
                     ),
                 },
@@ -826,7 +826,7 @@ impl Scene {
                 CameraMode::FirstPerson(_, _, false) => F32::from_f32(1.5),
                 _ => F32::one(),
             };
-            self.camera.zoom = Lerp::lerp(self.camera.zoom, tgt_zoom, F32::from_f32(dt_pow * 0.25));
+            self.camera.zoom = Lerp::lerp(self.camera.zoom, tgt_zoom, dt_pow * F32::from_f32(0.25));
 
             let focus = pos.xy();
             let dist_sq = (self.camera.pos.xy() - focus).magnitude_squared();
@@ -842,7 +842,7 @@ impl Scene {
                         + right * *offset)
                         .with_z(F32::zero());
                 self.camera.pos =
-                    Lerp::lerp(self.camera.pos, tgt_pos, F32::from_f32(dt_pow * 0.25));
+                    Lerp::lerp(self.camera.pos, tgt_pos, dt_pow * F32::from_f32(0.25));
                 let tgt_ori = Vec2::new(
                     -ori.x - angle.x,
                     (focus_z - self.camera.pos.z).atan2(dist_sq.sqrt()),
@@ -850,10 +850,10 @@ impl Scene {
                 self.camera.ori.x = spherical_lerp_toward(
                     self.camera.ori.x,
                     tgt_ori.x,
-                    F32::from_f32(dt_pow * 0.25),
+                    dt_pow * F32::from_f32(0.25),
                 );
                 self.camera.ori.y =
-                    Lerp::lerp(self.camera.ori.y, tgt_ori.y, F32::from_f32(dt_pow * 0.25));
+                    Lerp::lerp(self.camera.ori.y, tgt_ori.y, dt_pow * F32::from_f32(0.25));
             } else {
                 // Orient camera toward player
                 self.camera.ori.x =
@@ -867,38 +867,35 @@ impl Scene {
                 self.camera.ori.y = Lerp::lerp_unclamped(
                     self.camera.ori.y,
                     tgt_pitch,
-                    F32::from_f32(dt_pow * pitch_lerp),
+                    dt_pow * F32::from_f32(pitch_lerp),
                 )
                 .clamp(
                     tgt_pitch - F32::from_f32(0.5),
                     tgt_pitch + F32::from_f32(0.25),
                 );
 
-                if dist_sq > F32::from_f32(dist_range.end.powi(2)) {
+                if dist_sq > dist_range.end.powi(2) {
                     self.camera.pos = (focus
-                        + (self.camera.pos.xy() - focus).normalized()
-                            * F32::from_f32(dist_range.end))
-                    .with_z(self.camera.pos.z);
+                        + (self.camera.pos.xy() - focus).normalized() * dist_range.end)
+                        .with_z(self.camera.pos.z);
                 }
-                if dist_sq < F32::from_f32(dist_range.start.powi(2)) {
+                if dist_sq < dist_range.start.powi(2) {
                     self.camera.pos = (focus
-                        + (self.camera.pos.xy() - focus).normalized()
-                            * F32::from_f32(dist_range.start))
-                    .with_z(self.camera.pos.z);
+                        + (self.camera.pos.xy() - focus).normalized() * dist_range.start)
+                        .with_z(self.camera.pos.z);
                 }
                 let tgt_z = focus_z + ((dist_sq - F32::from_f32(2.0)).abs() + offset) * rel_z; // + self.time.sin() * F32::from_f32(2.0);
                 let z_lerp = if player.on_ground.is_some() || tgt_z < self.camera.pos.z {
-                    0.25
+                    F32::from_f32(0.25)
                 } else {
                     match self.camera.mode {
                         CameraMode::FirstPerson(..) => unreachable!(),
-                        CameraMode::Close => 0.1,
-                        CameraMode::Action => 0.025,
-                        CameraMode::Far => 0.025,
+                        CameraMode::Close => F32::from_f32(0.1),
+                        CameraMode::Action => F32::from_f32(0.025),
+                        CameraMode::Far => F32::from_f32(0.025),
                     }
                 };
-                self.camera.pos.z =
-                    Lerp::lerp_unclamped(self.camera.pos.z, tgt_z, F32::from_f32(dt_pow * z_lerp));
+                self.camera.pos.z = Lerp::lerp_unclamped(self.camera.pos.z, tgt_z, dt_pow * z_lerp);
             }
         }
     }

@@ -48,7 +48,9 @@ pub fn draw(
         return;
     }
 
-    let delta = Vec2::broadcast(tsz).map2(v11 - v00, |e, d| (e * d.shr(6).recip()).shr(6));
+    let delta = Vec2::broadcast(tsz).map2(v11 - v00, |e, d| {
+        (e * d.shr(6).recip_prec::<12, 10>()).shr(6)
+    });
 
     let min = Vec2::max(v00, Vec2::zero()).map(|e: F32| e.ceil());
     let max = Vec2::min(
