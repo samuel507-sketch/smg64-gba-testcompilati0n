@@ -448,14 +448,14 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
     metrics.sort_timer.stop(sort_start);
 
     // Only draw objects within the view distance
-    let max_depth = if let Some(vd) = config.view_distance {
-        (vd as usize).min(frame.sorted_bins.len())
+    let max_bin = if let Some(vd) = config.view_distance {
+        frame.sorted_bins.len().saturating_sub(vd as usize)
     } else {
-        frame.sorted_bins.len()
+        0
     };
 
     // Iterate through bins
-    for (stage_bin, figure_bin, billboard_bin) in frame.sorted_bins[..max_depth].iter() {
+    for (stage_bin, figure_bin, billboard_bin) in frame.sorted_bins[max_bin..].iter() {
         // Draw figures from bin
         let mut next = *figure_bin;
         while let Some(figure_id) = next {
