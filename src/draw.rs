@@ -246,7 +246,7 @@ impl Fb {
                 let mut arr = [math::F::from_raw(0); 1 << LUT_SIZE];
                 let mut i = 0;
                 while i < 1 << LUT_SIZE {
-                    arr[i] = math::F::<i32, M>::from_f32((1 << 8) as f32 / (i as f32 + 0.1));
+                    arr[i] = math::F::<i32, M>::from_f32((1 << 8) as f32 / i as f32);
                     // Clamp LUT values to avoid overflow during multiply
                     if arr[i].to_raw() > math::F::<i32, M>::one().to_raw() {
                         arr[i] = math::F::<i32, M>::one();
@@ -256,7 +256,7 @@ impl Fb {
                 arr
             }
 
-            let lut = const { generate_lut::<16>() };
+            let lut = const { generate_lut::<15>() };
             (b - a) * *lut.get_unchecked(span.to_bits() as usize)
         }
         #[inline]
