@@ -288,7 +288,7 @@ impl Fb {
             let (dx_b, dy_b) = ((c.y - a.y), (a.x - c.x));
 
             // Prevent overflows
-            const PREC: i64 = 6;
+            const PREC: i64 = 7;
             let div_inv = area.shr(PREC).recip_prec_unchecked::<12, 16>();
             (
                 (uv_a * dx_a + uv_b * dx_b + uv_c * dx_c).map(|e| (e * div_inv).shr(PREC)),
