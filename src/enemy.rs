@@ -135,13 +135,15 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                 if player_vel.z < F32::zero() {
                     // Flatten the enemy
                     figure.get_mut(&mut scene.figure_store).extra_scale.z *= F32::from_f32(0.2);
-                    enemy.death_timer = Some(F32::from_f32(1.0));
+                    enemy.death_timer = Some(F32::from_f32(1.25));
 
-                    player::do_regular_jump(
-                        player,
-                        player_vel,
-                        player_figure.get(&scene.figure_store),
-                    );
+                    if !matches!(player.action, Some(player::Action::GroundPound(..))) {
+                        player::do_regular_jump(
+                            player,
+                            player_vel,
+                            player_figure.get(&scene.figure_store),
+                        );
+                    }
                 } else {
                     // Hurt the player
                     player.health = player.health.saturating_sub(1);
