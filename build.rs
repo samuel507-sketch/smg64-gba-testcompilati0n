@@ -221,17 +221,22 @@ impl<Tri: ModelTri> ModelData<Tri> {
                                     }
                                 }
 
-                                let texture_id = textures.len();
-                                textures.push(Texture { texels });
-                                texture_id
+                                texels
                             };
 
-                            let texture_m0_id = make_mipmap(0, false);
-                            let texture_m1_id = make_mipmap(1, false);
+                            let texture_id = textures.len();
+                            textures.push(Texture {
+                                texels: [make_mipmap(0, false), make_mipmap(2, false)],
+                            });
+
                             let texture_water_id = if supports_underwater {
-                                make_mipmap(2, true)
+                                let texture_water_id = textures.len();
+                                textures.push(Texture {
+                                    texels: [make_mipmap(0, true), make_mipmap(2, true)],
+                                });
+                                texture_water_id
                             } else {
-                                texture_m0_id
+                                texture_id
                             };
 
                             let (n, total) =
@@ -243,7 +248,7 @@ impl<Tri: ModelTri> ModelData<Tri> {
                             // Find the most common colour
                             let mut palette_count = [0; 256];
                             // Don't include transparents
-                            for texel in textures[texture_m0_id].texels {
+                            for texel in textures[texture_id].texels[0] {
                                 palette_count[texel as usize] += 1;
                             }
                             let flat_color = palette_count
@@ -255,8 +260,7 @@ impl<Tri: ModelTri> ModelData<Tri> {
                                 .0;
 
                             Some((
-                                texture_m0_id,
-                                texture_m1_id,
+                                texture_id,
                                 texture_water_id,
                                 avg_color,
                                 tex_transparent,
@@ -311,9 +315,8 @@ impl<Tri: ModelTri> ModelData<Tri> {
                 // Special case: billboards
                 if is_billboard {
                     let tex = gen_texture(&mut textures, mat, 1.0);
-                    let tex_m0 = tex.map_or(0, |e| e.0) as u16;
-                    let tex_m1 = tex.map_or(0, |e| e.1) as u16;
-                    let color = tex.map_or(0, |t| t.5);
+                    let tex_id = tex.map_or(0, |e| e.0) as u16;
+                    let color = tex.map_or(0, |t| t.4);
 
                     billboards.push(Billboard {
                         angle: F32::zero(),
@@ -322,9 +325,9 @@ impl<Tri: ModelTri> ModelData<Tri> {
                             .map(|e| (e * 256.0) as i16),
                         bounds_max: Vec2::new(max.x - origin.x, max.z - origin.z)
                             .map(|e| (e * 256.0) as i16),
-                        tex_m0,
-                        tex_m1,
+                        tex_id,
                         color,
+                        _pad: 0,
                     });
                 } else if let Some(node) = node {
                     let norm = (get_pos(0) - get_pos(1))
@@ -363,7 +366,7 @@ impl<Tri: ModelTri> ModelData<Tri> {
                             ),
                         };
 
-                        let obj_color = if let Some((tex_m0, _, _, avg_color, _, _)) = tex {
+                        let obj_color = if let Some((_, _, avg_color, _, _)) = tex {
                             avg_color
                         } else {
                             Vec3::broadcast(255.0)
@@ -381,11 +384,10 @@ impl<Tri: ModelTri> ModelData<Tri> {
                             get_pos(0).z.max(get_pos(1).z).max(get_pos(2).z),
                         );
                         let norm = norm.map(|e| F16::from_f32(e));
-                        let tex_m0 = tex.map_or(0, |e| e.0) as u16;
-                        let tex_m1 = tex.map_or(0, |e| e.1) as u16;
-                        let tex_water = tex.map_or(0, |e| e.2) as u16;
-                        let flat_color = tex.map_or(0, |t| t.5);
-                        let color = if let Some((tex_m0, _, _, _, alpha, _)) = tex {
+                        let tex_id = tex.map_or(0, |e| e.0) as u16;
+                        let tex_water = tex.map_or(0, |e| e.1) as u16;
+                        let flat_color = tex.map_or(0, |t| t.4);
+                        let color = if let Some((tex_id, _, _, alpha, _)) = tex {
                             // Calculate an appropriate colour from the triangle by finding the most common texel within the triangle's area
                             let uvs = [0, 1, 2].map(|i| {
                                 (Vec3::<f32>::from(tri.vertices()[i].uv().unwrap_or_default()).xy()
@@ -396,7 +398,7 @@ impl<Tri: ModelTri> ModelData<Tri> {
                                 .expanded_to_contain_point(uvs[1])
                                 .expanded_to_contain_point(uvs[2]);
                             let texel_at = |p: Vec2<i32>| {
-                                textures[tex_m0].texels
+                                textures[tex_id].texels[0]
                                     [(p.y.rem_euclid(32) * 32 + p.x.rem_euclid(32)) as usize]
                             };
                             let mut palette_counts = [0; 256];
@@ -419,7 +421,7 @@ impl<Tri: ModelTri> ModelData<Tri> {
                                 .map(|(idx, _)| idx as u8)
                                 .unwrap_or(texel_at(uvs[0])) as u16
                                 | (0x8000 * alpha as u16)
-                        } else if tex.map_or(false, |e| e.4) {
+                        } else if tex.map_or(false, |e| e.3) {
                             flat_color | 0x8000
                         } else {
                             flat_color
@@ -438,15 +440,15 @@ impl<Tri: ModelTri> ModelData<Tri> {
                             .unwrap()
                         });
                         tris.push(Tri::new(
-                            a, b, c, norm, min, max, tex_m0, tex_m1, tex_water, color, surface,
-                            face, uv_anim,
+                            a, b, c, norm, min, max, tex_id, tex_water, color, surface, face,
+                            uv_anim,
                         ));
 
                         // If the triangle is double-sided, duplicate it but reversed so it's visible from both sides
-                        if (is_figure && tex.map_or(false, |e| e.4)) || double_sided {
+                        if (is_figure && tex.map_or(false, |e| e.3)) || double_sided {
                             tris.push(Tri::new(
-                                a, c, b, -norm, min, max, tex_m0, tex_m1, tex_water, color,
-                                surface, face, uv_anim,
+                                a, c, b, -norm, min, max, tex_id, tex_water, color, surface, face,
+                                uv_anim,
                             ));
                         }
                     }
@@ -721,11 +723,12 @@ fn make_texture(fname: &str, palette: &[exoquant::Color]) -> Texture {
                 };
             }
         }
-
-        Texture { texels }
+        texels
     };
 
-    make_mipmap(0)
+    Texture {
+        texels: [make_mipmap(0), make_mipmap(1)],
+    }
 }
 
 use std::path::Path;

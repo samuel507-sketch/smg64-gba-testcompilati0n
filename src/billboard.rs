@@ -59,7 +59,13 @@ pub fn draw(
     )
     .map(|e: F32| e.floor());
     let sz = max - min;
-    let texels = texture.texels.as_ptr();
+
+    // Select mipmap
+    let texels = if sz.x > tsz.shr(1) {
+        texture.texels[0].as_ptr()
+    } else {
+        texture.texels[1].as_ptr()
+    };
 
     // TODO: Too much magic here
     #[inline(always)]

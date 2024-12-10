@@ -75,8 +75,7 @@ pub trait ModelTri {
         norm: Vec3<F16>,
         min: Vec3<F16>,
         max: Vec3<F16>,
-        tex_m0: u16,
-        tex_m1: u16,
+        tex: u16,
         tex_water: u16,
         color: u16,
         surface: Surface,
@@ -115,8 +114,7 @@ pub struct StageTri {
     pub norm: Vec3<F16>,
     pub min: Vec3<F16>,
     pub max: Vec3<F16>,
-    pub tex_m0: u16,
-    pub tex_m1: u16,
+    pub tex_id: u16,
     pub tex_water: u16,
     pub color: u16,
     pub surface: Surface,
@@ -144,8 +142,7 @@ impl ModelTri for StageTri {
         norm: Vec3<F16>,
         min: Vec3<F16>,
         max: Vec3<F16>,
-        tex_m0: u16,
-        tex_m1: u16,
+        tex_id: u16,
         tex_water: u16,
         color: u16,
         surface: Surface,
@@ -159,8 +156,7 @@ impl ModelTri for StageTri {
             norm,
             min,
             max,
-            tex_m0,
-            tex_m1,
+            tex_id,
             tex_water,
             color,
             surface,
@@ -180,8 +176,7 @@ pub struct FigureTri {
     pub b: ModelVert,
     pub c: ModelVert,
     pub norm: Vec3<F16>,
-    pub tex_m0: u16,
-    pub tex_m1: u16,
+    pub tex_id: u16,
     pub tex_water: u16,
     pub color: u16,
 }
@@ -200,8 +195,7 @@ impl ModelTri for FigureTri {
         norm: Vec3<F16>,
         _min: Vec3<F16>,
         _max: Vec3<F16>,
-        tex_m0: u16,
-        tex_m1: u16,
+        tex_id: u16,
         tex_water: u16,
         color: u16,
         _surface: Surface,
@@ -213,8 +207,7 @@ impl ModelTri for FigureTri {
             b,
             c,
             norm,
-            tex_m0,
-            tex_m1,
+            tex_id,
             tex_water,
             color,
         }
@@ -240,9 +233,9 @@ pub struct Billboard {
     // Relative to origin point, in view space
     pub bounds_min: Vec2<i16>,
     pub bounds_max: Vec2<i16>,
-    pub tex_m0: u16,
-    pub tex_m1: u16,
+    pub tex_id: u16,
     pub color: u16,
+    pub _pad: u16,
 }
 
 #[derive(Copy, Clone, Debug)]
@@ -268,12 +261,13 @@ impl Background {
 #[derive(Copy, Clone, Debug, bytemuck::Zeroable, bytemuck::Pod)]
 #[repr(C)]
 pub struct Texture {
-    pub texels: [u8; Texture::DIM * Texture::DIM],
+    pub texels: [[u8; Texture::DIM * Texture::DIM]; Texture::MIPMAPS],
 }
 
 impl Texture {
     pub const DIM_L2: usize = 5;
     pub const DIM: usize = 1 << Self::DIM_L2;
+    pub const MIPMAPS: usize = 2;
 }
 
 #[derive(Copy, Clone, Debug, bytemuck::Zeroable, bytemuck::Pod)]
@@ -586,7 +580,7 @@ pub mod figures {
         points = 73,
         tris = 135,
         billboards = 0,
-        texs = 62,
+        texs = 31,
         anims = 32,
         keyframes = 59,
     );
@@ -595,7 +589,7 @@ pub mod figures {
         points = 88,
         tris = 158,
         billboards = 0,
-        texs = 20,
+        texs = 10,
         anims = 32,
         keyframes = 59,
     );
@@ -604,7 +598,7 @@ pub mod figures {
         points = 95,
         tris = 154,
         billboards = 0,
-        texs = 18,
+        texs = 9,
         anims = 24,
         keyframes = 39,
     );
@@ -613,7 +607,7 @@ pub mod figures {
         points = 72,
         tris = 133,
         billboards = 0,
-        texs = 64,
+        texs = 32,
         anims = 26,
         keyframes = 45,
     );
@@ -622,7 +616,7 @@ pub mod figures {
         points = 73,
         tris = 135,
         billboards = 0,
-        texs = 62,
+        texs = 31,
         anims = 32,
         keyframes = 59,
     );
@@ -631,7 +625,7 @@ pub mod figures {
         points = 23,
         tris = 24,
         billboards = 0,
-        texs = 10,
+        texs = 5,
         anims = 0,
         keyframes = 0,
     );
@@ -640,7 +634,7 @@ pub mod figures {
         points = 49,
         tris = 66,
         billboards = 0,
-        texs = 14,
+        texs = 7,
         anims = 0,
         keyframes = 0,
     );
@@ -649,7 +643,7 @@ pub mod figures {
         points = 62,
         tris = 80,
         billboards = 0,
-        texs = 28,
+        texs = 14,
         anims = 0,
         keyframes = 0,
     );
@@ -658,7 +652,7 @@ pub mod figures {
         points = 13,
         tris = 18,
         billboards = 0,
-        texs = 12,
+        texs = 6,
         anims = 0,
         keyframes = 0,
     );
@@ -667,7 +661,7 @@ pub mod figures {
         points = 12,
         tris = 20,
         billboards = 0,
-        texs = 4,
+        texs = 2,
         anims = 0,
         keyframes = 0,
     );
@@ -676,7 +670,7 @@ pub mod figures {
         points = 4,
         tris = 0,
         billboards = 1,
-        texs = 2,
+        texs = 1,
         anims = 0,
         keyframes = 0,
     );
@@ -685,7 +679,7 @@ pub mod figures {
         points = 8,
         tris = 12,
         billboards = 0,
-        texs = 2,
+        texs = 1,
         anims = 0,
         keyframes = 0,
     );
@@ -694,7 +688,7 @@ pub mod figures {
         points = 14,
         tris = 19,
         billboards = 0,
-        texs = 4,
+        texs = 2,
         anims = 0,
         keyframes = 0,
     );
