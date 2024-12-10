@@ -31,7 +31,7 @@ debug = false#"line-tables-only"
 [profile.release]
 # overflow-checks = true
 codegen-units = 1
-opt-level = 3
+opt-level = 2
 lto = "fat"
 debug = true
 
