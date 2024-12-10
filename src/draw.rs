@@ -140,6 +140,7 @@ pub struct Fb {
 
 impl Fb {
     pub const W: usize = 120;
+    pub const H: usize = 80;
     pub const STRIDE: usize = 120;
     pub const ROWS: usize = 160;
 

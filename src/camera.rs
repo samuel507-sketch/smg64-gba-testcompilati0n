@@ -36,16 +36,15 @@ impl Camera {
             .rotated_x(self.ori.y)
             .rotated_y(self.ori.z)
             // Account for z = up
-            .rotated_x(F32::from_f32(TAU * -0.25))
-            .scaled_3d(Vec3::new(self.zoom, self.zoom, F32::one()));
+            .rotated_x(F32::from_f32(TAU * -0.25));
 
         let view_to_screen = vek::row_major::Mat3::<F32>::identity()
             // Translate to clip space
             .scaled_3d(scale)
             // Account for aspect ratio and framebuffer orientation
             .scaled_3d(Vec3::new(
-                -F32::one(),
-                -F32::from_f32(/*Fb::W as f32*/ 120.0 / 80.0 /*Fb::H as f32*/),
+                -self.zoom,
+                -self.zoom * F32::from_f32(Fb::W as f32 / Fb::H as f32),
                 F32::one(),
             ));
         let to_screen = view_to_screen * to_view;
