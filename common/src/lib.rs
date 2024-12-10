@@ -297,6 +297,20 @@ unsafe impl<T: bytemuck::Zeroable> bytemuck::Zeroable for OrderedAxes<T> {}
 unsafe impl<T: bytemuck::Pod> bytemuck::Pod for OrderedAxes<T> {}
 
 impl<T> OrderedAxes<T> {
+    pub const fn all(x: T) -> Self
+    where
+        T: Copy,
+    {
+        Self {
+            pos_x: x,
+            neg_x: x,
+            pos_y: x,
+            neg_y: x,
+            pos_z: x,
+            neg_z: x,
+        }
+    }
+
     pub fn map<'a, R>(&'a self, mut f: impl FnMut(&'a T) -> R) -> OrderedAxes<R> {
         OrderedAxes {
             pos_x: f(&self.pos_x),
@@ -325,7 +339,8 @@ pub enum StageId {
     TickTockClock,
 }
 
-#[derive(Copy, Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Copy, Clone, Debug, PartialEq, strum::EnumIter, Serialize, Deserialize)]
+#[repr(u8)]
 pub enum FigureModelId {
     Mario,
     Goomba,
@@ -694,6 +709,7 @@ pub mod figures {
     );
 }
 
+#[derive(Copy, Clone)]
 pub struct FigureModel<'a> {
     pub points: &'a [ModelPoint],
     // Indexes into `points`
@@ -707,6 +723,18 @@ pub struct FigureModel<'a> {
 }
 
 impl<'a> FigureModel<'a> {
+    pub const fn empty() -> Self {
+        Self {
+            points: &[],
+            keyframes: &[],
+            anims: &[],
+            tris: &[],
+            billboards: &[],
+            axes: OrderedAxes::all(&[]),
+            textures: &[],
+        }
+    }
+
     pub fn points_per_keyframe(&self) -> usize {
         self.keyframes
             .get(0)
