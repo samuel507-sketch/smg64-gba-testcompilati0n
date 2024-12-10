@@ -33,8 +33,7 @@ pub struct Fill<'a, const ALPHA: bool, const DOUBLE: bool, const FLAT: bool> {
 #[derive(Copy, Clone)]
 pub struct FillData<'a> {
     pub color: u16,
-    pub m0: &'a Texture,
-    pub m1: &'a Texture,
+    pub tex: &'a Texture,
 }
 
 const ALPHA: bool = true;
@@ -48,18 +47,18 @@ impl<'a, const ALPHA: bool, const DOUBLE: bool, const FLAT: bool> Filler
     #[inline]
     unsafe fn select(&self, uv_dx: Vec2<F32>, uv_dy: Vec2<F32>) -> Self::Selected {
         // Choose mipmap level based on the greatest possible change in UV per pixel
-        let tex = if uv_dx
+        let mipmap = if uv_dx
             .map(F32::abs)
             .reduce_max()
             .max(uv_dy.map(F32::abs).reduce_max())
             < F32::from_int(6)
         {
-            self.data.m0
+            &self.data.tex.texels[0]
         } else {
-            self.data.m1
+            &self.data.tex.texels[1]
         };
 
-        (tex.texels.as_ptr(), self.data.color as u8)
+        (mipmap.as_ptr(), self.data.color as u8)
     }
     #[inline]
     unsafe fn write_pixel(

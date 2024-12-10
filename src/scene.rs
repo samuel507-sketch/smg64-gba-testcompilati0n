@@ -1093,9 +1093,9 @@ impl ParticleMgr {
                 angle: F32::zero(),
                 bounds_min: Vec2::new(-sz, -sz),
                 bounds_max: Vec2::new(sz, sz),
-                tex_m0: 0,
-                tex_m1: 0,
+                tex_id: 0,
                 color: 0,
+                _pad: 0,
             },
             kind: ParticleKind::Dust,
         });
@@ -1111,9 +1111,9 @@ impl ParticleMgr {
                 angle: F32::zero(),
                 bounds_min: Vec2::new(-sz, -sz),
                 bounds_max: Vec2::new(sz, sz),
-                tex_m0: 0,
-                tex_m1: 0,
+                tex_id: 0,
                 color: 0,
+                _pad: 0,
             },
             kind: ParticleKind::Sparkle,
         });

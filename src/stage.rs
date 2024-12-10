@@ -38,8 +38,7 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
     #[derive(Copy, Clone)]
     pub struct GeneratedTri {
         pub verts: [ModelVert; 3],
-        pub tex_m0: *const Texture,
-        pub tex_m1: *const Texture,
+        pub tex: *const Texture,
         pub color: u16,
     }
 
@@ -50,8 +49,7 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
         pub const fn zero() -> Self {
             Self {
                 verts: [ModelVert::zero(); 3],
-                tex_m0: core::ptr::null(),
-                tex_m1: core::ptr::null(),
+                tex: core::ptr::null(),
                 color: 0,
             }
         }
@@ -133,13 +131,11 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
                 }
             });
 
-            let (tex_m0, tex_m1) = if is_underwater {
-                (tri.tex_water, tri.tex_water)
+            out_tri.tex = if is_underwater {
+                index(scene.stage.textures, tri.tex_id as usize)
             } else {
-                (tri.tex_m0, tri.tex_m1)
+                index(scene.stage.textures, tri.tex_water as usize)
             };
-            out_tri.tex_m0 = index(scene.stage.textures, tex_m0 as usize);
-            out_tri.tex_m1 = index(scene.stage.textures, tex_m1 as usize);
 
             out_tri.color = if DEBUG_COLLISION {
                 let player_pos = scene
@@ -212,8 +208,7 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
                 out_tri.verts[0] = offset_vert(tri.a);
                 out_tri.verts[1] = offset_vert(tri.b);
                 out_tri.verts[2] = offset_vert(tri.c);
-                out_tri.tex_m0 = model.textures.get_unchecked(tri.tex_m0 as usize);
-                out_tri.tex_m1 = model.textures.get_unchecked(tri.tex_m1 as usize);
+                out_tri.tex = model.textures.get_unchecked(tri.tex_id as usize);
                 out_tri.color = tri.color;
             }
             max_tri += 1;
@@ -311,15 +306,13 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
 
                 // Add new tri
                 {
-                    let tex_m0 = tri.tex_m0;
-                    let tex_m1 = tri.tex_m1;
+                    let tex = tri.tex;
                     let color = tri.color;
                     let out_tri = &mut index_mut(&mut frame.tris, max_tri).0;
                     out_tri.verts[0] = old_b;
                     out_tri.verts[1] = old_c;
                     out_tri.verts[2] = ab;
-                    out_tri.tex_m0 = tex_m0;
-                    out_tri.tex_m1 = tex_m1;
+                    out_tri.tex = tex;
                     out_tri.color = color;
                     max_tri += 1;
                 }
@@ -400,7 +393,7 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
         unsafe {
             billboards.push_unchecked(stage::BillboardEntry {
                 billboard,
-                texture: index(scene.stage.textures, billboard.tex_m0 as usize),
+                texture: index(scene.stage.textures, billboard.tex_id as usize),
                 remap_lut: None,
                 is_angled: true,
                 next: 0,
@@ -470,9 +463,9 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
                     bounds_min: Vec2::new(-sz, -sz),
                     bounds_max: Vec2::new(sz, sz),
                     angle: F32::from_f32(TAU * 0.25),
-                    tex_m0: 0,
-                    tex_m1: 0,
+                    tex_id: 0,
                     color: 0,
+                    _pad: 0,
                 };
                 billboard::draw(
                     &billboard,
@@ -545,8 +538,7 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
                 a_clip | b_clip | c_clip,
                 FillData {
                     color: tri.color,
-                    m0: unsafe { &*tri.tex_m0 },
-                    m1: unsafe { &*tri.tex_m1 },
+                    tex: unsafe { &*tri.tex },
                 },
                 tri.verts[0].point,
                 config,

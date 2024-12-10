@@ -75,7 +75,7 @@ pub fn render(
 
     for billboard in model.billboards {
         in_rom(|| {
-            let texture = index(&model.textures, billboard.tex_m0 as usize);
+            let texture = index(&model.textures, billboard.tex_id as usize);
             billboard::draw(
                 billboard, &transform, cam_output, texture, None, false, fb, config, metrics,
             );
@@ -99,8 +99,7 @@ pub fn render(
 
         let fill = FillData {
             color: tri.color,
-            m0: index(model.textures, tri.tex_m0 as usize),
-            m1: index(model.textures, tri.tex_m1 as usize),
+            tex: index(model.textures, tri.tex_id as usize),
         };
 
         let prng = e.tri_idx;
