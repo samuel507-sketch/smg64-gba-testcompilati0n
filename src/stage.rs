@@ -132,9 +132,9 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
             });
 
             out_tri.tex = if is_underwater {
-                index(scene.stage.textures, tri.tex_id as usize)
-            } else {
                 index(scene.stage.textures, tri.tex_water as usize)
+            } else {
+                index(scene.stage.textures, tri.tex_id as usize)
             };
 
             out_tri.color = if DEBUG_COLLISION {

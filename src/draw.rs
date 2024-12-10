@@ -44,7 +44,7 @@ impl<'a, const ALPHA: bool, const DOUBLE: bool, const FLAT: bool> Filler
     for Fill<'a, ALPHA, DOUBLE, FLAT>
 {
     type Selected = (*const u8, u8);
-    #[inline]
+    #[inline(always)]
     unsafe fn select(&self, uv_dx: Vec2<F32>, uv_dy: Vec2<F32>) -> Self::Selected {
         // Choose mipmap level based on the greatest possible change in UV per pixel
         let mipmap = if uv_dx
@@ -60,7 +60,7 @@ impl<'a, const ALPHA: bool, const DOUBLE: bool, const FLAT: bool> Filler
 
         (mipmap.as_ptr(), self.data.color as u8)
     }
-    #[inline]
+    #[inline(always)]
     unsafe fn write_pixel(
         (tex, color): &mut Self::Selected,
         uv_idx_bytes: u32,
