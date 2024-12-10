@@ -13,7 +13,8 @@
     closure_track_caller,
     const_fn_floating_point_arithmetic,
     core_intrinsics,
-    isqrt
+    const_trait_impl,
+    effects
 )]
 #![allow(incomplete_features, internal_features)]
 #![no_std]
@@ -197,9 +198,10 @@ extern "C" fn main() -> ! {
         )
     };
 
-    reset_timer();
-
+    figure::init();
     audio::init();
+
+    reset_timer();
 
     draw::set_palette(&color_constants().palette);
 

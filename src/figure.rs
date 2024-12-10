@@ -1,6 +1,17 @@
 use super::*;
+// use strum::IntoEnumIterator;
 
-pub fn load(id: FigureModelId) -> FigureModel<'static> {
+// static FIGURE_TABLE: GlobalState<[FigureModel<'static>; 13]> = GlobalState::new([FigureModel::empty(); 13]);
+
+pub fn init() {
+    // let table = unsafe { FIGURE_TABLE.get_mut_unchecked() };
+
+    // for id in FigureModelId::iter() {
+    //     table[id as usize] = fetch(id);
+    // }
+}
+
+fn fetch(id: FigureModelId) -> FigureModel<'static> {
     use common::figures as f;
     match id {
         FigureModelId::Mario => asset!("mario.data" => f::Mario).as_figure_model(),
@@ -17,6 +28,11 @@ pub fn load(id: FigureModelId) -> FigureModel<'static> {
         FigureModelId::BobBridge => asset!("bob_bridge.data" => f::BobBridge).as_figure_model(),
         FigureModelId::Sign => asset!("sign.data" => f::Sign).as_figure_model(),
     }
+}
+
+pub fn load(id: FigureModelId) -> FigureModel<'static> {
+    // unsafe { &FIGURE_TABLE.get_unchecked()[id as usize] }
+    fetch(id)
 }
 
 #[inline(never)]

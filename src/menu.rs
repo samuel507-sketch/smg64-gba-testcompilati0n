@@ -52,7 +52,10 @@ impl Menu {
             Text::from_args(format_args!("  \x19 Resolution ({})", config.screen_height)),
             Text::from_args(format_args!("  \x18 Speed ({}x)", config.game_speed)),
             if let Some(vd) = config.view_distance {
-                Text::from_args(format_args!("  \x17 View distance ({})", vd))
+                Text::from_args(format_args!(
+                    "  \x17 View distance ({:.0}%)",
+                    vd.to_f32() * 100.0
+                ))
             } else {
                 Text::from_args(format_args!("  \x17 View distance (uncapped)"))
             },
@@ -130,13 +133,13 @@ impl Menu {
                 }
                 (MENU_OPTIONS, 7) => {
                     config.view_distance = if let Some(vd) = config.view_distance {
-                        if vd < 75 {
+                        if vd <= F32::from_f32(0.2) {
                             None
                         } else {
-                            Some(vd * 4 / 5)
+                            Some(vd - F32::from_f32(0.1))
                         }
                     } else {
-                        Some(200)
+                        Some(F32::one())
                     };
                 }
                 _ => unreachable!(),

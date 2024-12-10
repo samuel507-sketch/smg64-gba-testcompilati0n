@@ -27,6 +27,10 @@ pub struct BillboardEntry<'a> {
     pub next: u16,
 }
 
+pub const MAX_POINTS: usize = 3072;
+pub const BIN_COUNT: usize = 128;
+pub const MAX_TRIS: usize = 3072;
+
 const BIN_END: u16 = 0xFFFF;
 
 #[inline(never)]
@@ -63,9 +67,6 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
         sorted_bins: [(u16, Option<Id<Figure>>, u16); BIN_COUNT],
     }
 
-    const MAX_POINTS: usize = 3072;
-    const BIN_COUNT: usize = 256;
-    const MAX_TRIS: usize = 3072;
     #[link_section = ".ewram"]
     static FRAME: GlobalState<FrameBuf> = GlobalState::new(FrameBuf {
         points: [(Vec3::new(F32::zero(), F32::zero(), F32::zero()), 0); MAX_POINTS],
@@ -221,24 +222,35 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
     let sort_start = metrics.sort_timer.start();
     frame.sorted_bins.fill((BIN_END, None, BIN_END));
 
-    let z_to_index = |z: F32| {
+    let mut z_to_index = |z: F32| {
+        const PREC: u32 = 2;
+        const MAX_REAL_DIST: f32 = 256.0;
+        const MAX_ACTUAL_DIST: usize = 512;
+
         // Generate a LUT that maps a z coordinate to a sort bin index
         let lut = const {
-            let mut lut = [0u16; 1024];
+            let mut lut = [0u16; MAX_ACTUAL_DIST << PREC];
             let mut i = 0;
             while i < lut.len() {
-                lut[i] = (i as i32 * 256).isqrt() as u16;
-                lut[i] = if lut[i] >= BIN_COUNT as u16 {
+                const fn curve(x: f32) -> f32 {
+                    1.0 - (1.0 - x) * (1.0 - x) * (1.0 - x)
+                }
+
+                let bin = BIN_COUNT as f32
+                    - BIN_COUNT as f32 * curve(i as f32 / (1 << PREC) as f32 / MAX_REAL_DIST);
+                lut[i] = if bin < 0.0 {
                     0
+                } else if bin >= BIN_COUNT as f32 {
+                    BIN_COUNT as u16 - 1
                 } else {
-                    BIN_COUNT as u16 - 1 - lut[i]
+                    bin as u16
                 };
                 i += 1;
             }
             lut
         };
 
-        *index(&lut, z.int().clamp(0, lut.len() as i32 - 1) as usize) as usize
+        *index(&lut, z.to_raw().max(0) as usize >> (8 - PREC)) as usize
     };
 
     // Sort stage triangles into depth bins
@@ -442,7 +454,10 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
 
     // Only draw objects within the view distance
     let max_bin = if let Some(vd) = config.view_distance {
-        frame.sorted_bins.len().saturating_sub(vd as usize)
+        frame
+            .sorted_bins
+            .len()
+            .saturating_sub((F32::from_int(BIN_COUNT as i32) * vd).int() as usize)
     } else {
         0
     };

@@ -21,6 +21,7 @@ arrayvec = { version = "0.7.4", default-features = false }
 linked_list_allocator = { version = "0.10.5", default-features = false }
 bincode.workspace = true
 serde.workspace = true
+strum.workspace = true
 
 [profile.dev]
 opt-level = 2
@@ -70,3 +71,4 @@ micromath = "2.1.0"
 vek = { version = "0.17.0", default-features = false, features = ["libm", "bytemuck", "serde"] }
 bincode = { version = "2.0.0-rc.3", default-features = false, features = ["alloc", "derive", "serde"] }
 serde = { version = "1", default-features = false, features = ["derive"] }
+strum = { version = "0.26.3", features = ["derive"], default-features = false }

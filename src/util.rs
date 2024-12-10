@@ -249,12 +249,10 @@ impl<T> GlobalState<T> {
         Self(UnsafeCell::new(inner))
     }
 
-    /*
     /// SAFETY: I pinky-promise to not access the inner data via `get_mut` while this reference is live.
     pub unsafe fn get_unchecked(&self) -> &T {
         &*self.0.get()
     }
-    */
 
     /// SAFETY: I pinky-promise to not access the inner data via `get` or `get_mut` while this reference is live.
     pub unsafe fn get_mut_unchecked(&self) -> &mut T {
