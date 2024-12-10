@@ -356,7 +356,7 @@ pub fn in_iwram<R>(f: impl FnOnce() -> R) -> R {
 
 #[inline(never)]
 #[link_section = ".text"]
-#[instruction_set(arm::t32)]
+#[instruction_set(arm::a32)]
 pub fn in_rom<R>(f: impl FnOnce() -> R) -> R {
     f()
 }

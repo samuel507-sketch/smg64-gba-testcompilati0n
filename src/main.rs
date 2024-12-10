@@ -163,7 +163,7 @@ fn memory_speedup() {
 }
 
 #[no_mangle]
-#[instruction_set(arm::t32)]
+#[instruction_set(arm::a32)]
 extern "C" fn main() -> ! {
     mem::init();
 
