@@ -155,7 +155,7 @@ fn resolve_tri_collision(
         // repeated falling when walking down slopes.
         // TODO: Find a dt-independent solution to this instead
         let (min_snap, max_snap) = if was_on_ground && vel.z <= F32::zero() {
-            (F32::from_f32(-1.0), F32::from_f32(0.1))
+            (F32::from_f32(-0.25), F32::from_f32(0.1))
         } else {
             (F32::zero(), F32::zero())
         };
