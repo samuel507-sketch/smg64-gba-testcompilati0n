@@ -195,88 +195,53 @@ impl<Tri: ModelTri> ModelData<Tri> {
 
                             let mut tex_transparent = false;
 
-                            let mut make_mipmap = |mip: isize, skip: usize, underwater: bool| {
-                                let mut texels = [0; 32 * 32];
-                                for j in 0..32 {
-                                    for i in 0..32 {
-                                        let px_at = |x, y| {
-                                            img.get_pixel(
-                                                ((x as f32 / 32.0).rem_euclid(1.0)
-                                                    * img.width() as f32)
-                                                    as u32,
-                                                ((y as f32 / 32.0).rem_euclid(1.0)
-                                                    * img.height() as f32)
-                                                    as u32,
-                                            )
-                                            .0
-                                        };
-
-                                        let lighting = |col: Vec3<f32>| col * intensity;
-
-                                        let mut palette_counts = [0; 256];
-                                        let mut total_col = Vec3::<f32>::zero();
-                                        let mut samples = 0;
-                                        for l in (-mip..mip + 1).step_by(skip) {
-                                            for k in (-mip..mip + 1).step_by(skip) {
-                                                // TODO: Take transparency into account here!
-                                                let px = Vec4::<u8>::from(px_at(
-                                                    i as isize + k,
-                                                    j as isize + l,
-                                                ));
-                                                if px.w >= 128 {
-                                                    let col = px.xyz().as_();
-                                                    total_col += col;
-                                                    samples += 1;
-
-                                                    let idx = closest_palette_idx(
-                                                        palette,
-                                                        lighting(px.xyz().as_()),
-                                                    );
-                                                    palette_counts[idx as usize] += 1;
-                                                }
-                                            }
-                                        }
-                                        let col = lighting(
-                                            (((total_col / samples as f32) - 128.0)
-                                                * (1.0 + mip as f32 * 0.25))
-                                                + 128.0,
-                                        );
-                                        let col = if underwater {
-                                            Lerp::lerp(col, Vec3::new(0.0, 0.2, 1.0) * 256.0, 0.5)
-                                        } else {
-                                            col
-                                        };
-                                        let transparent = px_at(i as isize, j as isize)[3] < 128;
-                                        // Texture gets flipped vertically
-                                        texels[(31 - j) * 32 + i] = if transparent {
-                                            tex_transparent = true;
-                                            0
-                                        } else {
-                                            palette_counts
-                                                .iter()
-                                                .enumerate()
-                                                .skip(1)
-                                                .filter(|(_, count)| **count >= 1)
-                                                .max_by_key(|(_, count)| *count)
-                                                .map(|(idx, _)| idx as u8)
-                                                .unwrap_or(0)
-                                            // closest_palette_idx(palette, col)
-                                        };
-                                    }
-                                }
-
-                                texels
-                            };
-
                             let texture_id = textures.len();
                             textures.push(Texture {
-                                texels: [make_mipmap(0, 1, false), make_mipmap(2, 1, false)],
+                                texels: [
+                                    make_mipmap(
+                                        0,
+                                        1,
+                                        false,
+                                        intensity,
+                                        &mut tex_transparent,
+                                        &img,
+                                        palette,
+                                    ),
+                                    make_mipmap(
+                                        2,
+                                        1,
+                                        false,
+                                        intensity,
+                                        &mut tex_transparent,
+                                        &img,
+                                        palette,
+                                    ),
+                                ],
                             });
 
                             let texture_water_id = if supports_underwater {
                                 let texture_water_id = textures.len();
                                 textures.push(Texture {
-                                    texels: [make_mipmap(0, 1, true), make_mipmap(2, 1, true)],
+                                    texels: [
+                                        make_mipmap(
+                                            0,
+                                            1,
+                                            true,
+                                            intensity,
+                                            &mut tex_transparent,
+                                            &img,
+                                            palette,
+                                        ),
+                                        make_mipmap(
+                                            2,
+                                            1,
+                                            true,
+                                            intensity,
+                                            &mut tex_transparent,
+                                            &img,
+                                            palette,
+                                        ),
+                                    ],
                                 });
                                 texture_water_id
                             } else {
@@ -724,6 +689,75 @@ impl ModelData<StageTri> {
     }
 }
 
+fn make_mipmap(
+    mip: isize,
+    skip: usize,
+    underwater: bool,
+    intensity: f32,
+    tex_transparent: &mut bool,
+    img: &image::RgbaImage,
+    palette: &[exoquant::Color],
+) -> [u8; 32 * 32] {
+    let mut texels = [0; 32 * 32];
+    for j in 0..32 {
+        for i in 0..32 {
+            let px_at = |x, y| {
+                img.get_pixel(
+                    ((x as f32 / 32.0).rem_euclid(1.0) * img.width() as f32) as u32,
+                    ((y as f32 / 32.0).rem_euclid(1.0) * img.height() as f32) as u32,
+                )
+                .0
+            };
+
+            let lighting = |col: Vec3<f32>| col * intensity;
+
+            let mut palette_counts = [0; 256];
+            let mut total_col = Vec3::<f32>::zero();
+            let mut samples = 0;
+            for l in (-mip..mip + 1).step_by(skip) {
+                for k in (-mip..mip + 1).step_by(skip) {
+                    // TODO: Take transparency into account here!
+                    let px = Vec4::<u8>::from(px_at(i as isize + k, j as isize + l));
+                    if px.w >= 128 {
+                        let col = px.xyz().as_();
+                        total_col += col;
+                        samples += 1;
+
+                        let idx = closest_palette_idx(palette, lighting(px.xyz().as_()));
+                        palette_counts[idx as usize] += 1;
+                    }
+                }
+            }
+            let col = lighting(
+                (((total_col / samples as f32) - 128.0) * (1.0 + mip as f32 * 0.25)) + 128.0,
+            );
+            let col = if underwater {
+                Lerp::lerp(col, Vec3::new(0.0, 0.2, 1.0) * 256.0, 0.5)
+            } else {
+                col
+            };
+            let transparent = px_at(i as isize, j as isize)[3] < 128;
+            // Texture gets flipped vertically
+            texels[(31 - j) * 32 + i] = if transparent {
+                *tex_transparent = true;
+                0
+            } else {
+                palette_counts
+                    .iter()
+                    .enumerate()
+                    .skip(1)
+                    .filter(|(_, count)| **count >= 1)
+                    .max_by_key(|(_, count)| *count)
+                    .map(|(idx, _)| idx as u8)
+                    .unwrap_or(0)
+                // closest_palette_idx(palette, col)
+            };
+        }
+    }
+
+    texels
+}
+
 fn make_texture(fname: &str, palette: &[exoquant::Color]) -> Texture {
     println!("cargo::rerun-if-changed={}", fname);
     let img = image::load(
@@ -733,47 +767,11 @@ fn make_texture(fname: &str, palette: &[exoquant::Color]) -> Texture {
     .unwrap()
     .into_rgba8();
 
-    let mut tex_transparent = false;
-
-    let mut make_mipmap = |mip: isize| {
-        let mut texels = [0; 32 * 32];
-        for j in 0..32 {
-            for i in 0..32 {
-                let px_at = |x, y| {
-                    img.get_pixel(
-                        ((x as f32 / 32.0).rem_euclid(1.0) * img.width() as f32) as u32,
-                        ((y as f32 / 32.0).rem_euclid(1.0) * img.height() as f32) as u32,
-                    )
-                    .0
-                };
-
-                let mut col = Vec3::<f32>::zero();
-                let mut samples = 0;
-                for l in -mip..mip + 1 {
-                    for k in -mip..mip + 1 {
-                        // TODO: Take transparency into account here!
-                        let px = px_at(i as isize + k, j as isize + l);
-                        if px[3] >= 128 {
-                            col += Vec4::<u8>::from(px).xyz().as_();
-                            samples += 1;
-                        }
-                    }
-                }
-                let transparent = px_at(i as isize, j as isize)[3] < 128;
-                // Texture gets flipped vertically
-                texels[(31 - j) * 32 + i] = if transparent {
-                    tex_transparent = true;
-                    0
-                } else {
-                    closest_palette_idx(palette, col / samples as f32)
-                };
-            }
-        }
-        texels
-    };
-
     Texture {
-        texels: [make_mipmap(0), make_mipmap(1)],
+        texels: [
+            make_mipmap(0, 1, false, 1.0, &mut false, &img, palette),
+            make_mipmap(1, 1, false, 1.0, &mut false, &img, palette),
+        ],
     }
 }
 
