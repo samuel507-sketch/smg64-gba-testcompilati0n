@@ -67,6 +67,7 @@ pub struct Player {
     pub swimming: Option<bool>,
     pub turn_rate: F32,
     pub wanted_ori: Option<F32>,
+    pub tilt_ori: F32,
 }
 
 impl Player {
@@ -90,6 +91,7 @@ impl Player {
             swimming: None,
             turn_rate: F32::zero(),
             wanted_ori: None,
+            tilt_ori: F32::zero(),
         }
     }
 
@@ -131,7 +133,7 @@ fn resolve_tri_collision(
 
     const FLOOR_THRESHOLD: f32 = 0.8;
     const WALL_THRESHOLD: f32 = 0.2;
-    let (barrier, min_snap) = if norm.z < F32::from_f32(-WALL_THRESHOLD) {
+    let (barrier, min_snap, max_snap) = if norm.z < F32::from_f32(-WALL_THRESHOLD) {
         // When doing monkey bars, the player snaps to the ceiling
         let ceiling_min_snap = if let Some(Action::Monkeybars) = player.action
             && surface.is(SurfaceKind::Monkeybars)
@@ -140,23 +142,23 @@ fn resolve_tri_collision(
         } else {
             F32::zero()
         };
-        (Barrier::Ceiling, ceiling_min_snap)
+        (Barrier::Ceiling, ceiling_min_snap, F32::zero())
     } else if norm.z < F32::from_f32(WALL_THRESHOLD) {
-        (Barrier::Wall, F32::zero())
+        (Barrier::Wall, F32::zero(), F32::zero())
     } else if (surface.is(SurfaceKind::Slide) || norm.z < F32::from_f32(FLOOR_THRESHOLD))
         && !surface.is(SurfaceKind::Floor)
     {
-        (Barrier::Slope, F32::zero())
+        (Barrier::Slope, F32::zero(), F32::zero())
     } else {
         // Unlike other barriers, the player can 'snap' to a floor that a little way below them, to prevent
         // repeated falling when walking down slopes.
         // TODO: Find a dt-independent solution to this instead
         let floor_min_snap = if was_on_ground && vel.z <= F32::zero() {
-            F32::from_f32(-0.25)
+            F32::from_f32(-1.0)
         } else {
             F32::zero()
         };
-        (Barrier::Floor, floor_min_snap)
+        (Barrier::Floor, floor_min_snap, F32::from_f32(0.1))
     };
 
     // Update the shadow if the triangle is vertically closer
@@ -177,8 +179,15 @@ fn resolve_tri_collision(
         p0,
         p1,
         tri,
+        // For floors, we project the frustum *upwards* instead of sideways to prevent missed collision on hill peaks
+        // TODO: Is this a good idea?
+        if matches!(barrier, Barrier::Floor) {
+            Vec3::unit_z()
+        } else {
+            tri.1
+        },
         // Only collide with the triangle if we were in front of it previously and are now behind it
-        |so, sn| sn + snap_offset >= min_snap && so <= F32::zero(),
+        |so, sn| sn + snap_offset >= min_snap && so <= max_snap,
     ) {
         // Offset the new snap position by the collider width
         let snap_new = snap_new + snap_offset;
@@ -249,7 +258,7 @@ fn resolve_tri_collision(
                     player.on_wall = Some(norm);
                 }
                 // Arrest velocity relative to barrier
-                let arrest = norm * norm.dot(vel.0);
+                let arrest = norm * norm.dot(vel.0).min(F32::zero());
                 // Bonk!
                 if matches!(
                     player.action,
@@ -690,6 +699,15 @@ pub fn tick(scene: &mut Scene, dt: F32) {
             },
             F32::from_f32(1.0) * dt,
         );
+        let tgt_tilt = if let Some((_, norm)) = player.on_ground
+            && player.action.is_none()
+        {
+            -vel.magnitude_squared() * F32::from_f32(0.05)
+                - norm.xy().dot(player.ori_dir) * F32::from_f32(0.5)
+        } else {
+            F32::zero()
+        };
+        player.tilt_ori = step_toward(player.tilt_ori, tgt_tilt, dt);
 
         player.ori_dir = ori.x.sin_cos();
     }
@@ -753,14 +771,8 @@ pub fn animate(scene: &mut Scene, dt: F32) {
         } else if let Some(Action::GroundPound(false, tick)) = player.action {
             let tau = F32::from_f32(TAU);
             -(tick * F32::from_f32(20.0)).min(tau)
-        } else if let Some((_, norm)) = player.on_ground
-            && player.action.is_none()
-        {
-            // F32::zero()
-            -vel.magnitude_squared() * F32::from_f32(0.05)
-                - norm.xy().dot(player.ori_dir) * F32::from_f32(0.5)
         } else {
-            F32::zero()
+            player.tilt_ori
         };
         ori.z = if player.action == Some(Action::SideJump) {
             let half_tau = F32::from_f32(TAU * 0.5);
@@ -923,8 +935,12 @@ pub fn animate(scene: &mut Scene, dt: F32) {
                 } else if is_skidding {
                     (model.anims[31], 0)
                 } else {
-                    let frame = ((player.anim_time * F32::from_f32(7.0)).int() % 4 - 2).abs();
-                    if player.time_since_footstep > F32::from_f32(0.27) {
+                    const FOOTSTEP_PERIOD: f32 = 0.25;
+                    let footstep_period = F32::from_f32(FOOTSTEP_PERIOD);
+                    let frame = (player.anim_time * F32::from_f32(const { 2.0 / FOOTSTEP_PERIOD }))
+                        .int()
+                        % 4;
+                    if player.time_since_footstep > footstep_period {
                         if let Some(sound) =
                             audio::map_action_sfx(figure.model_id, ActionSfx::Footstep)
                         {
@@ -932,16 +948,14 @@ pub fn animate(scene: &mut Scene, dt: F32) {
                                 Audio::global().play_sfx(sound);
                             }
                         }
-                        player.time_since_footstep = F32::zero();
-                    }
-                    if player.time_since_footstep < F32::from_f32(0.1) {
+                        player.time_since_footstep %= footstep_period;
                         let dust_offset = (player.ori_dir.yx()
                             * Vec2::new(0.07, -0.07).map(F32::from_f32))
                         .with_z(F32::zero());
-                        let dust_offset = if (1..=2).contains(&frame) {
-                            dust_offset
-                        } else {
+                        let dust_offset = if (1..3).contains(&frame) {
                             -dust_offset
+                        } else {
+                            dust_offset
                         };
                         let _ = scene.particles.create_dust(
                             **pos + dust_offset,
@@ -950,7 +964,7 @@ pub fn animate(scene: &mut Scene, dt: F32) {
                         );
                     }
 
-                    (model.anims[1], frame)
+                    (model.anims[1], (frame - 2).abs())
                 }
             }
             Some(Action::PowerSwim(tick)) => {

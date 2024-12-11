@@ -54,6 +54,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                 enemy.old_pos + Vec3::unit_z() * ENEMY_MID,
                 **pos + Vec3::unit_z() * ENEMY_MID,
                 tri_data,
+                tri_data.1,
                 |so, sn| sn + ENEMY_MID >= F32::zero() && so <= F32::zero(),
             ) {
                 let snap_new = snap_new + ENEMY_MID;
