@@ -1053,7 +1053,7 @@ fn main() {
                 // Darken
                 generate_lut_map(|col| col * 0.5, &palette),
                 // Lighten
-                generate_lut_map(|col| Lerp::lerp(col, Vec3::broadcast(150.0), 0.4), &palette),
+                generate_lut_map(|col| Lerp::lerp(col, Vec3::broadcast(200.0), 0.5), &palette),
                 // Water
                 generate_lut_map(
                     |col| Lerp::lerp(col, Vec3::new(0.0, 100.0, 200.0), 0.4),

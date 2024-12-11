@@ -31,6 +31,7 @@ pub fn tri_collision_on(
     p0: Vec3<F32>,
     p1: Vec3<F32>,
     ([a, b, c], norm, _): ([Vec3<F32>; 3], Vec3<F32>, Surface),
+    frustum_norm: Vec3<F32>,
     early_check: impl FnOnce(F32, F32) -> bool,
 ) -> Option<(F32, F32)> {
     let snap_old = (a - p0).dot(norm);
@@ -41,7 +42,7 @@ pub fn tri_collision_on(
         return None;
     }
 
-    let is_inside = inside_tri(p0, a, b, c, norm) || inside_tri(p1, a, b, c, norm);
+    let is_inside = inside_tri(p0, a, b, c, frustum_norm) || inside_tri(p1, a, b, c, frustum_norm);
 
     // A collision is triggered if the intersection point lies in the triangle frustum
     if is_inside {
