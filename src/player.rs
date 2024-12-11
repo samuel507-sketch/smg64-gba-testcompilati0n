@@ -153,12 +153,12 @@ fn resolve_tri_collision(
         // Unlike other barriers, the player can 'snap' to a floor that a little way below them, to prevent
         // repeated falling when walking down slopes.
         // TODO: Find a dt-independent solution to this instead
-        let floor_min_snap = if was_on_ground && vel.z <= F32::zero() {
-            F32::from_f32(-1.0)
+        let (min_snap, max_snap) = if was_on_ground && vel.z <= F32::zero() {
+            (F32::from_f32(-1.0), F32::from_f32(0.1))
         } else {
-            F32::zero()
+            (F32::zero(), F32::zero())
         };
-        (Barrier::Floor, floor_min_snap, F32::from_f32(0.1))
+        (Barrier::Floor, min_snap, max_snap)
     };
 
     // Update the shadow if the triangle is vertically closer

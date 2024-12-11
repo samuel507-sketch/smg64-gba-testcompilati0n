@@ -709,7 +709,14 @@ fn make_mipmap(
                 .0
             };
 
-            let lighting = |col: Vec3<f32>| col * intensity;
+            let lighting = |col: Vec3<f32>| {
+                let lit = col * intensity;
+                if underwater {
+                    Lerp::lerp(lit, Vec3::new(0.0, 0.2, 1.0) * 256.0, 0.5)
+                } else {
+                    lit
+                }
+            };
 
             let mut palette_counts = [0; 256];
             let mut total_col = Vec3::<f32>::zero();
@@ -731,11 +738,6 @@ fn make_mipmap(
             let col = lighting(
                 (((total_col / samples as f32) - 128.0) * (1.0 + mip as f32 * 0.25)) + 128.0,
             );
-            let col = if underwater {
-                Lerp::lerp(col, Vec3::new(0.0, 0.2, 1.0) * 256.0, 0.5)
-            } else {
-                col
-            };
             let transparent = px_at(i as isize, j as isize)[3] < 128;
             // Texture gets flipped vertically
             texels[(31 - j) * 32 + i] = if transparent {
