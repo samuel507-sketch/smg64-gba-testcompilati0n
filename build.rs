@@ -40,12 +40,14 @@ fn parse_mat_attr<'a>(
     bool,              // billboard
     Option<&'a str>,   // node
     Option<&'a str>,   // face
+    Option<usize>,     // transparent
 ) {
     let mut uv_anim = None;
     let mut double_sided = false;
     let mut is_billboard = false;
     let mut node = None;
     let mut face = None;
+    let mut transparent = None;
     let surface = Surface(if let Some((_, attr)) = mat.rsplit_once(':') {
         attr.split(',').fold(0, |a, attr| {
             let mut parts = attr.split('=').map(str::trim);
@@ -79,6 +81,19 @@ fn parse_mat_attr<'a>(
                     double_sided = true;
                     0
                 }
+                (Some("transparent"), Some("darken")) => {
+                    transparent = Some(0);
+                    0
+                }
+                (Some("transparent"), Some("lighten")) => {
+                    transparent = Some(1);
+                    0
+                }
+                (Some("transparent"), Some("water")) => {
+                    transparent = Some(2);
+                    0
+                }
+                (Some("transparent"), Some(color)) => panic!("no such transparent kind '{color}'"),
                 attr => {
                     eprintln!(
                         "---- WARNING ---- Unrecognised surface attribute {attr:?} in {obj_fname}"
@@ -91,7 +106,15 @@ fn parse_mat_attr<'a>(
         0
     });
 
-    (surface, uv_anim, double_sided, is_billboard, node, face)
+    (
+        surface,
+        uv_anim,
+        double_sided,
+        is_billboard,
+        node,
+        face,
+        transparent,
+    )
 }
 
 struct ModelData<Tri> {
@@ -291,7 +314,7 @@ impl<Tri: ModelTri> ModelData<Tri> {
                 let mat = poly.material().map_or("", |m| m.name());
 
                 // Parse surface properties
-                let (surface, uv_anim, double_sided, is_billboard, node, face) =
+                let (surface, uv_anim, double_sided, is_billboard, node, face, transparent) =
                     parse_mat_attr(mat, &obj_fname);
                 let uv_anim = uv_anim.unwrap_or_else(Vec2::zero);
 
@@ -387,7 +410,9 @@ impl<Tri: ModelTri> ModelData<Tri> {
                         let tex_id = tex.map_or(0, |e| e.0) as u16;
                         let tex_water = tex.map_or(0, |e| e.1) as u16;
                         let flat_color = tex.map_or(0, |t| t.4);
-                        let color = if let Some((tex_id, _, _, alpha, _)) = tex {
+                        let color = if let Some(kind) = transparent {
+                            kind as u16 | 0xC000
+                        } else if let Some((tex_id, _, _, alpha, _)) = tex {
                             // Calculate an appropriate colour from the triangle by finding the most common texel within the triangle's area
                             let uvs = [0, 1, 2].map(|i| {
                                 (Vec3::<f32>::from(tri.vertices()[i].uv().unwrap_or_default()).xy()
@@ -1005,8 +1030,17 @@ fn main() {
         bytemuck::bytes_of(&ColorConstants {
             sky: closest_palette_idx(&palette, Vec3::new(0.5, 0.9, 1.0) * 256.0),
             black: closest_palette_idx(&palette, Vec3::zero()),
-            darken: generate_lut_map(|col| col * 0.5, &palette),
-            lighten: generate_lut_map(|col| Lerp::lerp(col, Vec3::broadcast(200.0), 0.4), &palette),
+            remaps: [
+                // Darken
+                generate_lut_map(|col| col * 0.5, &palette),
+                // Lighten
+                generate_lut_map(|col| Lerp::lerp(col, Vec3::broadcast(150.0), 0.4), &palette),
+                // Water
+                generate_lut_map(
+                    |col| Lerp::lerp(col, Vec3::new(0.0, 100.0, 200.0), 0.4),
+                    &palette,
+                ),
+            ],
             palette: palette_data,
             gba_palette: palette_data.map(|col| {
                 let col = Color(col);
