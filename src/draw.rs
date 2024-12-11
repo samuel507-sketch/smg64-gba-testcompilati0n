@@ -47,12 +47,11 @@ impl<'a, const ALPHA: bool, const DOUBLE: bool, const FLAT: bool> Filler
     #[inline(always)]
     unsafe fn select(&self, uv_dx: Vec2<F32>, uv_dy: Vec2<F32>) -> Self::Selected {
         // Choose mipmap level based on the greatest possible change in UV per pixel
-        let mipmap = if uv_dx
+        let delta = uv_dx
             .map(F32::abs)
             .reduce_max()
-            .max(uv_dy.map(F32::abs).reduce_max())
-            < F32::from_int(6)
-        {
+            .max(uv_dy.map(F32::abs).reduce_max());
+        let mipmap = if delta < F32::from_int(6) {
             &self.data.tex.texels[0]
         } else {
             &self.data.tex.texels[1]
