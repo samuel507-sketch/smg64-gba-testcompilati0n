@@ -195,7 +195,7 @@ impl<Tri: ModelTri> ModelData<Tri> {
 
                             let mut tex_transparent = false;
 
-                            let mut make_mipmap = |mip: isize, underwater: bool| {
+                            let mut make_mipmap = |mip: isize, skip: usize, underwater: bool| {
                                 let mut texels = [0; 32 * 32];
                                 for j in 0..32 {
                                     for i in 0..32 {
@@ -211,23 +211,36 @@ impl<Tri: ModelTri> ModelData<Tri> {
                                             .0
                                         };
 
+                                        let lighting = |col: Vec3<f32>| col * intensity;
+
+                                        let mut palette_counts = [0; 256];
                                         let mut total_col = Vec3::<f32>::zero();
                                         let mut samples = 0;
-                                        for l in -mip..mip + 1 {
-                                            for k in -mip..mip + 1 {
+                                        for l in (-mip..mip + 1).step_by(skip) {
+                                            for k in (-mip..mip + 1).step_by(skip) {
                                                 // TODO: Take transparency into account here!
-                                                let px = px_at(i as isize + k, j as isize + l);
-                                                if px[3] >= 128 {
-                                                    let col = Vec4::<u8>::from(px).xyz().as_();
+                                                let px = Vec4::<u8>::from(px_at(
+                                                    i as isize + k,
+                                                    j as isize + l,
+                                                ));
+                                                if px.w >= 128 {
+                                                    let col = px.xyz().as_();
                                                     total_col += col;
                                                     samples += 1;
+
+                                                    let idx = closest_palette_idx(
+                                                        palette,
+                                                        lighting(px.xyz().as_()),
+                                                    );
+                                                    palette_counts[idx as usize] += 1;
                                                 }
                                             }
                                         }
-                                        let col = ((((total_col / samples as f32) - 128.0)
-                                            * (1.0 + mip as f32 * 0.25))
-                                            + 128.0)
-                                            * intensity;
+                                        let col = lighting(
+                                            (((total_col / samples as f32) - 128.0)
+                                                * (1.0 + mip as f32 * 0.25))
+                                                + 128.0,
+                                        );
                                         let col = if underwater {
                                             Lerp::lerp(col, Vec3::new(0.0, 0.2, 1.0) * 256.0, 0.5)
                                         } else {
@@ -239,7 +252,15 @@ impl<Tri: ModelTri> ModelData<Tri> {
                                             tex_transparent = true;
                                             0
                                         } else {
-                                            closest_palette_idx(palette, col)
+                                            palette_counts
+                                                .iter()
+                                                .enumerate()
+                                                .skip(1)
+                                                .filter(|(_, count)| **count >= 1)
+                                                .max_by_key(|(_, count)| *count)
+                                                .map(|(idx, _)| idx as u8)
+                                                .unwrap_or(0)
+                                            // closest_palette_idx(palette, col)
                                         };
                                     }
                                 }
@@ -249,13 +270,13 @@ impl<Tri: ModelTri> ModelData<Tri> {
 
                             let texture_id = textures.len();
                             textures.push(Texture {
-                                texels: [make_mipmap(0, false), make_mipmap(2, false)],
+                                texels: [make_mipmap(0, 1, false), make_mipmap(2, 1, false)],
                             });
 
                             let texture_water_id = if supports_underwater {
                                 let texture_water_id = textures.len();
                                 textures.push(Texture {
-                                    texels: [make_mipmap(0, true), make_mipmap(2, true)],
+                                    texels: [make_mipmap(0, 1, true), make_mipmap(2, 1, true)],
                                 });
                                 texture_water_id
                             } else {
@@ -441,7 +462,7 @@ impl<Tri: ModelTri> ModelData<Tri> {
                                 .iter()
                                 .enumerate()
                                 .skip(1)
-                                .filter(|(_, count)| **count > 1)
+                                .filter(|(_, count)| **count >= 1)
                                 .max_by_key(|(_, count)| *count)
                                 .map(|(idx, _)| idx as u8)
                                 .unwrap_or(texel_at(uvs[0])) as u16
