@@ -107,6 +107,7 @@ impl Player {
             && self
                 .move_dir
                 .map_or(false, |md| vel.xy().dot(md) < F32::zero())
+            && self.on_wall.is_none()
     }
 }
 
