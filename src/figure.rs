@@ -36,15 +36,15 @@ pub fn load(id: FigureModelId) -> FigureModel<'static> {
 }
 
 #[inline(never)]
-#[link_section = ".fast_text"]
-#[instruction_set(arm::a32)]
-pub fn render(
+#[cfg_attr(feature = "on_gba", link_section = ".fast_text")]
+#[cfg_attr(feature = "on_gba", instruction_set(arm::a32))]
+pub fn render<E: Env>(
     model_id: FigureModelId,
     model: &FigureModel<'static>,
     figure_points: &[ModelPoint],
     figure_transform: &Transform,
     cam_output: &CameraOutput,
-    fb: Fb,
+    fb: Fb<E>,
     config: &Config,
     metrics: &Metrics,
 ) {

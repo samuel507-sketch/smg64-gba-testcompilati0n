@@ -212,6 +212,12 @@ struct PlayingSound {
     skip_rate: F32,
 }
 
+#[cfg(not(feature = "on_gba"))]
+pub fn init() {
+    // TODO
+}
+
+#[cfg(feature = "on_gba")]
 pub fn init() {
     // Init audio data state
     let _ = unsafe { Audio::global() };
@@ -235,6 +241,13 @@ pub fn init() {
     );
 }
 
+#[cfg(not(feature = "on_gba"))]
+pub fn vblank_tick() {
+    // TODO
+}
+
+#[inline]
+#[cfg(feature = "on_gba")]
 pub fn vblank_tick() {
     let audio = unsafe { Audio::global() };
 

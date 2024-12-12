@@ -1,0 +1,18 @@
+[package]
+name = "sm64-gba-gba"
+version = "0.1.0"
+edition = "2021"
+
+[features]
+counters = ["sm64-gba/counters"]
+timers = ["sm64-gba/timers"]
+capture_frame = ["sm64-gba/capture_frame"]
+gotta_go_fast = ["sm64-gba/gotta_go_fast"]
+default = ["gotta_go_fast"]
+
+[dependencies]
+sm64-gba = { path = "../../", features = ["on_gba"] }
+linked_list_allocator = { version = "0.10.5", default-features = false }
+vek.workspace = true
+gba.workspace = true
+math.workspace = true

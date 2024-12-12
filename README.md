@@ -153,7 +153,23 @@ Run the executable with mGBA (mGBA can run ELF executables directly):
 
 ```
 # Build and run the game executable
-cargo --config arch/gba.toml run --release
+cargo --config arch/gba.toml run -p sm64-gba-gba --release
+```
+
+## Build & run (PC)
+
+*Note that these instructions assume a Unix-like environment. Linux, Mac OS, or Windows Subsystem for Linux (WSL)
+should all work.*
+
+Requirements:
+
+1) Install [`rustup`](http://rustup.rs/).
+
+Run the executable:
+
+```
+# Build and run the game executable
+cargo --config arch/gba.toml run -p sm64-gba-pc --release
 ```
 
 ## Build (hardware / other emulators)
@@ -171,7 +187,7 @@ Requirements:
 
 ```
 # Build the game executable
-cargo --config arch/gba.toml build --release
+cargo --config arch/gba.toml build -p sm64-gba-gba --release
 
 # Copy the contents of the game executable's ELF into a ROM binary
 arm-none-eabi-objcopy -O binary target/gba/release/sm64-gba target/sm64-gba.gba

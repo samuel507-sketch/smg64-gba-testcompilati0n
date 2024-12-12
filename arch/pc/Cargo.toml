@@ -1,0 +1,10 @@
+[package]
+name = "sm64-gba-pc"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+sm64-gba = { path = "../../" }
+vek.workspace = true
+math.workspace = true
+minifb = "0.27"

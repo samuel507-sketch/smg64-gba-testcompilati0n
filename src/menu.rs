@@ -16,7 +16,7 @@ impl Menu {
         }
     }
 
-    pub fn update(
+    pub fn update<E: Env>(
         &mut self,
         keys: &KeyMgr,
         scene: &mut Scene,
@@ -118,11 +118,15 @@ impl Menu {
                 (MENU_OPTIONS, 3) => config.show_pos ^= true,
                 (MENU_OPTIONS, 4) => config.double_hres ^= true,
                 (MENU_OPTIONS, 5) => {
-                    if config.screen_height >= 160 {
-                        config.screen_height = 80;
-                    } else {
-                        config.screen_height *= 2;
-                    }
+                    let heights = E::screen_heights();
+
+                    let next_idx = heights
+                        .iter()
+                        .enumerate()
+                        .find(|(_, h)| **h == config.screen_height)
+                        .map(|(idx, _)| (idx + 1) % heights.len())
+                        .unwrap_or(0);
+                    config.screen_height = heights[next_idx];
                 }
                 (MENU_OPTIONS, 6) => {
                     if config.game_speed <= 0.2 {

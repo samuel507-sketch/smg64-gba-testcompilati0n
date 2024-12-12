@@ -409,7 +409,7 @@ macro_rules! impl_fixed_repr {
 
                 let mut scale = 0;
                 let mut x = if self.0 < 0 {
-                    panic!("square root of negative number");
+                    panic!("square root of negative number ({})", self.0);
                 } else {
                     self.0
                 };

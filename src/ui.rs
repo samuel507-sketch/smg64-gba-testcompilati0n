@@ -47,12 +47,27 @@ pub struct Ui {
     last_element_count: usize,
 }
 
+#[link_section = ".ewram"]
+static UI: GlobalState<Option<Ui>> = GlobalState::new(None);
+
 unsafe impl Send for Ui {}
 unsafe impl Sync for Ui {}
 impl Ui {
     /// SAFETY: Must only be called once.
     #[inline(never)]
-    #[instruction_set(arm::t32)]
+    #[cfg(not(feature = "on_gba"))]
+    pub unsafe fn global() -> &'static mut Self {
+        UI.get_mut_unchecked().insert(Self {
+            elements: [UiElement::default(); MAX_ELEMENTS],
+            element_count: 0,
+            last_element_count: 0,
+        })
+    }
+
+    /// SAFETY: Must only be called once.
+    #[inline(never)]
+    #[cfg_attr(feature = "on_gba", instruction_set(arm::t32))]
+    #[cfg(feature = "on_gba")]
     pub unsafe fn global() -> &'static mut Self {
         // Set up palette
         unsafe {
@@ -83,9 +98,6 @@ impl Ui {
             .unwrap()
             .write(Fixed::<i16, 8>::wrapping_from(1).shr(0));
 
-        #[link_section = ".ewram"]
-        static UI: GlobalState<Option<Ui>> = GlobalState::new(None);
-
         UI.get_mut_unchecked().insert(Self {
             elements: [UiElement::default(); MAX_ELEMENTS],
             element_count: 0,
@@ -100,6 +112,12 @@ impl Ui {
         }
     }
 
+    #[cfg(not(feature = "on_gba"))]
+    pub fn update(&mut self) {
+        // TODO
+    }
+
+    #[cfg(feature = "on_gba")]
     pub fn update(&mut self) {
         let mut obj_idx = 0;
 
