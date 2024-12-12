@@ -169,7 +169,7 @@ Run the executable:
 
 ```
 # Build and run the game executable
-cargo --config arch/gba.toml run -p sm64-gba-pc --release
+cargo --config arch/pc.toml run -p sm64-gba-pc --release
 ```
 
 ## Build (hardware / other emulators)
