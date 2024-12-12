@@ -1055,12 +1055,14 @@ fn main() {
                 // Darken
                 generate_lut_map(|col| col * 0.5, &palette),
                 // Lighten
-                generate_lut_map(|col| Lerp::lerp(col, Vec3::broadcast(200.0), 0.5), &palette),
+                generate_lut_map(|col| col + Vec3::broadcast(35.0), &palette),
                 // Water
                 generate_lut_map(
                     |col| Lerp::lerp(col, Vec3::new(0.0, 100.0, 200.0), 0.4),
                     &palette,
                 ),
+                // Dust
+                generate_lut_map(|col| Lerp::lerp(col, Vec3::broadcast(200.0), 0.5), &palette),
             ],
             palette: palette_data,
             gba_palette: palette_data.map(|col| {

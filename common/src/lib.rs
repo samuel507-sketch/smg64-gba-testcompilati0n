@@ -278,7 +278,7 @@ pub struct ColorConstants {
     pub palette: [u16; 256],
     pub gba_palette: [u16; 256],
     pub water_palette: [u16; 256],
-    pub remaps: [[u8; 256]; 3],
+    pub remaps: [[u8; 256]; 4],
 }
 
 #[derive(Copy, Clone, Debug)]

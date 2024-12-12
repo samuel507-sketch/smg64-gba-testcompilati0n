@@ -1046,7 +1046,7 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: &KeyMgr) {
             if player.crouching {
                 if vel.xy().magnitude_squared() > F32::from_f32(0.1) {
                     **vel =
-                        (vel.xy().normalized() * F32::from_f32(8.0)).with_z(F32::from_f32(2.65));
+                        (vel.xy().normalized() * F32::from_f32(8.0)).with_z(F32::from_f32(3.25));
                     if let Some(sound) = audio::map_action_sfx(figure.model_id, ActionSfx::LongJump)
                     {
                         unsafe {
@@ -1153,8 +1153,8 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: &KeyMgr) {
                         .with_z(vel.z.max(F32::from_f32(1.5)));
                 } else {
                     player.action = Some(Action::Dive);
-                    **vel = (vel.xy().normalized() * F32::from_f32(6.5))
-                        .with_z(vel.z.max(F32::from_f32(3.0)));
+                    **vel = (vel.xy().normalized() * F32::from_f32(8.0))
+                        .with_z(vel.z.max(F32::from_f32(2.5)));
                 }
 
                 if let Some(sound) = audio::map_action_sfx(figure.model_id, ActionSfx::Dive) {
