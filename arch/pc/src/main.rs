@@ -20,13 +20,11 @@ impl sm64_gba::Env for Env {
 fn main() {
     let mut game = sm64_gba::Game::<Env>::init();
 
-    let w = Env::W;
-    let h = Env::H;
-    let mut color = vec![0u32; w * h];
-    let mut vram = vec![0u16; w * h * 2];
-    let vram = &mut vram[w * h / 4..][..w * h];
+    let mut color = vec![0u32; Env::W * Env::H];
+    let mut vram = vec![0u16; Env::W * Env::H * 2];
+    let vram = &mut vram[Env::W * Env::H / 4..][..Env::W * Env::H];
 
-    let mut win = Window::new("Super Mario 64 GBA", w, h, WindowOptions::default()).unwrap();
+    let mut win = Window::new("Super Mario 64 GBA", Env::W, Env::H, WindowOptions::default()).unwrap();
     while win.is_open() {
         let mut keys = sm64_gba::keys::KeyMgr::default();
         for (ctrl, key) in [
@@ -54,12 +52,12 @@ fn main() {
                 | (((col >> 5) & 0b11111) << 11)
                 | (((col >> 10) & 0b11111) << 3)
         });
-        for y in 0..h {
-            for x in 0..w {
-                color[y * w + x] = palette[vram[y * w + x] as u8 as usize]
+        for y in 0..Env::H {
+            for x in 0..Env::W {
+                color[y * Env::W + x] = palette[vram[y * Env::W + x] as u8 as usize]
             }
         }
-        win.update_with_buffer(&color, w, h).unwrap();
+        win.update_with_buffer(&color, Env::W, Env::H).unwrap();
 
         thread::sleep(Duration::from_millis(1000 / 30));
     }

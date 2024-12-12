@@ -416,7 +416,7 @@ pub fn render<E: Env>(scene: &mut Scene, fb: Fb<E>, config: &Config, metrics: &M
     }
     for particle in &scene.particles.particles {
         let (tex_id, remap_lut) = match particle.kind {
-            ParticleKind::Dust => (TextureId::Dust, Some(&color_constants().remaps[1])),
+            ParticleKind::Dust => (TextureId::Dust, Some(&color_constants().remaps[3])),
             ParticleKind::Sparkle => (TextureId::Sparkle, None),
         };
         #[cfg(not(feature = "gotta_go_fast"))]
