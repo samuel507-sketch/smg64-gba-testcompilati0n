@@ -346,15 +346,15 @@ pub fn closest_axis_figure<'a>(
 }
 
 #[inline(never)]
-#[link_section = ".fast_text"]
-#[instruction_set(arm::a32)]
+#[cfg_attr(feature = "on_gba", link_section = ".fast_text")]
+#[cfg_attr(feature = "on_gba", instruction_set(arm::a32))]
 pub fn in_iwram<R>(f: impl FnOnce() -> R) -> R {
     f()
 }
 
 #[inline(never)]
-#[link_section = ".text"]
-#[instruction_set(arm::a32)]
+#[cfg_attr(feature = "on_gba", link_section = ".text")]
+#[cfg_attr(feature = "on_gba", instruction_set(arm::a32))]
 pub fn in_rom<R>(f: impl FnOnce() -> R) -> R {
     f()
 }
@@ -366,11 +366,27 @@ pub fn in_default<R>(f: impl FnOnce() -> R) -> R {
 
 #[inline]
 pub fn rand() -> F32 {
-    #[link_section = ".iwram"]
-    static RAND: GbaCell<u32> = GbaCell::new(12345);
+    fn next(x: u32) -> u32 {
+        ((x * 1103515245 + 12345) >> 16) % (1 << 16)
+    }
 
-    let new = ((RAND.read() * 1103515245 + 12345) >> 16) % (1 << 16);
-    RAND.write(new);
+    let new;
+
+    #[cfg(feature = "on_gba")]
+    {
+        #[link_section = ".iwram"]
+        static RAND: GbaCell<u32> = GbaCell::new(12345);
+        new = next(RAND.read());
+        RAND.write(new);
+    }
+
+    #[cfg(not(feature = "on_gba"))]
+    {
+        use core::sync::atomic::{AtomicU32, Ordering};
+        static RAND: AtomicU32 = AtomicU32::new(12345);
+        new = next(RAND.load(Ordering::Relaxed));
+        RAND.store(new, Ordering::Relaxed);
+    }
 
     F32::from_int(new as i32 % 256) / 256
 }

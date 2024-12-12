@@ -901,10 +901,11 @@ impl Scene {
     }
 
     #[inline(never)]
-    pub fn render(&mut self, fb: Fb, config: &Config, metrics: &Metrics) {
+    pub fn render<E: Env>(&mut self, fb: Fb<E>, config: &Config, metrics: &Metrics) {
         stage::render(self, fb, config, metrics);
 
         // Draw transition
+        #[cfg(feature = "on_gba")]
         if let Some(trans) = &self.transition {
             let time = if trans.enter {
                 trans.length - trans.timer
@@ -918,10 +919,10 @@ impl Scene {
                 * F32::from_int(config.screen_height as i32 / 2))
             .int()
             .max(0);
-            let hole_pos = Vec2::new(Fb::W as i32 / 2, config.screen_height as i32 / 2);
+            let hole_pos = Vec2::new(Fb::<E>::W as i32 / 2, config.screen_height as i32 / 2);
 
             for row in 0..config.screen_height {
-                let w = Fb::W as i32;
+                let w = Fb::<E>::W as i32;
                 let blackout = |x0: i32, x1: i32| {
                     let x0 = x0.max(0);
                     let x1 = x1.min(w);

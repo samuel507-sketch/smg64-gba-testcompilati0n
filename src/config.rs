@@ -9,17 +9,3 @@ pub struct Config {
     pub game_speed: f32,
     pub view_distance: Option<F32>, // proportion of whole VD
 }
-
-impl Default for Config {
-    fn default() -> Self {
-        Self {
-            textures: true,
-            show_fps: false,
-            show_pos: false,
-            double_hres: false,
-            screen_height: 80,
-            game_speed: 1.0,
-            view_distance: None,
-        }
-    }
-}

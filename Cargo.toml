@@ -4,24 +4,28 @@ version = "0.1.0"
 edition = "2021"
 
 [features]
+on_gba = []
 counters = []
 timers = []
-gotta_go_fast = ["common/gotta_go_fast", "math/gotta_go_fast"]
 capture_frame = []
-default = ["gotta_go_fast"]
+gotta_go_fast = ["common/gotta_go_fast", "math/gotta_go_fast"]
+default = []
 
 [dependencies]
 common.workspace = true
 math.workspace = true
 bytemuck.workspace = true
-gba = { workspace = true, features = ["on_gba"] }
 micromath.workspace = true
 vek.workspace = true
 arrayvec = { version = "0.7.4", default-features = false }
-linked_list_allocator = { version = "0.10.5", default-features = false }
 bincode.workspace = true
 serde.workspace = true
 strum.workspace = true
+gba.workspace = true
+
+# TODO: Make this depend on `on_gba` *without* breaking the build script
+[target.'cfg(target_os = "none")'.dependencies]
+gba = { workspace = true, features = ["on_gba"] }
 
 [profile.dev]
 opt-level = 2
@@ -57,7 +61,7 @@ serde = { version = "1", features = ["derive"] }
 bincode.workspace = true
 
 [workspace]
-members = ["common", "math"]
+members = [ "arch/gba", "arch/pc","common", "math"]
 
 [workspace.dependencies]
 common = { package = "sm64-gba-common", path = "common" }

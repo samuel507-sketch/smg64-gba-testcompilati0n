@@ -34,10 +34,10 @@ pub const MAX_TRIS: usize = 3072;
 const BIN_END: u16 = 0xFFFF;
 
 #[inline(never)]
-#[link_section = ".fast_text"]
-#[instruction_set(arm::a32)]
-pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
-    let cam_output = scene.camera.to_output();
+#[cfg_attr(feature = "on_gba", link_section = ".fast_text")]
+#[cfg_attr(feature = "on_gba", instruction_set(arm::a32))]
+pub fn render<E: Env>(scene: &mut Scene, fb: Fb<E>, config: &Config, metrics: &Metrics) {
+    let cam_output = scene.camera.to_output::<E>();
 
     #[derive(Copy, Clone)]
     pub struct GeneratedTri {
@@ -228,7 +228,7 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
         const MAX_ACTUAL_DIST: usize = 512;
 
         // Generate a LUT that maps a z coordinate to a sort bin index
-        let lut = const {
+        const fn gen_lut() -> [u16; MAX_ACTUAL_DIST << PREC] {
             let mut lut = [0u16; MAX_ACTUAL_DIST << PREC];
             let mut i = 0;
             while i < lut.len() {
@@ -248,7 +248,9 @@ pub fn render(scene: &mut Scene, fb: Fb, config: &Config, metrics: &Metrics) {
                 i += 1;
             }
             lut
-        };
+        }
+
+        let lut = const { gen_lut() };
 
         *index(&lut, z.to_raw().max(0) as usize >> (8 - PREC)) as usize
     };

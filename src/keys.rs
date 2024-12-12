@@ -2,6 +2,7 @@ use super::*;
 
 const KEY_COUNT: usize = 10;
 
+#[derive(Copy, Clone)]
 #[repr(u8)]
 pub enum Key {
     A = 0,
@@ -16,9 +17,9 @@ pub enum Key {
     Start = 9,
 }
 
-#[derive(Copy, Clone)]
+#[derive(Copy, Clone, Default)]
 pub struct KeyState<T = bool> {
-    state: [T; KEY_COUNT],
+    pub state: [T; KEY_COUNT],
 }
 
 impl<T: Copy> KeyState<T> {
@@ -60,11 +61,11 @@ impl<T: Copy> KeyState<T> {
     }
 }
 
-#[derive(Copy, Clone)]
+#[derive(Copy, Clone, Default)]
 pub struct KeyMgr {
-    held: KeyState,
-    pending: KeyState,
-    pressed: KeyState,
+    pub held: KeyState,
+    pub pending: KeyState,
+    pub pressed: KeyState,
 }
 
 impl KeyMgr {
@@ -89,7 +90,13 @@ pub fn get() -> KeyMgr {
     unsafe { KEY_MGR }
 }
 
+#[cfg(not(feature = "on_gba"))]
+pub fn read_state() {
+    // TODO
+}
+
 #[inline]
+#[cfg(feature = "on_gba")]
 pub fn read_state() {
     let keys = KEYINPUT.read();
     let held = [

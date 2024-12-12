@@ -26,7 +26,7 @@ impl Camera {
         }
     }
 
-    pub fn to_output(&self) -> CameraOutput<'_> {
+    pub fn to_output<E: Env>(&self) -> CameraOutput<'_> {
         // Scaling factor that places everything nicely within clip space
         let scale = F32::from_f32(4.0);
 
@@ -44,7 +44,7 @@ impl Camera {
             // Account for aspect ratio and framebuffer orientation
             .scaled_3d(Vec3::new(
                 -self.zoom,
-                -self.zoom * F32::from_f32(Fb::W as f32 / Fb::H as f32),
+                -self.zoom * F32::from_f32(Fb::<E>::W as f32 / Fb::<E>::H as f32),
                 F32::one(),
             ));
         let to_screen = view_to_screen * to_view;

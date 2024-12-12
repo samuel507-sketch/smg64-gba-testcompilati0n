@@ -1,17 +1,17 @@
 use super::*;
 
 // #[inline(never)]
-// #[link_section = ".fast_text"]
-// #[instruction_set(arm::a32)]
+// #[cfg_attr(feature = "on_gba", link_section = ".fast_text")]
+// #[cfg_attr(feature = "on_gba", instruction_set(arm::a32))]
 #[inline(always)]
-pub fn draw(
+pub fn draw<E: Env>(
     billboard: &Billboard,
     transform: &Transform,
     cam_output: &CameraOutput,
     texture: &Texture,
     remap_lut: Option<&[u8; 256]>,
     is_angled: bool,
-    fb: Fb,
+    fb: Fb<E>,
     config: &Config,
     metrics: &Metrics,
 ) {
@@ -41,21 +41,27 @@ pub fn draw(
     let v11 = fb.project_point(pos + min, config);
 
     // Don't draw the billboard if it is not well-formed
-    if !(v11 - v00)
-        .map(|e| (1..1024).contains(&e.int()))
-        .reduce_and()
-    {
+    if (v11 - v00).reduce_min() < F32::one() {
         return;
     }
 
-    let delta = Vec2::broadcast(tsz).map2(v11 - v00, |e, d| {
-        (e * d.shr(6).recip_prec::<12, 10>()).shr(6)
+    let delta = Vec2::broadcast(tsz).map2(v11 - v00, |e, diff| {
+        let d: F32;
+        #[cfg(feature = "on_gba")]
+        {
+            d = (e * diff.shr(6).recip_prec::<12, 10>()).shr(6);
+        }
+        #[cfg(not(feature = "on_gba"))]
+        {
+            d = F32::from_f32(e.to_f32() / diff.to_f32());
+        }
+        d
     });
 
     let min = Vec2::max(v00, Vec2::zero()).map(|e: F32| e.ceil());
     let max = Vec2::min(
         v11,
-        Vec2::new(Fb::W as i32, config.screen_height as i32).map(F32::from_int),
+        Vec2::new(Fb::<E>::W as i32, config.screen_height as i32).map(F32::from_int),
     )
     .map(|e: F32| e.floor());
     let sz = max - min;
@@ -69,13 +75,13 @@ pub fn draw(
 
     // TODO: Too much magic here
     #[inline(always)]
-    unsafe fn draw_billboard(
+    unsafe fn draw_billboard<E: Env>(
         delta: Vec2<F32>,
         min: Vec2<F32>,
         sz: Vec2<F32>,
         v00: Vec2<F32>,
         tsz: F32,
-        fb: Fb,
+        fb: Fb<E>,
         texels: *const u8,
         shader: impl Fn(u8, u8) -> u8,
     ) {
@@ -83,7 +89,7 @@ pub fn draw(
         let mut ty = tsz - delta.y * (min - v00).y;
 
         let mut px_ptr = fb.ptr_at(min.x.int() as usize, min.y.int() as usize);
-        let area_end = px_ptr.add(Fb::W * sz.y.round().int() as usize);
+        let area_end = px_ptr.add(Fb::<E>::W * sz.y.round().int() as usize);
 
         while px_ptr < area_end {
             {
@@ -96,7 +102,7 @@ pub fn draw(
                     let texel = tx_ptr.add(tx.int() as usize).read();
                     if texel != 0 {
                         let old_px = px_ptr.cast::<u8>().read();
-                        px_ptr.cast::<u8>().write(shader(texel, old_px));
+                        draw::write_px(px_ptr, shader(texel, old_px));
                     }
 
                     px_ptr = px_ptr.add(1);
@@ -104,7 +110,7 @@ pub fn draw(
                 }
             }
             ty -= delta.y;
-            px_ptr = px_ptr.add(Fb::W);
+            px_ptr = px_ptr.add(Fb::<E>::W);
         }
     }
 
