@@ -4,7 +4,10 @@ use sm64_gba::{draw::Fb, Env as _};
 
 use math::F32;
 use minifb::{Key, KeyRepeat, Window, WindowOptions};
-use std::{thread, time::Duration};
+use std::{
+    thread,
+    time::{Duration, Instant},
+};
 
 pub struct Env;
 impl sm64_gba::Env for Env {
@@ -32,6 +35,8 @@ fn main() {
     )
     .unwrap();
     while win.is_open() {
+        let mut before = Instant::now();
+
         let mut keys = sm64_gba::keys::KeyMgr::default();
         for (ctrl, key) in [
             (sm64_gba::keys::Key::Up, Key::Up),
@@ -65,6 +70,6 @@ fn main() {
         }
         win.update_with_buffer(&color, Env::W, Env::H).unwrap();
 
-        thread::sleep(Duration::from_millis(1000 / 30));
+        thread::sleep(Duration::from_millis(1000 / 30).saturating_sub(before.elapsed()));
     }
 }
