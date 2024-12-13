@@ -24,7 +24,13 @@ fn main() {
     let mut vram = vec![0u16; Env::W * Env::H * 2];
     let vram = &mut vram[Env::W * Env::H / 4..][..Env::W * Env::H];
 
-    let mut win = Window::new("Super Mario 64 GBA", Env::W, Env::H, WindowOptions::default()).unwrap();
+    let mut win = Window::new(
+        "Super Mario 64 GBA",
+        Env::W,
+        Env::H,
+        WindowOptions::default(),
+    )
+    .unwrap();
     while win.is_open() {
         let mut keys = sm64_gba::keys::KeyMgr::default();
         for (ctrl, key) in [

@@ -113,9 +113,9 @@ impl Player {
 
 const PLAYER_MID: F32 = F32::from_f32(0.3);
 
-#[inline(never)]
-#[cfg_attr(feature = "on_gba", link_section = ".fast_text")]
-#[cfg_attr(feature = "on_gba", instruction_set(arm::a32))]
+// #[inline(never)]
+// #[cfg_attr(feature = "on_gba", link_section = ".fast_text")]
+// #[cfg_attr(feature = "on_gba", instruction_set(arm::a32))]
 fn resolve_tri_collision(
     tri: ([Vec3<F32>; 3], Vec3<F32>, Surface),
     p0: Vec3<F32>,
