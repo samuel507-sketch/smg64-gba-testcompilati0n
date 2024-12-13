@@ -613,8 +613,8 @@ pub mod figures {
         tris = 154,
         billboards = 0,
         texs = 9,
-        anims = 24,
-        keyframes = 39,
+        anims = 32,
+        keyframes = 59,
     );
     figure!(
         Wario,

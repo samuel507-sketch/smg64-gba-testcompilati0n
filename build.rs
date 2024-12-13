@@ -565,7 +565,8 @@ impl<Tri: ModelTri> ModelData<Tri> {
                 let a = get_pos(t.verts()[0].point as usize);
                 let b = get_pos(t.verts()[1].point as usize);
                 let c = get_pos(t.verts()[2].point as usize);
-                a.dot(axis).min(b.dot(axis)).min(c.dot(axis)) as i32
+                // a.dot(axis).min(b.dot(axis)).min(c.dot(axis)) as i32
+                a.dot(axis).max(b.dot(axis)).max(c.dot(axis)) as i32
                 // (a.dot(axis) + b.dot(axis) + c.dot(axis)) as i32
             };
 
@@ -1533,14 +1534,16 @@ fn main() {
         [
             [
                 "yoshi0002.obj",
+                "yoshi0047.obj",
                 "yoshi0025.obj",
                 "yoshi0026.obj",
+                "yoshi0048.obj",
                 "yoshi0027.obj"
             ], // Stand
             ["yoshi0003.obj", "yoshi0004.obj", "yoshi0005.obj"], // Run
             ["yoshi0006.obj"],                                   // Jump
             ["yoshi0008.obj"],                                   // Crouch
-            ["yoshi0009.obj", "yoshi0009.obj", "yoshi0009.obj"], // Long jump
+            ["yoshi0024.obj", "yoshi0052.obj", "yoshi0009.obj"], // Long jump
             ["yoshi0007.obj"],                                   // Dive
             ["yoshi0010.obj"],                                   // Flip
             ["yoshi0011.obj"],                                   // Double jump
@@ -1565,6 +1568,23 @@ fn main() {
             ["yoshi0036.obj", "yoshi0037.obj"],                  // Wall walk left
             ["yoshi0038.obj"],                                   // Butt slide
             ["yoshi0039.obj"],                                   // Side jump
+            ["yoshi0044.obj", "yoshi0045.obj", "yoshi0046.obj"], // Crawl
+            ["yoshi0040.obj"],                                   // Kick
+            ["yoshi0049.obj", "yoshi0041.obj"],                  // Punch
+            ["yoshi0085.obj"],                                   // Bonk
+            ["yoshi0043.obj"],                                   // Sat down (tired)
+            ["yoshi0053.obj"],                                   // Slide kick
+            [
+                "yoshi0054.obj",
+                "yoshi0055.obj",
+                "yoshi0056.obj",
+                "yoshi0057.obj",
+                "yoshi0058.obj",
+                "yoshi0059.obj",
+                "yoshi0060.obj",
+                "yoshi0061.obj",
+            ], // Monkey bars
+            ["yoshi0062.obj"],                                   // Skid
         ],
     );
     process_figure!(
