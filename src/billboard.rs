@@ -23,8 +23,7 @@ pub fn draw<E: Env>(
     }
 
     let scale = if is_angled {
-        // let pos_view = cam_output.to_view.transform(billboard.origin.pos_fixed());
-        let angle = /*pos_view.z.atan2_fast(pos_view.y)*/ -billboard.angle - cam_output.camera.ori.y;
+        let angle = billboard.angle + cam_output.camera.ori.y - pos.y.atan2(pos.z);
         Vec2::new(F32::one(), angle.cos())
     } else {
         Vec2::one()
@@ -46,14 +45,14 @@ pub fn draw<E: Env>(
     }
 
     let delta = Vec2::broadcast(tsz).map2(v11 - v00, |e, diff| {
-        let d: F32;
+        let d: F<i32, 12>;
         #[cfg(feature = "on_gba")]
         {
-            d = (e * diff.shr(6).recip_prec::<12, 10>()).shr(6);
+            d = (e * diff.shr(6).recip_prec::<12, 10>()).conv().shr(6);
         }
         #[cfg(not(feature = "on_gba"))]
         {
-            d = F32::from_f32(e.to_f32() / diff.to_f32());
+            d = F::<i32, 12>::from_f32(e.to_f32() / diff.to_f32());
         }
         d
     });
@@ -76,7 +75,7 @@ pub fn draw<E: Env>(
     // TODO: Too much magic here
     #[inline(always)]
     unsafe fn draw_billboard<E: Env>(
-        delta: Vec2<F32>,
+        delta: Vec2<F<i32, 12>>,
         min: Vec2<F32>,
         sz: Vec2<F32>,
         v00: Vec2<F32>,
@@ -86,7 +85,7 @@ pub fn draw<E: Env>(
         shader: impl Fn(u8, u8) -> u8,
     ) {
         let tx = delta.x * (min - v00).x;
-        let mut ty = tsz - delta.y * (min - v00).y;
+        let mut ty = (tsz - F32::one()).conv() - delta.y * (min - v00).y;
 
         let mut px_ptr = fb.ptr_at(min.x.int() as usize, min.y.int() as usize);
         let area_end = px_ptr.add(Fb::<E>::W * sz.y.round().int() as usize);
@@ -109,7 +108,7 @@ pub fn draw<E: Env>(
                     tx += delta.x;
                 }
             }
-            ty -= delta.y;
+            ty = (ty - delta.y).max(F::<i32, 12>::zero());
             px_ptr = px_ptr.add(Fb::<E>::W);
         }
     }
