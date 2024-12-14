@@ -764,7 +764,7 @@ impl Scene {
 
     #[inline]
     fn tick_camera(&mut self, dt: F32) {
-        let dt_pow = F32::from_f32(1.0.powf(dt.to_f32()));
+        let dt_pow = F32::from_f32(0.5.powf(dt.to_f32()));
 
         if let Some((player, pos, ori, figure)) = self
             .entities

@@ -620,11 +620,6 @@ pub fn tick(scene: &mut Scene, dt: F32) {
             player.action = Some(Action::WallSlide);
         }
 
-        let dt_pow = {
-            use vek::num_traits::real::Real;
-            F32::one().powf(dt)
-        };
-
         // Lerp orientation
         player.turn_rate = step_toward(
             player.turn_rate,
@@ -1273,7 +1268,7 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: &KeyMgr) {
                         F32::one()
                     };
 
-                    factor * F32::from_f32(9.5) * slip
+                    factor * F32::from_f32(10.0) * slip
                 }
             };
 
