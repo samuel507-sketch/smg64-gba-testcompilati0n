@@ -837,10 +837,9 @@ impl Scene {
             if let CameraMode::FirstPerson(angle, offset, zoom) = &self.camera.mode {
                 let right = (ori.x + angle.x + F32::from_f32(TAU * 0.25)).sin_cos();
                 let tgt_pos = **pos
-                    + Vec3::unit_z() * (eye_height + angle.y * eye_height * F32::from_f32(0.75))
-                    + ((ori.x + angle.x).sin_cos() * eye_height * F32::from_f32(-1.25)
+                    + ((ori.x + angle.x).sin_cos() * -(eye_height + F32::from_f32(0.25))
                         + right * *offset)
-                        .with_z(F32::zero());
+                        .with_z(eye_height * (F32::one() + angle.y));
                 self.camera.pos =
                     Lerp::lerp(self.camera.pos, tgt_pos, dt_pow * F32::from_f32(0.25));
                 let tgt_ori = Vec2::new(
