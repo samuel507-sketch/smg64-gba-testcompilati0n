@@ -27,6 +27,8 @@ fn main() {
     let mut vram = vec![0u16; Env::W * Env::H * 2];
     let vram = &mut vram[Env::W * Env::H / 4..][..Env::W * Env::H];
 
+    let fps = 30;
+
     let mut win = Window::new(
         "Super Mario 64 GBA",
         Env::W,
@@ -55,7 +57,7 @@ fn main() {
         }
 
         let fb = Fb::new(vram.as_mut_ptr(), &game.config);
-        game.next_frame(fb, keys, F32::from_f32(1.0 / 30.0), None);
+        game.next_frame(fb, keys, F32::from_f32(1.0 / fps as f32), None);
 
         let palette = sm64_gba::draw::color_constants().palette.map(|col| {
             let col = col as u32;
@@ -70,6 +72,6 @@ fn main() {
         }
         win.update_with_buffer(&color, Env::W, Env::H).unwrap();
 
-        thread::sleep(Duration::from_millis(1000 / 30).saturating_sub(before.elapsed()));
+        thread::sleep(Duration::from_millis(1000 / fps).saturating_sub(before.elapsed()));
     }
 }
