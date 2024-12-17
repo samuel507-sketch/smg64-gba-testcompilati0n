@@ -547,7 +547,7 @@ impl<E: Env> Fb<E> {
         t
     }
 
-    #[inline]
+    #[inline(never)]
     #[cfg_attr(feature = "on_gba", link_section = ".fast_text")]
     #[cfg_attr(feature = "on_gba", instruction_set(arm::a32))]
     fn render_tri_subclip(

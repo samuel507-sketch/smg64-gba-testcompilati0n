@@ -23,7 +23,7 @@ pub fn draw<E: Env>(
     }
 
     let scale = if is_angled {
-        let angle = billboard.angle + cam_output.camera.ori.y - pos.y.atan2(pos.z);
+        let angle = billboard.angle + cam_output.camera.ori.y - pos.y.atan2_fast(pos.z);
         Vec2::new(F32::one(), angle.cos())
     } else {
         Vec2::one()
@@ -85,7 +85,7 @@ pub fn draw<E: Env>(
         shader: impl Fn(u8, u8) -> u8,
     ) {
         let tx = delta.x * (min - v00).x;
-        let mut ty = (tsz - F32::one()).conv() - delta.y * (min - v00).y;
+        let mut ty = (tsz.conv() - delta.y * (min - v00).y).min((tsz - F32::one()).conv());
 
         let mut px_ptr = fb.ptr_at(min.x.int() as usize, min.y.int() as usize);
         let area_end = px_ptr.add(Fb::<E>::W * sz.y.round().int() as usize);
