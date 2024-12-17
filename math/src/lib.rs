@@ -3,10 +3,8 @@
     inline_const,
     const_fn_floating_point_arithmetic,
     const_trait_impl,
-    effects,
     generic_const_items,
-    core_intrinsics,
-    const_likely
+    core_intrinsics
 )]
 #![allow(incomplete_features, internal_features)]
 #![cfg_attr(not(test), no_std)]
@@ -18,6 +16,7 @@ use num_traits::cast;
 use serde::{Deserialize, Serialize};
 use vek::*;
 
+#[const_trait]
 pub trait FixedRepr:
     Sized
     + Copy
@@ -81,7 +80,7 @@ where
 
 macro_rules! impl_fixed_repr {
     ($ty:ty, $bits:ty, $BITS:expr, $high_ty:ty) => {
-        impl FixedRepr for $ty {
+        impl const FixedRepr for $ty {
             const ZERO: Self = 0;
             const ONE: Self = 1;
             const BITS: i64 = $BITS;
@@ -231,7 +230,7 @@ macro_rules! impl_fixed_repr {
             #[inline]
             pub const fn abs(self) -> Self {
                 if self.0 < 0 {
-                    -self
+                    Self(-self.0)
                 } else {
                     self
                 }
@@ -242,7 +241,7 @@ macro_rules! impl_fixed_repr {
                 if self.0 > 0 {
                     Self::one()
                 } else if self.0 < 0 {
-                    -Self::one()
+                    Self(-Self::one().0)
                 } else {
                     Self::zero()
                 }
@@ -382,14 +381,14 @@ macro_rules! impl_fixed_repr {
                 if likely(x >= 0) {
                     let mut acc = Self::one();
                     while x != 0 {
-                        acc = acc * self;
+                        acc = acc.mul(self);
                         x -= 1;
                     }
                     acc
                 } else {
                     let mut acc = Self::one();
                     while x != 0 {
-                        acc = acc * self;
+                        acc = acc.mul(self);
                         x += 1;
                     }
                     acc.recip()
@@ -437,7 +436,7 @@ macro_rules! impl_fixed_repr {
                 let scale = F::<$ty, { SIZE as i64 }>::from_f32(
                     const { (1 << SIZE) as f32 / (1 << N) as f32 * (1 << PREC) as f32 / TAU },
                 );
-                let offset = ((self * scale).shr(PREC).0.to_bits() as usize).rem_euclid(1 << SIZE);
+                let offset = (self.mul(scale).shr(PREC).0.to_bits() as usize).rem_euclid(1 << SIZE);
                 // TODO: Why can't we use `SIZE` here too?
                 let lut = const {
                     generate_sincos_lut::<10 /*SIZE*/>()
