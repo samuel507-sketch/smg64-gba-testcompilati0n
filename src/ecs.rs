@@ -315,7 +315,10 @@ pub trait Joinable<E: Storable> {
 pub struct Maybe<J>(J);
 
 impl<'a, E: Storable, J: Joinable<E>> Joinable<E> for Maybe<J> {
-    type Item<'e> = Option<J::Item<'e>> where E: 'e;
+    type Item<'e>
+        = Option<J::Item<'e>>
+    where
+        E: 'e;
     #[inline]
     unsafe fn fetch<'e>(&mut self, entity_id: Id<E>, entity: &'e E) -> Option<Self::Item<'e>> {
         Some(self.0.fetch(entity_id, entity))
@@ -326,7 +329,10 @@ impl<'a, E: Storable> Joinable<E> for &'a Entities<E>
 where
     [(); E::MAX]:,
 {
-    type Item<'e> = Id<E> where E: 'e;
+    type Item<'e>
+        = Id<E>
+    where
+        E: 'e;
     #[inline]
     unsafe fn fetch<'e>(&mut self, entity_id: Id<E>, _entity: &'e E) -> Option<Self::Item<'e>> {
         Some(entity_id)
@@ -337,7 +343,10 @@ impl<'a, E: Storable, C: Component<E>> Joinable<E> for &'a mut Store<C>
 where
     [(); C::MAX]:,
 {
-    type Item<'e> = &'a mut C where E: 'e;
+    type Item<'e>
+        = &'a mut C
+    where
+        E: 'e;
     #[inline]
     unsafe fn fetch<'e>(&mut self, _entity_id: Id<E>, entity: &'e E) -> Option<Self::Item<'e>> {
         let r = self.get_mut(C::get_id(entity)?);
@@ -350,7 +359,10 @@ impl<'a, E: Storable, C: Component<E>> Joinable<E> for &'a Store<C>
 where
     [(); C::MAX]:,
 {
-    type Item<'e> = &'a C where E: 'e;
+    type Item<'e>
+        = &'a C
+    where
+        E: 'e;
     #[inline]
     unsafe fn fetch<'e>(&mut self, _entity_id: Id<E>, entity: &'e E) -> Option<Self::Item<'e>> {
         Some(self.get(C::get_id(entity)?))
@@ -366,7 +378,10 @@ impl<C> Ids<C> {
 }
 
 impl<C: Component<E>, E: Storable> Joinable<E> for Ids<C> {
-    type Item<'e> = Id<C> where E: 'e;
+    type Item<'e>
+        = Id<C>
+    where
+        E: 'e;
     #[inline]
     unsafe fn fetch<'e>(&mut self, _entity_id: Id<E>, entity: &'e E) -> Option<Self::Item<'e>> {
         C::get_id(entity)
@@ -376,7 +391,10 @@ impl<C: Component<E>, E: Storable> Joinable<E> for Ids<C> {
 pub struct Has<C>(PhantomData<C>);
 
 impl<C: Component<E>, E: Storable> Joinable<E> for Has<C> {
-    type Item<'e> = HasEntry<'e, C, E> where E: 'e;
+    type Item<'e>
+        = HasEntry<'e, C, E>
+    where
+        E: 'e;
     #[inline]
     unsafe fn fetch<'e>(&mut self, _entity_id: Id<E>, entity: &'e E) -> Option<Self::Item<'e>> {
         Some(HasEntry(C::get_id(entity)?, PhantomData))

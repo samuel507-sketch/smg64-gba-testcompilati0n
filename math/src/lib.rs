@@ -868,15 +868,18 @@ impl<T: FixedRepr, const N: i64> F<T, N> {
 }
 
 impl<T: FixedRepr, const N: i64> num_traits::Zero for F<T, N> {
+    #[inline]
     fn zero() -> Self {
         Self(T::ZERO << N)
     }
+    #[inline]
     fn is_zero(&self) -> bool {
         self.0 == T::ZERO.shr_const::<N>()
     }
 }
 
 impl<T: FixedRepr, const N: i64> num_traits::One for F<T, N> {
+    #[inline]
     fn one() -> Self {
         Self(T::ONE << N)
     }
@@ -884,6 +887,7 @@ impl<T: FixedRepr, const N: i64> num_traits::One for F<T, N> {
 
 impl<T: FixedRepr, const N: i64> core::ops::Neg for F<T, N> {
     type Output = Self;
+    #[inline]
     fn neg(self) -> Self::Output {
         F(-self.0)
     }
@@ -892,6 +896,7 @@ impl<T: FixedRepr, const N: i64> core::ops::Neg for F<T, N> {
 impl<T: FixedRepr, const N: i64> core::ops::Add for F<T, N> {
     type Output = Self;
     #[track_caller]
+    #[inline]
     fn add(self, other: Self) -> Self::Output {
         F(self.0 + other.0)
     }
@@ -899,6 +904,7 @@ impl<T: FixedRepr, const N: i64> core::ops::Add for F<T, N> {
 
 impl<T: FixedRepr, const N: i64> core::ops::AddAssign for F<T, N> {
     #[track_caller]
+    #[inline]
     fn add_assign(&mut self, other: Self) {
         *self = *self + other;
     }
@@ -906,6 +912,7 @@ impl<T: FixedRepr, const N: i64> core::ops::AddAssign for F<T, N> {
 
 impl<T: FixedRepr, const N: i64> core::ops::RemAssign for F<T, N> {
     #[track_caller]
+    #[inline]
     fn rem_assign(&mut self, other: Self) {
         *self = *self % other;
     }
@@ -914,6 +921,7 @@ impl<T: FixedRepr, const N: i64> core::ops::RemAssign for F<T, N> {
 impl<T: FixedRepr, const N: i64> core::ops::Sub for F<T, N> {
     type Output = Self;
     #[track_caller]
+    #[inline]
     fn sub(self, other: Self) -> Self::Output {
         F(self.0 - other.0)
     }
@@ -921,6 +929,7 @@ impl<T: FixedRepr, const N: i64> core::ops::Sub for F<T, N> {
 
 impl<T: FixedRepr, const N: i64> core::ops::SubAssign for F<T, N> {
     #[track_caller]
+    #[inline]
     fn sub_assign(&mut self, other: Self) {
         *self = *self - other;
     }
@@ -929,6 +938,7 @@ impl<T: FixedRepr, const N: i64> core::ops::SubAssign for F<T, N> {
 impl<T: FixedRepr, const N: i64, const M: i64> core::ops::Mul<F<T, M>> for F<T, N> {
     type Output = Self;
     #[track_caller]
+    #[inline]
     fn mul(self, other: F<T, M>) -> Self::Output {
         F((self.0 * other.0).shr(M))
     }
@@ -936,6 +946,7 @@ impl<T: FixedRepr, const N: i64, const M: i64> core::ops::Mul<F<T, M>> for F<T, 
 
 impl<T: FixedRepr, const N: i64, const M: i64> core::ops::MulAssign<F<T, M>> for F<T, N> {
     #[track_caller]
+    #[inline]
     fn mul_assign(&mut self, other: F<T, M>) {
         *self = *self * other;
     }
@@ -944,6 +955,7 @@ impl<T: FixedRepr, const N: i64, const M: i64> core::ops::MulAssign<F<T, M>> for
 impl<T: FixedRepr, const N: i64, const M: i64> core::ops::Div<F<T, M>> for F<T, N> {
     type Output = Self;
     #[track_caller]
+    #[inline]
     fn div(self, other: F<T, M>) -> Self::Output {
         <T as FixedRepr>::div(self, other)
     }
@@ -952,12 +964,14 @@ impl<T: FixedRepr, const N: i64, const M: i64> core::ops::Div<F<T, M>> for F<T, 
 impl<T: FixedRepr, const N: i64> core::ops::Rem for F<T, N> {
     type Output = Self;
     #[track_caller]
+    #[inline]
     fn rem(self, other: Self) -> Self::Output {
         F(self.0 % other.0)
     }
 }
 
 impl<T: FixedRepr + Ord, const N: i64> Clamp for F<T, N> {
+    #[inline]
     fn clamped(self, lower: Self, upper: Self) -> Self {
         self.max(lower).min(upper)
     }

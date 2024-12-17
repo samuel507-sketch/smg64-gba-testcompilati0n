@@ -3,21 +3,23 @@ build-std = ["core", "alloc"]
 build-std-features = ["compiler-builtins-mem"]#, "compiler-builtins-weak-intrinsics"]
 
 [build]
-# target = "arch/gba.json"
-target = "armv4t-none-eabi"
+target = "arch/gba.json"
+# target = "armv4t-none-eabi"
 
-[target.armv4t-none-eabi]
+[target.gba]#armv4t-none-eabi]
 # rustflags = ["-Clinker=arm-none-eabi-ld", "-Clink-arg=-Tarch/gba.ld", "-Zdwarf-version=2"]
 rustflags = [
-    "-Clinker=ld.lld",
-    # "-Clinker=arm-none-eabi-ld",
+    # "-Clinker=ld.lld",
+    "-Clinker=arm-none-eabi-ld",
     "-Clink-arg=-Tarch/gba.ld",
+    "-Clink-arg=--gc-sections",
+    "-Clink-arg=-O3",
 
     "-Ctarget-cpu=arm7tdmi",
     "-Ctarget-feature=+v4t,+atomics-32,+no-branch-predictor,+soft-float,+strict-align,+armv4t,+cheap-predicable-cpsr",
     # "-Cllvm-args=-cost-kind=latency",
     #"-Clinker-plugin-lto=true",
-    "-Crelocation-model=static",
+    # "-Crelocation-model=static",
     "-Zdwarf-version=2",
 ]
 runner = ["mgba-qt", "-C", "logToStdout=1", "-C", "logLevel.gba.debug=127"]
