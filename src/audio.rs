@@ -136,6 +136,8 @@ pub fn load(id: SoundId) -> Sound<'static> {
     }
 }
 
+// static SOUND_EFFECT: Track = include_midi!("../data/music/midi/bob.sf2", "../data/music/midi/bob.mid");
+
 const VBLANK_CYCLES: u32 = 280896;
 const SAMPLE_RATE_HZ: u32 = 10512; // Chosen to line up with vblank with an integer buffer size of a multiple of 16
 const BUFFER_SIZE: usize = (SAMPLE_RATE_HZ * VBLANK_CYCLES / (1 << 24) + 1) as usize;

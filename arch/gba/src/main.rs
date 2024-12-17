@@ -1,6 +1,5 @@
 #![feature(
     maybe_uninit_uninit_array,
-    const_maybe_uninit_uninit_array,
     generic_const_exprs,
     panic_info_message,
     inline_const
@@ -194,9 +193,9 @@ extern "C" fn main() -> ! {
         );
         // Stretch the screen
         BG2PA.write(
-            const { Fixed::<i16, 8>::from_raw((256.0 * Fb::<Env>::W as f32 / 120.0) as i16) },
+            const { Fixed::<i16, 8>::from_bits((256.0 * Fb::<Env>::W as f32 / 120.0) as i16) },
         );
-        BG2PD.write(Fixed::<i16, 8>::from_raw(
+        BG2PD.write(Fixed::<i16, 8>::from_bits(
             (256 * game.config.screen_height / 160) as i16,
         ));
         // BG2VOFS.write(if flip { 1 } else { 0 });
@@ -260,7 +259,7 @@ fn panic_handler(info: &core::panic::PanicInfo) -> ! {
         Text::<32>::from_args(format_args!("\x1B Crash information:"))
             .as_elements(Vec2::new(5, 45))
             .for_each(|e| ui.add_element(e));
-        Text::<128>::from_args(format_args!("{}", info.message().unwrap()))
+        Text::<128>::from_args(format_args!("{}", info.message()))
             .as_elements(Vec2::new(5, 55))
             .for_each(|e| ui.add_element(e));
         Text::<8>::from_args(format_args!("sorry"))

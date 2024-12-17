@@ -306,7 +306,6 @@ impl Scene {
 
                 Some(SoundId::PssBg)
             }
-            _ => None,
         };
 
         unsafe { Audio::global().set_bg(bg_music) }

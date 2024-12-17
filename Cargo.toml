@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2021"
 
 [features]
-on_gba = []
+on_gba = ["agb_tracker"]
 counters = []
 timers = []
 capture_frame = []
@@ -22,6 +22,7 @@ bincode.workspace = true
 serde.workspace = true
 strum.workspace = true
 gba.workspace = true
+agb_tracker = { version = "0.21.1", optional = true }
 
 # TODO: Make this depend on `on_gba` *without* breaking the build script
 [target.'cfg(target_os = "none")'.dependencies]
@@ -69,8 +70,9 @@ math = { package = "sm64-gba-math", path = "math" }
 bytemuck = "1.15.0"
 derive_more = "0.99.18"
 num-traits = { version = "0.2.15", default-features = false }
-gba = { git = "https://github.com/rust-console/gba.git", default-features = false, features = ["track_caller"] }
-# gba = "0.11.5"
+gba = { path = "../gba", default-features = false, features = ["track_caller"] }
+# gba = { version = "0.13.2", default-features = false, features = ["track_caller"] }
+# gba = { git = "https://github.com/rust-console/gba.git", default-features = false, features = ["track_caller"] }
 micromath = "2.1.0"
 vek = { version = "0.17.0", default-features = false, features = ["libm", "bytemuck", "serde"] }
 bincode = { version = "2.0.0-rc.3", default-features = false, features = ["alloc", "derive", "serde"] }

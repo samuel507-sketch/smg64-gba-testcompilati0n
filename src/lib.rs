@@ -12,7 +12,6 @@
     const_fn_floating_point_arithmetic,
     core_intrinsics,
     const_trait_impl,
-    effects
 )]
 #![allow(incomplete_features, internal_features)]
 #![cfg_attr(target_os = "none", no_std)]
