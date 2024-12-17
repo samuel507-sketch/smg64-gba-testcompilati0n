@@ -15,21 +15,25 @@ impl Transform {
         }
     }
 
+    #[inline]
     pub fn with_offset(mut self, pos: Vec3<F32>) -> Self {
         self.offs += pos;
         self
     }
 
+    #[inline]
     pub fn with_scale(mut self, pos: Vec3<F32>) -> Self {
         self.mat = self.mat.scaled_3d(pos);
         self
     }
 
+    #[inline]
     pub fn with_rotation(mut self, rot: Vec3<F32>) -> Self {
         self.mat = self.mat.rotated_x(rot.y).rotated_y(rot.z).rotated_z(rot.x);
         self
     }
 
+    #[inline]
     pub fn with_rotation_z(mut self, rot: F32) -> Self {
         self.mat = self.mat.rotated_z(rot);
         self
@@ -120,6 +124,7 @@ impl Transform {
 }
 
 #[track_caller]
+#[inline]
 pub unsafe fn recip_clamped<const NUMERATOR: i32, const LIM: usize>(x: i32) -> F32
 where
     [(); LIM * 2]:,
@@ -192,7 +197,7 @@ pub struct Vertex<P, A> {
 }
 
 impl<A> Vertex<Vec3<F32>, A> {
-    #[inline(always)]
+    #[inline]
     pub fn is_clipped_by(&self, plane: &Plane) -> bool {
         (self.pos - plane.pos).dot(plane.dir) < F32::zero()
     }

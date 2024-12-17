@@ -273,7 +273,7 @@ pub fn vblank_tick() {
     audio.buf_toggle ^= true;
 
     // Mix sounds into temporary sample buffer
-    #[link_section = ".iwram"]
+    #[cfg_attr(feature = "on_gba", link_section = ".iwram")]
     static NEW_SAMPLES: GlobalState<[i16; BUFFER_SIZE]> = GlobalState::new([0; BUFFER_SIZE]);
     let new_samples = unsafe { NEW_SAMPLES.get_mut_unchecked() };
     new_samples.fill(0);

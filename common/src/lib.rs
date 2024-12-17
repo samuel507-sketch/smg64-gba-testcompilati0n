@@ -49,6 +49,7 @@ pub struct ModelVert {
 }
 
 impl ModelVert {
+    #[inline]
     pub const fn zero() -> Self {
         Self {
             point: 0,
@@ -62,6 +63,7 @@ impl ModelVert {
         self.uv.map(|e| e.cast().conv())
     }
 
+    #[inline]
     pub fn offset_uv(&mut self, offset: Vec2<F32>) {
         self.uv += offset.map(|e| e.conv().cast())
     }
@@ -100,6 +102,7 @@ pub enum SurfaceKind {
 pub struct Surface(pub u16);
 
 impl Surface {
+    #[inline]
     pub fn is(&self, kind: SurfaceKind) -> bool {
         self.0 & kind as u16 != 0
     }
@@ -123,18 +126,22 @@ pub struct StageTri {
 }
 
 impl StageTri {
+    #[inline]
     pub fn norm_fixed(&self) -> Vec3<F32> {
         self.norm.map(F16::cast)
     }
+    #[inline]
     pub fn uv_anim_fixed(&self) -> Vec2<F32> {
         self.uv_anim.map(F16::cast)
     }
+    #[inline]
     pub fn face(&self) -> Option<usize> {
         self.face.map(|f| f.get() as usize - 1)
     }
 }
 
 impl ModelTri for StageTri {
+    #[inline]
     fn new(
         a: ModelVert,
         b: ModelVert,
@@ -164,6 +171,7 @@ impl ModelTri for StageTri {
             uv_anim,
         }
     }
+    #[inline]
     fn verts(&self) -> [ModelVert; 3] {
         [self.a, self.b, self.c]
     }
@@ -182,12 +190,14 @@ pub struct FigureTri {
 }
 
 impl FigureTri {
+    #[inline]
     pub fn norm_fixed(&self) -> Vec3<F32> {
         self.norm.map(F16::cast)
     }
 }
 
 impl ModelTri for FigureTri {
+    #[inline]
     fn new(
         a: ModelVert,
         b: ModelVert,
@@ -212,6 +222,7 @@ impl ModelTri for FigureTri {
             color,
         }
     }
+    #[inline]
     fn verts(&self) -> [ModelVert; 3] {
         [self.a, self.b, self.c]
     }
@@ -245,6 +256,7 @@ pub struct Background {
 }
 
 unsafe impl bytemuck::Zeroable for Background {
+    #[inline]
     fn zeroed() -> Self {
         Self {
             texels: [0; Background::DIM * Background::DIM],
@@ -296,6 +308,7 @@ unsafe impl<T: bytemuck::Zeroable> bytemuck::Zeroable for OrderedAxes<T> {}
 unsafe impl<T: bytemuck::Pod> bytemuck::Pod for OrderedAxes<T> {}
 
 impl<T> OrderedAxes<T> {
+    #[inline]
     pub const fn all(x: T) -> Self
     where
         T: Copy,
@@ -310,6 +323,7 @@ impl<T> OrderedAxes<T> {
         }
     }
 
+    #[inline]
     pub fn map<'a, R>(&'a self, mut f: impl FnMut(&'a T) -> R) -> OrderedAxes<R> {
         OrderedAxes {
             pos_x: f(&self.pos_x),
@@ -381,6 +395,7 @@ pub struct Stage<'a> {
 impl<'a> Stage<'a> {
     pub const GRID_SCALE: i32 = 3;
 
+    #[inline]
     pub fn tris_indices_at(&self, pos: Vec2<F32>) -> impl ExactSizeIterator<Item = u16> + '_ {
         // TODO: Don't use a border. Instead, have this method accept an AABR
         let pos = pos.map(|e| (e.int().div_euclid(Self::GRID_SCALE as i32) + 32) as usize);
@@ -394,6 +409,7 @@ impl<'a> Stage<'a> {
         }
     }
 
+    #[inline]
     pub fn tris_at(&self, pos: Vec2<F32>) -> impl ExactSizeIterator<Item = &StageTri> {
         self.tris_indices_at(pos)
             .map(|idx| &self.tris[idx as usize])
@@ -461,12 +477,14 @@ impl<T> From<core::ops::Range<T>> for Range<T> {
 }
 
 impl Range<u32> {
+    #[inline]
     pub fn to_range(&self) -> core::ops::Range<usize> {
         self.start as usize..self.end as usize
     }
 }
 
 impl Range<u16> {
+    #[inline]
     pub fn to_range(&self) -> core::ops::Range<usize> {
         self.start as usize..self.end as usize
     }
@@ -504,6 +522,7 @@ pub struct AreaHeader {
 }
 
 impl AreaHeader {
+    #[inline]
     pub fn from_bytes_to_stage(bytes: &[u8]) -> Stage<'_> {
         let hdr_len = core::mem::size_of::<AreaHeader>();
         let hdr = bytemuck::from_bytes::<Self>(&bytes[..hdr_len]);
@@ -574,6 +593,7 @@ pub mod figures {
             impl $name {
                 pub const KEYFRAMES: usize = $keyframes;
 
+                #[inline]
                 pub fn as_figure_model(&self) -> FigureModel<'_> {
                     FigureModel {
                         points: &self.points[..],
@@ -722,6 +742,7 @@ pub struct FigureModel<'a> {
 }
 
 impl<'a> FigureModel<'a> {
+    #[inline]
     pub const fn empty() -> Self {
         Self {
             points: &[],
@@ -734,6 +755,7 @@ impl<'a> FigureModel<'a> {
         }
     }
 
+    #[inline]
     pub fn points_per_keyframe(&self) -> usize {
         self.keyframes
             .get(0)
@@ -757,6 +779,7 @@ pub mod sounds {
             unsafe impl bytemuck::Pod for $name {}
 
             impl $name {
+                #[inline]
                 pub fn empty() -> Self {
                     Self {
                         samples: [0; $samples],
@@ -764,6 +787,7 @@ pub mod sounds {
                     }
                 }
 
+                #[inline]
                 pub fn as_sound(&self) -> Sound<'_> {
                     Sound {
                         samples: &self.samples[..],

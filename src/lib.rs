@@ -11,7 +11,7 @@
     closure_track_caller,
     const_fn_floating_point_arithmetic,
     core_intrinsics,
-    const_trait_impl,
+    const_trait_impl
 )]
 #![allow(incomplete_features, internal_features)]
 #![cfg_attr(target_os = "none", no_std)]
@@ -147,7 +147,10 @@ impl<E: Env> Game<E> {
         }
     }
 
-    #[inline(always)]
+    #[inline]
+    // #[inline(never)]
+    // #[cfg_attr(feature = "on_gba", link_section = ".fast_text")]
+    // #[cfg_attr(feature = "on_gba", instruction_set(arm::a32))]
     pub fn next_frame(&mut self, fb: Fb<E>, keys: KeyMgr, dt: F32, frame_end: Option<u16>) {
         self.metrics.new_frame();
 

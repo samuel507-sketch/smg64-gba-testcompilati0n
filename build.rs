@@ -752,10 +752,7 @@ fn make_mipmap(
                     .filter(|(_, count)| **count >= 1)
                     .max_by_key(|(_, count)| *count)
                     .map(|(idx, _)| idx as u8)
-                    .unwrap_or_else(|| {
-                        *tex_transparent = true;
-                        0
-                    })
+                    .unwrap_or(0)
                 // closest_palette_idx(palette, col)
             };
         }

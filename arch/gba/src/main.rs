@@ -132,7 +132,6 @@ fn reset_timer() {
 }
 
 #[no_mangle]
-#[inline(never)]
 #[instruction_set(arm::a32)]
 extern "C" fn main() -> ! {
     mem::init();
