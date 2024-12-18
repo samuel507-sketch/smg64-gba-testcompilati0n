@@ -707,6 +707,7 @@ dependencies = [
 [[package]]
 name = "gba"
 version = "0.13.2"
+source = "git+https://github.com/rust-console/gba.git#892b1d683cbf3c80c0d8a7cb94065952ff7aa667"
 dependencies = [
  "bitfrob",
  "bracer",
