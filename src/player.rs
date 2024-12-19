@@ -95,6 +95,7 @@ impl Player {
         }
     }
 
+    #[inline]
     pub fn is_sliding(&self) -> bool {
         matches!(
             self.action,
@@ -102,6 +103,7 @@ impl Player {
         )
     }
 
+    #[inline]
     pub fn is_turning(&self, vel: &Vel) -> bool {
         self.on_ground.is_some()
             && self
@@ -713,6 +715,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
     }
 }
 
+#[inline]
 fn figure_idle_seq(model_id: FigureModelId) -> (F32, &'static [u8]) {
     match model_id {
         FigureModelId::Mario => (
@@ -1324,6 +1327,7 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: &KeyMgr) {
     }
 }
 
+#[inline]
 pub fn do_regular_jump(player: &mut Player, vel: &mut Vel, figure: &Figure) {
     // Double and triple jumps
     let jump_id = if let Some((id, timer)) = player.last_jump_timer

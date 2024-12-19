@@ -10,6 +10,7 @@ pub fn set_palette(palette: &[u16; 256]) {
     }
 }
 
+#[inline]
 pub fn color_constants() -> &'static ColorConstants {
     asset!("../processed/color_constants.data" => ColorConstants)
 }
@@ -25,6 +26,7 @@ pub trait Filler {
     );
 }
 
+#[inline(always)]
 pub unsafe fn write_px(ptr: *mut u16, px: u8) {
     #[cfg(feature = "on_gba")]
     {
@@ -164,6 +166,7 @@ impl<E: Env> Fb<E> {
 
     pub const HALF_W: i32 = Self::W as i32 / 2;
 
+    #[inline]
     pub fn new(ptr: *mut u16, config: &Config) -> Self {
         let half_h = config.screen_height as i32 >> 1;
         Self {
@@ -177,6 +180,9 @@ impl<E: Env> Fb<E> {
         }
     }
 
+    #[inline(never)]
+    #[cfg_attr(feature = "on_gba", link_section = ".fast_text")]
+    #[cfg_attr(feature = "on_gba", instruction_set(arm::a32))]
     pub fn apply_background(self, background: &Background, offset: Vec2<F32>, config: &Config) {
         unsafe {
             let scale = F32::from_int(Background::DIM as i32) / 2 / config.screen_height as i32;

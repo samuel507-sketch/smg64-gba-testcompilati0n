@@ -170,10 +170,12 @@ impl Audio {
         })
     }
 
+    #[inline]
     pub fn set_playback_speed(&mut self, playback_speed: F32) {
         self.playback_speed = playback_speed;
     }
 
+    #[inline]
     pub fn set_bg(&mut self, id: Option<SoundId>) {
         self.channels[BG_CHANNEL] = id.map(|id| {
             let sound = load(id);
@@ -187,6 +189,7 @@ impl Audio {
         });
     }
 
+    #[inline]
     pub fn play_sfx(&mut self, id: SoundId) {
         let sound = load(id);
         if let Some(c) = self.channels[BG_CHANNEL + 1..]
