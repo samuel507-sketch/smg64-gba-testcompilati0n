@@ -2,6 +2,7 @@ use super::*;
 
 use common::AreaHeader;
 
+#[inline]
 pub fn load(id: StageId) -> Stage<'static> {
     match id {
         StageId::Castle => stage!("pc.data"),

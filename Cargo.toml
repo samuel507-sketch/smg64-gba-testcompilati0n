@@ -40,6 +40,8 @@ codegen-units = 1
 opt-level = 2
 lto = "fat"
 debug = true
+# strip = true
+panic = "abort"
 
 [profile.dev.build-override]
 opt-level = 2

@@ -9,6 +9,7 @@ pub enum TextureId {
     Sparkle,
 }
 
+#[inline]
 pub fn load(id: TextureId) -> &'static Texture {
     match id {
         TextureId::Tree => asset!("tree_tex.data" => common::Texture),

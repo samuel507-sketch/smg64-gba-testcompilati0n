@@ -12,11 +12,13 @@ pub struct Id<T: Storable>(NonZeroU8, T::Gen, PhantomData<T>);
 
 impl<T: Storable> Copy for Id<T> {}
 impl<T: Storable> Clone for Id<T> {
+    #[inline]
     fn clone(&self) -> Self {
         *self
     }
 }
 impl<T: Storable> PartialEq for Id<T> {
+    #[inline]
     fn eq(&self, other: &Self) -> bool {
         self.0 == other.0 && self.1 == other.1
     }
@@ -31,16 +33,19 @@ where
 }
 
 impl<T: Storable> Id<T> {
+    #[inline]
     fn new(idx: usize, gen: T::Gen) -> Self {
         debug_assert!(idx <= 254);
         // SAFETY: Checked in debug mode
         unsafe { Self(NonZeroU8::new_unchecked(idx as u8 + 1), gen, PhantomData) }
     }
 
+    #[inline]
     pub fn idx(&self) -> usize {
         self.0.get() as usize - 1
     }
 
+    #[inline]
     fn gen(&self) -> T::Gen {
         self.1
     }
@@ -58,6 +63,7 @@ impl<C: Storable> Default for Store<C>
 where
     [(); C::MAX]:,
 {
+    #[inline]
     fn default() -> Self {
         Self {
             bitmap: 0,
@@ -120,6 +126,7 @@ where
         self.comps[id.idx()].assume_init_mut()
     }
 
+    #[inline]
     pub fn iter_indices(&self) -> impl Iterator<Item = usize> {
         let _ = Self::WITNESS_MASK_LIMIT;
         let bitmap = self.bitmap;
@@ -132,12 +139,14 @@ where
         })
     }
 
+    #[inline]
     pub fn clear(&mut self) {
         self.iter_indices().for_each(|idx| {
             self.remove(idx);
         });
     }
 
+    #[inline]
     pub fn has(&self) -> Has<C> {
         Has(PhantomData)
     }
@@ -196,11 +205,13 @@ impl<E: Storable> Entities<E>
 where
     [(); E::MAX]:,
 {
+    #[inline]
     pub fn join<'a, J: Joinable<E> + 'a>(&'a self, join: J) -> Join<'a, E, J> {
         Join(self, join)
     }
 
     #[track_caller]
+    #[inline]
     pub fn delete(&mut self, id: Id<E>) {
         if self.gens[id.idx()] == id.gen() {
             self.to_delete |= 1 << id.idx();
@@ -209,6 +220,7 @@ where
         }
     }
 
+    #[inline]
     fn iter(&self) -> impl Iterator<Item = (Id<E>, &E)> + '_ {
         self.entities.iter_indices().map(|idx| {
             let id = Id::new(idx, self.gens[idx]);
@@ -229,6 +241,7 @@ where
     [(); E::MAX]:,
     J: Joinable<E> + 'e,
 {
+    #[inline]
     pub fn get(&mut self, id: impl Into<Option<Id<E>>>) -> Option<J::Item<'e>> {
         let id = id.into()?;
         // Check that the entity still exists first!
@@ -248,6 +261,7 @@ where
     type Item = J::Item<'e>;
     type IntoIter = impl Iterator<Item = J::Item<'e>> + 'e;
 
+    #[inline]
     fn into_iter(mut self) -> Self::IntoIter {
         self.0
             .iter()
@@ -403,6 +417,7 @@ impl<C: Component<E>, E: Storable> Joinable<E> for Has<C> {
 pub struct HasEntry<'e, C: Storable, E>(Id<C>, PhantomData<&'e E>);
 
 impl<'e, C: Storable, E> HasEntry<'e, C, E> {
+    #[inline]
     pub fn get<'c>(&self, store: &'c Store<C>) -> &'c C
     where
         [(); C::MAX]:,
@@ -410,6 +425,7 @@ impl<'e, C: Storable, E> HasEntry<'e, C, E> {
         // SAFETY: we hold a reference to the entity, and we check that the component is present on creation
         unsafe { store.get(self.0) }
     }
+    #[inline]
     pub fn get_mut<'c>(&self, store: &'c mut Store<C>) -> &'c mut C
     where
         [(); C::MAX]:,
@@ -456,11 +472,13 @@ macro_rules! make_ecs {
         }
 
         impl $crate::ecs::Entities<$entity_name> {
+            #[inline]
             pub fn clear(&mut self, $($comp: &mut $crate::ecs::Store<$comp_ty>),*) {
                 self.entities.clear();
                 $($comp.clear();)*
             }
 
+            #[inline]
             pub fn maintain(&mut self, $($comp: &mut $crate::ecs::Store<$comp_ty>),*) {
                 let mut idx = 0;
                 while self.to_delete != 0 {
@@ -485,7 +503,9 @@ macro_rules! make_ecs {
                 type Gen = ();
             }
             impl $crate::ecs::Component<$entity_name> for $comp_ty {
+                #[inline]
                 fn get_id(entity: &$entity_name) -> Option<$crate::ecs::Id<Self>> { entity.$comp }
+                #[inline]
                 fn get_id_mut(entity: &mut $entity_name) -> &mut Option<$crate::ecs::Id<Self>> { &mut entity.$comp }
             }
         )*

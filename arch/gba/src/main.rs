@@ -52,8 +52,6 @@ fn halt(enable: bool) {
     }
 }
 
-static FLIP: GbaCell<bool> = GbaCell::new(false);
-static TICK: GbaCell<u32> = GbaCell::new(0);
 static FRAME: GbaCell<u32> = GbaCell::new(0);
 
 #[inline(never)]
