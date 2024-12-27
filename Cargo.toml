@@ -25,7 +25,7 @@ gba.workspace = true
 agb_tracker = { version = "0.21.1", optional = true }
 
 # TODO: Make this depend on `on_gba` *without* breaking the build script
-[target.'cfg(target_os = "none")'.dependencies]
+[target.'cfg(platform = "gba")'.dependencies]
 gba = { workspace = true, features = ["on_gba"] }
 
 [profile.dev]

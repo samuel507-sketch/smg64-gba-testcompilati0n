@@ -11,7 +11,8 @@
     closure_track_caller,
     const_fn_floating_point_arithmetic,
     core_intrinsics,
-    const_trait_impl
+    const_trait_impl,
+    cfg_target_has_atomic,
 )]
 #![allow(incomplete_features, internal_features)]
 #![cfg_attr(target_os = "none", no_std)]

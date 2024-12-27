@@ -382,12 +382,19 @@ pub fn rand() -> F32 {
         RAND.write(new);
     }
 
-    #[cfg(not(feature = "on_gba"))]
+    #[cfg(not(target_os = "none"))]
     {
         use core::sync::atomic::{AtomicU32, Ordering};
         static RAND: AtomicU32 = AtomicU32::new(12345);
         new = next(RAND.load(Ordering::Relaxed));
         RAND.store(new, Ordering::Relaxed);
+    }
+
+    #[cfg(not(target_has_atomic_load_store))]
+    unsafe {
+        static mut RAND: u32 = 12345;
+        new = next(RAND);
+        RAND = new;
     }
 
     F32::from_int(new as i32 % 256) / 256

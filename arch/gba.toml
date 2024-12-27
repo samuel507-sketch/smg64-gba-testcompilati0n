@@ -7,6 +7,7 @@ target = "arch/gba.json"
 
 [target.gba]
 rustflags = [
+    "--cfg", "platform=\"gba\"",
     # "-Clinker=arm-none-eabi-ld",
     "-Clink-arg=-Tarch/gba.ld",
     "-Clink-arg=--gc-sections",
