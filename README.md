@@ -172,6 +172,23 @@ Run the executable:
 cargo --config arch/pc.toml run -p sm64-gba-pc --release
 ```
 
+## Build & run (PSX)
+
+*Note that these instructions assume a Unix-like environment. Linux, Mac OS, or Windows Subsystem for Linux (WSL)
+should all work.*
+
+Requirements:
+
+1) Install [`rustup`](http://rustup.rs/).
+
+Run the executable:
+
+```
+# Build and run the game executable
+cargo --config arch/psx.toml run -p sm64-gba-psx --release
+```
+
+
 ## Build (hardware / other emulators)
 
 *Note that these instructions assume a Unix-like environment. Linux, Mac OS, or Windows Subsystem for Linux (WSL)
