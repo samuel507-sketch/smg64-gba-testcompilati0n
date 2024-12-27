@@ -1,0 +1,11 @@
+[package]
+name = "sm64-gba-psx"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+psx = { git = "https://github.com/ayrtonm/psx-sdk-rs.git", default-features = false }
+#sm64-gba = { path = "../../" }
+
+[features]
+loadable_exe = []

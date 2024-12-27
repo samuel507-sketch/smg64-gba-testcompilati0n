@@ -1335,6 +1335,11 @@ dependencies = [
 ]
 
 [[package]]
+name = "psx"
+version = "0.1.8"
+source = "git+https://github.com/ayrtonm/psx-sdk-rs.git#06d79136ae8036b95cdee9683aaa73ace22e858c"
+
+[[package]]
 name = "qoi"
 version = "0.4.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1710,6 +1715,13 @@ dependencies = [
  "sm64-gba",
  "sm64-gba-math",
  "vek",
+]
+
+[[package]]
+name = "sm64-gba-psx"
+version = "0.1.0"
+dependencies = [
+ "psx",
 ]
 
 [[package]]
