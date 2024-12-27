@@ -1,9 +1,32 @@
+#![feature(
+    maybe_uninit_uninit_array,
+    generic_const_exprs,
+    panic_info_message,
+    inline_const
+)]
 #![no_std]
 #![no_main]
-#![feature(generic_const_exprs)]
 
+use core::alloc::{GlobalAlloc, Layout};
+use sm64_gba::util::GlobalState;
+
+extern crate alloc;
+mod mem;
+
+use sm64_gba::{draw::Fb, Env as _};
 use psx::gpu::VideoMode;
 use psx::{dprintln, Framebuffer};
+
+pub struct Env;
+impl sm64_gba::Env for Env {
+    const W: usize = 320;
+    const H: usize = 240;
+    const STRIDE: usize = Self::W;
+    const ROWS: usize = Self::H;
+    fn screen_heights() -> &'static [usize] {
+        &[Self::H]
+    }
+}
 
 #[no_mangle]
 fn main() {
