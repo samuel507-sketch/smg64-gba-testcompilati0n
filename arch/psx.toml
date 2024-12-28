@@ -9,5 +9,6 @@ target = "arch/psx.json"
 [target.psx]
 rustflags = [
     "--cfg", "platform=\"psx\"",
+    "-Clink-arg=-O3",
 ]
 runner = ["mednafen"]

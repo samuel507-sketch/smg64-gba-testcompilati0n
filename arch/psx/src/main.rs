@@ -10,12 +10,12 @@
 use core::alloc::{GlobalAlloc, Layout};
 use sm64_gba::util::GlobalState;
 
-extern crate alloc;
-mod mem;
+psx::sys_heap!(32 kb);
 
 use sm64_gba::{draw::Fb, Env as _};
 use psx::gpu::VideoMode;
 use psx::{dprintln, Framebuffer};
+
 
 pub struct Env;
 impl sm64_gba::Env for Env {
