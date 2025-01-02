@@ -202,9 +202,11 @@ impl<E: Env> Game<E> {
                 }
 
                 if !m.update::<E>(&keys, self.scene, &mut self.config, self.ui) {
+                    unsafe { Audio::global().play_sfx(SoundId::MenuPause) };
                     self.menu = None;
                 }
             } else if keys.pressed().start() {
+                unsafe { Audio::global().play_sfx(SoundId::MenuPause) };
                 self.menu = Some(Menu::new())
             } else {
                 self.scene.handle_input(dt, &keys);

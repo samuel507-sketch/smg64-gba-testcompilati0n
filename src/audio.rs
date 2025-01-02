@@ -30,6 +30,11 @@ pub enum SoundId {
     WarloHuh,
     WarloWahaa,
     WarloWuaa,
+    CameraZoomIn,
+    CameraZoomOut,
+    CollectCoin,
+    GroundPound,
+    MenuPause,
 }
 
 #[derive(Debug)]
@@ -117,7 +122,7 @@ pub fn load(id: SoundId) -> Sound<'static> {
         SoundId::LarryHooHoo => asset!("larry_hoohoo.data" => s::LarryHooHoo).as_sound(),
         SoundId::LarryHahaa => asset!("larry_hahaa.data" => s::LarryHahaa).as_sound(),
         SoundId::LarryYahahaha => asset!("larry_yahahaha.data" => s::LarryYahahaha).as_sound(),
-        SoundId::MarioStepGrass => asset!("mario_step_grass.data" => s::MarioStepGrass).as_sound(),
+
         //Josh
         SoundId::JoshHuh => asset!("josh_huh.data" => s::JoshHuh).as_sound(),
         SoundId::JoshDum => asset!("josh_dum.data" => s::JoshDum).as_sound(),
@@ -133,6 +138,14 @@ pub fn load(id: SoundId) -> Sound<'static> {
         SoundId::WarloHuh => asset!("warlo_huh.data" => s::WarloHuh).as_sound(),
         SoundId::WarloWahaa => asset!("warlo_wahaa.data" => s::WarloWahaa).as_sound(),
         SoundId::WarloWuaa => asset!("warlo_wuaa.data" => s::WarloWuaa).as_sound(),
+
+        SoundId::CameraZoomIn => asset!("camera_zoom_in.data" => s::CameraZoomIn).as_sound(),
+        SoundId::CameraZoomOut => asset!("camera_zoom_out.data" => s::CameraZoomOut).as_sound(),
+
+        SoundId::CollectCoin => asset!("collect_coin.data" => s::CollectCoin).as_sound(),
+        SoundId::MenuPause => asset!("menu_pause.data" => s::MenuPause).as_sound(),
+        SoundId::MarioStepGrass => asset!("mario_step_grass.data" => s::MarioStepGrass).as_sound(),
+        SoundId::GroundPound => asset!("ground_pound.data" => s::GroundPound).as_sound(),
     }
 }
 
