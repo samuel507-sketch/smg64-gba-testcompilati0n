@@ -348,15 +348,15 @@ pub fn closest_axis_figure<'a>(
 }
 
 #[inline(never)]
-#[cfg_attr(feature = "on_gba", link_section = ".fast_text")]
-#[cfg_attr(feature = "on_gba", instruction_set(arm::a32))]
+#[cfg_attr(platform = "gba", link_section = ".fast_text")]
+#[cfg_attr(platform = "gba", instruction_set(arm::a32))]
 pub fn in_iwram<R>(f: impl FnOnce() -> R) -> R {
     f()
 }
 
 #[inline(never)]
-#[cfg_attr(feature = "on_gba", link_section = ".text")]
-#[cfg_attr(feature = "on_gba", instruction_set(arm::a32))]
+#[cfg_attr(platform = "gba", link_section = ".text")]
+#[cfg_attr(platform = "gba", instruction_set(arm::a32))]
 pub fn in_rom<R>(f: impl FnOnce() -> R) -> R {
     f()
 }
@@ -374,7 +374,7 @@ pub fn rand() -> F32 {
 
     let new;
 
-    #[cfg(feature = "on_gba")]
+    #[cfg(platform = "gba")]
     {
         #[link_section = ".iwram"]
         static RAND: GbaCell<u32> = GbaCell::new(12345);

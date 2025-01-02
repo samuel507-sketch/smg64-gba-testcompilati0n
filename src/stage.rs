@@ -35,8 +35,8 @@ pub const MAX_TRIS: usize = 3072;
 const BIN_END: u16 = 0xFFFF;
 
 #[inline(never)]
-#[cfg_attr(feature = "on_gba", link_section = ".fast_text")]
-#[cfg_attr(feature = "on_gba", instruction_set(arm::a32))]
+#[cfg_attr(platform = "gba", link_section = ".fast_text")]
+#[cfg_attr(platform = "gba", instruction_set(arm::a32))]
 pub fn render<E: Env>(scene: &mut Scene, fb: Fb<E>, config: &Config, metrics: &Metrics) {
     let cam_output = scene.camera.to_output::<E>();
 

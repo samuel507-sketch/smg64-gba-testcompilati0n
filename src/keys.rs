@@ -90,13 +90,13 @@ pub fn get() -> KeyMgr {
     unsafe { KEY_MGR }
 }
 
-#[cfg(not(feature = "on_gba"))]
+#[cfg(not(platform = "gba"))]
 pub fn read_state() {
     // TODO
 }
 
 #[inline]
-#[cfg(feature = "on_gba")]
+#[cfg(platform = "gba")]
 pub fn read_state() {
     let keys = KEYINPUT.read();
     let held = [

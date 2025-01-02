@@ -903,7 +903,7 @@ impl Scene {
         stage::render(self, fb, config, metrics);
 
         // Draw transition
-        #[cfg(feature = "on_gba")]
+        #[cfg(platform = "gba")]
         if let Some(trans) = &self.transition {
             let time = if trans.enter {
                 trans.length - trans.timer
