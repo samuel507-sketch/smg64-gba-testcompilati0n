@@ -829,6 +829,7 @@ pub mod sounds {
     sounds!(CameraZoomIn, 4291);
     sounds!(CameraZoomOut, 4126);
     sounds!(CollectCoin, 8162);
+    sounds!(CollectStar, 34294);
     sounds!(MenuPause, 5377);
     sounds!(GroundPound, 6220);
 }

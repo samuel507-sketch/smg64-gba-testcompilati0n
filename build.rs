@@ -7,11 +7,11 @@ use common::{
         BobBridge, Coin, Door, Goomba, Koopa, Larry, Luigi, Mario, Sign, Star, Toad, Wario, Yoshi,
     },
     sounds::{
-        BobBg, CameraZoomIn, CameraZoomOut, CastleBg, CollectCoin, DddBg, GroundPound, JoshDum,
-        JoshHahn, JoshHippo, JoshHuh, KrBg, LarryHahaa, LarryHooHoo, LarryHuh, LarryYahahaha,
-        MarioHooHoo, MarioOoph, MarioStepGrass, MarioWah, MarioYah, MarioYahoo, MenuPause, PssBg,
-        SnBg, WaggyHahawl, WaggyHey, WaggyHwaah, WaggyYah, WarloHau, WarloHuh, WarloWahaa,
-        WarloWuaa,
+        BobBg, CameraZoomIn, CameraZoomOut, CastleBg, CollectCoin, CollectStar, DddBg, GroundPound,
+        JoshDum, JoshHahn, JoshHippo, JoshHuh, KrBg, LarryHahaa, LarryHooHoo, LarryHuh,
+        LarryYahahaha, MarioHooHoo, MarioOoph, MarioStepGrass, MarioWah, MarioYah, MarioYahoo,
+        MenuPause, PssBg, SnBg, WaggyHahawl, WaggyHey, WaggyHwaah, WaggyYah, WarloHau, WarloHuh,
+        WarloWahaa, WarloWuaa,
     },
     AreaHeader, AxisElem, Background, Billboard, ColorConstants, Event, Face, FigureTri,
     ModelPoint, ModelTri, ModelVert, Node, NodeKind, OrderedAxes, OrderedTri, Range, Stage,
@@ -1186,6 +1186,11 @@ fn main() {
         CollectCoin,
         "collect_coin.data",
         "data/sfx/collect_coin.wav"
+    );
+    process_sound!(
+        CollectStar,
+        "collect_star.data",
+        "data/sfx/collect_star.wav"
     );
     process_sound!(MenuPause, "menu_pause.data", "data/sfx/menu_pause.wav");
     process_sound!(
