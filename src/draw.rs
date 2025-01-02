@@ -4,7 +4,7 @@ use common::ColorConstants;
 
 pub fn set_palette(palette: &[u16; 256]) {
     // Set up mode 4 palette
-    #[cfg(feature = "on_gba")]
+    #[cfg(platform = "gba")]
     unsafe {
         (*BG_PALETTE.as_slice_mut_ptr().cast::<[u16; 256]>()).copy_from_slice(&palette[..]);
     }
@@ -28,11 +28,11 @@ pub trait Filler {
 
 #[inline(always)]
 pub unsafe fn write_px(ptr: *mut u16, px: u8) {
-    #[cfg(feature = "on_gba")]
+    #[cfg(platform = "gba")]
     {
         ptr.cast::<u8>().write(px);
     }
-    #[cfg(not(feature = "on_gba"))]
+    #[cfg(not(platform = "gba"))]
     {
         ptr.write(px as u16 | (px as u16) << 8);
     }
@@ -181,8 +181,8 @@ impl<E: Env> Fb<E> {
     }
 
     #[inline(never)]
-    #[cfg_attr(feature = "on_gba", link_section = ".fast_text")]
-    #[cfg_attr(feature = "on_gba", instruction_set(arm::a32))]
+    #[cfg_attr(platform = "gba", link_section = ".fast_text")]
+    #[cfg_attr(platform = "gba", instruction_set(arm::a32))]
     pub fn apply_background(self, background: &Background, offset: Vec2<F32>, config: &Config) {
         unsafe {
             let scale = F32::from_int(Background::DIM as i32) / 2 / config.screen_height as i32;
@@ -204,7 +204,7 @@ impl<E: Env> Fb<E> {
                     .add(src.align_offset(core::mem::size_of::<u16>()))
                     .cast::<u16>();
 
-                #[cfg(not(feature = "on_gba"))]
+                #[cfg(not(platform = "gba"))]
                 {
                     let mut src = src;
                     let mut dst = self.ptr_at(0, row);
@@ -216,7 +216,7 @@ impl<E: Env> Fb<E> {
                     }
                 }
 
-                #[cfg(feature = "on_gba")]
+                #[cfg(platform = "gba")]
                 {
                     DMA3_SRC.write(src as _);
                     DMA3_COUNT.write(Self::W as u16 / 2);
@@ -292,12 +292,12 @@ impl<E: Env> Fb<E> {
             }
 
             let out;
-            #[cfg(feature = "on_gba")]
+            #[cfg(platform = "gba")]
             {
                 let lut = const { generate_lut::<15>() };
                 out = (b - a) * *lut.get_unchecked(span.to_bits() as usize);
             }
-            #[cfg(not(feature = "on_gba"))]
+            #[cfg(not(platform = "gba"))]
             {
                 out = F32::from_f32((b - a).to_f32() / span.to_f32());
             }
@@ -332,9 +332,9 @@ impl<E: Env> Fb<E> {
             let (dx_a, dy_a) = ((b.y - c.y).shr(PREC_DELTAS), (c.x - b.x).shr(PREC_DELTAS));
             let (dx_b, dy_b) = ((c.y - a.y).shr(PREC_DELTAS), (a.x - c.x).shr(PREC_DELTAS));
 
-            #[cfg(feature = "on_gba")]
+            #[cfg(platform = "gba")]
             let div_area = |x: F32| x * area.recip_prec_unchecked::<12, 16>();
-            #[cfg(not(feature = "on_gba"))]
+            #[cfg(not(platform = "gba"))]
             let div_area = |x: F32| F32::from_f32(x.to_f32() / area.to_f32());
             (
                 (uv_a * dx_a + uv_b * dx_b + uv_c * dx_c)
@@ -554,8 +554,8 @@ impl<E: Env> Fb<E> {
     }
 
     #[inline(never)]
-    #[cfg_attr(feature = "on_gba", link_section = ".fast_text")]
-    #[cfg_attr(feature = "on_gba", instruction_set(arm::a32))]
+    #[cfg_attr(platform = "gba", link_section = ".fast_text")]
+    #[cfg_attr(platform = "gba", instruction_set(arm::a32))]
     fn render_tri_subclip(
         self,
         a: Vec3<F32>,

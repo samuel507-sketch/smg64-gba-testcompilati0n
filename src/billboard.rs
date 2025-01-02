@@ -1,8 +1,8 @@
 use super::*;
 
 // #[inline(never)]
-// #[cfg_attr(feature = "on_gba", link_section = ".fast_text")]
-// #[cfg_attr(feature = "on_gba", instruction_set(arm::a32))]
+// #[cfg_attr(platform = "gba", link_section = ".fast_text")]
+// #[cfg_attr(platform = "gba", instruction_set(arm::a32))]
 #[inline(always)]
 pub fn draw<E: Env>(
     billboard: &Billboard,
@@ -46,11 +46,11 @@ pub fn draw<E: Env>(
 
     let delta = Vec2::broadcast(tsz).map2(v11 - v00, |e, diff| {
         let d: F<i32, 12>;
-        #[cfg(feature = "on_gba")]
+        #[cfg(platform = "gba")]
         {
             d = (e * diff.shr(6).recip_prec::<12, 10>()).conv().shr(6);
         }
-        #[cfg(not(feature = "on_gba"))]
+        #[cfg(not(platform = "gba"))]
         {
             d = F::<i32, 12>::from_f32(e.to_f32() / diff.to_f32());
         }

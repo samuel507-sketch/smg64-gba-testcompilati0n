@@ -12,7 +12,7 @@
     const_fn_floating_point_arithmetic,
     core_intrinsics,
     const_trait_impl,
-    cfg_target_has_atomic,
+    cfg_target_has_atomic
 )]
 #![allow(incomplete_features, internal_features)]
 #![cfg_attr(target_os = "none", no_std)]
@@ -150,8 +150,8 @@ impl<E: Env> Game<E> {
 
     #[inline]
     // #[inline(never)]
-    // #[cfg_attr(feature = "on_gba", link_section = ".fast_text")]
-    // #[cfg_attr(feature = "on_gba", instruction_set(arm::a32))]
+    // #[cfg_attr(platform = "gba", link_section = ".fast_text")]
+    // #[cfg_attr(platform = "gba", instruction_set(arm::a32))]
     pub fn next_frame(&mut self, fb: Fb<E>, keys: KeyMgr, dt: F32, frame_end: Option<u16>) {
         self.metrics.new_frame();
 

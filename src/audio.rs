@@ -217,12 +217,12 @@ struct PlayingSound {
     skip_rate: F32,
 }
 
-#[cfg(not(feature = "on_gba"))]
+#[cfg(not(platform = "gba"))]
 pub fn init() {
     // TODO
 }
 
-#[cfg(feature = "on_gba")]
+#[cfg(platform = "gba")]
 pub fn init() {
     // Init audio data state
     let _ = unsafe { Audio::global() };
@@ -246,13 +246,13 @@ pub fn init() {
     );
 }
 
-#[cfg(not(feature = "on_gba"))]
+#[cfg(not(platform = "gba"))]
 pub fn vblank_tick() {
     // TODO
 }
 
 #[inline]
-#[cfg(feature = "on_gba")]
+#[cfg(platform = "gba")]
 pub fn vblank_tick() {
     let audio = unsafe { Audio::global() };
 
@@ -276,7 +276,7 @@ pub fn vblank_tick() {
     audio.buf_toggle ^= true;
 
     // Mix sounds into temporary sample buffer
-    #[cfg_attr(feature = "on_gba", link_section = ".iwram")]
+    #[cfg_attr(platform = "gba", link_section = ".iwram")]
     static NEW_SAMPLES: GlobalState<[i16; BUFFER_SIZE]> = GlobalState::new([0; BUFFER_SIZE]);
     let new_samples = unsafe { NEW_SAMPLES.get_mut_unchecked() };
     new_samples.fill(0);

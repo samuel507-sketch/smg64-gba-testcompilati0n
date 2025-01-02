@@ -1,1 +1,4 @@
-
+[target.gba]
+rustflags = [
+    "--cfg", "platform=\"pc\"",
+]
