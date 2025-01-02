@@ -568,6 +568,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                         F32::from_f32(0.15),
                     );
                 }
+                unsafe { Audio::global().play_sfx(SoundId::GroundPound) };
                 Some(Action::GroundPound(true, F32::zero()))
             }
             Some(Action::GroundPound(true, tick)) if tick > GROUND_POUND_FINISH => None,

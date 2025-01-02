@@ -7,10 +7,11 @@ use common::{
         BobBridge, Coin, Door, Goomba, Koopa, Larry, Luigi, Mario, Sign, Star, Toad, Wario, Yoshi,
     },
     sounds::{
-        BobBg, CastleBg, DddBg, JoshDum, JoshHahn, JoshHippo, JoshHuh, KrBg, LarryHahaa,
-        LarryHooHoo, LarryHuh, LarryYahahaha, MarioHooHoo, MarioOoph, MarioStepGrass, MarioWah,
-        MarioYah, MarioYahoo, PssBg, SnBg, WaggyHahawl, WaggyHey, WaggyHwaah, WaggyYah, WarloHau,
-        WarloHuh, WarloWahaa, WarloWuaa,
+        BobBg, CameraZoomIn, CameraZoomOut, CastleBg, CollectCoin, DddBg, GroundPound, JoshDum,
+        JoshHahn, JoshHippo, JoshHuh, KrBg, LarryHahaa, LarryHooHoo, LarryHuh, LarryYahahaha,
+        MarioHooHoo, MarioOoph, MarioStepGrass, MarioWah, MarioYah, MarioYahoo, MenuPause, PssBg,
+        SnBg, WaggyHahawl, WaggyHey, WaggyHwaah, WaggyYah, WarloHau, WarloHuh, WarloWahaa,
+        WarloWuaa,
     },
     AreaHeader, AxisElem, Background, Billboard, ColorConstants, Event, Face, FigureTri,
     ModelPoint, ModelTri, ModelVert, Node, NodeKind, OrderedAxes, OrderedTri, Range, Stage,
@@ -1154,11 +1155,6 @@ fn main() {
         "larry_yahahaha.data",
         "data/sfx/LarrySM64GBA003.wav"
     );
-    process_sound!(
-        MarioStepGrass,
-        "mario_step_grass.data",
-        "data/sfx/step-grass.wav"
-    );
     process_sound!(JoshHuh, "josh_huh.data", "data/sfx/Josh000HUH.wav");
     process_sound!(JoshDum, "josh_dum.data", "data/sfx/Josh001DUM.wav");
     process_sound!(JoshHippo, "josh_hippo.data", "data/sfx/Josh002YOSHI.wav");
@@ -1175,6 +1171,33 @@ fn main() {
     process_sound!(WarloHuh, "warlo_huh.data", "data/sfx/Wario001HAH.wav");
     process_sound!(WarloWahaa, "warlo_wahaa.data", "data/sfx/Wario002WAHAA.wav");
     process_sound!(WarloWuaa, "warlo_wuaa.data", "data/sfx/Wario002WUAA.wav");
+    process_sound!(
+        CameraZoomIn,
+        "camera_zoom_in.data",
+        "data/sfx/camera_zoom_in.wav"
+    );
+    process_sound!(
+        CameraZoomOut,
+        "camera_zoom_out.data",
+        "data/sfx/camera_zoom_out.wav"
+    );
+
+    process_sound!(
+        CollectCoin,
+        "collect_coin.data",
+        "data/sfx/collect_coin.wav"
+    );
+    process_sound!(MenuPause, "menu_pause.data", "data/sfx/menu_pause.wav");
+    process_sound!(
+        MarioStepGrass,
+        "mario_step_grass.data",
+        "data/sfx/step-grass.wav"
+    );
+    process_sound!(
+        GroundPound,
+        "ground_pound.data",
+        "data/sfx/ground_pound.wav"
+    );
 
     let sun_dir = Vec3::new(0.2, -0.4, -1.0).normalized();
 

@@ -826,6 +826,11 @@ pub mod sounds {
     sounds!(WarloHuh, 3664);
     sounds!(WarloWahaa, 6992);
     sounds!(WarloWuaa, 6664);
+    sounds!(CameraZoomIn, 4291);
+    sounds!(CameraZoomOut, 4126);
+    sounds!(CollectCoin, 8162);
+    sounds!(MenuPause, 5377);
+    sounds!(GroundPound, 6220);
 }
 
 pub struct Sound<'a> {

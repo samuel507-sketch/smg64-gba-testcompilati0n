@@ -444,9 +444,11 @@ impl Scene {
     pub fn handle_input(&mut self, dt: F32, keys: &KeyMgr) {
         self.camera.mode = match self.camera.mode {
             CameraMode::FirstPerson(..) if keys.pressed().select() || keys.pressed().b() => {
+                unsafe { Audio::global().play_sfx(SoundId::CameraZoomOut) };
                 CameraMode::Action
             }
             _ if keys.pressed().select() => {
+                unsafe { Audio::global().play_sfx(SoundId::CameraZoomIn) };
                 CameraMode::FirstPerson(Vec2::zero(), F32::zero(), false)
             }
             mode => mode,
@@ -577,6 +579,7 @@ impl Scene {
                     **player_pos.get(&self.pos_store) + Vec3::unit_z() * F32::from_f32(0.2),
                 ) < F32::from_f32(0.35.powi(2))
                 {
+                    unsafe { Audio::global().play_sfx(SoundId::CollectCoin) };
                     to_delete.push(entity_id);
                 }
             }
