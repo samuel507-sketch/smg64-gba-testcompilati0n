@@ -550,9 +550,14 @@ impl Scene {
                 ) < F32::from_f32(0.35.powi(2))
                     && !matches!(player.action, Some(player::Action::Goto(_, _)))
                 {
+                    unsafe {
+                        let mut audio = Audio::global();
+                        audio.set_bg(None);
+                        audio.play_sfx(SoundId::CollectStar);
+                    };
                     player.action = Some(player::Action::Goto(F32::zero(), player::GotoKind::Star));
                     self.transition = Some(Transition {
-                        length: F32::from_f32(2.5),
+                        length: F32::from_f32(3.3),
                         timer: F32::zero(),
                         enter: true,
                         goto: star.goto,

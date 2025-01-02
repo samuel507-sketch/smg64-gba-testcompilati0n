@@ -33,6 +33,7 @@ pub enum SoundId {
     CameraZoomIn,
     CameraZoomOut,
     CollectCoin,
+    CollectStar,
     GroundPound,
     MenuPause,
 }
@@ -143,6 +144,7 @@ pub fn load(id: SoundId) -> Sound<'static> {
         SoundId::CameraZoomOut => asset!("camera_zoom_out.data" => s::CameraZoomOut).as_sound(),
 
         SoundId::CollectCoin => asset!("collect_coin.data" => s::CollectCoin).as_sound(),
+        SoundId::CollectStar => asset!("collect_star.data" => s::CollectStar).as_sound(),
         SoundId::MenuPause => asset!("menu_pause.data" => s::MenuPause).as_sound(),
         SoundId::MarioStepGrass => asset!("mario_step_grass.data" => s::MarioStepGrass).as_sound(),
         SoundId::GroundPound => asset!("ground_pound.data" => s::GroundPound).as_sound(),
