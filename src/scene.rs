@@ -519,6 +519,7 @@ impl Scene {
                     && player.action.is_none()
                 {
                     door.open_timer = Some(F32::zero());
+                    unsafe { Audio::global().play_sfx(SoundId::DoorOpen) };
                     player.action = Some(player::Action::Goto(F32::zero(), player::GotoKind::Door));
                     self.transition = Some(Transition {
                         kind: TransitionKind::Door,
@@ -745,6 +746,10 @@ impl Scene {
                     goto: None,
                     event: None,
                 });
+
+                if matches!(transition.kind, TransitionKind::Door) {
+                    unsafe { Audio::global().play_sfx(SoundId::DoorClose) };
+                }
             }
         }
 
