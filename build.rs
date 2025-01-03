@@ -1522,7 +1522,7 @@ fn main() {
         "mario0001.obj",
         "mario0001.mtl",
         Mario,
-        (0.3, 1.0),
+        (0.1, 0.5),
         [
             [
                 "mario0002.obj",
@@ -1585,7 +1585,7 @@ fn main() {
         "yoshi0001.obj",
         "yoshi0001.mtl",
         Yoshi,
-        (0.1, 0.5),
+        (0.05, 0.25),
         [
             [
                 "yoshi0002.obj",
