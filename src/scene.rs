@@ -3,11 +3,12 @@ use super::*;
 #[derive(Copy, Clone, PartialEq)]
 pub struct Goto {
     pub stage: StageId,
-    pub pos: Vec3<F32>,
-    pub cam_rpos: Vec3<F32>,
+    pub pos: Option<Vec3<F32>>,
+    pub cam_rpos: Option<Vec3<F32>>,
 }
 
 pub struct Transition {
+    kind: TransitionKind,
     length: F32,
     timer: F32,
     enter: bool,
@@ -166,8 +167,8 @@ impl Scene {
             StageId::Castle => {
                 let goto = Goto {
                     stage: StageId::CastleInterior,
-                    pos: Vec3::new(3.77, 11.33, -6.07).map(F32::from_f32),
-                    cam_rpos: Vec3::one(),
+                    pos: Some(Vec3::new(3.77, 11.33, -6.07).map(F32::from_f32)),
+                    cam_rpos: Some(Vec3::one()),
                 };
                 let pos = Vec3::new(0.58, -4.1, 3.06).map(F32::from_f32);
                 self.entities
@@ -215,8 +216,8 @@ impl Scene {
                         Star {
                             goto: Some(Goto {
                                 stage: StageId::CastleInterior,
-                                pos: Vec3::new(11.0, -2.84, 0.8).map(F32::from_f32),
-                                cam_rpos: Vec3::one(),
+                                pos: Some(Vec3::new(11.0, -2.84, 0.8).map(F32::from_f32)),
+                                cam_rpos: Some(Vec3::one()),
                             }),
                             ..Default::default()
                         },
@@ -258,8 +259,8 @@ impl Scene {
                         Star {
                             goto: Some(Goto {
                                 stage: StageId::CastleInterior,
-                                pos: Vec3::new(11.0, -2.84, 0.8).map(F32::from_f32),
-                                cam_rpos: Vec3::one(),
+                                pos: Some(Vec3::new(11.0, -2.84, 0.8).map(F32::from_f32)),
+                                cam_rpos: Some(Vec3::one()),
                             }),
                             ..Default::default()
                         },
@@ -290,8 +291,8 @@ impl Scene {
                         Star {
                             goto: Some(Goto {
                                 stage: StageId::CastleInterior,
-                                pos: Vec3::new(11.0, -2.84, 0.8).map(F32::from_f32),
-                                cam_rpos: Vec3::one(),
+                                pos: Some(Vec3::new(11.0, -2.84, 0.8).map(F32::from_f32)),
+                                cam_rpos: Some(Vec3::one()),
                             }),
                             ..Default::default()
                         },
@@ -520,6 +521,7 @@ impl Scene {
                     door.open_timer = Some(F32::zero());
                     player.action = Some(player::Action::Goto(F32::zero(), player::GotoKind::Door));
                     self.transition = Some(Transition {
+                        kind: TransitionKind::Door,
                         length: F32::from_f32(2.0),
                         timer: F32::zero(),
                         enter: true,
@@ -557,6 +559,7 @@ impl Scene {
                     };
                     player.action = Some(player::Action::Goto(F32::zero(), player::GotoKind::Star));
                     self.transition = Some(Transition {
+                        kind: TransitionKind::Star,
                         length: F32::from_f32(3.3),
                         timer: F32::zero(),
                         enter: true,
@@ -623,13 +626,14 @@ impl Scene {
                         Some(player::Action::Goto(F32::zero(), player::GotoKind::Death));
                 }
                 self.transition.get_or_insert_with(|| Transition {
+                    kind: TransitionKind::Death,
                     length: F32::from_f32(1.5),
                     timer: F32::zero(),
                     enter: true,
                     goto: Some(Goto {
                         stage: StageId::CastleInterior,
-                        pos: Vec3::new(3.77, 7.35, 0.0).map(F32::from_f32),
-                        cam_rpos: Vec3::one(),
+                        pos: Some(Vec3::new(3.77, 7.35, 0.0).map(F32::from_f32)),
+                        cam_rpos: Some(Vec3::one()),
                     }),
                     event: None,
                 });
@@ -705,10 +709,14 @@ impl Scene {
                     .join((&mut *self.player_store, &mut *self.pos_store))
                     .get(self.player_id)
                 {
-                    **pos = goto.pos;
-                    player.old_pos = **pos;
+                    if let Some(goto_pos) = goto.pos {
+                        **pos = goto_pos;
+                        player.old_pos = **pos;
+                    }
+                    if let Some(goto_cam_rpos) = goto.cam_rpos {
+                        self.camera.pos = **pos + goto_cam_rpos;
+                    }
                 }
-                self.camera.pos = goto.pos + goto.cam_rpos;
             }
 
             // Cancel Goto animation
@@ -730,6 +738,7 @@ impl Scene {
             if transition.enter {
                 // After the transition, we reverse the transition
                 self.transition = Some(Transition {
+                    kind: transition.kind,
                     length: F32::from_f32(1.5),
                     timer: F32::zero(),
                     enter: false,
@@ -748,6 +757,34 @@ impl Scene {
             Event::ChangeSegmentSet(ss) => self.change_segment_set(*ss),
             Event::ChangeStage(s) => {
                 self.change(*s);
+            }
+            Event::EnterStage(stage, kind) => {
+                if let Some(player) = self
+                    .entities
+                    .join(&mut *self.player_store)
+                    .get(self.player_id)
+                {
+                    player.action = Some(player::Action::Inactive);
+                }
+                self.transition.get_or_insert_with(|| {
+                    unsafe {
+                        let mut audio = Audio::global();
+                        audio.set_bg(None);
+                        audio.play_sfx(SoundId::EnterStage);
+                    };
+                    Transition {
+                        kind: *kind,
+                        length: F32::from_f32(0.75),
+                        timer: F32::zero(),
+                        enter: true,
+                        goto: Some(Goto {
+                            stage: *stage,
+                            pos: None,
+                            cam_rpos: None,
+                        }),
+                        event: None,
+                    }
+                });
             }
         }
     }
@@ -913,56 +950,76 @@ impl Scene {
         // Draw transition
         #[cfg(platform = "gba")]
         if let Some(trans) = &self.transition {
-            let time = if trans.enter {
-                trans.length - trans.timer
-            } else {
-                trans.timer
-            };
-            let y_scale = 160 / config.screen_height as i32;
-            let hole_radius = ((time - F32::zero())
-                * 3
-                * y_scale
-                * F32::from_int(config.screen_height as i32 / 2))
-            .int()
-            .max(0);
-            let hole_pos = Vec2::new(Fb::<E>::W as i32 / 2, config.screen_height as i32 / 2);
+            match trans.kind {
+                TransitionKind::Painting => {
+                    let idx = if trans.enter {
+                        trans.timer
+                    } else {
+                        trans.length - trans.timer
+                    } * 16
+                        / trans.length;
+                    draw::set_palette(
+                        &color_constants().lighten_palettes[idx.int().clamp(0, 15) as usize],
+                    );
+                }
+                TransitionKind::Door
+                | TransitionKind::Pipe
+                | TransitionKind::Star
+                | TransitionKind::Death => {
+                    let time = if trans.enter {
+                        trans.length - trans.timer
+                    } else {
+                        trans.timer
+                    };
+                    let y_scale = 160 / config.screen_height as i32;
+                    let hole_radius = ((time - F32::zero())
+                        * 3
+                        * y_scale
+                        * F32::from_int(config.screen_height as i32 / 2))
+                    .int()
+                    .max(0);
+                    let hole_pos =
+                        Vec2::new(Fb::<E>::W as i32 / 2, config.screen_height as i32 / 2);
 
-            for row in 0..config.screen_height {
-                let w = Fb::<E>::W as i32;
-                let blackout = |x0: i32, x1: i32| {
-                    let x0 = x0.max(0);
-                    let x1 = x1.min(w);
-                    if x1 <= x0 {
-                        return;
+                    for row in 0..config.screen_height {
+                        let w = Fb::<E>::W as i32;
+                        let blackout = |x0: i32, x1: i32| {
+                            let x0 = x0.max(0);
+                            let x1 = x1.min(w);
+                            if x1 <= x0 {
+                                return;
+                            }
+
+                            static DMA_SRC: GbaCell<u32> = GbaCell::new(0);
+                            DMA_SRC.write(u32::from_le_bytes([color_constants().black; 4]));
+                            unsafe {
+                                DMA3_SRC.write(&DMA_SRC as *const _ as _);
+                                DMA3_COUNT.write((x1 - x0) as u16);
+                                DMA3_DEST.write(fb.ptr_at(x0 as usize, row) as *mut _);
+                                DMA3_CONTROL.write(
+                                    DmaControl::new()
+                                        .with_dest_addr_control(DestAddrControl::Increment)
+                                        .with_src_addr_control(SrcAddrControl::Fixed)
+                                        .with_start_time(DmaStartTime::Immediate)
+                                        .with_enabled(true),
+                                );
+                            }
+                        };
+
+                        if (row as i32 - config.screen_height as i32 / 2).abs() >= hole_radius {
+                            blackout(0, w);
+                        } else {
+                            let y_offset = (row as i32 - hole_pos.y) * y_scale;
+                            let hole_w =
+                                F32::from_int(hole_radius * hole_radius - y_offset * y_offset)
+                                    .max(F32::zero())
+                                    .sqrt()
+                                    .int()
+                                    / 2;
+                            blackout(0, hole_pos.x - hole_w);
+                            blackout(hole_pos.x + hole_w, w);
+                        }
                     }
-
-                    static DMA_SRC: GbaCell<u32> = GbaCell::new(0);
-                    DMA_SRC.write(u32::from_le_bytes([color_constants().black; 4]));
-                    unsafe {
-                        DMA3_SRC.write(&DMA_SRC as *const _ as _);
-                        DMA3_COUNT.write((x1 - x0) as u16);
-                        DMA3_DEST.write(fb.ptr_at(x0 as usize, row) as *mut _);
-                        DMA3_CONTROL.write(
-                            DmaControl::new()
-                                .with_dest_addr_control(DestAddrControl::Increment)
-                                .with_src_addr_control(SrcAddrControl::Fixed)
-                                .with_start_time(DmaStartTime::Immediate)
-                                .with_enabled(true),
-                        );
-                    }
-                };
-
-                if (row as i32 - config.screen_height as i32 / 2).abs() >= hole_radius {
-                    blackout(0, w);
-                } else {
-                    let y_offset = (row as i32 - hole_pos.y) * y_scale;
-                    let hole_w = F32::from_int(hole_radius * hole_radius - y_offset * y_offset)
-                        .max(F32::zero())
-                        .sqrt()
-                        .int()
-                        / 2;
-                    blackout(0, hole_pos.x - hole_w);
-                    blackout(hole_pos.x + hole_w, w);
                 }
             }
         }

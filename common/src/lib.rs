@@ -290,6 +290,7 @@ pub struct ColorConstants {
     pub palette: [u16; 256],
     pub gba_palette: [u16; 256],
     pub water_palette: [u16; 256],
+    pub lighten_palettes: [[u16; 256]; 16],
     pub remaps: [[u8; 256]; 4],
 }
 
@@ -454,10 +455,20 @@ pub enum NodeKind<M: NodeMode = BakedNodeMode> {
     Door { on_enter: Option<Event<M>> },
 }
 
+#[derive(Copy, Clone, Serialize, Deserialize)]
+pub enum TransitionKind {
+    Door,
+    Pipe,
+    Painting,
+    Star,
+    Death,
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 pub enum Event<M: NodeMode = BakedNodeMode> {
     ChangeSegmentSet(M::SegmentSet),
     ChangeStage(StageId),
+    EnterStage(StageId, TransitionKind),
 }
 
 #[derive(Copy, Clone, Debug)]
@@ -830,8 +841,11 @@ pub mod sounds {
     sounds!(CameraZoomOut, 4126);
     sounds!(CollectCoin, 8162);
     sounds!(CollectStar, 34294);
+    sounds!(EnterStage, 20256);
     sounds!(MenuPause, 5377);
     sounds!(GroundPound, 6220);
+    sounds!(GoombaFlatten, 6163);
+    sounds!(GoombaDeath, 7128);
 }
 
 pub struct Sound<'a> {

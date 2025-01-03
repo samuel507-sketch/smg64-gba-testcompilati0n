@@ -58,6 +58,7 @@ use crate::{
 use common::{
     AxisElem, Background, Billboard, Event, FigureModel, FigureModelId, ModelPoint, ModelVert,
     NodeKind, OrderedAxes, Sound, Stage, StageId, StageTri, Surface, SurfaceKind, Texture,
+    TransitionKind,
 };
 use math::{
     transform::{recip, view_clip, Edge, Plane, Transform, Vertex},
