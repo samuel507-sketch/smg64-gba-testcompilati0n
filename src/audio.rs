@@ -35,10 +35,12 @@ pub enum SoundId {
     CollectCoin,
     CollectStar,
     EnterStage,
+    MenuPause,
+    DoorOpen,
+    DoorClose,
     GroundPound,
     GoombaFlatten,
     GoombaDeath,
-    MenuPause,
 }
 
 #[derive(Debug)]
@@ -150,6 +152,8 @@ pub fn load(id: SoundId) -> Sound<'static> {
         SoundId::CollectStar => asset!("collect_star.data" => s::CollectStar).as_sound(),
         SoundId::EnterStage => asset!("enter_stage.data" => s::EnterStage).as_sound(),
         SoundId::MenuPause => asset!("menu_pause.data" => s::MenuPause).as_sound(),
+        SoundId::DoorOpen => asset!("door_open.data" => s::DoorOpen).as_sound(),
+        SoundId::DoorClose => asset!("door_close.data" => s::DoorClose).as_sound(),
         SoundId::MarioStepGrass => asset!("mario_step_grass.data" => s::MarioStepGrass).as_sound(),
         SoundId::GroundPound => asset!("ground_pound.data" => s::GroundPound).as_sound(),
         SoundId::GoombaFlatten => asset!("goomba_flatten.data" => s::GoombaFlatten).as_sound(),
