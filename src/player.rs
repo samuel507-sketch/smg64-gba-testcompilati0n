@@ -29,6 +29,7 @@ pub enum Action {
     PowerSwim(F32),
     Crawling,
     Hurt,
+    Inactive,
 }
 
 pub const GROUND_POUND_FREEZE: F32 = F32::from_f32(0.45);
@@ -324,6 +325,10 @@ pub fn tick(scene: &mut Scene, dt: F32) {
     let mut events = ArrayVec::<_, 4>::new();
 
     for (player, figure, pos, ori, vel) in join {
+        if matches!(player.action, Some(Action::Inactive)) {
+            continue;
+        }
+
         // Player body size
         let mid_offset = Vec3::unit_z() * PLAYER_MID;
         let waist_depth = scene.water_level.map(|wl| wl - PLAYER_MID);
@@ -753,6 +758,11 @@ pub fn animate(scene: &mut Scene, dt: F32) {
     ));
 
     for (player, pos, ori, vel, figure) in join {
+        if matches!(player.action, Some(Action::Inactive)) {
+            figure.extra_scale = Vec3::zero();
+            continue;
+        }
+
         figure.shadow = player.floor_z.map(|z| pos.xy().with_z(z));
 
         ori.y = if player.swimming.is_some() {
@@ -830,6 +840,7 @@ pub fn animate(scene: &mut Scene, dt: F32) {
 
         let model = figure::load(figure.model_id);
         let (anim, frame) = match player.action {
+            Some(Action::Inactive) => (model.anims[0], 0),
             Some(Action::Jump(0)) => (model.anims[2], 0),
             Some(Action::Jump(1)) if vel.z < F32::zero() => (model.anims[10], 0),
             Some(Action::Jump(1)) => (model.anims[7], 0),
@@ -1024,6 +1035,10 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: &KeyMgr) {
     ));
 
     for (player, pos, ori, vel, figure) in join {
+        if matches!(player.action, Some(Action::Inactive)) {
+            continue;
+        }
+
         // Reorient camera
         if keys.pressed().b() {
             scene.camera.pos =
@@ -1231,6 +1246,7 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: &KeyMgr) {
             };
 
             let force = match player.action {
+                Some(Action::Inactive) => F32::zero(),
                 // Swimming handled elsewhere
                 Some(Action::PowerSwim(_)) => F32::zero(),
 

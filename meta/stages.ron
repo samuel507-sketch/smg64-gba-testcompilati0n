@@ -133,19 +133,19 @@
         },
         faces: {
           "bob_painting": (
-            on_touch: Some(ChangeStage(BobombBattlefield)),
+            on_touch: Some(EnterStage(BobombBattlefield, Painting)),
           ),
           "ccm_painting": (
-            on_touch: Some(ChangeStage(CoolCoolMountain)),
+            on_touch: Some(EnterStage(CoolCoolMountain, Painting)),
           ),
           "wf_painting": (
-            on_touch: Some(ChangeStage(WhompsFortress)),
+            on_touch: Some(EnterStage(WhompsFortress, Painting)),
           ),
           "jrb_painting": (
-            on_touch: Some(ChangeStage(JollyRogerBay)),
+            on_touch: Some(EnterStage(JollyRogerBay, Painting)),
           ),
           "peach_window": (
-            on_touch: Some(ChangeStage(PeachsSlide)),
+            on_touch: Some(EnterStage(PeachsSlide, Painting)),
           ),
         },
       ),

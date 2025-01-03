@@ -7,11 +7,11 @@ use common::{
         BobBridge, Coin, Door, Goomba, Koopa, Larry, Luigi, Mario, Sign, Star, Toad, Wario, Yoshi,
     },
     sounds::{
-        BobBg, CameraZoomIn, CameraZoomOut, CastleBg, CollectCoin, CollectStar, DddBg, GroundPound,
-        JoshDum, JoshHahn, JoshHippo, JoshHuh, KrBg, LarryHahaa, LarryHooHoo, LarryHuh,
-        LarryYahahaha, MarioHooHoo, MarioOoph, MarioStepGrass, MarioWah, MarioYah, MarioYahoo,
-        MenuPause, PssBg, SnBg, WaggyHahawl, WaggyHey, WaggyHwaah, WaggyYah, WarloHau, WarloHuh,
-        WarloWahaa, WarloWuaa,
+        BobBg, CameraZoomIn, CameraZoomOut, CastleBg, CollectCoin, CollectStar, DddBg, EnterStage,
+        GoombaDeath, GoombaFlatten, GroundPound, JoshDum, JoshHahn, JoshHippo, JoshHuh, KrBg,
+        LarryHahaa, LarryHooHoo, LarryHuh, LarryYahahaha, MarioHooHoo, MarioOoph, MarioStepGrass,
+        MarioWah, MarioYah, MarioYahoo, MenuPause, PssBg, SnBg, WaggyHahawl, WaggyHey, WaggyHwaah,
+        WaggyYah, WarloHau, WarloHuh, WarloWahaa, WarloWuaa,
     },
     AreaHeader, AxisElem, Background, Billboard, ColorConstants, Event, Face, FigureTri,
     ModelPoint, ModelTri, ModelVert, Node, NodeKind, OrderedAxes, OrderedTri, Range, Stage,
@@ -1095,6 +1095,27 @@ fn main() {
                     .with_blue((col.blue() as f32 * 1.0) as u16)
                     .0
             }),
+            lighten_palettes: {
+                let mut lighten_palettes = [[0; 256]; 16];
+                for i in 0..lighten_palettes.len() {
+                    lighten_palettes[i] = palette_data.map(|col| {
+                        let col = Color(col);
+                        let col =
+                            Vec3::new(col.red() as f32, col.green() as f32, col.blue() as f32);
+                        let new_col = Lerp::lerp(
+                            col,
+                            Vec3::broadcast(31.0),
+                            (i + 1) as f32 / lighten_palettes.len() as f32,
+                        );
+                        Color::new()
+                            .with_red(new_col.x as u16)
+                            .with_green(new_col.y as u16)
+                            .with_blue(new_col.z as u16)
+                            .0
+                    });
+                }
+                lighten_palettes
+            },
         }),
     )
     .unwrap();
@@ -1187,11 +1208,7 @@ fn main() {
         "collect_coin.data",
         "data/sfx/collect_coin.wav"
     );
-    process_sound!(
-        CollectStar,
-        "collect_star.data",
-        "data/sfx/collect_star.wav"
-    );
+    process_sound!(EnterStage, "enter_stage.data", "data/sfx/enter_stage.wav");
     process_sound!(MenuPause, "menu_pause.data", "data/sfx/menu_pause.wav");
     process_sound!(
         MarioStepGrass,
@@ -1202,6 +1219,16 @@ fn main() {
         GroundPound,
         "ground_pound.data",
         "data/sfx/ground_pound.wav"
+    );
+    process_sound!(
+        GoombaFlatten,
+        "goomba_flatten.data",
+        "data/sfx/goomba_flatten.wav"
+    );
+    process_sound!(
+        GoombaDeath,
+        "goomba_death.data",
+        "data/sfx/goomba_death.wav"
     );
 
     let sun_dir = Vec3::new(0.2, -0.4, -1.0).normalized();
@@ -1313,6 +1340,7 @@ fn main() {
                                 Event::ChangeSegmentSet(get_segment_set_id(n))
                             }
                             Event::ChangeStage(s) => Event::ChangeStage(*s),
+                            Event::EnterStage(s, kind) => Event::EnterStage(*s, *kind),
                         }
                     }
 

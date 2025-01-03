@@ -105,6 +105,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
         // Death sequence
         if let Some(death_timer) = &mut enemy.death_timer {
             if *death_timer <= F32::zero() {
+                unsafe { Audio::global().play_sfx(SoundId::GoombaDeath) };
                 to_delete.push(entity_id);
             } else {
                 *death_timer -= dt;
@@ -136,7 +137,8 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                 if player_vel.z < F32::zero() {
                     // Flatten the enemy
                     figure.get_mut(&mut scene.figure_store).extra_scale.z *= F32::from_f32(0.2);
-                    enemy.death_timer = Some(F32::from_f32(1.25));
+                    enemy.death_timer = Some(F32::from_f32(0.9));
+                    unsafe { Audio::global().play_sfx(SoundId::GoombaFlatten) };
 
                     if !matches!(player.action, Some(player::Action::GroundPound(..))) {
                         player::do_regular_jump(
