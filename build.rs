@@ -825,7 +825,11 @@ fn closest_palette_idx(palette: &[exoquant::Color], col: Vec3<f32>) -> u8 {
         .enumerate()
         // First index is transparent
         .skip(1)
-        .min_by_key(|(_, c)| Vec3::new(c.r, c.g, c.b).map(|e| e as f32).distance(col) as i32)
+        .min_by_key(|(_, c)| {
+            Vec3::new(c.r, c.g, c.b)
+                .as_::<i32>()
+                .distance_squared(col.as_::<i32>())
+        })
         .unwrap()
         .0 as u8
 }
