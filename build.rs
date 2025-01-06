@@ -10,8 +10,9 @@ use common::{
         BobBg, CameraZoomIn, CameraZoomOut, CastleBg, CollectCoin, CollectStar, DddBg, DoorClose,
         DoorOpen, EnterStage, GoombaDeath, GoombaFlatten, GroundPound, JoshDum, JoshHahn,
         JoshHippo, JoshHuh, KrBg, LarryHahaa, LarryHooHoo, LarryHuh, LarryYahahaha, MarioHooHoo,
-        MarioOoph, MarioStepGrass, MarioWah, MarioYah, MarioYahoo, MenuPause, PssBg, SnBg,
-        WaggyHahawl, WaggyHey, WaggyHwaah, WaggyYah, WarloHau, WarloHuh, WarloWahaa, WarloWuaa,
+        MarioOoph, MarioStepGrass, MarioWah, MarioYah, MarioYahoo, MenuChange, MenuPause, PssBg,
+        SnBg, WaggyHahawl, WaggyHey, WaggyHwaah, WaggyYah, WarloHau, WarloHuh, WarloWahaa,
+        WarloWuaa,
     },
     AreaHeader, AxisElem, Background, Billboard, ColorConstants, Event, Face, FigureTri,
     ModelPoint, ModelTri, ModelVert, Node, NodeKind, OrderedAxes, OrderedTri, Range, Stage,
@@ -1210,6 +1211,7 @@ fn main() {
     );
     process_sound!(EnterStage, "enter_stage.data", "data/sfx/enter_stage.wav");
     process_sound!(MenuPause, "menu_pause.data", "data/sfx/menu_pause.wav");
+    process_sound!(MenuChange, "menu_change.data", "data/sfx/menu_change.wav");
     process_sound!(DoorOpen, "door_open.data", "data/sfx/door_open.wav");
     process_sound!(DoorClose, "door_close.data", "data/sfx/door_close.wav");
     process_sound!(

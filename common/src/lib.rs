@@ -843,6 +843,7 @@ pub mod sounds {
     sounds!(CollectStar, 34294);
     sounds!(EnterStage, 20256);
     sounds!(MenuPause, 5377);
+    sounds!(MenuChange, 2287);
     sounds!(DoorOpen, 5788);
     sounds!(DoorClose, 5951);
     sounds!(GroundPound, 6220);
