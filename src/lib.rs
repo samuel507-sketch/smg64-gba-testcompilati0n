@@ -89,14 +89,14 @@ pub const SMALL_FLAT_SIZE: Option<i32> = None; //Some(24);
 #[macro_export]
 macro_rules! logln {
     ($($x:tt)*) => {
-        #[cfg(target_os = "none")]
+        #[cfg(platform = "gba")]
         in_rom(|| {
             use core::fmt::{self, Write as _};
             if let Ok(mut logger) = MgbaBufferedLogger::try_new(MgbaMessageLevel::Info) {
                 writeln!(logger, $($x)*).unwrap()
             }
         });
-        #[cfg(not(target_os = "none"))]
+        #[cfg(not(platform = "gba"))]
         in_rom(|| println!($($x)*));
     };
 }

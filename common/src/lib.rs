@@ -351,6 +351,7 @@ pub enum StageId {
     PeachsSlide,
     TallTallMountain,
     TickTockClock,
+    Kaze,
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, strum::EnumIter, Serialize, Deserialize)]

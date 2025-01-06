@@ -361,4 +361,20 @@
       ),
     },
   ),
+  (
+    name: "Kaze",
+    mnemonic: "kaze",
+    asset_dir: "data/kaze/",
+    start_area: "main",
+    areas: {
+      "main": (
+        model: "kaze.obj",
+        skybox: "data/castle_exterior/sky.png",
+        start: (
+          pos: (x: 0.0, y: 0.0, z: 17.00),
+          ori: 0.00,
+        ),
+      ),
+    },
+  ),
 ]

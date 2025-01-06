@@ -264,7 +264,7 @@ impl<T> GlobalState<T> {
 
 #[inline(always)]
 pub unsafe fn load_offset(base: *const u8, offset: u32) -> u8 {
-    #[cfg(target(arch = "arm"))]
+    #[cfg(platform = "gba")]
     {
         let mut b: u8;
         core::arch::asm!(
@@ -276,7 +276,7 @@ pub unsafe fn load_offset(base: *const u8, offset: u32) -> u8 {
         );
         b
     }
-    #[cfg(not(target(arch = "arm")))]
+    #[cfg(not(platform = "gba"))]
     {
         base.add(offset as usize).read()
     }

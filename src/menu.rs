@@ -185,6 +185,7 @@ impl Menu {
                 StageId::PeachsSlide,
                 StageId::TallTallMountain,
                 StageId::TickTockClock,
+                StageId::Kaze,
             ];
             if keys.pressed().r() {
                 scene.change(

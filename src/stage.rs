@@ -17,6 +17,7 @@ pub fn load(id: StageId) -> Stage<'static> {
         StageId::PeachsSlide => stage!("pss.data"),
         StageId::TallTallMountain => stage!("ttm.data"),
         StageId::TickTockClock => stage!("ttc.data"),
+        StageId::Kaze => stage!("kaze.data"),
     }
 }
 
