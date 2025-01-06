@@ -159,49 +159,6 @@ impl<E: Env> Game<E> {
         let input_start = self.metrics.input_timer.start();
         {
             if let Some(m) = &mut self.menu {
-                // if DEBUG_TOOLS && keys.pressed().select() {
-                //     scene.change_segment_set(
-                //         (scene.segment_set + 1) % scene.stage.segment_sets.len() as u16,
-                //     );
-                // }
-                // Change stages (debug
-                if DEBUG_TOOLS {
-                    let stages = [
-                        StageId::Castle,
-                        StageId::CastleInterior,
-                        StageId::CastleBasement,
-                        StageId::CastleCourtyard,
-                        StageId::BobombBattlefield,
-                        StageId::WhompsFortress,
-                        StageId::CoolCoolMountain,
-                        StageId::JollyRogerBay,
-                        StageId::BowserInTheDarkWorld,
-                        StageId::PeachsSlide,
-                        StageId::TallTallMountain,
-                        StageId::TickTockClock,
-                    ];
-                    if keys.pressed().r() {
-                        self.scene.change(
-                            *stages
-                                .iter()
-                                .cycle()
-                                .skip_while(|s| **s != self.scene.stage_id)
-                                .nth(1)
-                                .unwrap(),
-                        );
-                    } else if keys.pressed().l() {
-                        self.scene.change(
-                            *stages
-                                .iter()
-                                .rev()
-                                .cycle()
-                                .skip_while(|s| **s != self.scene.stage_id)
-                                .nth(1)
-                                .unwrap(),
-                        );
-                    }
-                }
-
                 if !m.update::<E>(&keys, self.scene, &mut self.config, self.ui) {
                     unsafe { Audio::global().play_sfx(SoundId::MenuPause) };
                     self.menu = None;
