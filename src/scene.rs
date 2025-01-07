@@ -448,6 +448,9 @@ impl Scene {
                 unsafe { Audio::global().play_sfx(SoundId::CameraZoomOut) };
                 CameraMode::Action
             }
+            _ if keys.pressed().select() && keys.pressed.b() && DEBUG_TOOLS => {
+                CameraMode::Independent
+            }
             _ if keys.pressed().select() => {
                 unsafe { Audio::global().play_sfx(SoundId::CameraZoomIn) };
                 CameraMode::FirstPerson(Vec2::zero(), F32::zero(), false)
@@ -455,7 +458,30 @@ impl Scene {
             mode => mode,
         };
 
-        if let CameraMode::FirstPerson(angle, offset, zoom) = &mut self.camera.mode {
+        if let CameraMode::Independent = &self.camera.mode {
+            if keys.held().b() {
+                self.camera.ori.x +=
+                    F32::from_int(keys.held().left() as i32 - keys.held().right() as i32)
+                        * dt
+                        * F32::from_f32(2.0);
+                self.camera.ori.y +=
+                    F32::from_int(keys.held().down() as i32 - keys.held().up() as i32)
+                        * dt
+                        * F32::from_f32(2.0);
+            } else {
+                self.camera.pos += ((-self.camera.ori.x)
+                    .sin_cos()
+                    .map(|e| e * (keys.held().up() as i32 - keys.held().down() as i32))
+                    + (-self.camera.ori.x + F32::from_f32(TAU * 0.25))
+                        .sin_cos()
+                        .map(|e| e * (keys.held().right() as i32 - keys.held().left() as i32)))
+                .with_z(F32::from_int(
+                    keys.held().r() as i32 - keys.held().l() as i32,
+                )) * dt
+                    * F32::from_f32(2.5);
+            }
+            return;
+        } else if let CameraMode::FirstPerson(angle, offset, zoom) = &mut self.camera.mode {
             *angle += Vec2::new(
                 F32::from_int(keys.held().right() as i32 - keys.held().left() as i32)
                     * F32::from_f32(2.5),
@@ -866,6 +892,12 @@ impl Scene {
                         F32::from_f32(1.75)..F32::from_f32(2.0),
                         F32::from_f32(0.6),
                     ),
+                    CameraMode::Independent => (
+                        F32::zero(),
+                        F32::zero(),
+                        F32::zero()..F32::zero(),
+                        F32::zero(),
+                    ),
                 },
             };
 
@@ -902,6 +934,8 @@ impl Scene {
                 );
                 self.camera.ori.y =
                     Lerp::lerp(self.camera.ori.y, tgt_ori.y, dt_pow * F32::from_f32(0.25));
+            } else if let CameraMode::Independent = &self.camera.mode {
+                // Nothing
             } else {
                 // Orient camera toward player
                 self.camera.ori.x =
@@ -937,7 +971,7 @@ impl Scene {
                     F32::from_f32(0.25)
                 } else {
                     match self.camera.mode {
-                        CameraMode::FirstPerson(..) => unreachable!(),
+                        CameraMode::FirstPerson(..) | CameraMode::Independent => unreachable!(),
                         CameraMode::Close => F32::from_f32(0.1),
                         CameraMode::Action => F32::from_f32(0.025),
                         CameraMode::Far => F32::from_f32(0.025),
