@@ -30,10 +30,11 @@ pub fn draw<E: Env>(
     };
 
     // TODO: This can be optimised to avoid the extra transform
+    // TODO: Use `F16` rather than `i16` in `Billboard`
     let min = cam_output.view_to_screen
-        * (billboard.bounds_min.map(|e| F32::from_raw(e as i32)) * scale).with_z(F32::zero());
+        * (billboard.bounds_min.map(F16::cast) * scale).with_z(F32::zero());
     let max = cam_output.view_to_screen
-        * (billboard.bounds_max.map(|e| F32::from_raw(e as i32)) * scale).with_z(F32::zero());
+        * (billboard.bounds_max.map(F16::cast) * scale).with_z(F32::zero());
 
     // Sub-pixel correction
     let v00 = fb.project_point(pos + max, config);

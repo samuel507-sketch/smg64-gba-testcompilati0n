@@ -289,7 +289,7 @@ impl<Tri: ModelTri> ModelData<Tri> {
         let mut segments = Vec::new();
 
         for pos in model.positions() {
-            let p = Vec3::<f32>::from(*pos).map(|e| F16::from_raw((e * 1000.0) as i16));
+            let p = Vec3::<f32>::from(*pos).map(|e| F16::from_raw::<8>((e * 1000.0) as i16));
             // Swap y and z because y = up is stupid. Mirror x accordingly.
             points.push(ModelPoint {
                 pos: Vec3::new(-p.x, p.z, p.y),
@@ -333,9 +333,9 @@ impl<Tri: ModelTri> ModelData<Tri> {
                         angle: F32::zero(),
                         origin: ModelPoint::from_fixed(origin.map(F32::from_f32)),
                         bounds_min: Vec2::new(min.x - origin.x, min.z - origin.z)
-                            .map(|e| (e * 256.0) as i16),
+                            .map(F16::from_f32),
                         bounds_max: Vec2::new(max.x - origin.x, max.z - origin.z)
-                            .map(|e| (e * 256.0) as i16),
+                            .map(F16::from_f32),
                         tex_id,
                         color,
                         _pad: 0,

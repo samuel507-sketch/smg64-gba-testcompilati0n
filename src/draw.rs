@@ -277,13 +277,16 @@ impl<E: Env> Fb<E> {
         #[inline]
         unsafe fn delta(a: F32, b: F32, span: F32) -> F32 {
             const LUT_SIZE: usize = 16;
-            const fn generate_lut<const M: i64>() -> [math::F<i32, M>; 1 << LUT_SIZE] {
-                let mut arr = [math::F::from_raw(0); 1 << LUT_SIZE];
+            const fn generate_lut<const M: i64>() -> [math::F<i32, M>; 1 << LUT_SIZE]
+            where
+                [(); { M - 8 } as usize]:,
+            {
+                let mut arr = [math::F::<i32, M>::from_raw::<M>(0); 1 << LUT_SIZE];
                 let mut i = 0;
                 while i < 1 << LUT_SIZE {
                     arr[i] = math::F::<i32, M>::from_f32((1 << 8) as f32 / i as f32);
                     // Clamp LUT values to avoid overflow during multiply
-                    if arr[i].to_raw() > math::F::<i32, M>::one().to_raw() {
+                    if arr[i].to_raw::<8>() > math::F::<i32, M>::one().to_raw::<8>() {
                         arr[i] = math::F::<i32, M>::one();
                     }
                     i += 1;
@@ -357,7 +360,8 @@ impl<E: Env> Fb<E> {
         // Places a 0.0-1.0 UV in a 32x32 texture to the top bits so that adding always wraps
         #[inline]
         fn to_combined_uv(uv: Vec2<F32>) -> u32 {
-            ((uv.x.to_raw() as u32 & 0x1FFF) << 19) | ((uv.y.to_raw() as u32 & 0x1FFF) << 5)
+            ((uv.x.to_raw::<8>() as u32 & 0x1FFF) << 19)
+                | ((uv.y.to_raw::<8>() as u32 & 0x1FFF) << 5)
         }
 
         #[inline(always)]
@@ -524,7 +528,7 @@ impl<E: Env> Fb<E> {
         #[inline(always)]
         fn recip<const M: i64>(x: F<i32, 6>) -> F<i32, M> {
             const fn generate_lut<const M: i64>() -> [F<i32, M>; 1 << LUT_SIZE] {
-                let mut arr = [F::from_raw(0); 1 << LUT_SIZE];
+                let mut arr = [F::<i32, M>::from_raw::<M>(0); 1 << LUT_SIZE];
                 let mut i = 0;
                 while i < 1 << LUT_SIZE {
                     arr[i] = F::<i32, M>::from_f32((1 << 6) as f32 / i as f32);

@@ -253,7 +253,7 @@ pub fn render<E: Env>(scene: &mut Scene, fb: Fb<E>, config: &Config, metrics: &M
 
         let lut = const { gen_lut() };
 
-        *index(&lut, z.to_raw().max(0) as usize >> (8 - PREC)) as usize
+        *index(&lut, z.to_raw::<8>().max(0) as usize >> (8 - PREC)) as usize
     };
 
     // Sort stage triangles into depth bins
@@ -475,7 +475,7 @@ pub fn render<E: Env>(scene: &mut Scene, fb: Fb<E>, config: &Config, metrics: &M
             next = figure.next;
 
             if let Some(shadow_pos) = figure.shadow {
-                let sz = 40;
+                let sz = F16::from_f32(0.15);
                 let billboard = Billboard {
                     origin: ModelPoint::from_fixed(shadow_pos),
                     bounds_min: Vec2::new(-sz, -sz),

@@ -475,9 +475,9 @@ impl<const N: i64> LoadMultiple for Vec3<F<i32, N>> {
             unsafe { load32_slot2(self as *const _ as *const _) }
         };
         Vec3 {
-            x: F::from_raw(x),
-            y: F::from_raw(y),
-            z: F::from_raw(z),
+            x: F::<i32, N>::from_raw::<N>(x),
+            y: F::<i32, N>::from_raw::<N>(y),
+            z: F::<i32, N>::from_raw::<N>(z),
         }
     }
 }
