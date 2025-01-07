@@ -7,6 +7,7 @@ pub enum CameraMode {
     Close,
     Action,
     Far,
+    Independent,
 }
 
 pub struct Camera {

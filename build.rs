@@ -1591,7 +1591,7 @@ fn main() {
         "yoshi0001.obj",
         "yoshi0001.mtl",
         Yoshi,
-        (0.05, 0.25),
+        (0.1, 0.5),
         [
             [
                 "yoshi0002.obj",
