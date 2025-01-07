@@ -371,7 +371,7 @@
         model: "kaze.obj",
         skybox: "data/castle_exterior/sky.png",
         start: (
-          pos: (x: 0.0, y: 0.0, z: 17.00),
+          pos: (x: 0.0, y: 0.0, z: 0.0),
           ori: 0.00,
         ),
       ),
