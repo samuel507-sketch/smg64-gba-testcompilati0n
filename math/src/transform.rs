@@ -65,24 +65,30 @@ impl Transform {
     pub fn transform(&self, v: Vec3<F32>) -> Vec3<F32> {
         Vec3::new(
             self.offs.x
-                + F32::from_raw(
-                    (self.mat.rows.x.x.to_raw() * v.x.to_raw()
-                        + self.mat.rows.x.y.to_raw() * v.y.to_raw()
-                        + self.mat.rows.x.z.to_raw() * v.z.to_raw())
+                + F32::from_raw::<{ F32::FRAC }>(
+                    (self.mat.rows.x.x.to_raw::<{ F32::FRAC }>() * v.x.to_raw::<{ F32::FRAC }>()
+                        + self.mat.rows.x.y.to_raw::<{ F32::FRAC }>()
+                            * v.y.to_raw::<{ F32::FRAC }>()
+                        + self.mat.rows.x.z.to_raw::<{ F32::FRAC }>()
+                            * v.z.to_raw::<{ F32::FRAC }>())
                         >> F32::FRAC,
                 ),
             self.offs.y
-                + F32::from_raw(
-                    (self.mat.rows.y.x.to_raw() * v.x.to_raw()
-                        + self.mat.rows.y.y.to_raw() * v.y.to_raw()
-                        + self.mat.rows.y.z.to_raw() * v.z.to_raw())
+                + F32::from_raw::<{ F32::FRAC }>(
+                    (self.mat.rows.y.x.to_raw::<{ F32::FRAC }>() * v.x.to_raw::<{ F32::FRAC }>()
+                        + self.mat.rows.y.y.to_raw::<{ F32::FRAC }>()
+                            * v.y.to_raw::<{ F32::FRAC }>()
+                        + self.mat.rows.y.z.to_raw::<{ F32::FRAC }>()
+                            * v.z.to_raw::<{ F32::FRAC }>())
                         >> F32::FRAC,
                 ),
             self.offs.z
-                + F32::from_raw(
-                    (self.mat.rows.z.x.to_raw() * v.x.to_raw()
-                        + self.mat.rows.z.y.to_raw() * v.y.to_raw()
-                        + self.mat.rows.z.z.to_raw() * v.z.to_raw())
+                + F32::from_raw::<{ F32::FRAC }>(
+                    (self.mat.rows.z.x.to_raw::<{ F32::FRAC }>() * v.x.to_raw::<{ F32::FRAC }>()
+                        + self.mat.rows.z.y.to_raw::<{ F32::FRAC }>()
+                            * v.y.to_raw::<{ F32::FRAC }>()
+                        + self.mat.rows.z.z.to_raw::<{ F32::FRAC }>()
+                            * v.z.to_raw::<{ F32::FRAC }>())
                         >> F32::FRAC,
                 ),
         )

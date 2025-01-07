@@ -19,7 +19,7 @@ pub fn tri_z_at(
     let edge_b = edge(c.xy(), a.xy(), p);
     let edge_c = edge(a.xy(), b.xy(), p);
 
-    if (edge_a.to_raw() | edge_b.to_raw() | edge_c.to_raw()) <= 0 {
+    if (edge_a | edge_b | edge_c) <= F32::zero() {
         return None;
     }
 

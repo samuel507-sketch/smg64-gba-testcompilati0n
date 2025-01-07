@@ -242,8 +242,8 @@ pub struct Billboard {
     pub angle: F32,
     pub origin: ModelPoint,
     // Relative to origin point, in view space
-    pub bounds_min: Vec2<i16>,
-    pub bounds_max: Vec2<i16>,
+    pub bounds_min: Vec2<F16>,
+    pub bounds_max: Vec2<F16>,
     pub tex_id: u16,
     pub color: u16,
     pub _pad: u16,

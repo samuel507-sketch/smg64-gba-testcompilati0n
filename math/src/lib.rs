@@ -163,6 +163,28 @@ macro_rules! impl_fixed_repr {
             }
 
             #[inline]
+            pub const fn from_raw<const M: i64>(x: $ty) -> Self {
+                if const { N > M } {
+                    Self(x >> (M - N))
+                } else if const { N < M } {
+                    Self(x << (N - M))
+                } else {
+                    Self(x)
+                }
+            }
+
+            #[inline]
+            pub const fn to_raw<const M: i64>(self) -> $ty {
+                if const { N > M } {
+                    self.0 >> (N - M)
+                } else if const { N < M } {
+                    self.0 << (M - N)
+                } else {
+                    self.0
+                }
+            }
+
+            #[inline]
             #[track_caller]
             pub const fn shl(self, n: i64) -> Self {
                 Self(self.0 << n)
@@ -820,15 +842,6 @@ pub type F16 = F<i16>;
 impl<T: FixedRepr, const N: i64> F<T, N> {
     pub const FRAC: i64 = N;
 
-    #[inline]
-    pub const fn from_raw(x: T) -> Self {
-        Self(x)
-    }
-    #[inline]
-    pub const fn to_raw(self) -> T {
-        self.0
-    }
-
     /// Cast this fixed-point number to another representation using the same number of fractional bits.
     #[inline]
     pub fn cast<U>(self) -> F<U, N>
@@ -974,6 +987,15 @@ impl<T: FixedRepr + Ord, const N: i64> Clamp for F<T, N> {
     #[inline]
     fn clamped(self, lower: Self, upper: Self) -> Self {
         self.max(lower).min(upper)
+    }
+}
+
+impl<T: core::ops::BitOr<Output = T>, const N: i64> core::ops::BitOr for F<T, N> {
+    type Output = Self;
+    #[track_caller]
+    #[inline]
+    fn bitor(self, other: Self) -> Self::Output {
+        F(self.0 | other.0)
     }
 }
 

@@ -1187,7 +1187,7 @@ pub struct ParticleMgr {
 
 impl ParticleMgr {
     pub fn create_dust(&mut self, pos: Vec3<F32>, lifetime: F32, size: F32) {
-        let sz = size.to_raw() as i16;
+        let sz = size.cast();
         let _ = self.particles.try_push(Particle {
             lifetime,
             initial_size: size,
@@ -1205,7 +1205,7 @@ impl ParticleMgr {
     }
 
     pub fn create_sparkle(&mut self, pos: Vec3<F32>, lifetime: F32, size: F32) {
-        let sz = size.to_raw() as i16;
+        let sz = size.cast();
         let _ = self.particles.try_push(Particle {
             lifetime,
             initial_size: size,
@@ -1227,7 +1227,7 @@ impl ParticleMgr {
         in_iwram(|| {
             self.particles.retain(|p| {
                 p.lifetime -= dt;
-                let sz = p.initial_size.min(p.lifetime).to_raw() as i16;
+                let sz = p.initial_size.min(p.lifetime).cast();
                 p.billboard.bounds_min = Vec2::new(-sz, -sz);
                 p.billboard.bounds_max = Vec2::new(sz, sz);
                 // Remove expired particles
