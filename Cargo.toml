@@ -80,3 +80,6 @@ vek = { version = "0.17.0", default-features = false, features = ["libm", "bytem
 bincode = { version = "2.0.0-rc.3", default-features = false, features = ["alloc", "derive", "serde"] }
 serde = { version = "1", default-features = false, features = ["derive"] }
 strum = { version = "0.26.3", features = ["derive"], default-features = false }
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(platform, values("gba"))'] }
