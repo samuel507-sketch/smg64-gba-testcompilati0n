@@ -592,51 +592,51 @@ impl<E: Env> Fb<E> {
                 let fill = Fill::<{ !ALPHA }, { !DOUBLE }, FLAT> { data: fill };
                 self.put_tri(a, b, c, uv_a, uv_b, uv_c, fill, metrics);
             } else if likely(config.textures) && !DEBUG_COLLISION {
-                if unlikely(config.double_hres) {
-                    if likely(fill.color & 0x8000 == 0) {
-                        let fill = Fill::<{ !ALPHA }, DOUBLE, { !FLAT }> { data: fill };
-                        self.put_tri(a, b, c, uv_a, uv_b, uv_c, fill, metrics);
-                    } else if likely(fill.color & 0x4000 == 0) {
-                        let fill = Fill::<ALPHA, DOUBLE, { !FLAT }> { data: fill };
-                        self.put_tri(a, b, c, uv_a, uv_b, uv_c, fill, metrics);
-                    } else {
-                        let fill = MapFill(
-                            color_constants()
-                                .remaps
-                                .get_unchecked(fill.color as u8 as usize),
-                        );
-                        self.put_tri(a, b, c, uv_a, uv_b, uv_c, fill, metrics);
-                    }
-                } else {
+                if likely(!config.double_hres) {
                     if likely(fill.color & 0x8000 == 0) {
                         let fill = Fill::<{ !ALPHA }, { !DOUBLE }, { !FLAT }> { data: fill };
                         self.put_tri(a, b, c, uv_a, uv_b, uv_c, fill, metrics);
                     } else if likely(fill.color & 0x4000 == 0) {
                         let fill = Fill::<ALPHA, { !DOUBLE }, { !FLAT }> { data: fill };
-                        self.put_tri(a, b, c, uv_a, uv_b, uv_c, fill, metrics);
+                        in_iwram(|| self.put_tri(a, b, c, uv_a, uv_b, uv_c, fill, metrics));
                     } else {
                         let fill = MapFill(
                             color_constants()
                                 .remaps
                                 .get_unchecked(fill.color as u8 as usize),
                         );
-                        self.put_tri(a, b, c, uv_a, uv_b, uv_c, fill, metrics);
+                        in_iwram(|| self.put_tri(a, b, c, uv_a, uv_b, uv_c, fill, metrics));
+                    }
+                } else {
+                    if likely(fill.color & 0x8000 == 0) {
+                        let fill = Fill::<{ !ALPHA }, DOUBLE, { !FLAT }> { data: fill };
+                        in_iwram(|| self.put_tri(a, b, c, uv_a, uv_b, uv_c, fill, metrics));
+                    } else if likely(fill.color & 0x4000 == 0) {
+                        let fill = Fill::<ALPHA, DOUBLE, { !FLAT }> { data: fill };
+                        in_iwram(|| self.put_tri(a, b, c, uv_a, uv_b, uv_c, fill, metrics));
+                    } else {
+                        let fill = MapFill(
+                            color_constants()
+                                .remaps
+                                .get_unchecked(fill.color as u8 as usize),
+                        );
+                        in_iwram(|| self.put_tri(a, b, c, uv_a, uv_b, uv_c, fill, metrics));
                     }
                 }
             } else {
                 if likely(fill.color & 0x8000 == 0) {
                     let fill = Fill::<{ !ALPHA }, { !DOUBLE }, FLAT> { data: fill };
-                    self.put_tri(a, b, c, uv_a, uv_b, uv_c, fill, metrics);
+                    in_iwram(|| self.put_tri(a, b, c, uv_a, uv_b, uv_c, fill, metrics));
                 } else if likely(fill.color & 0x4000 == 0) {
                     let fill = Fill::<ALPHA, { !DOUBLE }, FLAT> { data: fill };
-                    self.put_tri(a, b, c, uv_a, uv_b, uv_c, fill, metrics);
+                    in_rom(|| self.put_tri(a, b, c, uv_a, uv_b, uv_c, fill, metrics));
                 } else {
                     let fill = MapFill(
                         color_constants()
                             .remaps
                             .get_unchecked(fill.color as u8 as usize),
                     );
-                    self.put_tri(a, b, c, uv_a, uv_b, uv_c, fill, metrics);
+                    in_iwram(|| self.put_tri(a, b, c, uv_a, uv_b, uv_c, fill, metrics));
                 }
             }
         }

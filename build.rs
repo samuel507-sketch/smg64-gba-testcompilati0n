@@ -434,8 +434,6 @@ impl<Tri: ModelTri> ModelData<Tri> {
                                 .map(|(idx, _)| idx as u8)
                                 .unwrap_or(texel_at(uvs[0])) as u16
                                 | (0x8000 * alpha as u16)
-                        } else if tex.map_or(false, |e| e.3) {
-                            flat_color | 0x8000
                         } else {
                             flat_color
                         };
