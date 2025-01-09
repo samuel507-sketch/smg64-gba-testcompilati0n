@@ -2,7 +2,8 @@
     maybe_uninit_uninit_array,
     generic_const_exprs,
     panic_info_message,
-    inline_const
+    inline_const,
+    naked_functions
 )]
 #![no_std]
 #![no_main]
@@ -10,6 +11,7 @@
 extern crate alloc;
 
 mod mem;
+mod mem_fns;
 
 use math::F32;
 use sm64_gba::{
