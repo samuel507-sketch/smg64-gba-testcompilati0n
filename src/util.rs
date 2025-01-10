@@ -531,3 +531,13 @@ pub fn spherical_lerp_toward(a: F32, b: F32, by: F32) -> F32 {
     let a = Lerp::lerp(a, b, by);
     modulate_spherical(a)
 }
+
+#[inline]
+pub fn normalize_fast(x: Vec3<F32>) -> Vec3<F32> {
+    x * x.magnitude_squared().sqrt().recip()
+}
+
+#[inline]
+pub fn normalize_fast2(x: Vec2<F32>) -> Vec2<F32> {
+    x * x.magnitude_squared().sqrt().recip()
+}

@@ -462,6 +462,7 @@ pub enum TransitionKind {
     Painting,
     Star,
     Death,
+    Intro,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -469,6 +470,25 @@ pub enum Event<M: NodeMode = BakedNodeMode> {
     ChangeSegmentSet(M::SegmentSet),
     ChangeStage(StageId),
     EnterStage(StageId, TransitionKind),
+}
+
+// Represents an event that occurs over multiple frames. For example:
+//
+// - The transition upon opening a door
+// - The game's intro sequence
+// - The animation shown when entering a cannon, activating a switch, etc.
+//
+// Multiple stories can be running in parallel.
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Story {
+    length: F32,
+    cam: CamStory,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub enum CamStory {
+    // Continue with existing camera movement
+    Default,
 }
 
 #[derive(Copy, Clone, Debug)]

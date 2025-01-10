@@ -209,13 +209,13 @@ assembly code.
 
 ```
 # Disassemble the given function with inline Rust annotations, stripping data (LUTs, etc.)
-cargo asm --config arch/gba.toml -p sm64-gba --bin sm64-gba --color --rust --simplify --this-workspace -- 145 | grep -v "asciz"
+cargo asm --config arch/gba.toml -p sm64-gba --lib --color --rust --simplify --this-workspace -- function_name | grep -v "asciz"
 
 # Disassemble math code
 cargo asm --target armv5te-unknown-linux-gnueabi --rust -p sm64-gba-math --lib
 
 # Inspect symbols in address order
-arm-none-eabi-nm -S -C target/gba/release/sm64-gba-gba | sort
+arm-none-eabi-nm -S -C rust target/gba/release/sm64-gba-gba | sort
 ```
 
 ## Testing

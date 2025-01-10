@@ -806,12 +806,10 @@ pub fn animate(scene: &mut Scene, dt: F32) {
         let anim_dt = match player.action {
             Some(Action::Jump(2) | Action::BackFlip) => F32::zero(),
             Some(Action::Jump(_) | Action::FlipJump | Action::SideJump) => dt,
-            Some(Action::Monkeybars) => {
-                dt * vel.xy().magnitude_squared().sqrt() * F32::from_f32(2.5)
-            }
+            Some(Action::Monkeybars) => dt * vel.xy().magnitude() * F32::from_f32(2.5),
             _ => {
                 dt * Ord::max(
-                    vel.xy().magnitude_squared().sqrt() * F32::from_f32(0.5),
+                    vel.xy().magnitude() * F32::from_f32(0.5),
                     F32::from_f32(1.0),
                 )
             }
@@ -1059,8 +1057,8 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: &KeyMgr) {
         if keys.pressed().a() && player.on_ground.is_some() && player.action.is_none() {
             if player.crouching {
                 if vel.xy().magnitude_squared() > F32::from_f32(0.1) {
-                    **vel =
-                        (vel.xy().normalized() * F32::from_f32(8.0)).with_z(F32::from_f32(3.25));
+                    **vel = (normalize_fast2(vel.xy()) * F32::from_f32(8.0))
+                        .with_z(F32::from_f32(3.25));
                     if let Some(sound) = audio::map_action_sfx(figure.model_id, ActionSfx::LongJump)
                     {
                         unsafe {
@@ -1130,7 +1128,7 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: &KeyMgr) {
             && keys.pressed().a()
             && player.action == Some(Action::WallSlide)
         {
-            let wall_dir = wall_norm.xy().normalized();
+            let wall_dir = normalize_fast2(wall_norm.xy());
             **vel += player.move_dir.map_or(wall_dir, |md| {
                 (md.reflected(wall_dir) + wall_dir).map(|e| e >> 1)
             }) * F32::from_f32(5.0);
@@ -1163,11 +1161,11 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: &KeyMgr) {
             {
                 if player.crouching {
                     player.action = Some(Action::SlideKick);
-                    **vel = (vel.xy().normalized() * F32::from_f32(6.5))
+                    **vel = (normalize_fast2(vel.xy()) * F32::from_f32(6.5))
                         .with_z(vel.z.max(F32::from_f32(1.5)));
                 } else {
                     player.action = Some(Action::Dive);
-                    **vel = (vel.xy().normalized() * F32::from_f32(6.5))
+                    **vel = (normalize_fast2(vel.xy()) * F32::from_f32(6.5))
                         .with_z(vel.z.max(F32::from_f32(2.0)));
                 }
 
@@ -1234,7 +1232,7 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: &KeyMgr) {
             let move_dir = if move_dir.magnitude_squared() == F32::zero() {
                 Vec2::zero()
             } else {
-                move_dir.normalized()
+                normalize_fast2(move_dir)
             };
             player.move_dir = Some(move_dir);
 
@@ -1280,8 +1278,7 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: &KeyMgr) {
                     let factor = if vel.xy().magnitude_squared() > F32::from_f32(0.1f32.powi(2))
                         && player.is_turning(vel)
                     {
-                        vel.xy()
-                            .normalized()
+                        normalize_fast2(vel.xy())
                             .dot(move_dir)
                             .clamp(F32::from_f32(0.3), F32::one())
                     } else {

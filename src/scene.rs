@@ -16,6 +16,19 @@ pub struct Transition {
     event: Option<Event>,
 }
 
+impl Default for Transition {
+    fn default() -> Self {
+        Self {
+            kind: TransitionKind::Door,
+            length: F32::zero(),
+            timer: F32::zero(),
+            enter: true,
+            goto: None,
+            event: None,
+        }
+    }
+}
+
 pub struct Scene {
     pub stage: Stage<'static>,
     pub stage_id: StageId,
@@ -23,6 +36,7 @@ pub struct Scene {
 
     // Singletons
     pub time: F32,
+    pub freeze: bool,
     pub camera: &'static mut Camera,
     pub player_id: Option<Id<Entity>>,
     pub transition: Option<Transition>,
@@ -59,6 +73,7 @@ impl Scene {
             stage_id,
             segment_set: 0,
             time: F32::zero(),
+            freeze: false,
             camera: {
                 #[link_section = ".ewram"]
                 static CAMERA: GlobalState<Option<Camera>> = GlobalState::new(None);
@@ -134,6 +149,7 @@ impl Scene {
         self.stage = stage::load(stage_id);
         self.transition = None;
         self.time = F32::zero();
+        self.freeze = false;
         self.water_level = None;
         *self.camera = Camera::new(Vec3::zero());
         self.camera.pos = self.stage.start_pos - self.stage.start_dir;
@@ -443,15 +459,24 @@ impl Scene {
 
     #[inline]
     pub fn handle_input(&mut self, dt: F32, keys: &KeyMgr) {
+        if keys.pressed().select() && keys.pressed.a() && DEBUG_TOOLS {
+            self.freeze ^= true;
+            return;
+        }
+
         self.camera.mode = match self.camera.mode {
+            _ if keys.pressed().select() && keys.pressed.b() && DEBUG_TOOLS => {
+                CameraMode::Independent
+            }
+
+            CameraMode::Independent if keys.pressed().select() => CameraMode::Action,
+            CameraMode::Independent => CameraMode::Independent,
+
             CameraMode::FirstPerson(..) if keys.pressed().select() || keys.pressed().b() => {
                 unsafe { Audio::global().play_sfx(SoundId::CameraZoomOut) };
                 CameraMode::Action
             }
-            _ if keys.pressed().select() && keys.pressed.b() && DEBUG_TOOLS => {
-                CameraMode::Independent
-            }
-            _ if keys.pressed().select() => {
+            CameraMode::Action | CameraMode::Close | CameraMode::Far if keys.pressed().select() => {
                 unsafe { Audio::global().play_sfx(SoundId::CameraZoomIn) };
                 CameraMode::FirstPerson(Vec2::zero(), F32::zero(), false)
             }
@@ -459,7 +484,8 @@ impl Scene {
         };
 
         if let CameraMode::Independent = &self.camera.mode {
-            if keys.held().b() {
+            // logln!("(x: {:3}, y: {:3}, z: {:3})", self.camera.pos.x.to_f32(), self.camera.pos.y.to_f32(), self.camera.pos.z.to_f32());
+            if keys.held().l() && keys.held().r() {
                 self.camera.ori.x +=
                     F32::from_int(keys.held().left() as i32 - keys.held().right() as i32)
                         * dt
@@ -469,15 +495,23 @@ impl Scene {
                         * dt
                         * F32::from_f32(2.0);
             } else {
+                if !keys.pressed().l() && !keys.pressed().r() {
+                    self.camera.ori.x +=
+                        F32::from_int(keys.held().l() as i32 - keys.held().r() as i32)
+                            * dt
+                            * F32::from_f32(2.0);
+                }
                 self.camera.pos += ((-self.camera.ori.x)
                     .sin_cos()
                     .map(|e| e * (keys.held().up() as i32 - keys.held().down() as i32))
                     + (-self.camera.ori.x + F32::from_f32(TAU * 0.25))
                         .sin_cos()
                         .map(|e| e * (keys.held().right() as i32 - keys.held().left() as i32)))
-                .with_z(F32::from_int(
-                    keys.held().r() as i32 - keys.held().l() as i32,
-                )) * dt
+                .with_z(F32::zero())
+                    * dt
+                    * F32::from_f32(2.5);
+                self.camera.pos.z += F32::from_int(keys.held().a() as i32 - keys.held().b() as i32)
+                    * dt
                     * F32::from_f32(2.5);
             }
             return;
@@ -496,11 +530,19 @@ impl Scene {
             return;
         }
 
+        if self.freeze {
+            return;
+        }
+
         player::handle_input(self, dt, keys);
     }
 
     #[inline(never)]
     pub fn tick(&mut self, dt: F32) {
+        if self.freeze {
+            return;
+        }
+
         self.time += dt;
 
         self.particles.tick(dt);
@@ -550,10 +592,9 @@ impl Scene {
                     self.transition = Some(Transition {
                         kind: TransitionKind::Door,
                         length: F32::from_f32(2.0),
-                        timer: F32::zero(),
-                        enter: true,
                         goto: door.goto,
                         event: door.event.clone(),
+                        ..Default::default()
                     });
                     let flip = if door.flip { -F32::one() } else { F32::one() };
                     **player_ori.get_mut(&mut self.ori_store) = Vec3::new(
@@ -588,10 +629,8 @@ impl Scene {
                     self.transition = Some(Transition {
                         kind: TransitionKind::Star,
                         length: F32::from_f32(3.3),
-                        timer: F32::zero(),
-                        enter: true,
                         goto: star.goto,
-                        event: None,
+                        ..Default::default()
                     });
                     player.anim_time = F32::zero();
                     **player_ori.get_mut(&mut self.ori_store) = Vec3::new(
@@ -655,14 +694,12 @@ impl Scene {
                 self.transition.get_or_insert_with(|| Transition {
                     kind: TransitionKind::Death,
                     length: F32::from_f32(1.5),
-                    timer: F32::zero(),
-                    enter: true,
                     goto: Some(Goto {
                         stage: StageId::CastleInterior,
                         pos: Some(Vec3::new(3.77, 7.35, 0.0).map(F32::from_f32)),
                         cam_rpos: Some(Vec3::one()),
                     }),
-                    event: None,
+                    ..Default::default()
                 });
             }
 
@@ -767,10 +804,8 @@ impl Scene {
                 self.transition = Some(Transition {
                     kind: transition.kind,
                     length: F32::from_f32(1.5),
-                    timer: F32::zero(),
                     enter: false,
-                    goto: None,
-                    event: None,
+                    ..Default::default()
                 });
 
                 if matches!(transition.kind, TransitionKind::Door) {
@@ -806,14 +841,12 @@ impl Scene {
                     Transition {
                         kind: *kind,
                         length: F32::from_f32(0.75),
-                        timer: F32::zero(),
-                        enter: true,
                         goto: Some(Goto {
                             stage: *stage,
                             pos: None,
                             cam_rpos: None,
                         }),
-                        event: None,
+                        ..Default::default()
                     }
                 });
             }
@@ -958,12 +991,12 @@ impl Scene {
 
                 if dist_sq > dist_range.end.powi(2) {
                     self.camera.pos = (focus
-                        + (self.camera.pos.xy() - focus).normalized() * dist_range.end)
+                        + normalize_fast2(self.camera.pos.xy() - focus) * dist_range.end)
                         .with_z(self.camera.pos.z);
                 }
                 if dist_sq < dist_range.start.powi(2) {
                     self.camera.pos = (focus
-                        + (self.camera.pos.xy() - focus).normalized() * dist_range.start)
+                        + normalize_fast2(self.camera.pos.xy() - focus) * dist_range.start)
                         .with_z(self.camera.pos.z);
                 }
                 let tgt_z = focus_z + ((dist_sq - F32::from_f32(2.0)).abs() + offset) * rel_z; // + self.time.sin() * F32::from_f32(2.0);
@@ -990,6 +1023,13 @@ impl Scene {
         #[cfg(platform = "gba")]
         if let Some(trans) = &self.transition {
             match trans.kind {
+                TransitionKind::Intro => {
+                    let len = F32::from_f32(2.0);
+                    let idx = (len - trans.timer).max(F32::zero()) * 16 / len;
+                    draw::set_palette(
+                        &color_constants().lighten_palettes[idx.int().clamp(0, 15) as usize],
+                    );
+                }
                 TransitionKind::Painting => {
                     let idx = if trans.enter {
                         trans.timer

@@ -86,7 +86,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                 let dir = if dir.magnitude_squared() == F32::zero() {
                     Vec2::zero()
                 } else {
-                    dir.normalized()
+                    normalize_fast2(dir)
                 };
                 **vel += (dir * F32::from_f32(0.25)).with_z(F32::zero());
                 ori.x = dir.x.atan2(dir.y);
@@ -131,7 +131,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                 let dir = if dir.magnitude_squared() == F32::zero() {
                     Vec2::zero()
                 } else {
-                    dir.normalized()
+                    normalize_fast2(dir)
                 };
 
                 if player_vel.z < F32::zero() {
