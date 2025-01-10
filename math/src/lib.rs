@@ -16,6 +16,8 @@ use num_traits::cast;
 use serde::{Deserialize, Serialize};
 use vek::*;
 
+pub use vek;
+
 #[const_trait]
 pub trait FixedRepr:
     Sized
@@ -435,8 +437,8 @@ macro_rules! impl_fixed_repr {
                     self.0
                 };
                 while x >= lut.len() as $ty {
-                    x >>= 2;
-                    scale += 1;
+                    x >>= 4;
+                    scale += 2;
                 }
 
                 Self(lut[x as usize] as $ty << scale << const { N / 2 } >> 8)
@@ -832,6 +834,11 @@ impl_fixed_repr!(i64, u64, 64, i128);
     bytemuck::Zeroable,
     Serialize,
     Deserialize,
+)]
+#[serde(
+    bound = "T: Clone, F<T, N>: From<f32>, f32: From<F<T, N>>",
+    from = "f32",
+    into = "f32"
 )]
 #[repr(transparent)]
 pub struct F<T = i32, const N: i64 = 8>(T);
