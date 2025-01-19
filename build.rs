@@ -39,6 +39,7 @@ fn parse_mat_attr<'a>(
     Surface,
     Option<Vec2<f32>>, // uv_anim
     bool,              // double-sided
+    bool,              // invisible
     bool,              // billboard
     Option<&'a str>,   // node
     Option<&'a str>,   // face
@@ -46,6 +47,7 @@ fn parse_mat_attr<'a>(
 ) {
     let mut uv_anim = None;
     let mut double_sided = false;
+    let mut is_invisible = false;
     let mut is_billboard = false;
     let mut node = None;
     let mut face = None;
@@ -83,6 +85,10 @@ fn parse_mat_attr<'a>(
                     double_sided = true;
                     0
                 }
+                (Some("invisible"), None) => {
+                    is_invisible = true;
+                    0
+                }
                 (Some("transparent"), Some("darken")) => {
                     transparent = Some(0);
                     0
@@ -112,6 +118,7 @@ fn parse_mat_attr<'a>(
         surface,
         uv_anim,
         double_sided,
+        is_invisible,
         is_billboard,
         node,
         face,
@@ -298,12 +305,21 @@ impl<Tri: ModelTri> ModelData<Tri> {
 
         for (obj_name, obj) in model.objects() {
             let obj_tri_start = tris.len();
+            let mut invisible_tris = Vec::new();
             for poly in obj.polygons() {
                 let mat = poly.material().map_or("", |m| m.name());
 
                 // Parse surface properties
-                let (surface, uv_anim, double_sided, is_billboard, node, face, transparent) =
-                    parse_mat_attr(mat, &obj_fname);
+                let (
+                    surface,
+                    uv_anim,
+                    double_sided,
+                    invisible,
+                    is_billboard,
+                    node,
+                    face,
+                    transparent,
+                ) = parse_mat_attr(mat, &obj_fname);
                 let uv_anim = uv_anim.unwrap_or_else(Vec2::zero);
 
                 let get_pos =
@@ -450,14 +466,21 @@ impl<Tri: ModelTri> ModelData<Tri> {
                             )
                             .unwrap()
                         });
-                        tris.push(Tri::new(
+
+                        let mut tri_vec = if invisible {
+                            &mut invisible_tris
+                        } else {
+                            &mut tris
+                        };
+
+                        tri_vec.push(Tri::new(
                             a, b, c, norm, min, max, tex_id, tex_water, color, surface, face,
                             uv_anim,
                         ));
 
                         // If the triangle is double-sided, duplicate it but reversed so it's visible from both sides
                         if (is_figure && tex.map_or(false, |e| e.3)) || double_sided {
-                            tris.push(Tri::new(
+                            tri_vec.push(Tri::new(
                                 a, c, b, -norm, min, max, tex_id, tex_water, color, surface, face,
                                 uv_anim,
                             ));
@@ -498,6 +521,8 @@ impl<Tri: ModelTri> ModelData<Tri> {
             };
 
             segments.push((obj_name.to_string(), ordered_axes));
+
+            tris.append(&mut invisible_tris);
         }
 
         let mut axis_pos_x = Vec::new();
