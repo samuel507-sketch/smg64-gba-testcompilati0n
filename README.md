@@ -273,3 +273,4 @@ be used to create entities, specify the spawn point, and much more
 - `face=<name>`: label the surface as having particular non-trivial properties
 (TODO: rename to `surface` and squash all other attributes into this)
 - `transparent=<kind>`: make a surface semi-transparent (accepts `darken`, `lighten`, `water`)
+- `invisible`: make a surface entirely invisible (i.e: does not partake in rendering at all)
