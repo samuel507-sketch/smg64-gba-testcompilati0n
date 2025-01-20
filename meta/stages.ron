@@ -145,7 +145,7 @@
             on_touch: Some(EnterStage(JollyRogerBay, Painting)),
           ),
           "peach_window": (
-            on_touch: Some(EnterStage(PeachsSlide, Painting)),
+            on_touch: Some(EnterStage(PeachsSlide, Warp)),
           ),
         },
       ),

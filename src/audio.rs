@@ -1,6 +1,6 @@
 use super::*;
 
-#[derive(Copy, Clone)]
+#[derive(Copy, Clone, PartialEq)]
 pub enum SoundId {
     BobBg,
     CastleBg,
@@ -35,6 +35,7 @@ pub enum SoundId {
     CollectCoin,
     CollectStar,
     EnterStage,
+    WarpPipe,
     MenuPause,
     MenuChange,
     DoorOpen,
@@ -42,6 +43,7 @@ pub enum SoundId {
     GroundPound,
     GoombaFlatten,
     GoombaDeath,
+    Sliding,
 }
 
 #[derive(Debug)]
@@ -152,6 +154,7 @@ pub fn load(id: SoundId) -> Sound<'static> {
         SoundId::CollectCoin => asset!("collect_coin.data" => s::CollectCoin).as_sound(),
         SoundId::CollectStar => asset!("collect_star.data" => s::CollectStar).as_sound(),
         SoundId::EnterStage => asset!("enter_stage.data" => s::EnterStage).as_sound(),
+        SoundId::WarpPipe => asset!("warp_pipe.data" => s::WarpPipe).as_sound(),
         SoundId::MenuPause => asset!("menu_pause.data" => s::MenuPause).as_sound(),
         SoundId::MenuChange => asset!("menu_change.data" => s::MenuChange).as_sound(),
         SoundId::DoorOpen => asset!("door_open.data" => s::DoorOpen).as_sound(),
@@ -160,6 +163,7 @@ pub fn load(id: SoundId) -> Sound<'static> {
         SoundId::GroundPound => asset!("ground_pound.data" => s::GroundPound).as_sound(),
         SoundId::GoombaFlatten => asset!("goomba_flatten.data" => s::GoombaFlatten).as_sound(),
         SoundId::GoombaDeath => asset!("goomba_death.data" => s::GoombaDeath).as_sound(),
+        SoundId::Sliding => asset!("sliding.data" => s::Sliding).as_sound(),
     }
 }
 
@@ -172,6 +176,7 @@ const _: () = assert!(BUFFER_SIZE == 176);
 const CLOCK_HZ: u32 = 1 << 24;
 const CYCLES_PER_SAMPLE: u32 = CLOCK_HZ / SAMPLE_RATE_HZ;
 const SAMPLES_PER_VBLANK: u32 = VBLANK_CYCLES / CYCLES_PER_SAMPLE;
+const _: () = assert!(SAMPLES_PER_VBLANK == 176);
 
 const CHANNELS: usize = 4;
 const BG_CHANNEL: usize = 0;
@@ -182,6 +187,13 @@ pub struct Audio {
     buf_toggle: bool,
     channels: [Option<PlayingSound>; CHANNELS],
     playback_speed: F32,
+}
+
+// Clip samples to a multiple of vblanks, to avoid clipping when looping
+fn clip_to_vblank(skip_rate: F32, samples: &[i8]) -> &[i8] {
+    // let skipped_samples_per_vblank = (skip_rate * SAMPLES_PER_VBLANK as i32 + F32::one()).int() as usize;
+    // &samples[..samples.len() as usize / skipped_samples_per_vblank * skipped_samples_per_vblank]
+    samples
 }
 
 impl Audio {
@@ -206,36 +218,66 @@ impl Audio {
     pub fn set_bg(&mut self, id: Option<SoundId>) {
         self.channels[BG_CHANNEL] = id.map(|id| {
             let sound = load(id);
+            let skip_rate = sound.freq / SAMPLE_RATE_HZ as i32;
+            let samples = clip_to_vblank(skip_rate, &sound.samples);
             PlayingSound {
-                samples: &sound.samples,
+                sound_id: id,
+                samples,
                 is_looping: true,
                 pos: F32::zero().conv(),
-                len: F32::from_int(sound.samples.len() as i32),
-                skip_rate: sound.freq / SAMPLE_RATE_HZ as i32,
+                len: F32::from_int(samples.len() as i32),
+                skip_rate,
             }
         });
     }
 
     #[inline]
-    pub fn play_sfx(&mut self, id: SoundId) {
-        let sound = load(id);
+    pub fn cancel_sfx(&mut self, id: SoundId) {
+        self.channels[BG_CHANNEL + 1..].iter_mut().for_each(|c| {
+            c.take_if(|c| c.sound_id == id);
+        });
+    }
+
+    #[inline]
+    pub fn play_sfx_ext(&mut self, id: SoundId, is_looping: bool, overwrite: bool) {
+        if !overwrite {
+            if self.channels[BG_CHANNEL + 1..]
+                .iter()
+                .flat_map(Option::as_ref)
+                .any(|c| c.sound_id == id)
+            {
+                return;
+            }
+        }
+
         if let Some(c) = self.channels[BG_CHANNEL + 1..]
             .iter_mut()
             .find(|c| c.is_none())
         {
+            let sound = load(id);
+            let skip_rate = sound.freq / SAMPLE_RATE_HZ as i32;
+            let samples = clip_to_vblank(skip_rate, &sound.samples);
             *c = Some(PlayingSound {
-                samples: &sound.samples,
-                is_looping: false,
+                sound_id: id,
+                samples,
+                is_looping,
                 pos: F32::zero().conv(),
-                len: F32::from_int(sound.samples.len() as i32),
-                skip_rate: sound.freq / SAMPLE_RATE_HZ as i32,
+                len: F32::from_int(samples.len() as i32),
+                skip_rate,
             });
         }
+    }
+
+    #[inline]
+    pub fn play_sfx(&mut self, id: SoundId) {
+        self.play_sfx_ext(id, false, true);
     }
 }
 
 #[derive(Copy, Clone)]
 struct PlayingSound {
+    sound_id: SoundId,
+
     samples: &'static [i8],
     is_looping: bool,
 
@@ -317,8 +359,9 @@ pub fn vblank_tick() {
                 // For sounds that loop, we need to modulo the sound position around to the front of the source buffer.
                 // TODO: Assumes that looping sounds are always longer than a vblank in length
                 // TODO: This is broken. If we get to the end of the sound, we should copy the end of the sound and the start
-                if chan.pos.conv() >= chan.len {
-                    chan.pos -= chan.len.conv()
+                if chan.pos.conv() + chan.skip_rate * SAMPLES_PER_VBLANK as i32 >= chan.len {
+                    // chan.pos -= chan.len.conv()
+                    chan.pos *= 0;
                 }
 
                 debug_assert!(

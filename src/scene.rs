@@ -836,7 +836,10 @@ impl Scene {
                     unsafe {
                         let mut audio = Audio::global();
                         audio.set_bg(None);
-                        audio.play_sfx(SoundId::EnterStage);
+                        audio.play_sfx(match kind {
+                            TransitionKind::Warp => SoundId::WarpPipe,
+                            _ => SoundId::EnterStage,
+                        });
                     };
                     Transition {
                         kind: *kind,
@@ -1043,6 +1046,7 @@ impl Scene {
                 }
                 TransitionKind::Door
                 | TransitionKind::Pipe
+                | TransitionKind::Warp
                 | TransitionKind::Star
                 | TransitionKind::Death => {
                     let time = if trans.enter {
