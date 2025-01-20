@@ -860,7 +860,10 @@ pub fn animate(scene: &mut Scene, dt: F32) {
         let is_moving = vel.magnitude_squared() > F32::from_f32(0.25);
         let is_standing = player.on_ground.is_some() && !player.crouching && !is_moving;
         let is_turning = player.on_ground.is_some() && player.is_turning(vel);
-        let is_skidding = player.on_ground.is_some() && player.move_dir.is_none() && is_moving;
+        let is_skidding = player.on_ground.is_some()
+            && player.move_dir.is_none()
+            && is_moving
+            && player.action.is_none();
 
         if (player.is_sliding() || is_skidding || (player.crouching && is_moving))
             && (player.on_slope.is_some() || player.on_ground.is_some())
