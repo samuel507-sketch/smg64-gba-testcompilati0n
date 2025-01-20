@@ -841,6 +841,7 @@ pub mod sounds {
     sounds!(MarioYahoo, 7576);
     sounds!(MarioHooHoo, 4976);
     sounds!(MarioOoph, 4928);
+    sounds!(MarioHurt, 5016);
     sounds!(LarryHuh, 4016);
     sounds!(LarryHooHoo, 4576);
     sounds!(LarryHahaa, 7898);
@@ -850,6 +851,7 @@ pub mod sounds {
     sounds!(JoshDum, 2088);
     sounds!(JoshHippo, 6272);
     sounds!(JoshHahn, 2552);
+    sounds!(JoshBonk, 5824);
     sounds!(WaggyYah, 1800);
     sounds!(WaggyHey, 3048);
     sounds!(WaggyHahawl, 5176);
@@ -863,6 +865,7 @@ pub mod sounds {
     sounds!(CollectCoin, 4272);
     sounds!(CollectStar, 34294);
     sounds!(EnterStage, 20256);
+    sounds!(KickedOut, 10016);
     sounds!(WarpPipe, 4968);
     sounds!(MenuPause, 5377);
     sounds!(MenuChange, 2287);
@@ -872,6 +875,7 @@ pub mod sounds {
     sounds!(GoombaFlatten, 6163);
     sounds!(GoombaDeath, 7128);
     sounds!(Sliding, 7627);
+    sounds!(BigSplash, 12632);
 }
 
 pub struct Sound<'a> {

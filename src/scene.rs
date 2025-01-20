@@ -810,6 +810,8 @@ impl Scene {
 
                 if matches!(transition.kind, TransitionKind::Door) {
                     unsafe { Audio::global().play_sfx(SoundId::DoorClose) };
+                } else if matches!(transition.kind, TransitionKind::Death) {
+                    unsafe { Audio::global().play_sfx(SoundId::KickedOut) };
                 }
             }
         }
