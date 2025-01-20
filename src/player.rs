@@ -487,9 +487,9 @@ pub fn tick(scene: &mut Scene, dt: F32) {
             }
         } else if let Some((surf, _)) = player.on_slope {
             if surf.is(SurfaceKind::Slippery) {
-                (F32_12::from_f32(1.0), F32_12::zero())
+                (F32_12::from_f32(0.75), F32_12::zero())
             } else {
-                (F32_12::from_f32(1.4), F32_12::zero())
+                (F32_12::from_f32(1.0), F32_12::zero())
             }
         } else if matches!(player.action, Some(Action::WallSlide | Action::Monkeybars)) {
             (F32_12::zero(), F32_12::from_f32(6.0))
@@ -502,7 +502,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
             _ if player.on_wall.is_some() && player.on_ground.is_some() && !player.crouching => {
                 F32_12::from_f32(6.0) * surf_fric
             }
-            _ if player.is_sliding() => F32_12::from_f32(0.25) * surf_fric,
+            _ if player.is_sliding() => F32_12::from_f32(0.5) * surf_fric,
             _ if player.crouching => F32_12::from_f32(0.5) * surf_fric,
             _ => surf_fric,
         };
@@ -1271,6 +1271,17 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: &KeyMgr) {
                     let side = move_dir.yx() * Vec2::new(-F32::one(), F32::one());
                     F32::from_f32(0.5)
                         + (side.dot(vel.xy()).abs() * F32::from_f32(1.5)).min(F32::from_f32(4.0))
+                }
+                Some(Action::Dive | Action::Slide | Action::SlideKick)
+                    if player.on_slope.is_some() =>
+                {
+                    F32::from_f32(2.0) * vel.xy().magnitude()
+                }
+                Some(Action::Dive | Action::Slide | Action::SlideKick)
+                    if player.on_ground.is_some() =>
+                {
+                    F32::from_f32(1.0)
+                        * (vel.xy().magnitude() - F32::from_f32(0.35)).max(F32::zero())
                 }
                 Some(Action::Dive | Action::Slide | Action::SlideKick) => F32::from_f32(4.0),
                 Some(Action::WallSlide) => F32::from_f32(10.0),

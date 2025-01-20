@@ -475,7 +475,7 @@ pub fn render<E: Env>(scene: &mut Scene, fb: Fb<E>, config: &Config, metrics: &M
             next = figure.next;
 
             if let Some(shadow_pos) = figure.shadow {
-                let sz = F16::from_f32(0.15);
+                let sz = F16::from_f32(0.2);
                 let billboard = Billboard {
                     origin: ModelPoint::from_fixed(shadow_pos),
                     bounds_min: Vec2::new(-sz, -sz),

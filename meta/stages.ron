@@ -67,6 +67,7 @@
           },
         )),
         nodes: {
+          "coin": ( kind: Collectable( model_id: Coin ) ),
           "bob_door_in": (
             kind: Door( on_enter: Some(ChangeSegmentSet("bob")) ),
             parent_segment: Some("r0-node"),
