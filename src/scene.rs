@@ -201,7 +201,7 @@ impl Scene {
                     .with(&mut self.ori_store, Ori(Vec3::zero()))
                     .with(&mut self.figure_store, Figure::new(FigureModelId::Door))
                     .finish();
-                // self.water_level = Some(F32::from_f32(0.0));
+                self.water_level = Some(F32::from_f32(-0.1));
                 let pos = Vec3::new(-0.57, -4.1, 3.06).map(F32::from_f32);
                 self.entities
                     .create()
