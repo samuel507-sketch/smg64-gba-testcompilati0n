@@ -1,4 +1,5 @@
 use super::*;
+use core::cmp::Ordering;
 
 #[derive(Copy, Clone, PartialEq)]
 pub enum GotoKind {
@@ -69,6 +70,7 @@ pub struct Player {
     pub turn_rate: F32,
     pub wanted_ori: Option<F32>,
     pub tilt_ori: F32,
+    pub breath_timer: Option<F32>,
 }
 
 impl Player {
@@ -93,6 +95,7 @@ impl Player {
             turn_rate: F32::zero(),
             wanted_ori: None,
             tilt_ori: F32::zero(),
+            breath_timer: None,
         }
     }
 
@@ -224,6 +227,11 @@ fn resolve_tri_collision(
                     && vel.z <= terminal_vel
                 {
                     player.health = player.health.saturating_sub(1);
+                    if let Some(sound) = audio::map_action_sfx(model_id, ActionSfx::Hurt) {
+                        unsafe {
+                            Audio::global().play_sfx(sound);
+                        }
+                    }
                 }
 
                 if !was_on_surface && vel.z < F32::zero() {
@@ -356,6 +364,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
         }
 
         // Set swimming state
+        let was_swimming = player.swimming.is_some();
         player.swimming = waist_depth.and_then(|wd| {
             if pos.z == wd {
                 Some(true)
@@ -365,6 +374,32 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                 None
             }
         });
+
+        if !was_swimming && player.swimming.is_some() && vel.z < F32::from_f32(-2.0) {
+            unsafe { Audio::global().play_sfx(SoundId::BigSplash) };
+        }
+
+        // Remove/restore health in water
+        if let Some(waist_depth) = waist_depth {
+            player.breath_timer = match (player.swimming, player.breath_timer) {
+                (None, _) => None,
+
+                (Some(true), Some(bt)) if player.health >= 8 => None,
+                (Some(true), Some(bt)) if bt > F32::from_f32(0.5) => {
+                    player.health += 1;
+                    Some(F32::zero())
+                }
+                (Some(true), Some(bt)) => Some(bt + dt),
+                (Some(true), None) => None,
+
+                (Some(false), Some(bt)) if bt > F32::from_f32(5.0) => {
+                    player.health = player.health.saturating_sub(1);
+                    Some(F32::zero())
+                }
+                (Some(false), Some(bt)) => Some(bt + dt),
+                (Some(false), None) => Some(F32::zero()),
+            };
+        }
 
         let (grav, terminal_vel) = if player.swimming.is_some() {
             (F32::from_f32(0.0), None)

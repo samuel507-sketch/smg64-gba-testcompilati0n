@@ -152,6 +152,15 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                     player.health = player.health.saturating_sub(1);
                     **player_vel = dir.with_z(F32::from_f32(0.5)) * F32::from_f32(3.0);
 
+                    if let Some(sound) = audio::map_action_sfx(
+                        player_figure.get(&scene.figure_store).model_id,
+                        ActionSfx::Hurt,
+                    ) {
+                        unsafe {
+                            Audio::global().play_sfx(sound);
+                        }
+                    }
+
                     // Stop the enemy
                     **vel.get_mut(&mut scene.vel_store) *= Vec2::zero().with_z(F32::one());
                 }

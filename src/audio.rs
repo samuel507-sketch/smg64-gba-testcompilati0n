@@ -13,6 +13,7 @@ pub enum SoundId {
     MarioYahoo,
     MarioHooHoo,
     MarioOoph,
+    MarioHurt,
     LarryHuh,
     LarryHooHoo,
     LarryHahaa,
@@ -22,6 +23,7 @@ pub enum SoundId {
     JoshDum,
     JoshHippo,
     JoshHahn,
+    JoshBonk,
     WaggyYah,
     WaggyHey,
     WaggyHahawl,
@@ -35,6 +37,7 @@ pub enum SoundId {
     CollectCoin,
     CollectStar,
     EnterStage,
+    KickedOut,
     WarpPipe,
     MenuPause,
     MenuChange,
@@ -44,6 +47,7 @@ pub enum SoundId {
     GoombaFlatten,
     GoombaDeath,
     Sliding,
+    BigSplash,
 }
 
 #[derive(Debug)]
@@ -55,6 +59,7 @@ pub enum ActionSfx {
     WallJump,
     Dive,
     Bonk,
+    Hurt,
 }
 
 pub fn map_action_sfx(model_id: FigureModelId, sfx: ActionSfx) -> Option<SoundId> {
@@ -69,6 +74,7 @@ pub fn map_action_sfx(model_id: FigureModelId, sfx: ActionSfx) -> Option<SoundId
         (FigureModelId::Mario, ActionSfx::WallJump) => Some(SoundId::MarioWah),
         (FigureModelId::Mario, ActionSfx::Dive) => Some(SoundId::MarioHooHoo),
         (FigureModelId::Mario, ActionSfx::Bonk) => Some(SoundId::MarioOoph),
+        (FigureModelId::Mario, ActionSfx::Hurt) => Some(SoundId::MarioHurt),
         #[allow(unreachable_patterns)]
         (FigureModelId::Mario, sfx) => panic!("mario should have an assigned sfx for {sfx:?}"),
 
@@ -89,6 +95,7 @@ pub fn map_action_sfx(model_id: FigureModelId, sfx: ActionSfx) -> Option<SoundId
         (FigureModelId::Yoshi, ActionSfx::Jump(_)) => Some(SoundId::JoshHippo),
         (FigureModelId::Yoshi, ActionSfx::WallJump) => Some(SoundId::JoshHuh),
         (FigureModelId::Yoshi, ActionSfx::Dive) => Some(SoundId::JoshHahn),
+        (FigureModelId::Yoshi, ActionSfx::Bonk) => Some(SoundId::JoshBonk),
 
         // Luigi
         (FigureModelId::Luigi, ActionSfx::LongJump) => Some(SoundId::WaggyHahawl),
@@ -127,6 +134,7 @@ pub fn load(id: SoundId) -> Sound<'static> {
         SoundId::MarioYahoo => asset!("mario_yahoo.data" => s::MarioYahoo).as_sound(),
         SoundId::MarioHooHoo => asset!("mario_hoohoo.data" => s::MarioHooHoo).as_sound(),
         SoundId::MarioOoph => asset!("mario_ooph.data" => s::MarioOoph).as_sound(),
+        SoundId::MarioHurt => asset!("mario_hurt.data" => s::MarioHurt).as_sound(),
         SoundId::LarryHuh => asset!("larry_huh.data" => s::LarryHuh).as_sound(),
         SoundId::LarryHooHoo => asset!("larry_hoohoo.data" => s::LarryHooHoo).as_sound(),
         SoundId::LarryHahaa => asset!("larry_hahaa.data" => s::LarryHahaa).as_sound(),
@@ -137,6 +145,7 @@ pub fn load(id: SoundId) -> Sound<'static> {
         SoundId::JoshDum => asset!("josh_dum.data" => s::JoshDum).as_sound(),
         SoundId::JoshHippo => asset!("josh_hippo.data" => s::JoshHippo).as_sound(),
         SoundId::JoshHahn => asset!("josh_hahn.data" => s::JoshHahn).as_sound(),
+        SoundId::JoshBonk => asset!("josh_bonk.data" => s::JoshBonk).as_sound(),
         //Waggy
         SoundId::WaggyYah => asset!("waggy_yah.data" => s::WaggyYah).as_sound(),
         SoundId::WaggyHey => asset!("waggy_hey.data" => s::WaggyHey).as_sound(),
@@ -154,6 +163,7 @@ pub fn load(id: SoundId) -> Sound<'static> {
         SoundId::CollectCoin => asset!("collect_coin.data" => s::CollectCoin).as_sound(),
         SoundId::CollectStar => asset!("collect_star.data" => s::CollectStar).as_sound(),
         SoundId::EnterStage => asset!("enter_stage.data" => s::EnterStage).as_sound(),
+        SoundId::KickedOut => asset!("kicked_out.data" => s::KickedOut).as_sound(),
         SoundId::WarpPipe => asset!("warp_pipe.data" => s::WarpPipe).as_sound(),
         SoundId::MenuPause => asset!("menu_pause.data" => s::MenuPause).as_sound(),
         SoundId::MenuChange => asset!("menu_change.data" => s::MenuChange).as_sound(),
@@ -164,6 +174,7 @@ pub fn load(id: SoundId) -> Sound<'static> {
         SoundId::GoombaFlatten => asset!("goomba_flatten.data" => s::GoombaFlatten).as_sound(),
         SoundId::GoombaDeath => asset!("goomba_death.data" => s::GoombaDeath).as_sound(),
         SoundId::Sliding => asset!("sliding.data" => s::Sliding).as_sound(),
+        SoundId::BigSplash => asset!("big_splash.data" => s::BigSplash).as_sound(),
     }
 }
 

@@ -1183,6 +1183,7 @@ fn main() {
         process_sound!(MarioYahoo, "mario_yahoo.data", "data/sfx/yahoo.wav");
         process_sound!(MarioHooHoo, "mario_hoohoo.data", "data/sfx/hoohoo.wav");
         process_sound!(MarioOoph, "mario_ooph.data", "data/sfx/ooph.wav");
+        process_sound!(MarioHurt, "mario_hurt.data", "data/sfx/mario_hurt.wav");
         process_sound!(LarryHuh, "larry_huh.data", "data/sfx/LarrySM64GBA000.wav");
         process_sound!(
             LarryHooHoo,
@@ -1203,6 +1204,7 @@ fn main() {
         process_sound!(JoshDum, "josh_dum.data", "data/sfx/Josh001DUM.wav");
         process_sound!(JoshHippo, "josh_hippo.data", "data/sfx/Josh002YOSHI.wav");
         process_sound!(JoshHahn, "josh_hahn.data", "data/sfx/Josh003HAHN.wav");
+        process_sound!(JoshBonk, "josh_bonk.data", "data/sfx/yoshi_bonk.wav");
         process_sound!(WaggyYah, "waggy_yah.data", "data/sfx/LUIGI000YAH.wav");
         process_sound!(WaggyHey, "waggy_hey.data", "data/sfx/LUIGI001HEY.wav");
         process_sound!(
@@ -1232,6 +1234,7 @@ fn main() {
             "data/sfx/collect_coin.wav"
         );
         process_sound!(EnterStage, "enter_stage.data", "data/sfx/enter_stage.wav");
+        process_sound!(KickedOut, "kicked_out.data", "data/sfx/kicked_out.wav");
         process_sound!(WarpPipe, "warp_pipe.data", "data/sfx/warp_pipe.wav");
         process_sound!(MenuPause, "menu_pause.data", "data/sfx/menu_pause.wav");
         process_sound!(MenuChange, "menu_change.data", "data/sfx/menu_change.wav");
@@ -1258,6 +1261,7 @@ fn main() {
             "data/sfx/goomba_death.wav"
         );
         process_sound!(Sliding, "sliding.data", "data/sfx/sliding.wav");
+        process_sound!(BigSplash, "big_splash.data", "data/sfx/big_splash.wav");
     }
 
     let sun_dir = Vec3::new(0.2, -0.4, -1.0).normalized();
