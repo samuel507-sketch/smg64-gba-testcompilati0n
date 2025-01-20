@@ -124,7 +124,7 @@ fn resolve_tri_collision(
     p0: Vec3<F32>,
     p1: Vec3<F32>,
     terminal_vel: Option<F32>,
-    was_on_ground: bool,
+    was_on_surface: bool,
     model_id: FigureModelId,
     pos: &mut Pos,
     vel: &mut Vel,
@@ -152,12 +152,17 @@ fn resolve_tri_collision(
     } else if (surface.is(SurfaceKind::Slide) || norm.z < F32::from_f32(FLOOR_THRESHOLD))
         && !surface.is(SurfaceKind::Floor)
     {
-        (Barrier::Slope, F32::zero(), F32::zero())
+        let (min_snap, max_snap) = if was_on_surface && vel.z <= F32::zero() {
+            (F32::from_f32(-0.25), F32::from_f32(0.1))
+        } else {
+            (F32::zero(), F32::zero())
+        };
+        (Barrier::Slope, min_snap, max_snap)
     } else {
         // Unlike other barriers, the player can 'snap' to a floor that a little way below them, to prevent
         // repeated falling when walking down slopes.
         // TODO: Find a dt-independent solution to this instead
-        let (min_snap, max_snap) = if was_on_ground && vel.z <= F32::zero() {
+        let (min_snap, max_snap) = if was_on_surface && vel.z <= F32::zero() {
             (F32::from_f32(-0.25), F32::from_f32(0.1))
         } else {
             (F32::zero(), F32::zero())
@@ -185,7 +190,7 @@ fn resolve_tri_collision(
         tri,
         // For floors, we project the frustum *upwards* instead of sideways to prevent missed collision on hill peaks
         // TODO: Is this a good idea?
-        if matches!(barrier, Barrier::Floor) {
+        if matches!(barrier, Barrier::Floor | Barrier::Slope) {
             Vec3::unit_z()
         } else {
             tri.1
@@ -199,7 +204,7 @@ fn resolve_tri_collision(
         let snap_displacement = norm * snap_new;
         // This is a bit hacky. We track the 'most vertically positive' offset to a floor so that we don't end up
         // trying to snap *down* to a floor that's beneath our current floor. Not particularly neat code.
-        if matches!(barrier, Barrier::Floor) {
+        if matches!(barrier, Barrier::Floor | Barrier::Slope) {
             if floor_snap.map_or(true, |fs| snap_displacement.z > fs.z) {
                 *floor_snap = Some(snap_displacement);
             }
@@ -221,7 +226,7 @@ fn resolve_tri_collision(
                     player.health = player.health.saturating_sub(1);
                 }
 
-                if !was_on_ground && vel.z < F32::zero() {
+                if !was_on_surface && vel.z < F32::zero() {
                     let _ = particles.create_dust(**pos, F32::from_f32(0.5), F32::from_f32(0.2));
                 }
                 if vel.z <= F32::zero() {
@@ -376,7 +381,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
         }
 
         // Collide with surfaces
-        let was_on_ground = player.on_ground.is_some();
+        let was_on_surface = player.on_ground.is_some() || player.on_slope.is_some();
         player.on_ground = None;
         player.on_slope = None;
         player.on_wall = None;
@@ -400,7 +405,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                     p0,
                     p1,
                     terminal_vel,
-                    was_on_ground,
+                    was_on_surface,
                     figure.model_id,
                     pos,
                     vel,
@@ -451,7 +456,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                         p0,
                         p1,
                         terminal_vel,
-                        was_on_ground,
+                        was_on_surface,
                         figure.model_id,
                         pos,
                         vel,
@@ -491,13 +496,13 @@ pub fn tick(scene: &mut Scene, dt: F32) {
         } else {
             (F32_12::from_f32(1.65), F32_12::zero())
         };
-        // Combine with fricti on due to player action
+        // Combine with friction due to player action
         let surf_fric = match player.action {
             // Wall shimmy
             _ if player.on_wall.is_some() && player.on_ground.is_some() && !player.crouching => {
                 F32_12::from_f32(6.0) * surf_fric
             }
-            _ if player.is_sliding() => F32_12::from_f32(0.5) * surf_fric,
+            _ if player.is_sliding() => F32_12::from_f32(0.25) * surf_fric,
             _ if player.crouching => F32_12::from_f32(0.5) * surf_fric,
             _ => surf_fric,
         };
@@ -817,17 +822,26 @@ pub fn animate(scene: &mut Scene, dt: F32) {
         player.anim_time += anim_dt;
         player.time_since_footstep += anim_dt;
 
-        let is_moving = vel.magnitude_squared() > F32::from_f32(0.01);
+        let is_moving = vel.magnitude_squared() > F32::from_f32(0.25);
         let is_standing = player.on_ground.is_some() && !player.crouching && !is_moving;
         let is_turning = player.on_ground.is_some() && player.is_turning(vel);
         let is_skidding = player.on_ground.is_some() && player.move_dir.is_none() && is_moving;
 
-        if player.is_sliding() && (player.on_slope.is_some() || player.on_ground.is_some()) {
+        if (player.is_sliding() || is_skidding || (player.crouching && is_moving))
+            && (player.on_slope.is_some() || player.on_ground.is_some())
+        {
             let dust_pos = player.old_pos + (**pos - player.old_pos) * rand()
                 - player.ori_dir.with_z(F32::zero()) * F32::from_f32(0.25);
             let _ = scene
                 .particles
                 .create_dust(dust_pos, F32::from_f32(0.2), F32::from_f32(0.15));
+            unsafe {
+                Audio::global().play_sfx_ext(SoundId::Sliding, true, false);
+            }
+        } else {
+            unsafe {
+                Audio::global().cancel_sfx(SoundId::Sliding);
+            }
         }
 
         if is_turning || is_skidding {
@@ -912,13 +926,6 @@ pub fn animate(scene: &mut Scene, dt: F32) {
             Some(Action::Hurt) => (model.anims[27], 0),
             None if player.on_ground.is_some() => {
                 if player.crouching {
-                    if is_moving {
-                        let _ = scene.particles.create_dust(
-                            **pos - player.ori_dir.with_z(F32::zero()) * F32::from_f32(0.15),
-                            F32::from_f32(0.2),
-                            F32::from_f32(0.15),
-                        );
-                    }
                     (model.anims[3], 0)
                 } else if is_standing {
                     if player.on_wall.is_some() {

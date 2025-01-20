@@ -458,6 +458,7 @@ pub enum NodeKind<M: NodeMode = BakedNodeMode> {
 #[derive(Copy, Clone, Serialize, Deserialize)]
 pub enum TransitionKind {
     Door,
+    Warp,
     Pipe,
     Painting,
     Star,
@@ -859,9 +860,10 @@ pub mod sounds {
     sounds!(WarloWuaa, 6664);
     sounds!(CameraZoomIn, 4291);
     sounds!(CameraZoomOut, 4126);
-    sounds!(CollectCoin, 8162);
+    sounds!(CollectCoin, 4272);
     sounds!(CollectStar, 34294);
     sounds!(EnterStage, 20256);
+    sounds!(WarpPipe, 4968);
     sounds!(MenuPause, 5377);
     sounds!(MenuChange, 2287);
     sounds!(DoorOpen, 5788);
@@ -869,6 +871,7 @@ pub mod sounds {
     sounds!(GroundPound, 6220);
     sounds!(GoombaFlatten, 6163);
     sounds!(GoombaDeath, 7128);
+    sounds!(Sliding, 7627);
 }
 
 pub struct Sound<'a> {

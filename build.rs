@@ -6,14 +6,6 @@ use common::{
     figures::{
         BobBridge, Coin, Door, Goomba, Koopa, Larry, Luigi, Mario, Sign, Star, Toad, Wario, Yoshi,
     },
-    sounds::{
-        BobBg, CameraZoomIn, CameraZoomOut, CastleBg, CollectCoin, CollectStar, DddBg, DoorClose,
-        DoorOpen, EnterStage, GoombaDeath, GoombaFlatten, GroundPound, JoshDum, JoshHahn,
-        JoshHippo, JoshHuh, KrBg, LarryHahaa, LarryHooHoo, LarryHuh, LarryYahahaha, MarioHooHoo,
-        MarioOoph, MarioStepGrass, MarioWah, MarioYah, MarioYahoo, MenuChange, MenuPause, PssBg,
-        SnBg, WaggyHahawl, WaggyHey, WaggyHwaah, WaggyYah, WarloHau, WarloHuh, WarloWahaa,
-        WarloWuaa,
-    },
     AreaHeader, AxisElem, Background, Billboard, ColorConstants, Event, Face, FigureTri,
     ModelPoint, ModelTri, ModelVert, Node, NodeKind, OrderedAxes, OrderedTri, Range, Stage,
     StageTri, Surface, SurfaceKind, Texture,
@@ -1177,90 +1169,96 @@ fn main() {
         };
     }
 
-    process_sound!(BobBg, "bob_bg.data", "data/music/bob.wav");
-    process_sound!(CastleBg, "castle_bg.data", "data/music/castle.wav");
-    process_sound!(DddBg, "ddd_bg.data", "data/music/ddd.wav");
-    process_sound!(SnBg, "sn_bg.data", "data/music/sn.wav");
-    process_sound!(KrBg, "kr_bg.data", "data/music/kr.wav");
-    process_sound!(PssBg, "pss_bg.data", "data/music/pss.wav");
-    process_sound!(MarioYah, "mario_yah.data", "data/sfx/yah.wav");
-    process_sound!(MarioWah, "mario_wah.data", "data/sfx/wah.wav");
-    process_sound!(MarioYahoo, "mario_yahoo.data", "data/sfx/yahoo.wav");
-    process_sound!(MarioHooHoo, "mario_hoohoo.data", "data/sfx/hoohoo.wav");
-    process_sound!(MarioOoph, "mario_ooph.data", "data/sfx/ooph.wav");
-    process_sound!(LarryHuh, "larry_huh.data", "data/sfx/LarrySM64GBA000.wav");
-    process_sound!(
-        LarryHooHoo,
-        "larry_hoohoo.data",
-        "data/sfx/LarrySM64GBA001.wav"
-    );
-    process_sound!(
-        LarryHahaa,
-        "larry_hahaa.data",
-        "data/sfx/LarrySM64GBA002.wav"
-    );
-    process_sound!(
-        LarryYahahaha,
-        "larry_yahahaha.data",
-        "data/sfx/LarrySM64GBA003.wav"
-    );
-    process_sound!(JoshHuh, "josh_huh.data", "data/sfx/Josh000HUH.wav");
-    process_sound!(JoshDum, "josh_dum.data", "data/sfx/Josh001DUM.wav");
-    process_sound!(JoshHippo, "josh_hippo.data", "data/sfx/Josh002YOSHI.wav");
-    process_sound!(JoshHahn, "josh_hahn.data", "data/sfx/Josh003HAHN.wav");
-    process_sound!(WaggyYah, "waggy_yah.data", "data/sfx/LUIGI000YAH.wav");
-    process_sound!(WaggyHey, "waggy_hey.data", "data/sfx/LUIGI001HEY.wav");
-    process_sound!(
-        WaggyHahawl,
-        "waggy_hahawl.data",
-        "data/sfx/LUIGI002HAHAWL.wav"
-    );
-    process_sound!(WaggyHwaah, "waggy_hwaah.data", "data/sfx/LUIGI003HWAAH.wav");
-    process_sound!(WarloHau, "warlo_hau.data", "data/sfx/Wario000HAU.wav");
-    process_sound!(WarloHuh, "warlo_huh.data", "data/sfx/Wario001HAH.wav");
-    process_sound!(WarloWahaa, "warlo_wahaa.data", "data/sfx/Wario002WAHAA.wav");
-    process_sound!(WarloWuaa, "warlo_wuaa.data", "data/sfx/Wario002WUAA.wav");
-    process_sound!(
-        CameraZoomIn,
-        "camera_zoom_in.data",
-        "data/sfx/camera_zoom_in.wav"
-    );
-    process_sound!(
-        CameraZoomOut,
-        "camera_zoom_out.data",
-        "data/sfx/camera_zoom_out.wav"
-    );
+    {
+        use common::sounds::*;
 
-    process_sound!(
-        CollectCoin,
-        "collect_coin.data",
-        "data/sfx/collect_coin.wav"
-    );
-    process_sound!(EnterStage, "enter_stage.data", "data/sfx/enter_stage.wav");
-    process_sound!(MenuPause, "menu_pause.data", "data/sfx/menu_pause.wav");
-    process_sound!(MenuChange, "menu_change.data", "data/sfx/menu_change.wav");
-    process_sound!(DoorOpen, "door_open.data", "data/sfx/door_open.wav");
-    process_sound!(DoorClose, "door_close.data", "data/sfx/door_close.wav");
-    process_sound!(
-        MarioStepGrass,
-        "mario_step_grass.data",
-        "data/sfx/step-grass.wav"
-    );
-    process_sound!(
-        GroundPound,
-        "ground_pound.data",
-        "data/sfx/ground_pound.wav"
-    );
-    process_sound!(
-        GoombaFlatten,
-        "goomba_flatten.data",
-        "data/sfx/goomba_flatten.wav"
-    );
-    process_sound!(
-        GoombaDeath,
-        "goomba_death.data",
-        "data/sfx/goomba_death.wav"
-    );
+        process_sound!(BobBg, "bob_bg.data", "data/music/bob.wav");
+        process_sound!(CastleBg, "castle_bg.data", "data/music/castle.wav");
+        process_sound!(DddBg, "ddd_bg.data", "data/music/ddd.wav");
+        process_sound!(SnBg, "sn_bg.data", "data/music/sn.wav");
+        process_sound!(KrBg, "kr_bg.data", "data/music/kr.wav");
+        process_sound!(PssBg, "pss_bg.data", "data/music/pss.wav");
+        process_sound!(MarioYah, "mario_yah.data", "data/sfx/yah.wav");
+        process_sound!(MarioWah, "mario_wah.data", "data/sfx/wah.wav");
+        process_sound!(MarioYahoo, "mario_yahoo.data", "data/sfx/yahoo.wav");
+        process_sound!(MarioHooHoo, "mario_hoohoo.data", "data/sfx/hoohoo.wav");
+        process_sound!(MarioOoph, "mario_ooph.data", "data/sfx/ooph.wav");
+        process_sound!(LarryHuh, "larry_huh.data", "data/sfx/LarrySM64GBA000.wav");
+        process_sound!(
+            LarryHooHoo,
+            "larry_hoohoo.data",
+            "data/sfx/LarrySM64GBA001.wav"
+        );
+        process_sound!(
+            LarryHahaa,
+            "larry_hahaa.data",
+            "data/sfx/LarrySM64GBA002.wav"
+        );
+        process_sound!(
+            LarryYahahaha,
+            "larry_yahahaha.data",
+            "data/sfx/LarrySM64GBA003.wav"
+        );
+        process_sound!(JoshHuh, "josh_huh.data", "data/sfx/Josh000HUH.wav");
+        process_sound!(JoshDum, "josh_dum.data", "data/sfx/Josh001DUM.wav");
+        process_sound!(JoshHippo, "josh_hippo.data", "data/sfx/Josh002YOSHI.wav");
+        process_sound!(JoshHahn, "josh_hahn.data", "data/sfx/Josh003HAHN.wav");
+        process_sound!(WaggyYah, "waggy_yah.data", "data/sfx/LUIGI000YAH.wav");
+        process_sound!(WaggyHey, "waggy_hey.data", "data/sfx/LUIGI001HEY.wav");
+        process_sound!(
+            WaggyHahawl,
+            "waggy_hahawl.data",
+            "data/sfx/LUIGI002HAHAWL.wav"
+        );
+        process_sound!(WaggyHwaah, "waggy_hwaah.data", "data/sfx/LUIGI003HWAAH.wav");
+        process_sound!(WarloHau, "warlo_hau.data", "data/sfx/Wario000HAU.wav");
+        process_sound!(WarloHuh, "warlo_huh.data", "data/sfx/Wario001HAH.wav");
+        process_sound!(WarloWahaa, "warlo_wahaa.data", "data/sfx/Wario002WAHAA.wav");
+        process_sound!(WarloWuaa, "warlo_wuaa.data", "data/sfx/Wario002WUAA.wav");
+        process_sound!(
+            CameraZoomIn,
+            "camera_zoom_in.data",
+            "data/sfx/camera_zoom_in.wav"
+        );
+        process_sound!(
+            CameraZoomOut,
+            "camera_zoom_out.data",
+            "data/sfx/camera_zoom_out.wav"
+        );
+
+        process_sound!(
+            CollectCoin,
+            "collect_coin.data",
+            "data/sfx/collect_coin.wav"
+        );
+        process_sound!(EnterStage, "enter_stage.data", "data/sfx/enter_stage.wav");
+        process_sound!(WarpPipe, "warp_pipe.data", "data/sfx/warp_pipe.wav");
+        process_sound!(MenuPause, "menu_pause.data", "data/sfx/menu_pause.wav");
+        process_sound!(MenuChange, "menu_change.data", "data/sfx/menu_change.wav");
+        process_sound!(DoorOpen, "door_open.data", "data/sfx/door_open.wav");
+        process_sound!(DoorClose, "door_close.data", "data/sfx/door_close.wav");
+        process_sound!(
+            MarioStepGrass,
+            "mario_step_grass.data",
+            "data/sfx/step-grass.wav"
+        );
+        process_sound!(
+            GroundPound,
+            "ground_pound.data",
+            "data/sfx/ground_pound.wav"
+        );
+        process_sound!(
+            GoombaFlatten,
+            "goomba_flatten.data",
+            "data/sfx/goomba_flatten.wav"
+        );
+        process_sound!(
+            GoombaDeath,
+            "goomba_death.data",
+            "data/sfx/goomba_death.wav"
+        );
+        process_sound!(Sliding, "sliding.data", "data/sfx/sliding.wav");
+    }
 
     let sun_dir = Vec3::new(0.2, -0.4, -1.0).normalized();
 
