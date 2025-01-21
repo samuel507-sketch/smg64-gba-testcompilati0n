@@ -43,18 +43,15 @@ pub fn tick(scene: &mut Scene, dt: F32) {
         for tri in scene.stage.tris_at(pos.xy()) {
             let norm = tri.norm_fixed();
             let get_point = |p: ModelVert| scene.stage.points[p.point as usize].pos_fixed();
-            let tri_data = (
-                [get_point(tri.a), get_point(tri.b), get_point(tri.c)],
-                norm,
-                tri.surface,
-            );
+            let tri_pos = [get_point(tri.a), get_point(tri.b), get_point(tri.c)];
 
             const ENEMY_MID: F32 = F32::from_f32(0.15);
             if let Some((snap_old, snap_new)) = phys::tri_collision_on(
                 enemy.old_pos + Vec3::unit_z() * ENEMY_MID,
                 **pos + Vec3::unit_z() * ENEMY_MID,
-                tri_data,
-                tri_data.1,
+                tri_pos,
+                norm,
+                norm,
                 |so, sn| sn + ENEMY_MID >= F32::zero() && so <= F32::zero(),
             ) {
                 let snap_new = snap_new + ENEMY_MID;
@@ -68,7 +65,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
             }
 
             // Update shadow
-            let hit_z = phys::tri_z_at(pos.xy(), tri_data);
+            let hit_z = phys::tri_z_at(pos.xy(), tri_pos, norm);
             if hit_z
                 .filter(|z| *z <= pos.z + ENEMY_MID)
                 .map_or(false, |hz| figure.shadow.map_or(true, |s| hz > s.z))

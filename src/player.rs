@@ -31,6 +31,7 @@ pub enum Action {
     Crawling,
     Hurt,
     Inactive,
+    LedgeGrab(Vec3<F32>),
 }
 
 pub const GROUND_POUND_FREEZE: F32 = F32::from_f32(0.45);
@@ -118,12 +119,13 @@ impl Player {
 }
 
 const PLAYER_MID: F32 = F32::from_f32(0.3);
+const PLAYER_TOP: F32 = F32::from_f32(0.5);
 
-#[inline(never)]
-#[cfg_attr(platform = "gba", link_section = ".fast_text")]
-#[cfg_attr(platform = "gba", instruction_set(arm::a32))]
+// #[inline(never)]
+// #[cfg_attr(platform = "gba", link_section = ".fast_text")]
+// #[cfg_attr(platform = "gba", instruction_set(arm::a32))]
 fn resolve_tri_collision(
-    tri: ([Vec3<F32>; 3], Vec3<F32>, Surface),
+    tri: ([Vec3<F32>; 3], [bool; 3], Vec3<F32>, Surface),
     p0: Vec3<F32>,
     p1: Vec3<F32>,
     terminal_vel: Option<F32>,
@@ -134,9 +136,10 @@ fn resolve_tri_collision(
     player: &mut Player,
     particles: &mut crate::scene::ParticleMgr,
     floor_snap: &mut Option<Vec3<F32>>,
+    closest_ledge: &mut Option<Vec3<F32>>,
     platform_supports_player: &mut bool,
 ) -> bool {
-    let (_, norm, surface) = tri;
+    let (tri_pos, ledges, norm, surface) = tri;
 
     const FLOOR_THRESHOLD: f32 = 0.8;
     const WALL_THRESHOLD: f32 = 0.2;
@@ -155,12 +158,7 @@ fn resolve_tri_collision(
     } else if (surface.is(SurfaceKind::Slide) || norm.z < F32::from_f32(FLOOR_THRESHOLD))
         && !surface.is(SurfaceKind::Floor)
     {
-        let (min_snap, max_snap) = if was_on_surface && vel.z <= F32::zero() {
-            (F32::from_f32(-0.25), F32::from_f32(0.1))
-        } else {
-            (F32::zero(), F32::zero())
-        };
-        (Barrier::Slope, min_snap, max_snap)
+        (Barrier::Slope, F32::zero(), F32::zero())
     } else {
         // Unlike other barriers, the player can 'snap' to a floor that a little way below them, to prevent
         // repeated falling when walking down slopes.
@@ -174,7 +172,7 @@ fn resolve_tri_collision(
     };
 
     // Update the shadow if the triangle is vertically closer
-    let hit_z = phys::tri_z_at(pos.xy(), tri);
+    let hit_z = phys::tri_z_at(pos.xy(), tri_pos, norm);
     if hit_z
         .filter(|hz| *hz <= pos.z + PLAYER_MID)
         .map_or(false, |hz| player.floor_z.map_or(true, |f_z| hz > f_z))
@@ -187,16 +185,57 @@ fn resolve_tri_collision(
     // 'oval' shape, for the sake of collision resolution.
     let snap_offset = Lerp::lerp(PLAYER_MID / 2, PLAYER_MID, norm.z.abs());
 
+    // Detect ledges
+    for i in (0..3).filter(|i| ledges[*i]) {
+        let edge_pairs = [
+            [tri_pos[0], tri_pos[1]],
+            [tri_pos[1], tri_pos[2]],
+            [tri_pos[2], tri_pos[0]],
+        ];
+        let edge = edge_pairs[i];
+
+        let top_pos = **pos + Vec3::unit_z() * PLAYER_TOP;
+
+        let line = LineSegment3 {
+            start: edge[0],
+            end: edge[1],
+        };
+        let ledge = line.projected_point(top_pos);
+        let diff_z = ledge.z - top_pos.z;
+
+        if diff_z.abs() > F32::from_f32(0.5) {
+            continue;
+        }
+
+        let line2d = LineSegment2 {
+            start: edge[0].xy(),
+            end: edge[1].xy(),
+        };
+        let ledge2d = line.projected_point(top_pos);
+        let dir_2d = line2d.projected_point(top_pos.xy()) - top_pos.xy();
+
+        if dir_2d.magnitude_squared() > F32::from_f32(0.35f32.powi(2)) {
+            continue;
+        }
+
+        if closest_ledge.map_or(true, |prev_dir| {
+            dir_2d.magnitude_squared() < prev_dir.xy().magnitude_squared()
+        }) {
+            *closest_ledge = Some(dir_2d.with_z(diff_z));
+        }
+    }
+
     if let Some((snap_old, snap_new)) = phys::tri_collision_on(
         p0,
         p1,
-        tri,
+        tri_pos,
+        norm,
         // For floors, we project the frustum *upwards* instead of sideways to prevent missed collision on hill peaks
         // TODO: Is this a good idea?
         if matches!(barrier, Barrier::Floor | Barrier::Slope) {
             Vec3::unit_z()
         } else {
-            tri.1
+            norm
         },
         // Only collide with the triangle if we were in front of it previously and are now behind it
         |so, sn| sn + snap_offset >= min_snap && so <= max_snap,
@@ -211,7 +250,9 @@ fn resolve_tri_collision(
             if floor_snap.map_or(true, |fs| snap_displacement.z > fs.z) {
                 *floor_snap = Some(snap_displacement);
             }
-        } else {
+        } else
+        /*if matches!(barrier, Barrier::Wall) || matches!(barrier, Barrier::Ceiling if norm.dot(**vel) <= F32::zero())*/
+        {
             **pos += snap_displacement;
         }
         match barrier {
@@ -424,11 +465,13 @@ pub fn tick(scene: &mut Scene, dt: F32) {
         player.floor_z = None;
 
         let mut floor_snap = None;
+        let mut closest_ledge = None;
         in_default(|| {
             for tri in scene.stage.tris_at(pos.xy()) {
                 let get_point = |p: ModelVert| scene.stage.points[p.point as usize].pos_fixed();
                 let tri_data = (
                     [get_point(tri.a), get_point(tri.b), get_point(tri.c)],
+                    tri.ledge_flags(),
                     tri.norm_fixed(),
                     tri.surface,
                 );
@@ -447,6 +490,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                     player,
                     &mut scene.particles,
                     &mut floor_snap,
+                    &mut closest_ledge,
                     &mut false,
                 );
 
@@ -480,6 +524,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                             get_point(tri.b.point as usize),
                             get_point(tri.c.point as usize),
                         ],
+                        [false; 3],
                         figure.transform.transform_dir(tri.norm_fixed()),
                         Surface(0),
                     );
@@ -498,6 +543,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                         player,
                         &mut scene.particles,
                         &mut floor_snap,
+                        &mut closest_ledge,
                         &mut platform.supports_player,
                     );
                 }
@@ -507,6 +553,20 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                 **pos += floor_snap;
             }
         });
+
+        let on_ledge = if (matches!(player.action, Some(Action::Jump(_) | Action::SideJump | Action::FlipJump | Action::BackFlip) | None if player.on_wall.is_some() && vel.z < F32::zero())
+            || matches!(player.action, Some(Action::LedgeGrab(_))))
+            && player.on_ground.is_none()
+            && let Some(ledge_dir) = closest_ledge
+        {
+            player.action = Some(Action::LedgeGrab(ledge_dir));
+            **pos += ledge_dir * F32::from_f32(0.5);
+            // **vel += ledge_dir.xy().with_z(F32::zero()) * F32::from_f32(25.0);
+            vel.z = F32::zero();
+            true
+        } else {
+            false
+        };
 
         // Apply friction
 
@@ -528,6 +588,8 @@ pub fn tick(scene: &mut Scene, dt: F32) {
             }
         } else if matches!(player.action, Some(Action::WallSlide | Action::Monkeybars)) {
             (F32_12::zero(), F32_12::from_f32(6.0))
+        } else if matches!(player.action, Some(Action::LedgeGrab(_))) {
+            (F32_12::zero(), F32_12::from_f32(40.0))
         } else {
             (F32_12::from_f32(1.65), F32_12::zero())
         };
@@ -543,7 +605,11 @@ pub fn tick(scene: &mut Scene, dt: F32) {
         };
         if surf_fric > F32_12::zero() {
             // To avoid precision issues, snap small velocities to zero
-            if (player.on_ground.is_some() || matches!(player.action, Some(Action::Monkeybars)))
+            if (player.on_ground.is_some()
+                || matches!(
+                    player.action,
+                    Some(Action::Monkeybars | Action::LedgeGrab(_))
+                ))
                 && vel.xy().magnitude_squared() < F32::from_f32(0.025)
                 && player.move_dir.is_none()
             {
@@ -646,6 +712,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
             {
                 None
             }
+            Some(Action::LedgeGrab(_)) if !on_ledge => None,
             action => action,
         };
 
@@ -683,6 +750,9 @@ pub fn tick(scene: &mut Scene, dt: F32) {
 
                 let tgt_ori = if player.swimming.is_some() {
                     ori.x
+                } else if let Some(Action::LedgeGrab(ledge_dir)) = player.action {
+                    player.wanted_ori = None;
+                    ledge_dir.x.atan2(ledge_dir.y)
                 } else if let Some(wall_norm) = player.on_wall
                     && (matches!(player.action, Some(Action::WallSlide))
                         || player.on_ground.is_some())
@@ -719,7 +789,10 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                         } else {
                             F32::from_f32(3.0)
                         }
-                    } else if matches!(player.action, Some(Action::WallJump | Action::WallSlide)) {
+                    } else if matches!(
+                        player.action,
+                        Some(Action::WallJump | Action::WallSlide | Action::LedgeGrab(_))
+                    ) {
                         F32::from_f32(10.0)
                     } else if matches!(player.action, Some(Action::BackFlip | Action::Hurt)) {
                         F32::zero()
@@ -924,6 +997,7 @@ pub fn animate(scene: &mut Scene, dt: F32) {
                 }
                 (model.anims[9], 0)
             }
+            Some(Action::LedgeGrab(_)) => (model.anims[32], 0),
             Some(Action::GroundPound(false, tick)) if tick < GROUND_POUND_FREEZE => {
                 (model.anims[6], 0)
             }
@@ -1071,7 +1145,7 @@ pub fn animate(scene: &mut Scene, dt: F32) {
 pub fn handle_input(scene: &mut Scene, dt: F32, keys: &KeyMgr) {
     let join = scene.entities.join((
         &mut *scene.player_store,
-        &*scene.pos_store,
+        &mut *scene.pos_store,
         &mut scene.ori_store,
         &mut scene.vel_store,
         &scene.figure_store,
@@ -1143,6 +1217,7 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: &KeyMgr) {
             if player
                 .on_ceiling
                 .map_or(false, |s| s.is(SurfaceKind::Monkeybars))
+                && !matches!(player.action, Some(Action::LedgeGrab(_)))
             {
                 player.action = Some(Action::Monkeybars);
                 player.grabbing_ceiling = true;
@@ -1184,6 +1259,16 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: &KeyMgr) {
                 }
             }
             player.action = Some(Action::WallJump);
+        }
+
+        // Climb up from ledge
+        if let Some(Action::LedgeGrab(rpos)) = player.action
+            && keys.pressed().a()
+        {
+            // TODO: Make this code more elegant
+            **pos +=
+                rpos * F32::from_f32(1.5) + Vec3::unit_z() * (PLAYER_TOP + F32::from_f32(0.025));
+            player.action = None;
         }
 
         if (keys.pressed().l() || keys.pressed().a())
@@ -1258,6 +1343,10 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: &KeyMgr) {
         {
             **vel = Vec3::zero();
             player.action = Some(Action::GroundPound(false, F32::zero()));
+        } else if matches!(player.action, Some(Action::LedgeGrab(_))) && keys.pressed().r() {
+            player.action = None;
+            // TODO: Find a better way of pushing the player out of the 'grab zone'
+            pos.z -= F32::from_f32(0.01);
         }
 
         player.crouching = player.on_ground.is_some() && keys.held().r();
@@ -1322,7 +1411,7 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: &KeyMgr) {
                         * (vel.xy().magnitude() - F32::from_f32(0.35)).max(F32::zero())
                 }
                 Some(Action::Dive | Action::Slide | Action::SlideKick) => F32::from_f32(4.0),
-                Some(Action::WallSlide) => F32::from_f32(10.0),
+                Some(Action::WallSlide | Action::LedgeGrab(_)) => F32::from_f32(10.0),
                 Some(Action::GroundPound(_, _)) => F32::zero(),
                 Some(Action::Punch(_)) => F32::zero(),
                 Some(Action::Goto(_, _)) => F32::zero(),

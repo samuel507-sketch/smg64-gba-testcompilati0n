@@ -14,7 +14,7 @@ pub mod transform;
 use core::{f32::consts::TAU, intrinsics::likely};
 use num_traits::cast;
 use serde::{Deserialize, Serialize};
-use vek::*;
+use vek::{approx::AbsDiffEq, *};
 
 pub use vek;
 
@@ -538,6 +538,28 @@ macro_rules! impl_fixed_repr {
             #[inline]
             fn from(x: F<$ty, N>) -> Self {
                 F::<$ty, N>::to_f32(x)
+            }
+        }
+
+        impl<const N: i64> approx::AbsDiffEq for F<$ty, N> {
+            type Epsilon = Self;
+            fn default_epsilon() -> Self::Epsilon { Self(3) }
+            fn abs_diff_eq(&self, other: &Self, epsilon: Self::Epsilon) -> bool {
+                (*self - *other).abs() <= epsilon
+            }
+        }
+
+        impl<const N: i64> approx::RelativeEq for F<$ty, N> {
+            fn default_max_relative() -> Self::Epsilon {
+                Self::default_epsilon()
+            }
+            fn relative_eq(
+                &self,
+                other: &Self,
+                epsilon: Self::Epsilon,
+                max_relative: Self::Epsilon,
+            ) -> bool {
+                self.abs_diff_eq(other, max_relative)
             }
         }
 
