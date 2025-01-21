@@ -442,12 +442,8 @@ impl Scene {
                 .tris_at(pos.xy())
                 .filter_map(|tri| {
                     let get_point = |p: ModelVert| self.stage.points[p.point as usize].pos_fixed();
-                    let tri_data = (
-                        [get_point(tri.a), get_point(tri.b), get_point(tri.c)],
-                        tri.norm_fixed(),
-                        tri.surface,
-                    );
-                    phys::tri_z_at(pos.xy(), tri_data)
+                    let tri_pos = [get_point(tri.a), get_point(tri.b), get_point(tri.c)];
+                    phys::tri_z_at(pos.xy(), tri_pos, tri.norm_fixed())
                 })
                 .filter(|z| *z <= pos.z)
                 .max()

@@ -295,6 +295,84 @@ impl<Tri: ModelTri> ModelData<Tri> {
             });
         }
 
+        // The number of floors attached to each edge
+        // ([a, b], [(c, norm)]*)
+        let mut edge_face_floors =
+            HashMap::<_, ([Vec3<f32>; 2], Vec<(Vec3<f32>, Vec3<f32>)>)>::new();
+        for tri in model.triangles() {
+            let get_pos = |idx: usize| {
+                let p = Vec3::<f32>::from(tri.vertices()[idx].position());
+                Vec3::new(-p.x, p.z, p.y)
+            };
+            let norm = (get_pos(0) - get_pos(1))
+                .cross(get_pos(2) - get_pos(0))
+                .normalized();
+            for (mut edge, a, b, c) in [
+                (
+                    [
+                        tri.vertices()[0].position_index(),
+                        tri.vertices()[1].position_index(),
+                    ],
+                    get_pos(0),
+                    get_pos(1),
+                    get_pos(2),
+                ),
+                (
+                    [
+                        tri.vertices()[1].position_index(),
+                        tri.vertices()[2].position_index(),
+                    ],
+                    get_pos(1),
+                    get_pos(2),
+                    get_pos(0),
+                ),
+                (
+                    [
+                        tri.vertices()[2].position_index(),
+                        tri.vertices()[0].position_index(),
+                    ],
+                    get_pos(2),
+                    get_pos(0),
+                    get_pos(1),
+                ),
+            ] {
+                edge.sort();
+                edge_face_floors
+                    .entry(edge)
+                    .or_insert(([a, b], Vec::new()))
+                    .1
+                    .push((c, norm));
+            }
+        }
+        let is_ledge = |a: usize, b: usize| {
+            let mut edge = [a, b];
+            edge.sort();
+            edge_face_floors
+                .get(&edge)
+                // Ledges must have only 2 connecting faces
+                .map_or(false, |([a, b], extra)| match extra.as_slice() {
+                    [(c0, norm0), (c1, norm1)] => {
+                        let is_convex = |c0, norm0, c1: Vec3<f32>, norm1| {
+                            if (c1 - a).dot(norm0) > 0.0 {
+                                false
+                            } else {
+                                norm0.dot(norm1) < 0.35
+                            }
+                        };
+                        // An edge is only a ledge if...
+                        // - it has exactly two faces meeting it
+                        // - It has a gradient that is close to horizontal
+                        (a - b).normalized().z.abs() < 0.5
+                            // - The faces meeting it have an angle of > ~250 degrees between them
+                            && is_convex(*c0, *norm0, *c1, *norm1)
+                            && is_convex(*c1, *norm1, *c0, *norm0)
+                            // - Has one of its faces pointing upward
+                            && (norm0.z > 0.5 || norm1.z > 0.5)
+                    }
+                    _ => false,
+                })
+        };
+
         for (obj_name, obj) in model.objects() {
             let obj_tri_start = tris.len();
             let mut invisible_tris = Vec::new();
@@ -465,16 +543,33 @@ impl<Tri: ModelTri> ModelData<Tri> {
                             &mut tris
                         };
 
+                        let ledges = [
+                            is_ledge(a.point as usize, b.point as usize),
+                            is_ledge(b.point as usize, c.point as usize),
+                            is_ledge(c.point as usize, a.point as usize),
+                        ];
+
                         tri_vec.push(Tri::new(
                             a, b, c, norm, min, max, tex_id, tex_water, color, surface, face,
-                            uv_anim,
+                            uv_anim, ledges,
                         ));
 
                         // If the triangle is double-sided, duplicate it but reversed so it's visible from both sides
                         if (is_figure && tex.map_or(false, |e| e.3)) || double_sided {
                             tri_vec.push(Tri::new(
-                                a, c, b, -norm, min, max, tex_id, tex_water, color, surface, face,
+                                a,
+                                c,
+                                b,
+                                -norm,
+                                min,
+                                max,
+                                tex_id,
+                                tex_water,
+                                color,
+                                surface,
+                                face,
                                 uv_anim,
+                                [ledges[2], ledges[1], ledges[0]],
                             ));
                         }
                     }
@@ -1608,6 +1703,7 @@ fn main() {
                 "mario0061.obj",
             ], // Monkey bars
             ["mario0062.obj"],                                   // Skid
+            ["mario0042.obj"],                                   // Ledge grab
         ],
     );
     process_figure!(
@@ -1671,6 +1767,7 @@ fn main() {
                 "yoshi0061.obj",
             ], // Monkey bars
             ["yoshi0062.obj"],                                   // Skid
+            ["yoshi0042.obj"],                                   // Ledge grab
         ],
     );
     process_figure!(
@@ -1849,6 +1946,7 @@ fn main() {
                 "luigi0061.obj",
             ], // Monkey bars
             ["luigi0062.obj"],                                   // Skid
+            ["luigi0042.obj"],                                   // Ledge grab
         ],
     );
 

@@ -83,6 +83,7 @@ pub trait ModelTri {
         surface: Surface,
         face: Option<NonZeroU16>,
         uv_anim: Vec2<F16>,
+        is_ledge: [bool; 3],
     ) -> Self;
     fn verts(&self) -> [ModelVert; 3];
 }
@@ -123,6 +124,8 @@ pub struct StageTri {
     pub surface: Surface,
     pub face: Option<NonZeroU16>,
     pub uv_anim: Vec2<F16>,
+    pub ledges: u8,
+    pub _padding: u8,
 }
 
 impl StageTri {
@@ -137,6 +140,28 @@ impl StageTri {
     #[inline]
     pub fn face(&self) -> Option<usize> {
         self.face.map(|f| f.get() as usize - 1)
+    }
+
+    // Return an iterator of the point indices in this triangle that form ledges
+    #[inline]
+    pub fn ledges(&self) -> impl Iterator<Item = [u16; 2]> + '_ {
+        (0..3)
+            .filter(move |i| (self.ledges >> i) & 1 != 0)
+            .map(move |i| {
+                [
+                    [self.a.point, self.b.point, self.c.point][i],
+                    [self.c.point, self.a.point, self.b.point][i],
+                ]
+            })
+    }
+
+    #[inline]
+    pub fn ledge_flags(&self) -> [bool; 3] {
+        [
+            self.ledges & 1 != 0,
+            self.ledges & 2 != 0,
+            self.ledges & 4 != 0,
+        ]
     }
 }
 
@@ -155,6 +180,7 @@ impl ModelTri for StageTri {
         surface: Surface,
         face: Option<NonZeroU16>,
         uv_anim: Vec2<F16>,
+        ledges: [bool; 3],
     ) -> Self {
         Self {
             a,
@@ -169,6 +195,8 @@ impl ModelTri for StageTri {
             surface,
             face,
             uv_anim,
+            ledges: ((ledges[0] as u8) << 0) | ((ledges[1] as u8) << 1) | ((ledges[2] as u8) << 2),
+            _padding: 0,
         }
     }
     #[inline]
@@ -211,6 +239,7 @@ impl ModelTri for FigureTri {
         _surface: Surface,
         _face: Option<NonZeroU16>,
         _uv_anim: Vec2<F16>,
+        _ledges: [bool; 3],
     ) -> Self {
         Self {
             a,
@@ -647,8 +676,8 @@ pub mod figures {
         tris = 135,
         billboards = 0,
         texs = 31,
-        anims = 32,
-        keyframes = 59,
+        anims = 33,
+        keyframes = 60,
     );
     figure!(
         Larry,
@@ -665,8 +694,8 @@ pub mod figures {
         tris = 154,
         billboards = 0,
         texs = 9,
-        anims = 32,
-        keyframes = 59,
+        anims = 33,
+        keyframes = 60,
     );
     figure!(
         Wario,
@@ -683,8 +712,8 @@ pub mod figures {
         tris = 135,
         billboards = 0,
         texs = 31,
-        anims = 32,
-        keyframes = 59,
+        anims = 33,
+        keyframes = 60,
     );
     figure!(
         Goomba,

@@ -543,7 +543,7 @@ impl<E: Env> Fb<E> {
             *index(&lut, x.to_bits() as usize)
         }
 
-        let recip = recip::<14>(p.z.max(F32::from_f32(0.25)).conv());
+        let recip = recip::<14>(p.z.max(F32::from_f32(0.5)).conv());
 
         let t = self
             .ndc_scale
