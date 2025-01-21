@@ -602,7 +602,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                 (F32_12::from_f32(1.0), F32_12::zero())
             }
         } else if matches!(player.action, Some(Action::WallSlide | Action::Monkeybars)) {
-            (F32_12::from_f32(6.0), F32_12::zero())
+            (F32_12::zero(), F32_12::from_f32(6.0))
         } else if matches!(player.action, Some(Action::LedgeGrab(_))) {
             (F32_12::from_f32(7.0), F32_12::zero())
         } else {
