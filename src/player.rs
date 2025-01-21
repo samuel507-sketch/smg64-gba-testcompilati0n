@@ -610,7 +610,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
         };
         // Combine with friction due to player action
         let surf_fric = match player.action {
-            Some(Action::LedgeGrab(_) | Action::WallSlide | Action::Monkeybars) => surf_fric,
+            Some(Action::LedgeGrab(_) | Action::Monkeybars) => surf_fric,
             // Wall shimmy
             _ if player.on_wall.is_some() && player.on_ground.is_some() && !player.crouching => {
                 F32_12::from_f32(6.0) * surf_fric
