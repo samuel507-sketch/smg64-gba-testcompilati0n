@@ -366,8 +366,6 @@ impl<Tri: ModelTri> ModelData<Tri> {
                             // - The faces meeting it have an angle of > ~250 degrees between them
                             && is_convex(*c0, *norm0, *c1, *norm1)
                             && is_convex(*c1, *norm1, *c0, *norm0)
-                            // - Has one of its faces pointing upward
-                            && (norm0.z > 0.5 || norm1.z > 0.5)
                     }
                     _ => false,
                 })
@@ -543,11 +541,15 @@ impl<Tri: ModelTri> ModelData<Tri> {
                             &mut tris
                         };
 
-                        let ledges = [
-                            is_ledge(a.point as usize, b.point as usize),
-                            is_ledge(b.point as usize, c.point as usize),
-                            is_ledge(c.point as usize, a.point as usize),
-                        ];
+                        let ledges = if norm.z.to_f32() > 0.5 {
+                            [
+                                is_ledge(a.point as usize, b.point as usize),
+                                is_ledge(b.point as usize, c.point as usize),
+                                is_ledge(c.point as usize, a.point as usize),
+                            ]
+                        } else {
+                            [false; 3]
+                        };
 
                         tri_vec.push(Tri::new(
                             a, b, c, norm, min, max, tex_id, tex_water, color, surface, face,
