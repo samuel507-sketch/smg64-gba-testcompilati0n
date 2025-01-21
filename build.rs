@@ -1328,6 +1328,11 @@ fn main() {
             "collect_coin.data",
             "data/sfx/collect_coin.wav"
         );
+        process_sound!(
+            CollectStar,
+            "collect_star.data",
+            "data/sfx/collect_star.wav"
+        );
         process_sound!(EnterStage, "enter_stage.data", "data/sfx/enter_stage.wav");
         process_sound!(KickedOut, "kicked_out.data", "data/sfx/kicked_out.wav");
         process_sound!(WarpPipe, "warp_pipe.data", "data/sfx/warp_pipe.wav");
