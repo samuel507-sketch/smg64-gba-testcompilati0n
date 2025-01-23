@@ -1827,16 +1827,17 @@ fn main() {
             ["larry0053.obj"],                                   // Slide kick
             // TODO: None of the below are correct
             [
-                "larry0006.obj",
-                "larry0006.obj",
-                "larry0006.obj",
-                "larry0006.obj",
-                "larry0006.obj",
-                "larry0006.obj",
-                "larry0006.obj",
-                "larry0006.obj",
+                "larry0054.obj",
+                "larry0055.obj",
+                "larry0056.obj",
+                "larry0057.obj",
+                "larry0058.obj",
+                "larry0059.obj",
+                "larry0060.obj",
+                "larry0061.obj",
             ], // Monkey bars
-            ["larry0039.obj"], // Skid
+            ["larry0062.obj"], // Skid
+            ["larry0042.obj"], // Ledge grab
         ],
     );
     process_figure!(
