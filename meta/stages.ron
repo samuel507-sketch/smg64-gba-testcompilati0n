@@ -15,10 +15,10 @@
         ),
         nodes: {
           "coin": ( kind: Collectable( model_id: Coin ) ),
+          "tree": ( kind: Tree ),
           "moat_door": (
             kind: Door( on_enter: Some(ChangeStage(CastleBasement)) ),
           ),
-
         },
       ),
     },

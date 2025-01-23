@@ -398,6 +398,7 @@ pub enum FigureModelId {
     Coin,
     BobBridge,
     Sign,
+    Tree,
 }
 
 pub struct Stage<'a> {
@@ -482,6 +483,7 @@ pub enum NodeKind<M: NodeMode = BakedNodeMode> {
     Collectable { model_id: FigureModelId },
     Goomba,
     Door { on_enter: Option<Event<M>> },
+    Tree,
 }
 
 #[derive(Copy, Clone, Serialize, Deserialize)]
@@ -676,8 +678,8 @@ pub mod figures {
         tris = 135,
         billboards = 0,
         texs = 31,
-        anims = 33,
-        keyframes = 60,
+        anims = 35,
+        keyframes = 63,
     );
     figure!(
         Larry,
@@ -784,6 +786,15 @@ pub mod figures {
         tris = 19,
         billboards = 0,
         texs = 2,
+        anims = 0,
+        keyframes = 0,
+    );
+    figure!(
+        Tree,
+        points = 4,
+        tris = 0,
+        billboards = 1,
+        texs = 1,
         anims = 0,
         keyframes = 0,
     );
