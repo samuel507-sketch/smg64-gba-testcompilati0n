@@ -27,6 +27,7 @@ fn fetch(id: FigureModelId) -> FigureModel<'static> {
         FigureModelId::Coin => asset!("coin.data" => f::Coin).as_figure_model(),
         FigureModelId::BobBridge => asset!("bob_bridge.data" => f::BobBridge).as_figure_model(),
         FigureModelId::Sign => asset!("sign.data" => f::Sign).as_figure_model(),
+        FigureModelId::Tree => asset!("tree.data" => f::Tree).as_figure_model(),
     }
 }
 

@@ -57,6 +57,7 @@ pub struct Scene {
     pub platform_store: ecs::Store<Platform>,
     pub enemy_store: ecs::Store<Enemy>,
     pub parent_segment_store: ecs::Store<ParentSegment>,
+    pub pole_store: ecs::Store<Pole>,
 }
 
 unsafe impl Send for Scene {}
@@ -110,6 +111,7 @@ impl Scene {
             platform_store: Default::default(),
             enemy_store: Default::default(),
             parent_segment_store: Default::default(),
+            pole_store: Default::default(),
         });
 
         this.change(stage_id);
@@ -144,6 +146,7 @@ impl Scene {
             &mut self.platform_store,
             &mut self.enemy_store,
             &mut self.parent_segment_store,
+            &mut self.pole_store,
         );
 
         self.stage = stage::load(stage_id);
@@ -427,6 +430,17 @@ impl Scene {
                         )
                         .with(&mut self.figure_store, Figure::new(FigureModelId::Door))
                 }
+                NodeKind::Tree => {
+                    entity = entity
+                        .with(&mut *self.pos_store, Pos(node.pos))
+                        .with(&mut self.figure_store, Figure::new(FigureModelId::Tree))
+                        .with(
+                            &mut self.pole_store,
+                            Pole {
+                                height: F32::from_f32(1.5),
+                            },
+                        );
+                }
             }
 
             entity.finish();
@@ -635,6 +649,22 @@ impl Scene {
                         F32::zero(),
                     );
                     **player_vel *= Vec2::zero().with_z(F32::one());
+                    break;
+                }
+            }
+
+            for (pole_entity, pole, pole_pos) in
+                self.entities
+                    .join((&*self.entities, &self.pole_store, &*self.pos_store))
+            {
+                let player_pos = player_pos.get(&self.pos_store);
+                if pole_pos.xy().distance_squared(player_pos.xy()) < player::PLAYER_MID.powi(2)
+                    && player_pos.z + player::PLAYER_MID > pole_pos.z
+                    && player_pos.z < pole_pos.z + pole.height
+                    && player_vel.xy().dot(pole_pos.xy() - player_pos.xy()) > F32::zero()
+                    && !matches!(player.action, Some(player::Action::Goto(_, _)))
+                {
+                    player.action = Some(player::Action::PoleGrab(pole_entity, false));
                     break;
                 }
             }
@@ -868,6 +898,7 @@ impl Scene {
             &mut self.platform_store,
             &mut self.enemy_store,
             &mut self.parent_segment_store,
+            &mut self.pole_store,
         );
     }
 
@@ -944,7 +975,9 @@ impl Scene {
             self.camera.zoom = Lerp::lerp(self.camera.zoom, tgt_zoom, dt_pow * F32::from_f32(0.25));
 
             let focus = pos.xy();
-            let dist_sq = (self.camera.pos.xy() - focus).magnitude_squared();
+            let dist_sq = (self.camera.pos.xy() - focus)
+                .magnitude_squared()
+                .max(F32::zero());
             let focus_z = pos.z
                 + eye_height * focus_scaled
                 + (dist_sq - F32::from_f32(1.5)) * F32::from_f32(0.08);
@@ -1171,6 +1204,7 @@ crate::make_ecs! {
         platform: Platform[8],
         enemy: Enemy[16],
         parent_segment: ParentSegment[32],
+        pole_store: Pole[16],
     }
 }
 
@@ -1220,6 +1254,10 @@ impl core::ops::DerefMut for Vel {
 #[derive(Default)]
 pub struct Platform {
     pub supports_player: bool,
+}
+
+pub struct Pole {
+    pub height: F32,
 }
 
 #[derive(Default)]

@@ -33,6 +33,8 @@ pub enum Action {
     Inactive,
     // ((ledge_pos, ledge_dir))
     LedgeGrab((Vec3<F32>, Vec2<F32>)),
+    // (pole_entity, at_top)
+    PoleGrab(Id<Entity>, bool),
 }
 
 pub const GROUND_POUND_FREEZE: F32 = F32::from_f32(0.45);
@@ -119,8 +121,8 @@ impl Player {
     }
 }
 
-const PLAYER_MID: F32 = F32::from_f32(0.3);
-const PLAYER_TOP: F32 = F32::from_f32(0.5);
+pub const PLAYER_MID: F32 = F32::from_f32(0.3);
+pub const PLAYER_TOP: F32 = F32::from_f32(0.5);
 
 // #[inline(never)]
 // #[cfg_attr(platform = "gba", link_section = ".fast_text")]
@@ -216,7 +218,7 @@ fn resolve_tri_collision(
         let ledge2d = line.projected_point(top_pos);
         let pos_2d = line2d.projected_point(top_pos.xy());
 
-        if (pos_2d - top_pos.xy()).magnitude_squared() > F32::from_f32(0.35f32.powi(2)) {
+        if (pos_2d - top_pos.xy()).magnitude_squared() > F32::from_f32(0.2f32.powi(2)) {
             continue;
         }
 
@@ -453,7 +455,9 @@ pub fn tick(scene: &mut Scene, dt: F32) {
         }
 
         let (grav, terminal_vel) = if player.swimming.is_some() {
-            (F32::from_f32(0.0), None)
+            (F32::zero(), None)
+        } else if matches!(player.action, Some(Action::PoleGrab(_, _))) {
+            (F32::zero(), None)
         } else {
             (F32::from_f32(10.0), Some(F32::from_f32(-10.0)))
         };
@@ -605,6 +609,8 @@ pub fn tick(scene: &mut Scene, dt: F32) {
             (F32_12::zero(), F32_12::from_f32(6.0))
         } else if matches!(player.action, Some(Action::LedgeGrab(_))) {
             (F32_12::from_f32(7.0), F32_12::zero())
+        } else if matches!(player.action, Some(Action::PoleGrab(_, _))) {
+            (F32_12::zero(), F32_12::from_f32(8.0))
         } else {
             (F32_12::from_f32(1.65), F32_12::zero())
         };
@@ -845,6 +851,29 @@ pub fn tick(scene: &mut Scene, dt: F32) {
         player.ori_dir = ori.x.sin_cos();
     }
 
+    // Snap to pole
+    for (player_pos, player) in scene
+        .entities
+        .join((scene.pos_store.has(), &mut *scene.player_store))
+    {
+        let mut pole_join = scene
+            .entities
+            .join((scene.pos_store.has(), &scene.pole_store));
+        if let Some(Action::PoleGrab(pole_entity, _)) = player.action
+            && let Some((pole_pos, pole)) = pole_join.get(pole_entity)
+        {
+            let pole_pos = **pole_pos.get(&scene.pos_store);
+            let player_pos = &mut **player_pos.get_mut(&mut scene.pos_store);
+            if player_pos.z >= pole_pos.z {
+                let pole_top = pole_pos.z + pole.height;
+                *player_pos = pole_pos.xy().with_z(player_pos.z.min(pole_top));
+                player.action = Some(Action::PoleGrab(pole_entity, player_pos.z == pole_top));
+            } else {
+                player.action = None;
+            }
+        }
+    }
+
     for e in events {
         scene.perform_event(&e);
     }
@@ -896,6 +925,16 @@ pub fn animate(scene: &mut Scene, dt: F32) {
 
         ori.y = if player.swimming.is_some() {
             ori.y
+        } else if let Some(Action::PoleGrab(_, at_top)) = player.action {
+            spherical_step_toward(
+                ori.y,
+                if at_top {
+                    F32::from_f32(TAU * -0.45)
+                } else {
+                    F32::zero()
+                },
+                dt * 8,
+            )
         } else if player.is_sliding() {
             vel.z * F32::from_f32(0.1)
         } else if player.action == Some(Action::FlipJump) {
@@ -911,7 +950,7 @@ pub fn animate(scene: &mut Scene, dt: F32) {
             let tau = F32::from_f32(TAU);
             -(tick * F32::from_f32(20.0)).min(tau)
         } else {
-            player.tilt_ori
+            spherical_step_toward(ori.y, player.tilt_ori, dt * 8)
         };
         ori.z = if player.action == Some(Action::SideJump) {
             let half_tau = F32::from_f32(TAU * 0.5);
@@ -1014,6 +1053,14 @@ pub fn animate(scene: &mut Scene, dt: F32) {
                 (model.anims[9], 0)
             }
             Some(Action::LedgeGrab(_)) => (model.anims[32], 0),
+            Some(Action::PoleGrab(_, true)) => (model.anims[34], 0),
+            Some(Action::PoleGrab(_, false)) if vel.z.abs() < F32::from_f32(0.1) => {
+                (model.anims[33], 0)
+            }
+            Some(Action::PoleGrab(_, false)) => (
+                model.anims[33],
+                (player.anim_time * F32::from_f32(4.0)).int() % 2,
+            ),
             Some(Action::GroundPound(false, tick)) if tick < GROUND_POUND_FREEZE => {
                 (model.anims[6], 0)
             }
@@ -1129,6 +1176,7 @@ pub fn animate(scene: &mut Scene, dt: F32) {
         let blend = match player.action {
             None if is_standing => F32::from_f32(0.010f32.powf(dt.to_f32())),
             None if player.swimming.is_some() => F32::from_f32(0.05f32.powf(dt.to_f32())),
+            Some(Action::PoleGrab(_, _)) => F32::from_f32(0.002f32.powf(dt.to_f32())),
             _ => F32::from_f32(0.0000005f32.powf(dt.to_f32())),
         };
         let point_range = model.keyframes[anim.0 as usize + frame as usize];
@@ -1371,7 +1419,76 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: &KeyMgr) {
 
         let any_direction =
             keys.held().up() || keys.held().down() || keys.held().left() || keys.held().right();
-        if any_direction && player.swimming.is_none() {
+        if let Some(on_surface) = player.swimming {
+            ori.x +=
+                F32::from_f32(1.5) * (keys.held().right() as i32 - keys.held().left() as i32) * dt;
+            ori.y +=
+                F32::from_f32(1.25) * (keys.held().down() as i32 - keys.held().up() as i32) * dt;
+            ori.y = (ori.y * F32::from_f32(0.8.powf(dt.to_f32())))
+                .clamp(F32::from_f32(TAU * -0.25), F32::from_f32(TAU * 0.25));
+
+            let dir_hor = ori.x.sin_cos();
+            let dir = (dir_hor * ori.y.cos()).with_z(ori.y.sin());
+
+            // If the player kicks within a specific interval, they get an early boost
+            const BOOST_RANGE: core::ops::Range<F32> = F32::from_f32(0.6)..F32::from_f32(0.7);
+
+            // Jump out of water
+            if keys.pressed().a() && on_surface && keys.held().down() {
+                vel.z = F32::from_f32(3.0);
+                player.anim_time = F32::zero();
+                if let Some(sound) = audio::map_action_sfx(figure.model_id, ActionSfx::Jump(0)) {
+                    unsafe {
+                        Audio::global().play_sfx(sound);
+                    }
+                }
+                player.action = Some(Action::Jump(0));
+            // Power swimming
+            } else if keys.pressed().a()
+                && (player.action.is_none()
+                    || matches!(player.action, Some(Action::PowerSwim(tick)) if BOOST_RANGE.contains(&tick)))
+            {
+                player.action = Some(Action::PowerSwim(F32::zero()));
+            }
+
+            if matches!(player.action, Some(Action::PowerSwim(_))) {
+                **vel += dir * F32::from_f32(4.5) * dt;
+            } else if keys.held().a() {
+                **vel += dir * F32::from_f32(3.0) * dt;
+            }
+        } else if let Some(Action::PoleGrab(_, at_top)) = player.action {
+            ori.x +=
+                F32::from_f32(1.5) * (keys.held().right() as i32 - keys.held().left() as i32) * dt;
+            vel.z +=
+                F32::from_f32(4.0) * dt * (keys.held().up() as i32 - keys.held().down() as i32);
+
+            if keys.held().down() && player.on_ground.is_some() {
+                player.action = None;
+            } else if keys.pressed().a() {
+                let dir_hor = ori.x.sin_cos();
+                if at_top {
+                    **vel += dir_hor * F32::from_f32(6.0);
+                    vel.z = F32::from_f32(6.0);
+                    if let Some(sound) = audio::map_action_sfx(figure.model_id, ActionSfx::Jump(2))
+                    {
+                        unsafe {
+                            Audio::global().play_sfx(sound);
+                        }
+                    }
+                    player.action = Some(Action::SideJump);
+                } else {
+                    **vel -= dir_hor * F32::from_f32(3.5);
+                    vel.z = F32::from_f32(3.5);
+                    if let Some(sound) = audio::map_action_sfx(figure.model_id, ActionSfx::WallJump)
+                    {
+                        unsafe {
+                            Audio::global().play_sfx(sound);
+                        }
+                    }
+                    player.action = Some(Action::WallJump);
+                }
+            }
+        } else if any_direction {
             let dir_x = (scene.camera.ori.x + F32::from_f32(TAU * -0.25)).sin_cos()
                 * Vec2::new(F32::one(), -F32::one());
             let dir_y = scene.camera.ori.x.sin_cos() * Vec2::new(F32::one(), -F32::one());
@@ -1394,7 +1511,7 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: &KeyMgr) {
             };
 
             let force = match player.action {
-                Some(Action::Inactive) => F32::zero(),
+                Some(Action::Inactive | Action::PoleGrab(_, _)) => F32::zero(),
                 // Swimming handled elsewhere
                 Some(Action::PowerSwim(_)) => F32::zero(),
 
@@ -1451,53 +1568,6 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: &KeyMgr) {
             };
 
             **vel += (move_dir * force * dt).with_z(F32::zero());
-        }
-
-        if let Some(on_surface) = player.swimming {
-            if keys.held().left() {
-                ori.x -= F32::from_f32(1.5) * dt;
-            }
-            if keys.held().right() {
-                ori.x += F32::from_f32(1.5) * dt;
-            }
-            if keys.held().up() {
-                ori.y -= F32::from_f32(1.25) * dt;
-            }
-            if keys.held().down() {
-                ori.y += F32::from_f32(1.25) * dt;
-            }
-            ori.y = (ori.y * F32::from_f32(0.8.powf(dt.to_f32())))
-                .clamp(F32::from_f32(TAU * -0.25), F32::from_f32(TAU * 0.25));
-
-            let dir_hor = ori.x.sin_cos();
-            let dir = (dir_hor * ori.y.cos()).with_z(ori.y.sin());
-
-            // If the player kicks within a specific interval, they get an early boost
-            const BOOST_RANGE: core::ops::Range<F32> = F32::from_f32(0.6)..F32::from_f32(0.7);
-
-            // Jump out of water
-            if keys.pressed().a() && on_surface && keys.held().down() {
-                vel.z = F32::from_f32(3.0);
-                player.anim_time = F32::zero();
-                if let Some(sound) = audio::map_action_sfx(figure.model_id, ActionSfx::Jump(0)) {
-                    unsafe {
-                        Audio::global().play_sfx(sound);
-                    }
-                }
-                player.action = Some(Action::Jump(0));
-            // Power swimming
-            } else if keys.pressed().a()
-                && (player.action.is_none()
-                    || matches!(player.action, Some(Action::PowerSwim(tick)) if BOOST_RANGE.contains(&tick)))
-            {
-                player.action = Some(Action::PowerSwim(F32::zero()));
-            }
-
-            if matches!(player.action, Some(Action::PowerSwim(_))) {
-                **vel += dir * F32::from_f32(4.5) * dt;
-            } else if keys.held().a() {
-                **vel += dir * F32::from_f32(3.0) * dt;
-            }
         }
     }
 }

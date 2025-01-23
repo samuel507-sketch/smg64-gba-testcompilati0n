@@ -47,7 +47,7 @@ use crate::{
     keys::KeyMgr,
     menu::Menu,
     player::Player,
-    scene::{Figure, ParticleKind, Pos, Scene, Vel},
+    scene::{Entity, Figure, ParticleKind, Pos, Scene, Vel},
     texture::TextureId,
     ui::{Text, Ui, UiElement},
     util::{
