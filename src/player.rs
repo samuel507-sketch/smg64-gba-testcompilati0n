@@ -926,15 +926,15 @@ pub fn animate(scene: &mut Scene, dt: F32) {
         ori.y = if player.swimming.is_some() {
             ori.y
         } else if let Some(Action::PoleGrab(_, at_top)) = player.action {
-            spherical_step_toward(
-                ori.y,
-                if at_top {
-                    F32::from_f32(TAU * -0.45)
+            if at_top {
+                if ori.y < F32::from_f32(TAU * 0.25) {
+                    (ori.y - dt * 8).rem_euclid(F32::from_f32(TAU))
                 } else {
-                    F32::zero()
-                },
-                dt * 8,
-            )
+                    (ori.y - dt * 8).max(F32::from_f32(TAU * 0.49))
+                }
+            } else {
+                step_toward(ori.y, F32::from_f32(TAU), dt * 8)
+            }
         } else if player.is_sliding() {
             vel.z * F32::from_f32(0.1)
         } else if player.action == Some(Action::FlipJump) {
@@ -1054,12 +1054,10 @@ pub fn animate(scene: &mut Scene, dt: F32) {
             }
             Some(Action::LedgeGrab(_)) => (model.anims[32], 0),
             Some(Action::PoleGrab(_, true)) => (model.anims[34], 0),
-            Some(Action::PoleGrab(_, false)) if vel.z.abs() < F32::from_f32(0.1) => {
-                (model.anims[33], 0)
-            }
+            Some(Action::PoleGrab(_, false)) if vel.z < F32::from_f32(0.1) => (model.anims[33], 0),
             Some(Action::PoleGrab(_, false)) => (
                 model.anims[33],
-                (player.anim_time * F32::from_f32(4.0)).int() % 2,
+                (player.anim_time * F32::from_f32(6.0)).int() % 2,
             ),
             Some(Action::GroundPound(false, tick)) if tick < GROUND_POUND_FREEZE => {
                 (model.anims[6], 0)
@@ -1176,7 +1174,7 @@ pub fn animate(scene: &mut Scene, dt: F32) {
         let blend = match player.action {
             None if is_standing => F32::from_f32(0.010f32.powf(dt.to_f32())),
             None if player.swimming.is_some() => F32::from_f32(0.05f32.powf(dt.to_f32())),
-            Some(Action::PoleGrab(_, _)) => F32::from_f32(0.002f32.powf(dt.to_f32())),
+            Some(Action::PoleGrab(_, true)) => F32::from_f32(0.002f32.powf(dt.to_f32())),
             _ => F32::from_f32(0.0000005f32.powf(dt.to_f32())),
         };
         let point_range = model.keyframes[anim.0 as usize + frame as usize];
@@ -1459,8 +1457,12 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: &KeyMgr) {
         } else if let Some(Action::PoleGrab(_, at_top)) = player.action {
             ori.x +=
                 F32::from_f32(1.5) * (keys.held().right() as i32 - keys.held().left() as i32) * dt;
-            vel.z +=
-                F32::from_f32(4.0) * dt * (keys.held().up() as i32 - keys.held().down() as i32);
+            if keys.held().up() {
+                vel.z += F32::from_f32(6.5) * dt;
+            } else if keys.held().down() {
+                ori.x += vel.z * F32::from_f32(6.0) * dt;
+                vel.z -= F32::from_f32(10.0) * dt;
+            }
 
             if keys.held().down() && player.on_ground.is_some() {
                 player.action = None;
