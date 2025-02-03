@@ -360,8 +360,7 @@ impl<E: Env> Fb<E> {
         // Places a 0.0-1.0 UV in a 32x32 texture to the top bits so that adding always wraps
         #[inline]
         fn to_combined_uv(uv: Vec2<F32>) -> u32 {
-            ((uv.x.to_raw::<8>() as u32 & 0x1FFF) << 19)
-                | ((uv.y.to_raw::<8>() as u32 & 0x1FFF) << 5)
+            ((uv.x.to_raw::<8>() as u32) << (32 - 5 - 8)) | (uv.y.to_raw::<8>() as u32 & 0x1FFF)
         }
 
         #[inline(always)]
@@ -390,10 +389,10 @@ impl<E: Env> Fb<E> {
             uv_dx_half: u32,
             metrics: &Metrics,
         ) {
-            let uv_idx_bytes = (uv | (uv >> 13)).rotate_left(5) & 0x3FFu32;
+            let uv_idx_bytes = (uv >> (32 - 5)) | (((uv >> 8) & 0x1F) << 5);
 
             let uv1 = uv.wrapping_add(uv_dx_half);
-            let uv_idx_bytes1 = (uv1 | (uv1 >> 13)).rotate_left(5) & 0x3FFu32;
+            let uv_idx_bytes1 = (uv1 >> (32 - 5)) | (((uv1 >> 8) & 0x1F) << 5);
 
             F::write_pixel(selection, uv_idx_bytes, uv_idx_bytes1, ptr);
             // metrics.pixels_drawn.count(1);

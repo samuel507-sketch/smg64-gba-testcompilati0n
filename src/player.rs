@@ -1456,12 +1456,12 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: &KeyMgr) {
             }
         } else if let Some(Action::PoleGrab(_, at_top)) = player.action {
             ori.x +=
-                F32::from_f32(1.5) * (keys.held().right() as i32 - keys.held().left() as i32) * dt;
+                F32::from_f32(2.5) * (keys.held().right() as i32 - keys.held().left() as i32) * dt;
             if keys.held().up() {
-                vel.z += F32::from_f32(6.5) * dt;
+                vel.z += F32::from_f32(6.0) * dt;
             } else if keys.held().down() {
-                ori.x += vel.z * F32::from_f32(6.0) * dt;
-                vel.z -= F32::from_f32(10.0) * dt;
+                ori.x += vel.z * F32::from_f32(8.0) * dt;
+                vel.z -= F32::from_f32(8.0) * dt;
             }
 
             if keys.held().down() && player.on_ground.is_some() {
