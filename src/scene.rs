@@ -658,7 +658,12 @@ impl Scene {
                     .join((&*self.entities, &self.pole_store, &*self.pos_store))
             {
                 let player_pos = player_pos.get(&self.pos_store);
-                if pole_pos.xy().distance_squared(player_pos.xy()) < player::PLAYER_MID.powi(2)
+                if pole_pos
+                    .xy()
+                    .map2(player_pos.xy(), |pole, player| {
+                        (pole - player).abs() < player::PLAYER_MID
+                    })
+                    .reduce_and()
                     && player_pos.z + player::PLAYER_MID > pole_pos.z
                     && player_pos.z < pole_pos.z + pole.height
                     && player_vel.xy().dot(pole_pos.xy() - player_pos.xy()) > F32::zero()
