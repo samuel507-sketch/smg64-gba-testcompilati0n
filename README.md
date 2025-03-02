@@ -209,7 +209,7 @@ assembly code.
 
 ```
 # Disassemble the given function with inline Rust annotations, stripping data (LUTs, etc.)
-cargo asm --config arch/gba.toml -p sm64-gba --lib --color --rust --simplify --this-workspace -- function_name | grep -v "asciz"
+cargo asm --config arch/gba.toml -p sm64-gba-gba --bin sm64-gba-gba --color --rust --simplify --this-workspace -- function_name | grep -v "asciz"
 
 # Disassemble math code
 cargo asm --target armv5te-unknown-linux-gnueabi --rust -p sm64-gba-math --lib

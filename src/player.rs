@@ -1218,12 +1218,6 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: &KeyMgr) {
             continue;
         }
 
-        // Reorient camera
-        if keys.pressed().b() {
-            scene.camera.pos =
-                (pos.xy() + player.ori_dir * F32::from_f32(-1.0)).with_z(scene.camera.pos.z);
-        }
-
         // If going through a door, forced movement
         if let Some(Action::Goto(tick, GotoKind::Door)) = player.action {
             if tick > F32::from_f32(0.8) {

@@ -44,7 +44,7 @@ use crate::{
     draw::{color_constants, Fb, FillData},
     ecs::{Id, Joinable as _},
     enemy::Enemy,
-    keys::KeyMgr,
+    keys::{Key, KeyMgr},
     menu::Menu,
     player::Player,
     scene::{Entity, Figure, ParticleKind, Pos, Scene, Vel},
@@ -168,7 +168,7 @@ impl<E: Env> Game<E> {
                 unsafe { Audio::global().play_sfx(SoundId::MenuPause) };
                 self.menu = Some(Menu::new())
             } else {
-                self.scene.handle_input(dt, &keys);
+                self.scene.handle_input(dt, keys);
             }
         }
         self.metrics.input_timer.stop(input_start);
@@ -199,7 +199,7 @@ impl<E: Env> Game<E> {
         }
         self.metrics.render_timer.stop(render_start);
 
-        keys::end_tick();
+        keys::end_tick(dt);
 
         // UI
 
