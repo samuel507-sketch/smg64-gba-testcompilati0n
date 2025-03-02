@@ -337,10 +337,8 @@ pub fn render<E: Env>(scene: &mut Scene, fb: Fb<E>, config: &Config, metrics: &M
                 *index_mut(&mut frame.points, max_point) = (ab_pos, view_clip(ab_pos));
                 max_point += 1;
             }
-        }
-
-        // Fast path: if none of the edges needed subdivision or clipping, we can skip straight to the end.
-        if !any_subdivide {
+        } else {
+            // Fast path: if none of the edges needed subdivision or clipping, we can skip straight to the end.
             cycle = 3;
         }
 

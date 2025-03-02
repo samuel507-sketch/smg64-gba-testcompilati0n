@@ -468,11 +468,22 @@ impl Scene {
     }
 
     #[inline]
-    pub fn handle_input(&mut self, dt: F32, keys: &KeyMgr) {
+    pub fn handle_input(&mut self, dt: F32, mut keys: KeyMgr) {
         if keys.pressed().select() && keys.pressed.a() && DEBUG_TOOLS {
             self.freeze ^= true;
             return;
         }
+
+        let fp_zoom = !keys.held().select()
+            && keys
+                .time
+                .select()
+                .map_or(false, |t| t < F32::from_f32(0.25));
+        let cam_mode = !keys.held().select()
+            && keys
+                .time
+                .select()
+                .map_or(false, |t| t > F32::from_f32(0.75));
 
         self.camera.mode = match self.camera.mode {
             _ if keys.pressed().select() && keys.pressed.b() && DEBUG_TOOLS => {
@@ -482,14 +493,17 @@ impl Scene {
             CameraMode::Independent if keys.pressed().select() => CameraMode::Action,
             CameraMode::Independent => CameraMode::Independent,
 
-            CameraMode::FirstPerson(..) if keys.pressed().select() || keys.pressed().b() => {
+            CameraMode::FirstPerson(..) if fp_zoom || keys.pressed().b() => {
                 unsafe { Audio::global().play_sfx(SoundId::CameraZoomOut) };
                 CameraMode::Action
             }
-            CameraMode::Action | CameraMode::Close | CameraMode::Far if keys.pressed().select() => {
+            CameraMode::Action | CameraMode::Close | CameraMode::Far if fp_zoom => {
                 unsafe { Audio::global().play_sfx(SoundId::CameraZoomIn) };
                 CameraMode::FirstPerson(Vec2::zero(), F32::zero(), false)
             }
+            CameraMode::Action if cam_mode => CameraMode::Close,
+            CameraMode::Close if cam_mode => CameraMode::Far,
+            CameraMode::Far if cam_mode => CameraMode::Action,
             mode => mode,
         };
 
@@ -538,13 +552,33 @@ impl Scene {
                 .clamped(-F32::from_f32(0.25), F32::from_f32(0.25));
             *zoom = keys.held().a();
             return;
+        } else {
+            // Spin camera
+            if keys.held().b() {
+                self.camera.pos += self.camera.ori.x.sin_cos().yx().with_z(F32::zero())
+                    * F32::from_f32(2.5)
+                    * dt
+                    * F32::from_int(keys.take(Key::L) as i32 - keys.take(Key::R) as i32);
+            }
+
+            // Reorient camera
+            if !keys.held().b()
+                && keys.time.b().map_or(false, |t| t < F32::from_f32(0.25))
+                && let Some((player_pos, player)) = self
+                    .entities
+                    .join((&*self.pos_store, &*self.player_store))
+                    .get(self.player_id)
+            {
+                self.camera.pos = (player_pos.xy() + player.ori_dir * F32::from_f32(-1.0))
+                    .with_z(self.camera.pos.z);
+            }
         }
 
         if self.freeze {
             return;
         }
 
-        player::handle_input(self, dt, keys);
+        player::handle_input(self, dt, &keys);
     }
 
     #[inline(never)]

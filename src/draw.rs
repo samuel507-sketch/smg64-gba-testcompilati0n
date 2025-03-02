@@ -417,11 +417,13 @@ impl<E: Env> Fb<E> {
             let mut ptr = row_ptr.add(x_range.0.int() as usize);
             let ptr_end = row_ptr.add(x_range.1.int() as usize);
 
-            while ptr < ptr_end {
+            loop {
+                if ptr >= ptr_end {
+                    break;
+                }
                 fill_pixel::<F>(ptr, selection, uv, uv_dx_half, metrics);
-
-                uv = incr_by(uv, uv_dx); // uv += uv_dx;
                 ptr = ptr.add(1);
+                uv = incr_by(uv, uv_dx); // uv += uv_dx;
             }
         }
 
