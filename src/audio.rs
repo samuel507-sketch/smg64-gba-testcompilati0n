@@ -1,6 +1,6 @@
 use super::*;
 
-#[derive(Copy, Clone)]
+#[derive(Copy, Clone, PartialEq)]
 pub enum SoundId {
     BobBg,
     CastleBg,
@@ -13,6 +13,7 @@ pub enum SoundId {
     MarioYahoo,
     MarioHooHoo,
     MarioOoph,
+    MarioHurt,
     LarryHuh,
     LarryHooHoo,
     LarryHahaa,
@@ -22,6 +23,7 @@ pub enum SoundId {
     JoshDum,
     JoshHippo,
     JoshHahn,
+    JoshBonk,
     WaggyYah,
     WaggyHey,
     WaggyHahawl,
@@ -30,6 +32,22 @@ pub enum SoundId {
     WarloHuh,
     WarloWahaa,
     WarloWuaa,
+    CameraZoomIn,
+    CameraZoomOut,
+    CollectCoin,
+    CollectStar,
+    EnterStage,
+    KickedOut,
+    WarpPipe,
+    MenuPause,
+    MenuChange,
+    DoorOpen,
+    DoorClose,
+    GroundPound,
+    GoombaFlatten,
+    GoombaDeath,
+    Sliding,
+    BigSplash,
 }
 
 #[derive(Debug)]
@@ -41,6 +59,7 @@ pub enum ActionSfx {
     WallJump,
     Dive,
     Bonk,
+    Hurt,
 }
 
 pub fn map_action_sfx(model_id: FigureModelId, sfx: ActionSfx) -> Option<SoundId> {
@@ -55,6 +74,7 @@ pub fn map_action_sfx(model_id: FigureModelId, sfx: ActionSfx) -> Option<SoundId
         (FigureModelId::Mario, ActionSfx::WallJump) => Some(SoundId::MarioWah),
         (FigureModelId::Mario, ActionSfx::Dive) => Some(SoundId::MarioHooHoo),
         (FigureModelId::Mario, ActionSfx::Bonk) => Some(SoundId::MarioOoph),
+        (FigureModelId::Mario, ActionSfx::Hurt) => Some(SoundId::MarioHurt),
         #[allow(unreachable_patterns)]
         (FigureModelId::Mario, sfx) => panic!("mario should have an assigned sfx for {sfx:?}"),
 
@@ -75,6 +95,7 @@ pub fn map_action_sfx(model_id: FigureModelId, sfx: ActionSfx) -> Option<SoundId
         (FigureModelId::Yoshi, ActionSfx::Jump(_)) => Some(SoundId::JoshHippo),
         (FigureModelId::Yoshi, ActionSfx::WallJump) => Some(SoundId::JoshHuh),
         (FigureModelId::Yoshi, ActionSfx::Dive) => Some(SoundId::JoshHahn),
+        (FigureModelId::Yoshi, ActionSfx::Bonk) => Some(SoundId::JoshBonk),
 
         // Luigi
         (FigureModelId::Luigi, ActionSfx::LongJump) => Some(SoundId::WaggyHahawl),
@@ -113,16 +134,18 @@ pub fn load(id: SoundId) -> Sound<'static> {
         SoundId::MarioYahoo => asset!("mario_yahoo.data" => s::MarioYahoo).as_sound(),
         SoundId::MarioHooHoo => asset!("mario_hoohoo.data" => s::MarioHooHoo).as_sound(),
         SoundId::MarioOoph => asset!("mario_ooph.data" => s::MarioOoph).as_sound(),
+        SoundId::MarioHurt => asset!("mario_hurt.data" => s::MarioHurt).as_sound(),
         SoundId::LarryHuh => asset!("larry_huh.data" => s::LarryHuh).as_sound(),
         SoundId::LarryHooHoo => asset!("larry_hoohoo.data" => s::LarryHooHoo).as_sound(),
         SoundId::LarryHahaa => asset!("larry_hahaa.data" => s::LarryHahaa).as_sound(),
         SoundId::LarryYahahaha => asset!("larry_yahahaha.data" => s::LarryYahahaha).as_sound(),
-        SoundId::MarioStepGrass => asset!("mario_step_grass.data" => s::MarioStepGrass).as_sound(),
+
         //Josh
         SoundId::JoshHuh => asset!("josh_huh.data" => s::JoshHuh).as_sound(),
         SoundId::JoshDum => asset!("josh_dum.data" => s::JoshDum).as_sound(),
         SoundId::JoshHippo => asset!("josh_hippo.data" => s::JoshHippo).as_sound(),
         SoundId::JoshHahn => asset!("josh_hahn.data" => s::JoshHahn).as_sound(),
+        SoundId::JoshBonk => asset!("josh_bonk.data" => s::JoshBonk).as_sound(),
         //Waggy
         SoundId::WaggyYah => asset!("waggy_yah.data" => s::WaggyYah).as_sound(),
         SoundId::WaggyHey => asset!("waggy_hey.data" => s::WaggyHey).as_sound(),
@@ -133,6 +156,25 @@ pub fn load(id: SoundId) -> Sound<'static> {
         SoundId::WarloHuh => asset!("warlo_huh.data" => s::WarloHuh).as_sound(),
         SoundId::WarloWahaa => asset!("warlo_wahaa.data" => s::WarloWahaa).as_sound(),
         SoundId::WarloWuaa => asset!("warlo_wuaa.data" => s::WarloWuaa).as_sound(),
+
+        SoundId::CameraZoomIn => asset!("camera_zoom_in.data" => s::CameraZoomIn).as_sound(),
+        SoundId::CameraZoomOut => asset!("camera_zoom_out.data" => s::CameraZoomOut).as_sound(),
+
+        SoundId::CollectCoin => asset!("collect_coin.data" => s::CollectCoin).as_sound(),
+        SoundId::CollectStar => asset!("collect_star.data" => s::CollectStar).as_sound(),
+        SoundId::EnterStage => asset!("enter_stage.data" => s::EnterStage).as_sound(),
+        SoundId::KickedOut => asset!("kicked_out.data" => s::KickedOut).as_sound(),
+        SoundId::WarpPipe => asset!("warp_pipe.data" => s::WarpPipe).as_sound(),
+        SoundId::MenuPause => asset!("menu_pause.data" => s::MenuPause).as_sound(),
+        SoundId::MenuChange => asset!("menu_change.data" => s::MenuChange).as_sound(),
+        SoundId::DoorOpen => asset!("door_open.data" => s::DoorOpen).as_sound(),
+        SoundId::DoorClose => asset!("door_close.data" => s::DoorClose).as_sound(),
+        SoundId::MarioStepGrass => asset!("mario_step_grass.data" => s::MarioStepGrass).as_sound(),
+        SoundId::GroundPound => asset!("ground_pound.data" => s::GroundPound).as_sound(),
+        SoundId::GoombaFlatten => asset!("goomba_flatten.data" => s::GoombaFlatten).as_sound(),
+        SoundId::GoombaDeath => asset!("goomba_death.data" => s::GoombaDeath).as_sound(),
+        SoundId::Sliding => asset!("sliding.data" => s::Sliding).as_sound(),
+        SoundId::BigSplash => asset!("big_splash.data" => s::BigSplash).as_sound(),
     }
 }
 
@@ -145,6 +187,7 @@ const _: () = assert!(BUFFER_SIZE == 176);
 const CLOCK_HZ: u32 = 1 << 24;
 const CYCLES_PER_SAMPLE: u32 = CLOCK_HZ / SAMPLE_RATE_HZ;
 const SAMPLES_PER_VBLANK: u32 = VBLANK_CYCLES / CYCLES_PER_SAMPLE;
+const _: () = assert!(SAMPLES_PER_VBLANK == 176);
 
 const CHANNELS: usize = 4;
 const BG_CHANNEL: usize = 0;
@@ -155,6 +198,13 @@ pub struct Audio {
     buf_toggle: bool,
     channels: [Option<PlayingSound>; CHANNELS],
     playback_speed: F32,
+}
+
+// Clip samples to a multiple of vblanks, to avoid clipping when looping
+fn clip_to_vblank(skip_rate: F32, samples: &[i8]) -> &[i8] {
+    // let skipped_samples_per_vblank = (skip_rate * SAMPLES_PER_VBLANK as i32 + F32::one()).int() as usize;
+    // &samples[..samples.len() as usize / skipped_samples_per_vblank * skipped_samples_per_vblank]
+    samples
 }
 
 impl Audio {
@@ -179,36 +229,66 @@ impl Audio {
     pub fn set_bg(&mut self, id: Option<SoundId>) {
         self.channels[BG_CHANNEL] = id.map(|id| {
             let sound = load(id);
+            let skip_rate = sound.freq / SAMPLE_RATE_HZ as i32;
+            let samples = clip_to_vblank(skip_rate, &sound.samples);
             PlayingSound {
-                samples: &sound.samples,
+                sound_id: id,
+                samples,
                 is_looping: true,
                 pos: F32::zero().conv(),
-                len: F32::from_int(sound.samples.len() as i32),
-                skip_rate: sound.freq / SAMPLE_RATE_HZ as i32,
+                len: F32::from_int(samples.len() as i32),
+                skip_rate,
             }
         });
     }
 
     #[inline]
-    pub fn play_sfx(&mut self, id: SoundId) {
-        let sound = load(id);
+    pub fn cancel_sfx(&mut self, id: SoundId) {
+        self.channels[BG_CHANNEL + 1..].iter_mut().for_each(|c| {
+            c.take_if(|c| c.sound_id == id);
+        });
+    }
+
+    #[inline]
+    pub fn play_sfx_ext(&mut self, id: SoundId, is_looping: bool, overwrite: bool) {
+        if !overwrite {
+            if self.channels[BG_CHANNEL + 1..]
+                .iter()
+                .flat_map(Option::as_ref)
+                .any(|c| c.sound_id == id)
+            {
+                return;
+            }
+        }
+
         if let Some(c) = self.channels[BG_CHANNEL + 1..]
             .iter_mut()
             .find(|c| c.is_none())
         {
+            let sound = load(id);
+            let skip_rate = sound.freq / SAMPLE_RATE_HZ as i32;
+            let samples = clip_to_vblank(skip_rate, &sound.samples);
             *c = Some(PlayingSound {
-                samples: &sound.samples,
-                is_looping: false,
+                sound_id: id,
+                samples,
+                is_looping,
                 pos: F32::zero().conv(),
-                len: F32::from_int(sound.samples.len() as i32),
-                skip_rate: sound.freq / SAMPLE_RATE_HZ as i32,
+                len: F32::from_int(samples.len() as i32),
+                skip_rate,
             });
         }
+    }
+
+    #[inline]
+    pub fn play_sfx(&mut self, id: SoundId) {
+        self.play_sfx_ext(id, false, true);
     }
 }
 
 #[derive(Copy, Clone)]
 struct PlayingSound {
+    sound_id: SoundId,
+
     samples: &'static [i8],
     is_looping: bool,
 
@@ -217,12 +297,12 @@ struct PlayingSound {
     skip_rate: F32,
 }
 
-#[cfg(not(feature = "on_gba"))]
+#[cfg(not(platform = "gba"))]
 pub fn init() {
     // TODO
 }
 
-#[cfg(feature = "on_gba")]
+#[cfg(platform = "gba")]
 pub fn init() {
     // Init audio data state
     let _ = unsafe { Audio::global() };
@@ -246,13 +326,13 @@ pub fn init() {
     );
 }
 
-#[cfg(not(feature = "on_gba"))]
+#[cfg(not(platform = "gba"))]
 pub fn vblank_tick() {
     // TODO
 }
 
 #[inline]
-#[cfg(feature = "on_gba")]
+#[cfg(platform = "gba")]
 pub fn vblank_tick() {
     let audio = unsafe { Audio::global() };
 
@@ -276,7 +356,7 @@ pub fn vblank_tick() {
     audio.buf_toggle ^= true;
 
     // Mix sounds into temporary sample buffer
-    #[cfg_attr(feature = "on_gba", link_section = ".iwram")]
+    #[cfg_attr(platform = "gba", link_section = ".iwram")]
     static NEW_SAMPLES: GlobalState<[i16; BUFFER_SIZE]> = GlobalState::new([0; BUFFER_SIZE]);
     let new_samples = unsafe { NEW_SAMPLES.get_mut_unchecked() };
     new_samples.fill(0);
@@ -290,8 +370,9 @@ pub fn vblank_tick() {
                 // For sounds that loop, we need to modulo the sound position around to the front of the source buffer.
                 // TODO: Assumes that looping sounds are always longer than a vblank in length
                 // TODO: This is broken. If we get to the end of the sound, we should copy the end of the sound and the start
-                if chan.pos.conv() >= chan.len {
-                    chan.pos -= chan.len.conv()
+                if chan.pos.conv() + chan.skip_rate * SAMPLES_PER_VBLANK as i32 >= chan.len {
+                    // chan.pos -= chan.len.conv()
+                    chan.pos *= 0;
                 }
 
                 debug_assert!(

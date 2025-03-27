@@ -207,7 +207,7 @@ Requirements:
 cargo --config arch/gba.toml build -p sm64-gba-gba --release
 
 # Copy the contents of the game executable's ELF into a ROM binary
-arm-none-eabi-objcopy -O binary target/gba/release/sm64-gba target/sm64-gba.gba
+arm-none-eabi-objcopy -O binary target/gba/release/sm64-gba-gba target/sm64-gba.gba
 
 # Fix-up the ROM header such that it is compatible with the GBA's BIOS
 gbafix target/sm64-gba.gba
@@ -226,13 +226,13 @@ assembly code.
 
 ```
 # Disassemble the given function with inline Rust annotations, stripping data (LUTs, etc.)
-cargo asm --config arch/gba.toml -p sm64-gba --bin sm64-gba --color --rust --simplify --this-workspace -- 145 | grep -v "asciz"
+cargo asm --config arch/gba.toml -p sm64-gba-gba --bin sm64-gba-gba --color --rust --simplify --this-workspace -- function_name | grep -v "asciz"
 
 # Disassemble math code
 cargo asm --target armv5te-unknown-linux-gnueabi --rust -p sm64-gba-math --lib
 
 # Inspect symbols in address order
-arm-none-eabi-nm -S -C target/gba/release/sm64-gba-gba | sort
+arm-none-eabi-nm -S -C rust target/gba/release/sm64-gba-gba | sort
 ```
 
 ## Testing
@@ -290,3 +290,4 @@ be used to create entities, specify the spawn point, and much more
 - `face=<name>`: label the surface as having particular non-trivial properties
 (TODO: rename to `surface` and squash all other attributes into this)
 - `transparent=<kind>`: make a surface semi-transparent (accepts `darken`, `lighten`, `water`)
+- `invisible`: make a surface entirely invisible (i.e: does not partake in rendering at all)

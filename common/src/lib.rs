@@ -83,6 +83,7 @@ pub trait ModelTri {
         surface: Surface,
         face: Option<NonZeroU16>,
         uv_anim: Vec2<F16>,
+        is_ledge: [bool; 3],
     ) -> Self;
     fn verts(&self) -> [ModelVert; 3];
 }
@@ -123,6 +124,8 @@ pub struct StageTri {
     pub surface: Surface,
     pub face: Option<NonZeroU16>,
     pub uv_anim: Vec2<F16>,
+    pub ledges: u8,
+    pub _padding: u8,
 }
 
 impl StageTri {
@@ -137,6 +140,28 @@ impl StageTri {
     #[inline]
     pub fn face(&self) -> Option<usize> {
         self.face.map(|f| f.get() as usize - 1)
+    }
+
+    // Return an iterator of the point indices in this triangle that form ledges
+    #[inline]
+    pub fn ledges(&self) -> impl Iterator<Item = [u16; 2]> + '_ {
+        (0..3)
+            .filter(move |i| (self.ledges >> i) & 1 != 0)
+            .map(move |i| {
+                [
+                    [self.a.point, self.b.point, self.c.point][i],
+                    [self.c.point, self.a.point, self.b.point][i],
+                ]
+            })
+    }
+
+    #[inline]
+    pub fn ledge_flags(&self) -> [bool; 3] {
+        [
+            self.ledges & 1 != 0,
+            self.ledges & 2 != 0,
+            self.ledges & 4 != 0,
+        ]
     }
 }
 
@@ -155,6 +180,7 @@ impl ModelTri for StageTri {
         surface: Surface,
         face: Option<NonZeroU16>,
         uv_anim: Vec2<F16>,
+        ledges: [bool; 3],
     ) -> Self {
         Self {
             a,
@@ -169,6 +195,8 @@ impl ModelTri for StageTri {
             surface,
             face,
             uv_anim,
+            ledges: ((ledges[0] as u8) << 0) | ((ledges[1] as u8) << 1) | ((ledges[2] as u8) << 2),
+            _padding: 0,
         }
     }
     #[inline]
@@ -211,6 +239,7 @@ impl ModelTri for FigureTri {
         _surface: Surface,
         _face: Option<NonZeroU16>,
         _uv_anim: Vec2<F16>,
+        _ledges: [bool; 3],
     ) -> Self {
         Self {
             a,
@@ -242,8 +271,8 @@ pub struct Billboard {
     pub angle: F32,
     pub origin: ModelPoint,
     // Relative to origin point, in view space
-    pub bounds_min: Vec2<i16>,
-    pub bounds_max: Vec2<i16>,
+    pub bounds_min: Vec2<F16>,
+    pub bounds_max: Vec2<F16>,
     pub tex_id: u16,
     pub color: u16,
     pub _pad: u16,
@@ -290,6 +319,7 @@ pub struct ColorConstants {
     pub palette: [u16; 256],
     pub gba_palette: [u16; 256],
     pub water_palette: [u16; 256],
+    pub lighten_palettes: [[u16; 256]; 16],
     pub remaps: [[u8; 256]; 4],
 }
 
@@ -368,6 +398,7 @@ pub enum FigureModelId {
     Coin,
     BobBridge,
     Sign,
+    Tree,
 }
 
 pub struct Stage<'a> {
@@ -452,12 +483,44 @@ pub enum NodeKind<M: NodeMode = BakedNodeMode> {
     Collectable { model_id: FigureModelId },
     Goomba,
     Door { on_enter: Option<Event<M>> },
+    Tree,
+}
+
+#[derive(Copy, Clone, Serialize, Deserialize)]
+pub enum TransitionKind {
+    Door,
+    Warp,
+    Pipe,
+    Painting,
+    Star,
+    Death,
+    Intro,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
 pub enum Event<M: NodeMode = BakedNodeMode> {
     ChangeSegmentSet(M::SegmentSet),
     ChangeStage(StageId),
+    EnterStage(StageId, TransitionKind),
+}
+
+// Represents an event that occurs over multiple frames. For example:
+//
+// - The transition upon opening a door
+// - The game's intro sequence
+// - The animation shown when entering a cannon, activating a switch, etc.
+//
+// Multiple stories can be running in parallel.
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Story {
+    length: F32,
+    cam: CamStory,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub enum CamStory {
+    // Continue with existing camera movement
+    Default,
 }
 
 #[derive(Copy, Clone, Debug)]
@@ -615,8 +678,8 @@ pub mod figures {
         tris = 135,
         billboards = 0,
         texs = 31,
-        anims = 32,
-        keyframes = 59,
+        anims = 35,
+        keyframes = 63,
     );
     figure!(
         Larry,
@@ -624,8 +687,8 @@ pub mod figures {
         tris = 158,
         billboards = 0,
         texs = 10,
-        anims = 32,
-        keyframes = 59,
+        anims = 33,
+        keyframes = 60,
     );
     figure!(
         Yoshi,
@@ -633,8 +696,8 @@ pub mod figures {
         tris = 154,
         billboards = 0,
         texs = 9,
-        anims = 32,
-        keyframes = 59,
+        anims = 33,
+        keyframes = 60,
     );
     figure!(
         Wario,
@@ -651,8 +714,8 @@ pub mod figures {
         tris = 135,
         billboards = 0,
         texs = 31,
-        anims = 32,
-        keyframes = 59,
+        anims = 33,
+        keyframes = 60,
     );
     figure!(
         Goomba,
@@ -723,6 +786,15 @@ pub mod figures {
         tris = 19,
         billboards = 0,
         texs = 2,
+        anims = 0,
+        keyframes = 0,
+    );
+    figure!(
+        Tree,
+        points = 4,
+        tris = 0,
+        billboards = 1,
+        texs = 1,
         anims = 0,
         keyframes = 0,
     );
@@ -809,6 +881,7 @@ pub mod sounds {
     sounds!(MarioYahoo, 7576);
     sounds!(MarioHooHoo, 4976);
     sounds!(MarioOoph, 4928);
+    sounds!(MarioHurt, 5016);
     sounds!(LarryHuh, 4016);
     sounds!(LarryHooHoo, 4576);
     sounds!(LarryHahaa, 7898);
@@ -818,6 +891,7 @@ pub mod sounds {
     sounds!(JoshDum, 2088);
     sounds!(JoshHippo, 6272);
     sounds!(JoshHahn, 2552);
+    sounds!(JoshBonk, 5824);
     sounds!(WaggyYah, 1800);
     sounds!(WaggyHey, 3048);
     sounds!(WaggyHahawl, 5176);
@@ -826,6 +900,22 @@ pub mod sounds {
     sounds!(WarloHuh, 3664);
     sounds!(WarloWahaa, 6992);
     sounds!(WarloWuaa, 6664);
+    sounds!(CameraZoomIn, 4291);
+    sounds!(CameraZoomOut, 4126);
+    sounds!(CollectCoin, 4272);
+    sounds!(CollectStar, 34294);
+    sounds!(EnterStage, 20256);
+    sounds!(KickedOut, 10016);
+    sounds!(WarpPipe, 4968);
+    sounds!(MenuPause, 5377);
+    sounds!(MenuChange, 2287);
+    sounds!(DoorOpen, 5788);
+    sounds!(DoorClose, 5951);
+    sounds!(GroundPound, 6220);
+    sounds!(GoombaFlatten, 6163);
+    sounds!(GoombaDeath, 7128);
+    sounds!(Sliding, 7627);
+    sounds!(BigSplash, 12632);
 }
 
 pub struct Sound<'a> {

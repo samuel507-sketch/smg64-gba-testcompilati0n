@@ -4,7 +4,7 @@ use common::ColorConstants;
 
 pub fn set_palette(palette: &[u16; 256]) {
     // Set up mode 4 palette
-    #[cfg(feature = "on_gba")]
+    #[cfg(platform = "gba")]
     unsafe {
         (*BG_PALETTE.as_slice_mut_ptr().cast::<[u16; 256]>()).copy_from_slice(&palette[..]);
     }
@@ -28,11 +28,11 @@ pub trait Filler {
 
 #[inline(always)]
 pub unsafe fn write_px(ptr: *mut u16, px: u8) {
-    #[cfg(feature = "on_gba")]
+    #[cfg(platform = "gba")]
     {
         ptr.cast::<u8>().write(px);
     }
-    #[cfg(not(feature = "on_gba"))]
+    #[cfg(not(platform = "gba"))]
     {
         ptr.write(px as u16 | (px as u16) << 8);
     }
@@ -181,8 +181,8 @@ impl<E: Env> Fb<E> {
     }
 
     #[inline(never)]
-    #[cfg_attr(feature = "on_gba", link_section = ".fast_text")]
-    #[cfg_attr(feature = "on_gba", instruction_set(arm::a32))]
+    #[cfg_attr(platform = "gba", link_section = ".fast_text")]
+    #[cfg_attr(platform = "gba", instruction_set(arm::a32))]
     pub fn apply_background(self, background: &Background, offset: Vec2<F32>, config: &Config) {
         unsafe {
             let scale = F32::from_int(Background::DIM as i32) / 2 / config.screen_height as i32;
@@ -204,7 +204,7 @@ impl<E: Env> Fb<E> {
                     .add(src.align_offset(core::mem::size_of::<u16>()))
                     .cast::<u16>();
 
-                #[cfg(not(feature = "on_gba"))]
+                #[cfg(not(platform = "gba"))]
                 {
                     let mut src = src;
                     let mut dst = self.ptr_at(0, row);
@@ -216,7 +216,7 @@ impl<E: Env> Fb<E> {
                     }
                 }
 
-                #[cfg(feature = "on_gba")]
+                #[cfg(platform = "gba")]
                 {
                     DMA3_SRC.write(src as _);
                     DMA3_COUNT.write(Self::W as u16 / 2);
@@ -277,13 +277,16 @@ impl<E: Env> Fb<E> {
         #[inline]
         unsafe fn delta(a: F32, b: F32, span: F32) -> F32 {
             const LUT_SIZE: usize = 16;
-            const fn generate_lut<const M: i64>() -> [math::F<i32, M>; 1 << LUT_SIZE] {
-                let mut arr = [math::F::from_raw(0); 1 << LUT_SIZE];
+            const fn generate_lut<const M: i64>() -> [math::F<i32, M>; 1 << LUT_SIZE]
+            where
+                [(); { M - 8 } as usize]:,
+            {
+                let mut arr = [math::F::<i32, M>::from_raw::<M>(0); 1 << LUT_SIZE];
                 let mut i = 0;
                 while i < 1 << LUT_SIZE {
                     arr[i] = math::F::<i32, M>::from_f32((1 << 8) as f32 / i as f32);
                     // Clamp LUT values to avoid overflow during multiply
-                    if arr[i].to_raw() > math::F::<i32, M>::one().to_raw() {
+                    if arr[i].to_raw::<8>() > math::F::<i32, M>::one().to_raw::<8>() {
                         arr[i] = math::F::<i32, M>::one();
                     }
                     i += 1;
@@ -292,12 +295,12 @@ impl<E: Env> Fb<E> {
             }
 
             let out;
-            #[cfg(feature = "on_gba")]
+            #[cfg(platform = "gba")]
             {
                 let lut = const { generate_lut::<15>() };
                 out = (b - a) * *lut.get_unchecked(span.to_bits() as usize);
             }
-            #[cfg(not(feature = "on_gba"))]
+            #[cfg(not(platform = "gba"))]
             {
                 out = F32::from_f32((b - a).to_f32() / span.to_f32());
             }
@@ -332,9 +335,9 @@ impl<E: Env> Fb<E> {
             let (dx_a, dy_a) = ((b.y - c.y).shr(PREC_DELTAS), (c.x - b.x).shr(PREC_DELTAS));
             let (dx_b, dy_b) = ((c.y - a.y).shr(PREC_DELTAS), (a.x - c.x).shr(PREC_DELTAS));
 
-            #[cfg(feature = "on_gba")]
+            #[cfg(platform = "gba")]
             let div_area = |x: F32| x * area.recip_prec_unchecked::<12, 16>();
-            #[cfg(not(feature = "on_gba"))]
+            #[cfg(not(platform = "gba"))]
             let div_area = |x: F32| F32::from_f32(x.to_f32() / area.to_f32());
             (
                 (uv_a * dx_a + uv_b * dx_b + uv_c * dx_c)
@@ -357,7 +360,7 @@ impl<E: Env> Fb<E> {
         // Places a 0.0-1.0 UV in a 32x32 texture to the top bits so that adding always wraps
         #[inline]
         fn to_combined_uv(uv: Vec2<F32>) -> u32 {
-            ((uv.x.to_raw() as u32 & 0x1FFF) << 19) | ((uv.y.to_raw() as u32 & 0x1FFF) << 5)
+            ((uv.x.to_raw::<8>() as u32) << (32 - 5 - 8)) | (uv.y.to_raw::<8>() as u32 & 0x1FFF)
         }
 
         #[inline(always)]
@@ -386,10 +389,10 @@ impl<E: Env> Fb<E> {
             uv_dx_half: u32,
             metrics: &Metrics,
         ) {
-            let uv_idx_bytes = (uv | (uv >> 13)).rotate_left(5) & 0x3FFu32;
+            let uv_idx_bytes = (uv >> (32 - 5)) | (((uv >> 8) & 0x1F) << 5);
 
             let uv1 = uv.wrapping_add(uv_dx_half);
-            let uv_idx_bytes1 = (uv1 | (uv1 >> 13)).rotate_left(5) & 0x3FFu32;
+            let uv_idx_bytes1 = (uv1 >> (32 - 5)) | (((uv1 >> 8) & 0x1F) << 5);
 
             F::write_pixel(selection, uv_idx_bytes, uv_idx_bytes1, ptr);
             // metrics.pixels_drawn.count(1);
@@ -414,11 +417,13 @@ impl<E: Env> Fb<E> {
             let mut ptr = row_ptr.add(x_range.0.int() as usize);
             let ptr_end = row_ptr.add(x_range.1.int() as usize);
 
-            while ptr < ptr_end {
+            loop {
+                if ptr >= ptr_end {
+                    break;
+                }
                 fill_pixel::<F>(ptr, selection, uv, uv_dx_half, metrics);
-
-                uv = incr_by(uv, uv_dx); // uv += uv_dx;
                 ptr = ptr.add(1);
+                uv = incr_by(uv, uv_dx); // uv += uv_dx;
             }
         }
 
@@ -524,7 +529,7 @@ impl<E: Env> Fb<E> {
         #[inline(always)]
         fn recip<const M: i64>(x: F<i32, 6>) -> F<i32, M> {
             const fn generate_lut<const M: i64>() -> [F<i32, M>; 1 << LUT_SIZE] {
-                let mut arr = [F::from_raw(0); 1 << LUT_SIZE];
+                let mut arr = [F::<i32, M>::from_raw::<M>(0); 1 << LUT_SIZE];
                 let mut i = 0;
                 while i < 1 << LUT_SIZE {
                     arr[i] = F::<i32, M>::from_f32((1 << 6) as f32 / i as f32);
@@ -539,7 +544,7 @@ impl<E: Env> Fb<E> {
             *index(&lut, x.to_bits() as usize)
         }
 
-        let recip = recip::<14>(p.z.max(F32::one()).conv());
+        let recip = recip::<14>(p.z.max(F32::from_f32(0.5)).conv());
 
         let t = self
             .ndc_scale
@@ -554,8 +559,8 @@ impl<E: Env> Fb<E> {
     }
 
     #[inline(never)]
-    #[cfg_attr(feature = "on_gba", link_section = ".fast_text")]
-    #[cfg_attr(feature = "on_gba", instruction_set(arm::a32))]
+    #[cfg_attr(platform = "gba", link_section = ".fast_text")]
+    #[cfg_attr(platform = "gba", instruction_set(arm::a32))]
     fn render_tri_subclip(
         self,
         a: Vec3<F32>,
@@ -588,51 +593,51 @@ impl<E: Env> Fb<E> {
                 let fill = Fill::<{ !ALPHA }, { !DOUBLE }, FLAT> { data: fill };
                 self.put_tri(a, b, c, uv_a, uv_b, uv_c, fill, metrics);
             } else if likely(config.textures) && !DEBUG_COLLISION {
-                if unlikely(config.double_hres) {
-                    if likely(fill.color & 0x8000 == 0) {
-                        let fill = Fill::<{ !ALPHA }, DOUBLE, { !FLAT }> { data: fill };
-                        self.put_tri(a, b, c, uv_a, uv_b, uv_c, fill, metrics);
-                    } else if likely(fill.color & 0x4000 == 0) {
-                        let fill = Fill::<ALPHA, DOUBLE, { !FLAT }> { data: fill };
-                        self.put_tri(a, b, c, uv_a, uv_b, uv_c, fill, metrics);
-                    } else {
-                        let fill = MapFill(
-                            color_constants()
-                                .remaps
-                                .get_unchecked(fill.color as u8 as usize),
-                        );
-                        self.put_tri(a, b, c, uv_a, uv_b, uv_c, fill, metrics);
-                    }
-                } else {
+                if likely(!config.double_hres) {
                     if likely(fill.color & 0x8000 == 0) {
                         let fill = Fill::<{ !ALPHA }, { !DOUBLE }, { !FLAT }> { data: fill };
                         self.put_tri(a, b, c, uv_a, uv_b, uv_c, fill, metrics);
                     } else if likely(fill.color & 0x4000 == 0) {
                         let fill = Fill::<ALPHA, { !DOUBLE }, { !FLAT }> { data: fill };
-                        self.put_tri(a, b, c, uv_a, uv_b, uv_c, fill, metrics);
+                        in_iwram(|| self.put_tri(a, b, c, uv_a, uv_b, uv_c, fill, metrics));
                     } else {
                         let fill = MapFill(
                             color_constants()
                                 .remaps
                                 .get_unchecked(fill.color as u8 as usize),
                         );
-                        self.put_tri(a, b, c, uv_a, uv_b, uv_c, fill, metrics);
+                        in_iwram(|| self.put_tri(a, b, c, uv_a, uv_b, uv_c, fill, metrics));
+                    }
+                } else {
+                    if likely(fill.color & 0x8000 == 0) {
+                        let fill = Fill::<{ !ALPHA }, DOUBLE, { !FLAT }> { data: fill };
+                        in_iwram(|| self.put_tri(a, b, c, uv_a, uv_b, uv_c, fill, metrics));
+                    } else if likely(fill.color & 0x4000 == 0) {
+                        let fill = Fill::<ALPHA, DOUBLE, { !FLAT }> { data: fill };
+                        in_iwram(|| self.put_tri(a, b, c, uv_a, uv_b, uv_c, fill, metrics));
+                    } else {
+                        let fill = MapFill(
+                            color_constants()
+                                .remaps
+                                .get_unchecked(fill.color as u8 as usize),
+                        );
+                        in_iwram(|| self.put_tri(a, b, c, uv_a, uv_b, uv_c, fill, metrics));
                     }
                 }
             } else {
                 if likely(fill.color & 0x8000 == 0) {
                     let fill = Fill::<{ !ALPHA }, { !DOUBLE }, FLAT> { data: fill };
-                    self.put_tri(a, b, c, uv_a, uv_b, uv_c, fill, metrics);
+                    in_iwram(|| self.put_tri(a, b, c, uv_a, uv_b, uv_c, fill, metrics));
                 } else if likely(fill.color & 0x4000 == 0) {
                     let fill = Fill::<ALPHA, { !DOUBLE }, FLAT> { data: fill };
-                    self.put_tri(a, b, c, uv_a, uv_b, uv_c, fill, metrics);
+                    in_rom(|| self.put_tri(a, b, c, uv_a, uv_b, uv_c, fill, metrics));
                 } else {
                     let fill = MapFill(
                         color_constants()
                             .remaps
                             .get_unchecked(fill.color as u8 as usize),
                     );
-                    self.put_tri(a, b, c, uv_a, uv_b, uv_c, fill, metrics);
+                    in_iwram(|| self.put_tri(a, b, c, uv_a, uv_b, uv_c, fill, metrics));
                 }
             }
         }

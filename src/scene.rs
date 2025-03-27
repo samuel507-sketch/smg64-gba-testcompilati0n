@@ -3,16 +3,30 @@ use super::*;
 #[derive(Copy, Clone, PartialEq)]
 pub struct Goto {
     pub stage: StageId,
-    pub pos: Vec3<F32>,
-    pub cam_rpos: Vec3<F32>,
+    pub pos: Option<Vec3<F32>>,
+    pub cam_rpos: Option<Vec3<F32>>,
 }
 
 pub struct Transition {
+    kind: TransitionKind,
     length: F32,
     timer: F32,
     enter: bool,
     goto: Option<Goto>,
     event: Option<Event>,
+}
+
+impl Default for Transition {
+    fn default() -> Self {
+        Self {
+            kind: TransitionKind::Door,
+            length: F32::zero(),
+            timer: F32::zero(),
+            enter: true,
+            goto: None,
+            event: None,
+        }
+    }
 }
 
 pub struct Scene {
@@ -22,6 +36,7 @@ pub struct Scene {
 
     // Singletons
     pub time: F32,
+    pub freeze: bool,
     pub camera: &'static mut Camera,
     pub player_id: Option<Id<Entity>>,
     pub transition: Option<Transition>,
@@ -42,6 +57,7 @@ pub struct Scene {
     pub platform_store: ecs::Store<Platform>,
     pub enemy_store: ecs::Store<Enemy>,
     pub parent_segment_store: ecs::Store<ParentSegment>,
+    pub pole_store: ecs::Store<Pole>,
 }
 
 unsafe impl Send for Scene {}
@@ -58,6 +74,7 @@ impl Scene {
             stage_id,
             segment_set: 0,
             time: F32::zero(),
+            freeze: false,
             camera: {
                 #[link_section = ".ewram"]
                 static CAMERA: GlobalState<Option<Camera>> = GlobalState::new(None);
@@ -94,6 +111,7 @@ impl Scene {
             platform_store: Default::default(),
             enemy_store: Default::default(),
             parent_segment_store: Default::default(),
+            pole_store: Default::default(),
         });
 
         this.change(stage_id);
@@ -128,11 +146,13 @@ impl Scene {
             &mut self.platform_store,
             &mut self.enemy_store,
             &mut self.parent_segment_store,
+            &mut self.pole_store,
         );
 
         self.stage = stage::load(stage_id);
         self.transition = None;
         self.time = F32::zero();
+        self.freeze = false;
         self.water_level = None;
         *self.camera = Camera::new(Vec3::zero());
         self.camera.pos = self.stage.start_pos - self.stage.start_dir;
@@ -166,8 +186,8 @@ impl Scene {
             StageId::Castle => {
                 let goto = Goto {
                     stage: StageId::CastleInterior,
-                    pos: Vec3::new(3.77, 11.33, -6.07).map(F32::from_f32),
-                    cam_rpos: Vec3::one(),
+                    pos: Some(Vec3::new(3.77, 11.33, -6.07).map(F32::from_f32)),
+                    cam_rpos: Some(Vec3::one()),
                 };
                 let pos = Vec3::new(0.58, -4.1, 3.06).map(F32::from_f32);
                 self.entities
@@ -184,7 +204,7 @@ impl Scene {
                     .with(&mut self.ori_store, Ori(Vec3::zero()))
                     .with(&mut self.figure_store, Figure::new(FigureModelId::Door))
                     .finish();
-                // self.water_level = Some(F32::from_f32(0.0));
+                self.water_level = Some(F32::from_f32(-0.1));
                 let pos = Vec3::new(-0.57, -4.1, 3.06).map(F32::from_f32);
                 self.entities
                     .create()
@@ -215,8 +235,8 @@ impl Scene {
                         Star {
                             goto: Some(Goto {
                                 stage: StageId::CastleInterior,
-                                pos: Vec3::new(11.0, -2.84, 0.8).map(F32::from_f32),
-                                cam_rpos: Vec3::one(),
+                                pos: Some(Vec3::new(11.0, -2.84, 0.8).map(F32::from_f32)),
+                                cam_rpos: Some(Vec3::one()),
                             }),
                             ..Default::default()
                         },
@@ -258,8 +278,8 @@ impl Scene {
                         Star {
                             goto: Some(Goto {
                                 stage: StageId::CastleInterior,
-                                pos: Vec3::new(11.0, -2.84, 0.8).map(F32::from_f32),
-                                cam_rpos: Vec3::one(),
+                                pos: Some(Vec3::new(11.0, -2.84, 0.8).map(F32::from_f32)),
+                                cam_rpos: Some(Vec3::one()),
                             }),
                             ..Default::default()
                         },
@@ -290,8 +310,8 @@ impl Scene {
                         Star {
                             goto: Some(Goto {
                                 stage: StageId::CastleInterior,
-                                pos: Vec3::new(11.0, -2.84, 0.8).map(F32::from_f32),
-                                cam_rpos: Vec3::one(),
+                                pos: Some(Vec3::new(11.0, -2.84, 0.8).map(F32::from_f32)),
+                                cam_rpos: Some(Vec3::one()),
                             }),
                             ..Default::default()
                         },
@@ -410,6 +430,17 @@ impl Scene {
                         )
                         .with(&mut self.figure_store, Figure::new(FigureModelId::Door))
                 }
+                NodeKind::Tree => {
+                    entity = entity
+                        .with(&mut *self.pos_store, Pos(node.pos))
+                        .with(&mut self.figure_store, Figure::new(FigureModelId::Tree))
+                        .with(
+                            &mut self.pole_store,
+                            Pole {
+                                height: F32::from_f32(1.5),
+                            },
+                        );
+                }
             }
 
             entity.finish();
@@ -425,12 +456,8 @@ impl Scene {
                 .tris_at(pos.xy())
                 .filter_map(|tri| {
                     let get_point = |p: ModelVert| self.stage.points[p.point as usize].pos_fixed();
-                    let tri_data = (
-                        [get_point(tri.a), get_point(tri.b), get_point(tri.c)],
-                        tri.norm_fixed(),
-                        tri.surface,
-                    );
-                    phys::tri_z_at(pos.xy(), tri_data)
+                    let tri_pos = [get_point(tri.a), get_point(tri.b), get_point(tri.c)];
+                    phys::tri_z_at(pos.xy(), tri_pos, tri.norm_fixed())
                 })
                 .filter(|z| *z <= pos.z)
                 .max()
@@ -441,18 +468,78 @@ impl Scene {
     }
 
     #[inline]
-    pub fn handle_input(&mut self, dt: F32, keys: &KeyMgr) {
+    pub fn handle_input(&mut self, dt: F32, mut keys: KeyMgr) {
+        if keys.pressed().select() && keys.pressed.a() && DEBUG_TOOLS {
+            self.freeze ^= true;
+            return;
+        }
+
+        let fp_zoom = !keys.held().select()
+            && keys
+                .time
+                .select()
+                .map_or(false, |t| t < F32::from_f32(0.25));
+        let cam_mode = !keys.held().select()
+            && keys
+                .time
+                .select()
+                .map_or(false, |t| t > F32::from_f32(0.75));
+
         self.camera.mode = match self.camera.mode {
-            CameraMode::FirstPerson(..) if keys.pressed().select() || keys.pressed().b() => {
+            _ if keys.pressed().select() && keys.pressed.b() && DEBUG_TOOLS => {
+                CameraMode::Independent
+            }
+
+            CameraMode::Independent if keys.pressed().select() => CameraMode::Action,
+            CameraMode::Independent => CameraMode::Independent,
+
+            CameraMode::FirstPerson(..) if fp_zoom || keys.pressed().b() => {
+                unsafe { Audio::global().play_sfx(SoundId::CameraZoomOut) };
                 CameraMode::Action
             }
-            _ if keys.pressed().select() => {
+            CameraMode::Action | CameraMode::Close | CameraMode::Far if fp_zoom => {
+                unsafe { Audio::global().play_sfx(SoundId::CameraZoomIn) };
                 CameraMode::FirstPerson(Vec2::zero(), F32::zero(), false)
             }
+            CameraMode::Action if cam_mode => CameraMode::Close,
+            CameraMode::Close if cam_mode => CameraMode::Far,
+            CameraMode::Far if cam_mode => CameraMode::Action,
             mode => mode,
         };
 
-        if let CameraMode::FirstPerson(angle, offset, zoom) = &mut self.camera.mode {
+        if let CameraMode::Independent = &self.camera.mode {
+            // logln!("(x: {:3}, y: {:3}, z: {:3})", self.camera.pos.x.to_f32(), self.camera.pos.y.to_f32(), self.camera.pos.z.to_f32());
+            if keys.held().l() && keys.held().r() {
+                self.camera.ori.x +=
+                    F32::from_int(keys.held().left() as i32 - keys.held().right() as i32)
+                        * dt
+                        * F32::from_f32(2.0);
+                self.camera.ori.y +=
+                    F32::from_int(keys.held().down() as i32 - keys.held().up() as i32)
+                        * dt
+                        * F32::from_f32(2.0);
+            } else {
+                if !keys.pressed().l() && !keys.pressed().r() {
+                    self.camera.ori.x +=
+                        F32::from_int(keys.held().l() as i32 - keys.held().r() as i32)
+                            * dt
+                            * F32::from_f32(2.0);
+                }
+                self.camera.pos += ((-self.camera.ori.x)
+                    .sin_cos()
+                    .map(|e| e * (keys.held().up() as i32 - keys.held().down() as i32))
+                    + (-self.camera.ori.x + F32::from_f32(TAU * 0.25))
+                        .sin_cos()
+                        .map(|e| e * (keys.held().right() as i32 - keys.held().left() as i32)))
+                .with_z(F32::zero())
+                    * dt
+                    * F32::from_f32(2.5);
+                self.camera.pos.z += F32::from_int(keys.held().a() as i32 - keys.held().b() as i32)
+                    * dt
+                    * F32::from_f32(2.5);
+            }
+            return;
+        } else if let CameraMode::FirstPerson(angle, offset, zoom) = &mut self.camera.mode {
             *angle += Vec2::new(
                 F32::from_int(keys.held().right() as i32 - keys.held().left() as i32)
                     * F32::from_f32(2.5),
@@ -465,13 +552,41 @@ impl Scene {
                 .clamped(-F32::from_f32(0.25), F32::from_f32(0.25));
             *zoom = keys.held().a();
             return;
+        } else {
+            // Spin camera
+            if keys.held().b() {
+                self.camera.pos += self.camera.ori.x.sin_cos().yx().with_z(F32::zero())
+                    * F32::from_f32(2.5)
+                    * dt
+                    * F32::from_int(keys.take(Key::L) as i32 - keys.take(Key::R) as i32);
+            }
+
+            // Reorient camera
+            if !keys.held().b()
+                && keys.time.b().map_or(false, |t| t < F32::from_f32(0.25))
+                && let Some((player_pos, player)) = self
+                    .entities
+                    .join((&*self.pos_store, &*self.player_store))
+                    .get(self.player_id)
+            {
+                self.camera.pos = (player_pos.xy() + player.ori_dir * F32::from_f32(-1.0))
+                    .with_z(self.camera.pos.z);
+            }
         }
 
-        player::handle_input(self, dt, keys);
+        if self.freeze {
+            return;
+        }
+
+        player::handle_input(self, dt, &keys);
     }
 
     #[inline(never)]
     pub fn tick(&mut self, dt: F32) {
+        if self.freeze {
+            return;
+        }
+
         self.time += dt;
 
         self.particles.tick(dt);
@@ -516,13 +631,14 @@ impl Scene {
                     && player.action.is_none()
                 {
                     door.open_timer = Some(F32::zero());
+                    unsafe { Audio::global().play_sfx(SoundId::DoorOpen) };
                     player.action = Some(player::Action::Goto(F32::zero(), player::GotoKind::Door));
                     self.transition = Some(Transition {
+                        kind: TransitionKind::Door,
                         length: F32::from_f32(2.0),
-                        timer: F32::zero(),
-                        enter: true,
                         goto: door.goto,
                         event: door.event.clone(),
+                        ..Default::default()
                     });
                     let flip = if door.flip { -F32::one() } else { F32::one() };
                     **player_ori.get_mut(&mut self.ori_store) = Vec3::new(
@@ -548,13 +664,17 @@ impl Scene {
                 ) < F32::from_f32(0.35.powi(2))
                     && !matches!(player.action, Some(player::Action::Goto(_, _)))
                 {
+                    unsafe {
+                        let mut audio = Audio::global();
+                        audio.set_bg(None);
+                        audio.play_sfx(SoundId::CollectStar);
+                    };
                     player.action = Some(player::Action::Goto(F32::zero(), player::GotoKind::Star));
                     self.transition = Some(Transition {
-                        length: F32::from_f32(2.5),
-                        timer: F32::zero(),
-                        enter: true,
+                        kind: TransitionKind::Star,
+                        length: F32::from_f32(3.3),
                         goto: star.goto,
-                        event: None,
+                        ..Default::default()
                     });
                     player.anim_time = F32::zero();
                     **player_ori.get_mut(&mut self.ori_store) = Vec3::new(
@@ -563,6 +683,27 @@ impl Scene {
                         F32::zero(),
                     );
                     **player_vel *= Vec2::zero().with_z(F32::one());
+                    break;
+                }
+            }
+
+            for (pole_entity, pole, pole_pos) in
+                self.entities
+                    .join((&*self.entities, &self.pole_store, &*self.pos_store))
+            {
+                let player_pos = player_pos.get(&self.pos_store);
+                if pole_pos
+                    .xy()
+                    .map2(player_pos.xy(), |pole, player| {
+                        (pole - player).abs() < player::PLAYER_MID
+                    })
+                    .reduce_and()
+                    && player_pos.z + player::PLAYER_MID > pole_pos.z
+                    && player_pos.z < pole_pos.z + pole.height
+                    && player_vel.xy().dot(pole_pos.xy() - player_pos.xy()) > F32::zero()
+                    && !matches!(player.action, Some(player::Action::Goto(_, _)))
+                {
+                    player.action = Some(player::Action::PoleGrab(pole_entity, false));
                     break;
                 }
             }
@@ -577,6 +718,7 @@ impl Scene {
                     **player_pos.get(&self.pos_store) + Vec3::unit_z() * F32::from_f32(0.2),
                 ) < F32::from_f32(0.35.powi(2))
                 {
+                    unsafe { Audio::global().play_sfx(SoundId::CollectCoin) };
                     to_delete.push(entity_id);
                 }
             }
@@ -615,15 +757,14 @@ impl Scene {
                         Some(player::Action::Goto(F32::zero(), player::GotoKind::Death));
                 }
                 self.transition.get_or_insert_with(|| Transition {
+                    kind: TransitionKind::Death,
                     length: F32::from_f32(1.5),
-                    timer: F32::zero(),
-                    enter: true,
                     goto: Some(Goto {
                         stage: StageId::CastleInterior,
-                        pos: Vec3::new(3.77, 7.35, 0.0).map(F32::from_f32),
-                        cam_rpos: Vec3::one(),
+                        pos: Some(Vec3::new(3.77, 7.35, 0.0).map(F32::from_f32)),
+                        cam_rpos: Some(Vec3::one()),
                     }),
-                    event: None,
+                    ..Default::default()
                 });
             }
 
@@ -697,10 +838,14 @@ impl Scene {
                     .join((&mut *self.player_store, &mut *self.pos_store))
                     .get(self.player_id)
                 {
-                    **pos = goto.pos;
-                    player.old_pos = **pos;
+                    if let Some(goto_pos) = goto.pos {
+                        **pos = goto_pos;
+                        player.old_pos = **pos;
+                    }
+                    if let Some(goto_cam_rpos) = goto.cam_rpos {
+                        self.camera.pos = **pos + goto_cam_rpos;
+                    }
                 }
-                self.camera.pos = goto.pos + goto.cam_rpos;
             }
 
             // Cancel Goto animation
@@ -722,12 +867,17 @@ impl Scene {
             if transition.enter {
                 // After the transition, we reverse the transition
                 self.transition = Some(Transition {
+                    kind: transition.kind,
                     length: F32::from_f32(1.5),
-                    timer: F32::zero(),
                     enter: false,
-                    goto: None,
-                    event: None,
+                    ..Default::default()
                 });
+
+                if matches!(transition.kind, TransitionKind::Door) {
+                    unsafe { Audio::global().play_sfx(SoundId::DoorClose) };
+                } else if matches!(transition.kind, TransitionKind::Death) {
+                    unsafe { Audio::global().play_sfx(SoundId::KickedOut) };
+                }
             }
         }
 
@@ -740,6 +890,35 @@ impl Scene {
             Event::ChangeSegmentSet(ss) => self.change_segment_set(*ss),
             Event::ChangeStage(s) => {
                 self.change(*s);
+            }
+            Event::EnterStage(stage, kind) => {
+                if let Some(player) = self
+                    .entities
+                    .join(&mut *self.player_store)
+                    .get(self.player_id)
+                {
+                    player.action = Some(player::Action::Inactive);
+                }
+                self.transition.get_or_insert_with(|| {
+                    unsafe {
+                        let mut audio = Audio::global();
+                        audio.set_bg(None);
+                        audio.play_sfx(match kind {
+                            TransitionKind::Warp => SoundId::WarpPipe,
+                            _ => SoundId::EnterStage,
+                        });
+                    };
+                    Transition {
+                        kind: *kind,
+                        length: F32::from_f32(0.75),
+                        goto: Some(Goto {
+                            stage: *stage,
+                            pos: None,
+                            cam_rpos: None,
+                        }),
+                        ..Default::default()
+                    }
+                });
             }
         }
     }
@@ -758,6 +937,7 @@ impl Scene {
             &mut self.platform_store,
             &mut self.enemy_store,
             &mut self.parent_segment_store,
+            &mut self.pole_store,
         );
     }
 
@@ -816,6 +996,12 @@ impl Scene {
                         F32::from_f32(1.75)..F32::from_f32(2.0),
                         F32::from_f32(0.6),
                     ),
+                    CameraMode::Independent => (
+                        F32::zero(),
+                        F32::zero(),
+                        F32::zero()..F32::zero(),
+                        F32::zero(),
+                    ),
                 },
             };
 
@@ -828,7 +1014,9 @@ impl Scene {
             self.camera.zoom = Lerp::lerp(self.camera.zoom, tgt_zoom, dt_pow * F32::from_f32(0.25));
 
             let focus = pos.xy();
-            let dist_sq = (self.camera.pos.xy() - focus).magnitude_squared();
+            let dist_sq = (self.camera.pos.xy() - focus)
+                .magnitude_squared()
+                .max(F32::zero());
             let focus_z = pos.z
                 + eye_height * focus_scaled
                 + (dist_sq - F32::from_f32(1.5)) * F32::from_f32(0.08);
@@ -852,6 +1040,8 @@ impl Scene {
                 );
                 self.camera.ori.y =
                     Lerp::lerp(self.camera.ori.y, tgt_ori.y, dt_pow * F32::from_f32(0.25));
+            } else if let CameraMode::Independent = &self.camera.mode {
+                // Nothing
             } else {
                 // Orient camera toward player
                 self.camera.ori.x =
@@ -874,12 +1064,12 @@ impl Scene {
 
                 if dist_sq > dist_range.end.powi(2) {
                     self.camera.pos = (focus
-                        + (self.camera.pos.xy() - focus).normalized() * dist_range.end)
+                        + normalize_fast2(self.camera.pos.xy() - focus) * dist_range.end)
                         .with_z(self.camera.pos.z);
                 }
                 if dist_sq < dist_range.start.powi(2) {
                     self.camera.pos = (focus
-                        + (self.camera.pos.xy() - focus).normalized() * dist_range.start)
+                        + normalize_fast2(self.camera.pos.xy() - focus) * dist_range.start)
                         .with_z(self.camera.pos.z);
                 }
                 let tgt_z = focus_z + ((dist_sq - F32::from_f32(2.0)).abs() + offset) * rel_z; // + self.time.sin() * F32::from_f32(2.0);
@@ -887,7 +1077,7 @@ impl Scene {
                     F32::from_f32(0.25)
                 } else {
                     match self.camera.mode {
-                        CameraMode::FirstPerson(..) => unreachable!(),
+                        CameraMode::FirstPerson(..) | CameraMode::Independent => unreachable!(),
                         CameraMode::Close => F32::from_f32(0.1),
                         CameraMode::Action => F32::from_f32(0.025),
                         CameraMode::Far => F32::from_f32(0.025),
@@ -903,58 +1093,86 @@ impl Scene {
         stage::render(self, fb, config, metrics);
 
         // Draw transition
-        #[cfg(feature = "on_gba")]
+        #[cfg(platform = "gba")]
         if let Some(trans) = &self.transition {
-            let time = if trans.enter {
-                trans.length - trans.timer
-            } else {
-                trans.timer
-            };
-            let y_scale = 160 / config.screen_height as i32;
-            let hole_radius = ((time - F32::zero())
-                * 3
-                * y_scale
-                * F32::from_int(config.screen_height as i32 / 2))
-            .int()
-            .max(0);
-            let hole_pos = Vec2::new(Fb::<E>::W as i32 / 2, config.screen_height as i32 / 2);
+            match trans.kind {
+                TransitionKind::Intro => {
+                    let len = F32::from_f32(2.0);
+                    let idx = (len - trans.timer).max(F32::zero()) * 16 / len;
+                    draw::set_palette(
+                        &color_constants().lighten_palettes[idx.int().clamp(0, 15) as usize],
+                    );
+                }
+                TransitionKind::Painting => {
+                    let idx = if trans.enter {
+                        trans.timer
+                    } else {
+                        trans.length - trans.timer
+                    } * 16
+                        / trans.length;
+                    draw::set_palette(
+                        &color_constants().lighten_palettes[idx.int().clamp(0, 15) as usize],
+                    );
+                }
+                TransitionKind::Door
+                | TransitionKind::Pipe
+                | TransitionKind::Warp
+                | TransitionKind::Star
+                | TransitionKind::Death => {
+                    let time = if trans.enter {
+                        trans.length - trans.timer
+                    } else {
+                        trans.timer
+                    };
+                    let y_scale = 160 / config.screen_height as i32;
+                    let hole_radius = ((time - F32::zero())
+                        * 3
+                        * y_scale
+                        * F32::from_int(config.screen_height as i32 / 2))
+                    .int()
+                    .max(0);
+                    let hole_pos =
+                        Vec2::new(Fb::<E>::W as i32 / 2, config.screen_height as i32 / 2);
 
-            for row in 0..config.screen_height {
-                let w = Fb::<E>::W as i32;
-                let blackout = |x0: i32, x1: i32| {
-                    let x0 = x0.max(0);
-                    let x1 = x1.min(w);
-                    if x1 <= x0 {
-                        return;
+                    for row in 0..config.screen_height {
+                        let w = Fb::<E>::W as i32;
+                        let blackout = |x0: i32, x1: i32| {
+                            let x0 = x0.max(0);
+                            let x1 = x1.min(w);
+                            if x1 <= x0 {
+                                return;
+                            }
+
+                            static DMA_SRC: GbaCell<u32> = GbaCell::new(0);
+                            DMA_SRC.write(u32::from_le_bytes([color_constants().black; 4]));
+                            unsafe {
+                                DMA3_SRC.write(&DMA_SRC as *const _ as _);
+                                DMA3_COUNT.write((x1 - x0) as u16);
+                                DMA3_DEST.write(fb.ptr_at(x0 as usize, row) as *mut _);
+                                DMA3_CONTROL.write(
+                                    DmaControl::new()
+                                        .with_dest_addr_control(DestAddrControl::Increment)
+                                        .with_src_addr_control(SrcAddrControl::Fixed)
+                                        .with_start_time(DmaStartTime::Immediate)
+                                        .with_enabled(true),
+                                );
+                            }
+                        };
+
+                        if (row as i32 - config.screen_height as i32 / 2).abs() >= hole_radius {
+                            blackout(0, w);
+                        } else {
+                            let y_offset = (row as i32 - hole_pos.y) * y_scale;
+                            let hole_w =
+                                F32::from_int(hole_radius * hole_radius - y_offset * y_offset)
+                                    .max(F32::zero())
+                                    .sqrt()
+                                    .int()
+                                    / 2;
+                            blackout(0, hole_pos.x - hole_w);
+                            blackout(hole_pos.x + hole_w, w);
+                        }
                     }
-
-                    static DMA_SRC: GbaCell<u32> = GbaCell::new(0);
-                    DMA_SRC.write(u32::from_le_bytes([color_constants().black; 4]));
-                    unsafe {
-                        DMA3_SRC.write(&DMA_SRC as *const _ as _);
-                        DMA3_COUNT.write((x1 - x0) as u16);
-                        DMA3_DEST.write(fb.ptr_at(x0 as usize, row) as *mut _);
-                        DMA3_CONTROL.write(
-                            DmaControl::new()
-                                .with_dest_addr_control(DestAddrControl::Increment)
-                                .with_src_addr_control(SrcAddrControl::Fixed)
-                                .with_start_time(DmaStartTime::Immediate)
-                                .with_enabled(true),
-                        );
-                    }
-                };
-
-                if (row as i32 - config.screen_height as i32 / 2).abs() >= hole_radius {
-                    blackout(0, w);
-                } else {
-                    let y_offset = (row as i32 - hole_pos.y) * y_scale;
-                    let hole_w = F32::from_int(hole_radius * hole_radius - y_offset * y_offset)
-                        .max(F32::zero())
-                        .sqrt()
-                        .int()
-                        / 2;
-                    blackout(0, hole_pos.x - hole_w);
-                    blackout(hole_pos.x + hole_w, w);
                 }
             }
         }
@@ -1025,6 +1243,7 @@ crate::make_ecs! {
         platform: Platform[8],
         enemy: Enemy[16],
         parent_segment: ParentSegment[32],
+        pole_store: Pole[16],
     }
 }
 
@@ -1076,6 +1295,10 @@ pub struct Platform {
     pub supports_player: bool,
 }
 
+pub struct Pole {
+    pub height: F32,
+}
+
 #[derive(Default)]
 pub struct ParticleMgr {
     pub particles: ArrayVec<Particle, 8>,
@@ -1083,7 +1306,7 @@ pub struct ParticleMgr {
 
 impl ParticleMgr {
     pub fn create_dust(&mut self, pos: Vec3<F32>, lifetime: F32, size: F32) {
-        let sz = size.to_raw() as i16;
+        let sz = size.cast();
         let _ = self.particles.try_push(Particle {
             lifetime,
             initial_size: size,
@@ -1101,7 +1324,7 @@ impl ParticleMgr {
     }
 
     pub fn create_sparkle(&mut self, pos: Vec3<F32>, lifetime: F32, size: F32) {
-        let sz = size.to_raw() as i16;
+        let sz = size.cast();
         let _ = self.particles.try_push(Particle {
             lifetime,
             initial_size: size,
@@ -1123,7 +1346,7 @@ impl ParticleMgr {
         in_iwram(|| {
             self.particles.retain(|p| {
                 p.lifetime -= dt;
-                let sz = p.initial_size.min(p.lifetime).to_raw() as i16;
+                let sz = p.initial_size.min(p.lifetime).cast();
                 p.billboard.bounds_min = Vec2::new(-sz, -sz);
                 p.billboard.bounds_max = Vec2::new(sz, sz);
                 // Remove expired particles

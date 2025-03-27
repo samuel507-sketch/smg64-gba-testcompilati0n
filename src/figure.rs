@@ -27,6 +27,7 @@ fn fetch(id: FigureModelId) -> FigureModel<'static> {
         FigureModelId::Coin => asset!("coin.data" => f::Coin).as_figure_model(),
         FigureModelId::BobBridge => asset!("bob_bridge.data" => f::BobBridge).as_figure_model(),
         FigureModelId::Sign => asset!("sign.data" => f::Sign).as_figure_model(),
+        FigureModelId::Tree => asset!("tree.data" => f::Tree).as_figure_model(),
     }
 }
 
@@ -36,8 +37,8 @@ pub fn load(id: FigureModelId) -> FigureModel<'static> {
 }
 
 #[inline(never)]
-#[cfg_attr(feature = "on_gba", link_section = ".fast_text")]
-#[cfg_attr(feature = "on_gba", instruction_set(arm::a32))]
+#[cfg_attr(platform = "gba", link_section = ".fast_text")]
+#[cfg_attr(platform = "gba", instruction_set(arm::a32))]
 pub fn render<E: Env>(
     model_id: FigureModelId,
     model: &FigureModel<'static>,

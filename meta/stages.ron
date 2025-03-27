@@ -8,16 +8,17 @@
       "main": (
         model: "castle_exterior.obj",
         skybox: "data/castle_exterior/sky.png",
+        supports_underwater: true,
         start: (
           pos: (x: 4.14, y: 25.83, z: 1.0),
           ori: 0.5,
         ),
         nodes: {
           "coin": ( kind: Collectable( model_id: Coin ) ),
+          "tree": ( kind: Tree ),
           "moat_door": (
             kind: Door( on_enter: Some(ChangeStage(CastleBasement)) ),
           ),
-
         },
       ),
     },
@@ -66,6 +67,7 @@
           },
         )),
         nodes: {
+          "coin": ( kind: Collectable( model_id: Coin ) ),
           "bob_door_in": (
             kind: Door( on_enter: Some(ChangeSegmentSet("bob")) ),
             parent_segment: Some("r0-node"),
@@ -133,19 +135,19 @@
         },
         faces: {
           "bob_painting": (
-            on_touch: Some(ChangeStage(BobombBattlefield)),
+            on_touch: Some(EnterStage(BobombBattlefield, Painting)),
           ),
           "ccm_painting": (
-            on_touch: Some(ChangeStage(CoolCoolMountain)),
+            on_touch: Some(EnterStage(CoolCoolMountain, Painting)),
           ),
           "wf_painting": (
-            on_touch: Some(ChangeStage(WhompsFortress)),
+            on_touch: Some(EnterStage(WhompsFortress, Painting)),
           ),
           "jrb_painting": (
-            on_touch: Some(ChangeStage(JollyRogerBay)),
+            on_touch: Some(EnterStage(JollyRogerBay, Painting)),
           ),
           "peach_window": (
-            on_touch: Some(ChangeStage(PeachsSlide)),
+            on_touch: Some(EnterStage(PeachsSlide, Warp)),
           ),
         },
       ),

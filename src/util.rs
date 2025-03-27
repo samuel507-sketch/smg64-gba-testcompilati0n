@@ -348,15 +348,15 @@ pub fn closest_axis_figure<'a>(
 }
 
 #[inline(never)]
-#[cfg_attr(feature = "on_gba", link_section = ".fast_text")]
-#[cfg_attr(feature = "on_gba", instruction_set(arm::a32))]
+#[cfg_attr(platform = "gba", link_section = ".fast_text")]
+#[cfg_attr(platform = "gba", instruction_set(arm::a32))]
 pub fn in_iwram<R>(f: impl FnOnce() -> R) -> R {
     f()
 }
 
 #[inline(never)]
-#[cfg_attr(feature = "on_gba", link_section = ".text")]
-#[cfg_attr(feature = "on_gba", instruction_set(arm::a32))]
+#[cfg_attr(platform = "gba", link_section = ".text")]
+#[cfg_attr(platform = "gba", instruction_set(arm::a32))]
 pub fn in_rom<R>(f: impl FnOnce() -> R) -> R {
     f()
 }
@@ -374,7 +374,7 @@ pub fn rand() -> F32 {
 
     let new;
 
-    #[cfg(feature = "on_gba")]
+    #[cfg(platform = "gba")]
     {
         #[link_section = ".iwram"]
         static RAND: GbaCell<u32> = GbaCell::new(12345);
@@ -475,9 +475,9 @@ impl<const N: i64> LoadMultiple for Vec3<F<i32, N>> {
             unsafe { load32_slot2(self as *const _ as *const _) }
         };
         Vec3 {
-            x: F::from_raw(x),
-            y: F::from_raw(y),
-            z: F::from_raw(z),
+            x: F::<i32, N>::from_raw::<N>(x),
+            y: F::<i32, N>::from_raw::<N>(y),
+            z: F::<i32, N>::from_raw::<N>(z),
         }
     }
 }
@@ -530,4 +530,14 @@ pub fn spherical_lerp_toward(a: F32, b: F32, by: F32) -> F32 {
     };
     let a = Lerp::lerp(a, b, by);
     modulate_spherical(a)
+}
+
+#[inline]
+pub fn normalize_fast(x: Vec3<F32>) -> Vec3<F32> {
+    x * x.magnitude_squared().sqrt().recip()
+}
+
+#[inline]
+pub fn normalize_fast2(x: Vec2<F32>) -> Vec2<F32> {
+    x * x.magnitude_squared().sqrt().recip()
 }

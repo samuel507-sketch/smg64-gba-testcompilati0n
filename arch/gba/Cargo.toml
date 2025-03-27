@@ -11,8 +11,9 @@ gotta_go_fast = ["sm64-gba/gotta_go_fast"]
 default = ["gotta_go_fast"]
 
 [dependencies]
-sm64-gba = { path = "../../", features = ["on_gba"] }
+sm64-gba = { path = "../../" }
 linked_list_allocator = { version = "0.10.5", default-features = false }
+bracer = "0.1.2"
 vek.workspace = true
 gba.workspace = true
 math.workspace = true

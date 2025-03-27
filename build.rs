@@ -3,15 +3,6 @@
 extern crate std;
 
 use common::{
-    figures::{
-        BobBridge, Coin, Door, Goomba, Koopa, Larry, Luigi, Mario, Sign, Star, Toad, Wario, Yoshi,
-    },
-    sounds::{
-        BobBg, CastleBg, DddBg, JoshDum, JoshHahn, JoshHippo, JoshHuh, KrBg, LarryHahaa,
-        LarryHooHoo, LarryHuh, LarryYahahaha, MarioHooHoo, MarioOoph, MarioStepGrass, MarioWah,
-        MarioYah, MarioYahoo, PssBg, SnBg, WaggyHahawl, WaggyHey, WaggyHwaah, WaggyYah, WarloHau,
-        WarloHuh, WarloWahaa, WarloWuaa,
-    },
     AreaHeader, AxisElem, Background, Billboard, ColorConstants, Event, Face, FigureTri,
     ModelPoint, ModelTri, ModelVert, Node, NodeKind, OrderedAxes, OrderedTri, Range, Stage,
     StageTri, Surface, SurfaceKind, Texture,
@@ -37,6 +28,7 @@ fn parse_mat_attr<'a>(
     Surface,
     Option<Vec2<f32>>, // uv_anim
     bool,              // double-sided
+    bool,              // invisible
     bool,              // billboard
     Option<&'a str>,   // node
     Option<&'a str>,   // face
@@ -44,6 +36,7 @@ fn parse_mat_attr<'a>(
 ) {
     let mut uv_anim = None;
     let mut double_sided = false;
+    let mut is_invisible = false;
     let mut is_billboard = false;
     let mut node = None;
     let mut face = None;
@@ -81,6 +74,10 @@ fn parse_mat_attr<'a>(
                     double_sided = true;
                     0
                 }
+                (Some("invisible"), None) => {
+                    is_invisible = true;
+                    0
+                }
                 (Some("transparent"), Some("darken")) => {
                     transparent = Some(0);
                     0
@@ -110,6 +107,7 @@ fn parse_mat_attr<'a>(
         surface,
         uv_anim,
         double_sided,
+        is_invisible,
         is_billboard,
         node,
         face,
@@ -287,21 +285,85 @@ impl<Tri: ModelTri> ModelData<Tri> {
         let mut segments = Vec::new();
 
         for pos in model.positions() {
-            let p = Vec3::<f32>::from(*pos).map(|e| F16::from_raw((e * 1000.0) as i16));
+            let p = Vec3::<f32>::from(*pos).map(|e| F16::from_raw::<8>((e * 1000.0) as i16));
             // Swap y and z because y = up is stupid. Mirror x accordingly.
             points.push(ModelPoint {
                 pos: Vec3::new(-p.x, p.z, p.y),
             });
         }
 
+        // The number of floors attached to each edge
+        // ([a, b], [(c, norm)]*)
+        let mut edge_face_floors =
+            HashMap::<_, ([Vec3<f32>; 2], Vec<(Vec3<f32>, Vec3<f32>)>)>::new();
+        for tri in model.triangles() {
+            let get_pos = |idx: usize| {
+                let p = Vec3::<f32>::from(tri.vertices()[idx].position());
+                Vec3::new(-p.x, p.z, p.y)
+            };
+            let norm = (get_pos(0) - get_pos(1))
+                .cross(get_pos(2) - get_pos(0))
+                .normalized();
+            for i in 0..3 {
+                let mut edge = [
+                    tri.vertices()[i].position_index(),
+                    tri.vertices()[(i + 1) % 3].position_index(),
+                ];
+                edge.sort();
+
+                let (a, b, c) = (get_pos(i), get_pos((i + 1) % 3), get_pos((i + 2) % 3));
+
+                edge_face_floors
+                    .entry(edge)
+                    .or_insert(([a, b], Vec::new()))
+                    .1
+                    .push((c, norm));
+            }
+        }
+        let is_ledge = |a: usize, b: usize| {
+            let mut edge = [a, b];
+            edge.sort();
+            edge_face_floors
+                .get(&edge)
+                // Ledges must have only 2 connecting faces
+                .map_or(false, |([a, b], extra)| match extra.as_slice() {
+                    [(c0, norm0), (c1, norm1)] => {
+                        let is_convex = |c0, norm0, c1: Vec3<f32>, norm1| {
+                            if (c1 - a).dot(norm0) > 0.0 {
+                                false
+                            } else {
+                                norm0.dot(norm1) < 0.35
+                            }
+                        };
+                        // An edge is only a ledge if...
+                        // - it has exactly two faces meeting it
+                        // - It has a gradient that is close to horizontal
+                        (a - b).normalized().z.abs() < 0.5
+                            // - The faces meeting it have an angle of > ~250 degrees between them
+                            && is_convex(*c0, *norm0, *c1, *norm1)
+                            && is_convex(*c1, *norm1, *c0, *norm0)
+                    }
+                    _ => false,
+                })
+        };
+
         for (obj_name, obj) in model.objects() {
             let obj_tri_start = tris.len();
+            let mut invisible_tris = Vec::new();
             for poly in obj.polygons() {
                 let mat = poly.material().map_or("", |m| m.name());
 
                 // Parse surface properties
-                let (surface, uv_anim, double_sided, is_billboard, node, face, transparent) =
-                    parse_mat_attr(mat, &obj_fname);
+                let (
+                    surface,
+                    uv_anim,
+                    double_sided,
+                    invisible,
+                    is_billboard,
+                    node,
+                    face,
+                    transparent,
+                ) = parse_mat_attr(mat, &obj_fname);
                 let uv_anim = uv_anim.unwrap_or_else(Vec2::zero);
 
                 let get_pos =
@@ -331,9 +393,9 @@ impl<Tri: ModelTri> ModelData<Tri> {
                         angle: F32::zero(),
                         origin: ModelPoint::from_fixed(origin.map(F32::from_f32)),
                         bounds_min: Vec2::new(min.x - origin.x, min.z - origin.z)
-                            .map(|e| (e * 256.0) as i16),
+                            .map(F16::from_f32),
                         bounds_max: Vec2::new(max.x - origin.x, max.z - origin.z)
-                            .map(|e| (e * 256.0) as i16),
+                            .map(F16::from_f32),
                         tex_id,
                         color,
                         _pad: 0,
@@ -432,8 +494,6 @@ impl<Tri: ModelTri> ModelData<Tri> {
                                 .map(|(idx, _)| idx as u8)
                                 .unwrap_or(texel_at(uvs[0])) as u16
                                 | (0x8000 * alpha as u16)
-                        } else if tex.map_or(false, |e| e.3) {
-                            flat_color | 0x8000
                         } else {
                             flat_color
                         };
@@ -450,16 +510,44 @@ impl<Tri: ModelTri> ModelData<Tri> {
                             )
                             .unwrap()
                         });
-                        tris.push(Tri::new(
+
+                        let mut tri_vec = if invisible {
+                            &mut invisible_tris
+                        } else {
+                            &mut tris
+                        };
+
+                        let ledges = if norm.z.to_f32() > 0.5 {
+                            [
+                                is_ledge(a.point as usize, b.point as usize),
+                                is_ledge(b.point as usize, c.point as usize),
+                                is_ledge(c.point as usize, a.point as usize),
+                            ]
+                        } else {
+                            [false; 3]
+                        };
+
+                        tri_vec.push(Tri::new(
                             a, b, c, norm, min, max, tex_id, tex_water, color, surface, face,
-                            uv_anim,
+                            uv_anim, ledges,
                         ));
 
                         // If the triangle is double-sided, duplicate it but reversed so it's visible from both sides
                         if (is_figure && tex.map_or(false, |e| e.3)) || double_sided {
-                            tris.push(Tri::new(
-                                a, c, b, -norm, min, max, tex_id, tex_water, color, surface, face,
+                            tri_vec.push(Tri::new(
+                                a,
+                                c,
+                                b,
+                                -norm,
+                                min,
+                                max,
+                                tex_id,
+                                tex_water,
+                                color,
+                                surface,
+                                face,
                                 uv_anim,
+                                [ledges[2], ledges[1], ledges[0]],
                             ));
                         }
                     }
@@ -498,6 +586,8 @@ impl<Tri: ModelTri> ModelData<Tri> {
             };
 
             segments.push((obj_name.to_string(), ordered_axes));
+
+            tris.append(&mut invisible_tris);
         }
 
         let mut axis_pos_x = Vec::new();
@@ -823,7 +913,11 @@ fn closest_palette_idx(palette: &[exoquant::Color], col: Vec3<f32>) -> u8 {
         .enumerate()
         // First index is transparent
         .skip(1)
-        .min_by_key(|(_, c)| Vec3::new(c.r, c.g, c.b).map(|e| e as f32).distance(col) as i32)
+        .min_by_key(|(_, c)| {
+            Vec3::new(c.r, c.g, c.b)
+                .as_::<i32>()
+                .distance_squared(col.as_::<i32>())
+        })
         .unwrap()
         .0 as u8
 }
@@ -1094,6 +1188,27 @@ fn main() {
                     .with_blue((col.blue() as f32 * 1.0) as u16)
                     .0
             }),
+            lighten_palettes: {
+                let mut lighten_palettes = [[0; 256]; 16];
+                for i in 0..lighten_palettes.len() {
+                    lighten_palettes[i] = palette_data.map(|col| {
+                        let col = Color(col);
+                        let col =
+                            Vec3::new(col.red() as f32, col.green() as f32, col.blue() as f32);
+                        let new_col = Lerp::lerp(
+                            col,
+                            Vec3::broadcast(31.0),
+                            (i + 1) as f32 / lighten_palettes.len() as f32,
+                        );
+                        Color::new()
+                            .with_red(new_col.x as u16)
+                            .with_green(new_col.y as u16)
+                            .with_blue(new_col.z as u16)
+                            .0
+                    });
+                }
+                lighten_palettes
+            },
         }),
     )
     .unwrap();
@@ -1127,54 +1242,105 @@ fn main() {
         };
     }
 
-    process_sound!(BobBg, "bob_bg.data", "data/music/bob.wav");
-    process_sound!(CastleBg, "castle_bg.data", "data/music/castle.wav");
-    process_sound!(DddBg, "ddd_bg.data", "data/music/ddd.wav");
-    process_sound!(SnBg, "sn_bg.data", "data/music/sn.wav");
-    process_sound!(KrBg, "kr_bg.data", "data/music/kr.wav");
-    process_sound!(PssBg, "pss_bg.data", "data/music/pss.wav");
-    process_sound!(MarioYah, "mario_yah.data", "data/sfx/yah.wav");
-    process_sound!(MarioWah, "mario_wah.data", "data/sfx/wah.wav");
-    process_sound!(MarioYahoo, "mario_yahoo.data", "data/sfx/yahoo.wav");
-    process_sound!(MarioHooHoo, "mario_hoohoo.data", "data/sfx/hoohoo.wav");
-    process_sound!(MarioOoph, "mario_ooph.data", "data/sfx/ooph.wav");
-    process_sound!(LarryHuh, "larry_huh.data", "data/sfx/LarrySM64GBA000.wav");
-    process_sound!(
-        LarryHooHoo,
-        "larry_hoohoo.data",
-        "data/sfx/LarrySM64GBA001.wav"
-    );
-    process_sound!(
-        LarryHahaa,
-        "larry_hahaa.data",
-        "data/sfx/LarrySM64GBA002.wav"
-    );
-    process_sound!(
-        LarryYahahaha,
-        "larry_yahahaha.data",
-        "data/sfx/LarrySM64GBA003.wav"
-    );
-    process_sound!(
-        MarioStepGrass,
-        "mario_step_grass.data",
-        "data/sfx/step-grass.wav"
-    );
-    process_sound!(JoshHuh, "josh_huh.data", "data/sfx/Josh000HUH.wav");
-    process_sound!(JoshDum, "josh_dum.data", "data/sfx/Josh001DUM.wav");
-    process_sound!(JoshHippo, "josh_hippo.data", "data/sfx/Josh002YOSHI.wav");
-    process_sound!(JoshHahn, "josh_hahn.data", "data/sfx/Josh003HAHN.wav");
-    process_sound!(WaggyYah, "waggy_yah.data", "data/sfx/LUIGI000YAH.wav");
-    process_sound!(WaggyHey, "waggy_hey.data", "data/sfx/LUIGI001HEY.wav");
-    process_sound!(
-        WaggyHahawl,
-        "waggy_hahawl.data",
-        "data/sfx/LUIGI002HAHAWL.wav"
-    );
-    process_sound!(WaggyHwaah, "waggy_hwaah.data", "data/sfx/LUIGI003HWAAH.wav");
-    process_sound!(WarloHau, "warlo_hau.data", "data/sfx/Wario000HAU.wav");
-    process_sound!(WarloHuh, "warlo_huh.data", "data/sfx/Wario001HAH.wav");
-    process_sound!(WarloWahaa, "warlo_wahaa.data", "data/sfx/Wario002WAHAA.wav");
-    process_sound!(WarloWuaa, "warlo_wuaa.data", "data/sfx/Wario002WUAA.wav");
+    {
+        use common::sounds::*;
+
+        process_sound!(BobBg, "bob_bg.data", "data/music/bob.wav");
+        process_sound!(CastleBg, "castle_bg.data", "data/music/castle.wav");
+        process_sound!(DddBg, "ddd_bg.data", "data/music/ddd.wav");
+        process_sound!(SnBg, "sn_bg.data", "data/music/sn.wav");
+        process_sound!(KrBg, "kr_bg.data", "data/music/kr.wav");
+        process_sound!(PssBg, "pss_bg.data", "data/music/pss.wav");
+        process_sound!(MarioYah, "mario_yah.data", "data/sfx/yah.wav");
+        process_sound!(MarioWah, "mario_wah.data", "data/sfx/wah.wav");
+        process_sound!(MarioYahoo, "mario_yahoo.data", "data/sfx/yahoo.wav");
+        process_sound!(MarioHooHoo, "mario_hoohoo.data", "data/sfx/hoohoo.wav");
+        process_sound!(MarioOoph, "mario_ooph.data", "data/sfx/ooph.wav");
+        process_sound!(MarioHurt, "mario_hurt.data", "data/sfx/mario_hurt.wav");
+        process_sound!(LarryHuh, "larry_huh.data", "data/sfx/LarrySM64GBA000.wav");
+        process_sound!(
+            LarryHooHoo,
+            "larry_hoohoo.data",
+            "data/sfx/LarrySM64GBA001.wav"
+        );
+        process_sound!(
+            LarryHahaa,
+            "larry_hahaa.data",
+            "data/sfx/LarrySM64GBA002.wav"
+        );
+        process_sound!(
+            LarryYahahaha,
+            "larry_yahahaha.data",
+            "data/sfx/LarrySM64GBA003.wav"
+        );
+        process_sound!(JoshHuh, "josh_huh.data", "data/sfx/Josh000HUH.wav");
+        process_sound!(JoshDum, "josh_dum.data", "data/sfx/Josh001DUM.wav");
+        process_sound!(JoshHippo, "josh_hippo.data", "data/sfx/Josh002YOSHI.wav");
+        process_sound!(JoshHahn, "josh_hahn.data", "data/sfx/Josh003HAHN.wav");
+        process_sound!(JoshBonk, "josh_bonk.data", "data/sfx/yoshi_bonk.wav");
+        process_sound!(WaggyYah, "waggy_yah.data", "data/sfx/LUIGI000YAH.wav");
+        process_sound!(WaggyHey, "waggy_hey.data", "data/sfx/LUIGI001HEY.wav");
+        process_sound!(
+            WaggyHahawl,
+            "waggy_hahawl.data",
+            "data/sfx/LUIGI002HAHAWL.wav"
+        );
+        process_sound!(WaggyHwaah, "waggy_hwaah.data", "data/sfx/LUIGI003HWAAH.wav");
+        process_sound!(WarloHau, "warlo_hau.data", "data/sfx/Wario000HAU.wav");
+        process_sound!(WarloHuh, "warlo_huh.data", "data/sfx/Wario001HAH.wav");
+        process_sound!(WarloWahaa, "warlo_wahaa.data", "data/sfx/Wario002WAHAA.wav");
+        process_sound!(WarloWuaa, "warlo_wuaa.data", "data/sfx/Wario002WUAA.wav");
+        process_sound!(
+            CameraZoomIn,
+            "camera_zoom_in.data",
+            "data/sfx/camera_zoom_in.wav"
+        );
+        process_sound!(
+            CameraZoomOut,
+            "camera_zoom_out.data",
+            "data/sfx/camera_zoom_out.wav"
+        );
+
+        process_sound!(
+            CollectCoin,
+            "collect_coin.data",
+            "data/sfx/collect_coin.wav"
+        );
+        process_sound!(
+            CollectStar,
+            "collect_star.data",
+            "data/sfx/collect_star.wav"
+        );
+        process_sound!(EnterStage, "enter_stage.data", "data/sfx/enter_stage.wav");
+        process_sound!(KickedOut, "kicked_out.data", "data/sfx/kicked_out.wav");
+        process_sound!(WarpPipe, "warp_pipe.data", "data/sfx/warp_pipe.wav");
+        process_sound!(MenuPause, "menu_pause.data", "data/sfx/menu_pause.wav");
+        process_sound!(MenuChange, "menu_change.data", "data/sfx/menu_change.wav");
+        process_sound!(DoorOpen, "door_open.data", "data/sfx/door_open.wav");
+        process_sound!(DoorClose, "door_close.data", "data/sfx/door_close.wav");
+        process_sound!(
+            MarioStepGrass,
+            "mario_step_grass.data",
+            "data/sfx/step-grass.wav"
+        );
+        process_sound!(
+            GroundPound,
+            "ground_pound.data",
+            "data/sfx/ground_pound.wav"
+        );
+        process_sound!(
+            GoombaFlatten,
+            "goomba_flatten.data",
+            "data/sfx/goomba_flatten.wav"
+        );
+        process_sound!(
+            GoombaDeath,
+            "goomba_death.data",
+            "data/sfx/goomba_death.wav"
+        );
+        process_sound!(Sliding, "sliding.data", "data/sfx/sliding.wav");
+        process_sound!(BigSplash, "big_splash.data", "data/sfx/big_splash.wav");
+    }
 
     let sun_dir = Vec3::new(0.2, -0.4, -1.0).normalized();
 
@@ -1285,6 +1451,7 @@ fn main() {
                                 Event::ChangeSegmentSet(get_segment_set_id(n))
                             }
                             Event::ChangeStage(s) => Event::ChangeStage(*s),
+                            Event::EnterStage(s, kind) => Event::EnterStage(*s, *kind),
                         }
                     }
 
@@ -1301,6 +1468,7 @@ fn main() {
                                     .as_ref()
                                     .map(|e| build_event(e, get_segment_set_id)),
                             },
+                            NodeKind::Tree => NodeKind::Tree,
                         };
 
                         nodes.push(Node {
@@ -1458,383 +1626,402 @@ fn main() {
         };
     }
 
-    process_figure!(
-        "mario.data",
-        "data/mario",
-        "mario0001.obj",
-        "mario0001.mtl",
-        Mario,
-        (0.3, 1.0),
-        [
-            [
-                "mario0002.obj",
-                "mario0047.obj",
-                "mario0025.obj",
-                "mario0026.obj",
-                "mario0048.obj",
-                "mario0027.obj"
-            ], // Stand
-            ["mario0003.obj", "mario0004.obj", "mario0005.obj"], // Run
-            ["mario0006.obj"],                                   // Jump
-            ["mario0008.obj"],                                   // Crouch
-            ["mario0024.obj", "mario0052.obj", "mario0009.obj"], // Long jump
-            ["mario0007.obj"],                                   // Dive
-            ["mario0010.obj"],                                   // Flip
-            ["mario0011.obj"],                                   // Double jump
-            ["mario0012.obj"],                                   // Triple jump fall
-            ["mario0013.obj"],                                   // Wall slide
-            ["mario0014.obj"],                                   // Fall
-            ["mario0015.obj"],                                   // Ground pound
-            ["mario0016.obj"],                                   // Turn
-            ["mario0017.obj", "mario0018.obj"],                  // Open door
-            ["mario0019.obj"],                                   // Dead
-            [
-                "mario0022.obj",
-                "mario0021.obj",
-                "mario0023.obj",
-                "mario0020.obj"
-            ], // Got star
-            ["mario0028.obj"],                                   // Idle swim
-            ["mario0029.obj", "mario0030.obj"],                  // Power swim
-            ["mario0031.obj", "mario0032.obj"],                  // Kick swim
-            ["mario0033.obj"],                                   // Wall stand
-            ["mario0034.obj", "mario0035.obj"],                  // Wall walk right
-            ["mario0036.obj", "mario0037.obj"],                  // Wall walk left
-            ["mario0038.obj"],                                   // Butt slide
-            ["mario0039.obj"],                                   // Side jump
-            ["mario0044.obj", "mario0045.obj", "mario0046.obj"], // Crawl
-            ["mario0040.obj"],                                   // Kick
-            ["mario0049.obj", "mario0041.obj"],                  // Punch
-            ["mario0085.obj"],                                   // Bonk
-            ["mario0043.obj"],                                   // Sat down (tired)
-            ["mario0053.obj"],                                   // Slide kick
-            [
-                "mario0054.obj",
-                "mario0055.obj",
-                "mario0056.obj",
-                "mario0057.obj",
-                "mario0058.obj",
-                "mario0059.obj",
-                "mario0060.obj",
-                "mario0061.obj",
-            ], // Monkey bars
-            ["mario0062.obj"],                                   // Skid
-        ],
-    );
-    process_figure!(
-        "yoshi.data",
-        "data/yoshi",
-        "yoshi0001.obj",
-        "yoshi0001.mtl",
-        Yoshi,
-        (0.1, 0.5),
-        [
-            [
-                "yoshi0002.obj",
-                "yoshi0047.obj",
-                "yoshi0025.obj",
-                "yoshi0026.obj",
-                "yoshi0048.obj",
-                "yoshi0027.obj"
-            ], // Stand
-            ["yoshi0003.obj", "yoshi0004.obj", "yoshi0005.obj"], // Run
-            ["yoshi0006.obj"],                                   // Jump
-            ["yoshi0008.obj"],                                   // Crouch
-            ["yoshi0024.obj", "yoshi0052.obj", "yoshi0009.obj"], // Long jump
-            ["yoshi0007.obj"],                                   // Dive
-            ["yoshi0010.obj"],                                   // Flip
-            ["yoshi0011.obj"],                                   // Double jump
-            ["yoshi0012.obj"],                                   // Triple jump fall
-            ["yoshi0013.obj"],                                   // Wall slide
-            ["yoshi0014.obj"],                                   // Fall
-            ["yoshi0015.obj"],                                   // Ground pound
-            ["yoshi0016.obj"],                                   // Turn
-            ["yoshi0017.obj", "yoshi0018.obj"],                  // Open door
-            ["yoshi0019.obj"],                                   // Dead
-            [
-                "yoshi0022.obj",
-                "yoshi0021.obj",
-                "yoshi0023.obj",
-                "yoshi0020.obj"
-            ], // Got star
-            ["yoshi0028.obj"],                                   // Idle swim
-            ["yoshi0029.obj", "yoshi0030.obj"],                  // Power swim
-            ["yoshi0031.obj", "yoshi0032.obj"],                  // Kick swim
-            ["yoshi0033.obj"],                                   // Wall stand
-            ["yoshi0034.obj", "yoshi0035.obj"],                  // Wall walk right
-            ["yoshi0036.obj", "yoshi0037.obj"],                  // Wall walk left
-            ["yoshi0038.obj"],                                   // Butt slide
-            ["yoshi0039.obj"],                                   // Side jump
-            ["yoshi0044.obj", "yoshi0045.obj", "yoshi0046.obj"], // Crawl
-            ["yoshi0040.obj"],                                   // Kick
-            ["yoshi0049.obj", "yoshi0041.obj"],                  // Punch
-            ["yoshi0085.obj"],                                   // Bonk
-            ["yoshi0043.obj"],                                   // Sat down (tired)
-            ["yoshi0053.obj"],                                   // Slide kick
-            [
-                "yoshi0054.obj",
-                "yoshi0055.obj",
-                "yoshi0056.obj",
-                "yoshi0057.obj",
-                "yoshi0058.obj",
-                "yoshi0059.obj",
-                "yoshi0060.obj",
-                "yoshi0061.obj",
-            ], // Monkey bars
-            ["yoshi0062.obj"],                                   // Skid
-        ],
-    );
-    process_figure!(
-        "larry.data",
-        "data/larry",
-        "larry0001.obj",
-        "larry0001.mtl",
-        Larry,
-        (0.1, 0.5),
-        [
-            [
-                "larry0002.obj",
-                "larry0025.obj",
-                "larry0026.obj",
-                "larry0027.obj",
-                "larry0047.obj",
-                "larry0048.obj"
-            ], // Stand
-            ["larry0003.obj", "larry0004.obj", "larry0005.obj"], // Run
-            ["larry0006.obj"],                                   // Jump
-            ["larry0008.obj"],                                   // Crouch
-            ["larry0024.obj", "larry0052.obj", "larry0009.obj"], // Long jump
-            ["larry0007.obj"],                                   // Dive
-            ["larry0010.obj"],                                   // Flip
-            ["larry0011.obj"],                                   // Double jump
-            ["larry0012.obj"],                                   // Triple jump fall
-            ["larry0013.obj"],                                   // Wall slide
-            ["larry0014.obj"],                                   // Fall
-            ["larry0015.obj"],                                   // Ground pound
-            ["larry0016.obj"],                                   // Turn
-            ["larry0017.obj", "larry0018.obj"],                  // Open door
-            ["larry0019.obj"],                                   // Dead
-            [
-                "larry0022.obj",
-                "larry0021.obj",
-                "larry0023.obj",
-                "larry0020.obj"
-            ], // Got star
-            ["larry0028.obj"],                                   // Idle swim
-            ["larry0029.obj", "larry0030.obj"],                  // Power swim
-            ["larry0031.obj", "larry0032.obj"],                  // Kick swim
-            ["larry0033.obj"],                                   // Wall stand
-            ["larry0034.obj", "larry0035.obj"],                  // Wall walk right
-            ["larry0036.obj", "larry0037.obj"],                  // Wall walk left
-            ["larry0038.obj"],                                   // Butt slide
-            ["larry0039.obj"],                                   // Side jump
-            ["larry0044.obj", "larry0045.obj", "larry0046.obj"], // Crawl
-            ["larry0040.obj"],                                   // Kick
-            ["larry0049.obj", "larry0041.obj"],                  // Punch
-            ["larry0085.obj"],                                   // Bonk
-            ["larry0043.obj"],                                   // Sat down (tired)
-            ["larry0053.obj"],                                   // Slide kick
-            // TODO: None of the below are correct
-            [
-                "larry0006.obj",
-                "larry0006.obj",
-                "larry0006.obj",
-                "larry0006.obj",
-                "larry0006.obj",
-                "larry0006.obj",
-                "larry0006.obj",
-                "larry0006.obj",
-            ], // Monkey bars
-            ["larry0039.obj"], // Skid
-        ],
-    );
-    process_figure!(
-        "wario.data",
-        "data/wario",
-        "wario0001.obj",
-        "wario0001.mtl",
-        Wario,
-        (0.1, 0.5),
-        [
-            [
-                "wario0002.obj",
-                "wario0025.obj",
-                "wario0026.obj",
-                "wario0027.obj",
-                "wario0047.obj",
-                "wario0048.obj",
-                "wario0049.obj",
-                "wario0050.obj",
-                "wario0051.obj"
-            ], // Stand
-            ["wario0003.obj", "wario0004.obj", "wario0005.obj"], // Run
-            ["wario0006.obj"],                                   // Jump
-            ["wario0008.obj"],                                   // Crouch
-            ["wario0009.obj"],                                   // Long jump
-            ["wario0007.obj"],                                   // Dive
-            ["wario0010.obj"],                                   // Flip
-            ["wario0011.obj"],                                   // Double jump
-            ["wario0012.obj"],                                   // Triple jump fall
-            ["wario0013.obj"],                                   // Wall slide
-            ["wario0014.obj"],                                   // Fall
-            ["wario0015.obj"],                                   // Ground pound
-            ["wario0016.obj"],                                   // Turn
-            ["wario0017.obj", "wario0018.obj"],                  // Open door
-            ["wario0019.obj"],                                   // Dead
-            [
-                "wario0022.obj",
-                "wario0021.obj",
-                "wario0023.obj",
-                "wario0020.obj"
-            ], // Got star
-            ["wario0028.obj"],                                   // Idle swim
-            ["wario0029.obj", "wario0030.obj"],                  // Power swim
-            ["wario0031.obj", "wario0032.obj"],                  // Kick swim
-            ["wario0033.obj"],                                   // Wall stand
-            ["wario0034.obj", "wario0035.obj"],                  // Wall walk right
-            ["wario0036.obj", "wario0037.obj"],                  // Wall walk left
-            ["wario0038.obj"],                                   // Butt slide
-            ["wario0039.obj"],                                   // Side jump
-            ["wario0040.obj"],                                   // Kick
-            ["wario0053.obj", "wario0041.obj"],                  // Punch
-        ],
-    );
-    process_figure!(
-        "luigi.data",
-        "data/luigi",
-        "luigi0001.obj",
-        "luigi0001.mtl",
-        Luigi,
-        (0.1, 0.5),
-        [
-            [
-                "luigi0002.obj",
-                "luigi0047.obj",
-                "luigi0025.obj",
-                "luigi0026.obj",
-                "luigi0048.obj",
-                "luigi0027.obj"
-            ], // Stand
-            ["luigi0003.obj", "luigi0004.obj", "luigi0005.obj"], // Run
-            ["luigi0006.obj"],                                   // Jump
-            ["luigi0008.obj"],                                   // Crouch
-            ["luigi0024.obj", "luigi0052.obj", "luigi0009.obj"], // Long jump
-            ["luigi0007.obj"],                                   // Dive
-            ["luigi0010.obj"],                                   // Flip
-            ["luigi0011.obj"],                                   // Double jump
-            ["luigi0012.obj"],                                   // Triple jump fall
-            ["luigi0013.obj"],                                   // Wall slide
-            ["luigi0014.obj"],                                   // Fall
-            ["luigi0015.obj"],                                   // Ground pound
-            ["luigi0016.obj"],                                   // Turn
-            ["luigi0017.obj", "luigi0018.obj"],                  // Open door
-            ["luigi0019.obj"],                                   // Dead
-            [
-                "luigi0022.obj",
-                "luigi0021.obj",
-                "luigi0023.obj",
-                "luigi0020.obj"
-            ], // Got star
-            ["luigi0028.obj"],                                   // Idle swim
-            ["luigi0029.obj", "luigi0030.obj"],                  // Power swim
-            ["luigi0031.obj", "luigi0032.obj"],                  // Kick swim
-            ["luigi0033.obj"],                                   // Wall stand
-            ["luigi0034.obj", "luigi0035.obj"],                  // Wall walk right
-            ["luigi0036.obj", "luigi0037.obj"],                  // Wall walk left
-            ["luigi0038.obj"],                                   // Butt slide
-            ["luigi0039.obj"],                                   // Side jump
-            ["luigi0044.obj", "luigi0045.obj", "luigi0046.obj"], // Crawl
-            ["luigi0040.obj"],                                   // Kick
-            ["luigi0049.obj", "luigi0041.obj"],                  // Punch
-            ["luigi0085.obj"],                                   // Bonk
-            ["luigi0043.obj"],                                   // Sat down (tired)
-            ["luigi0053.obj"],                                   // Slide kick
-            [
-                "luigi0054.obj",
-                "luigi0055.obj",
-                "luigi0056.obj",
-                "luigi0057.obj",
-                "luigi0058.obj",
-                "luigi0059.obj",
-                "luigi0060.obj",
-                "luigi0061.obj",
-            ], // Monkey bars
-            ["luigi0062.obj"],                                   // Skid
-        ],
-    );
+    {
+        use common::figures::*;
 
-    process_figure!(
-        "goomba.data",
-        "data/goomba",
-        "goomba.obj",
-        "goomba.mtl",
-        Goomba,
-        (0.0, 0.1),
-        [],
-    );
-    process_figure!(
-        "toad.data",
-        "data/toad",
-        "toad.obj",
-        "toad.mtl",
-        Toad,
-        (0.1, 0.5),
-        [],
-    );
-    process_figure!(
-        "koopa.data",
-        "data/koopa",
-        "koopa.obj",
-        "koopa.mtl",
-        Koopa,
-        (0.1, 0.5),
-        [],
-    );
-    process_figure!(
-        "door.data",
-        "data/door",
-        "door.obj",
-        "door.mtl",
-        Door,
-        (0.0, 0.3),
-        [],
-    );
-    process_figure!(
-        "star.data",
-        "data/star",
-        "star.obj",
-        "star.mtl",
-        Star,
-        (0.0, 0.0),
-        [],
-    );
-    process_figure!(
-        "coin.data",
-        "data/coin",
-        "coin.obj",
-        "coin.mtl",
-        Coin,
-        (0.0, 0.0),
-        [],
-    );
-    process_figure!(
-        "bob_bridge.data",
-        "data/bob_bridge",
-        "bob_bridge.obj",
-        "bob_bridge.mtl",
-        BobBridge,
-        (0.0, 0.0),
-        [],
-    );
-    process_figure!(
-        "sign.data",
-        "data/sign",
-        "sign.obj",
-        "sign.mtl",
-        Sign,
-        (0.0, 0.0),
-        [],
-    );
+        process_figure!(
+            "mario.data",
+            "data/mario",
+            "mario0001.obj",
+            "mario0001.mtl",
+            Mario,
+            (0.1, 0.5),
+            [
+                [
+                    "mario0002.obj",
+                    "mario0047.obj",
+                    "mario0025.obj",
+                    "mario0026.obj",
+                    "mario0048.obj",
+                    "mario0027.obj"
+                ], // Stand
+                ["mario0003.obj", "mario0004.obj", "mario0005.obj"], // Run
+                ["mario0006.obj"],                                   // Jump
+                ["mario0008.obj"],                                   // Crouch
+                ["mario0024.obj", "mario0052.obj", "mario0009.obj"], // Long jump
+                ["mario0007.obj"],                                   // Dive
+                ["mario0010.obj"],                                   // Flip
+                ["mario0011.obj"],                                   // Double jump
+                ["mario0012.obj"],                                   // Triple jump fall
+                ["mario0013.obj"],                                   // Wall slide
+                ["mario0014.obj"],                                   // Fall
+                ["mario0015.obj"],                                   // Ground pound
+                ["mario0016.obj"],                                   // Turn
+                ["mario0017.obj", "mario0018.obj"],                  // Open door
+                ["mario0019.obj"],                                   // Dead
+                [
+                    "mario0022.obj",
+                    "mario0021.obj",
+                    "mario0023.obj",
+                    "mario0020.obj"
+                ], // Got star
+                ["mario0028.obj"],                                   // Idle swim
+                ["mario0029.obj", "mario0030.obj"],                  // Power swim
+                ["mario0031.obj", "mario0032.obj"],                  // Kick swim
+                ["mario0033.obj"],                                   // Wall stand
+                ["mario0034.obj", "mario0035.obj"],                  // Wall walk right
+                ["mario0036.obj", "mario0037.obj"],                  // Wall walk left
+                ["mario0038.obj"],                                   // Butt slide
+                ["mario0039.obj"],                                   // Side jump
+                ["mario0044.obj", "mario0045.obj", "mario0046.obj"], // Crawl
+                ["mario0040.obj"],                                   // Kick
+                ["mario0049.obj", "mario0041.obj"],                  // Punch
+                ["mario0085.obj"],                                   // Bonk
+                ["mario0043.obj"],                                   // Sat down (tired)
+                ["mario0053.obj"],                                   // Slide kick
+                [
+                    "mario0054.obj",
+                    "mario0055.obj",
+                    "mario0056.obj",
+                    "mario0057.obj",
+                    "mario0058.obj",
+                    "mario0059.obj",
+                    "mario0060.obj",
+                    "mario0061.obj",
+                ], // Monkey bars
+                ["mario0062.obj"],                                   // Skid
+                ["mario0042.obj"],                                   // Ledge grab
+                ["mario0064.obj", "mario0063.obj"],                  // Pole climb
+                ["mario0065.obj"],                                   // Handstand
+            ],
+        );
+        process_figure!(
+            "yoshi.data",
+            "data/yoshi",
+            "yoshi0001.obj",
+            "yoshi0001.mtl",
+            Yoshi,
+            (0.1, 0.5),
+            [
+                [
+                    "yoshi0002.obj",
+                    "yoshi0047.obj",
+                    "yoshi0025.obj",
+                    "yoshi0026.obj",
+                    "yoshi0048.obj",
+                    "yoshi0027.obj"
+                ], // Stand
+                ["yoshi0003.obj", "yoshi0004.obj", "yoshi0005.obj"], // Run
+                ["yoshi0006.obj"],                                   // Jump
+                ["yoshi0008.obj"],                                   // Crouch
+                ["yoshi0024.obj", "yoshi0052.obj", "yoshi0009.obj"], // Long jump
+                ["yoshi0007.obj"],                                   // Dive
+                ["yoshi0010.obj"],                                   // Flip
+                ["yoshi0011.obj"],                                   // Double jump
+                ["yoshi0012.obj"],                                   // Triple jump fall
+                ["yoshi0013.obj"],                                   // Wall slide
+                ["yoshi0014.obj"],                                   // Fall
+                ["yoshi0015.obj"],                                   // Ground pound
+                ["yoshi0016.obj"],                                   // Turn
+                ["yoshi0017.obj", "yoshi0018.obj"],                  // Open door
+                ["yoshi0019.obj"],                                   // Dead
+                [
+                    "yoshi0022.obj",
+                    "yoshi0021.obj",
+                    "yoshi0023.obj",
+                    "yoshi0020.obj"
+                ], // Got star
+                ["yoshi0028.obj"],                                   // Idle swim
+                ["yoshi0029.obj", "yoshi0030.obj"],                  // Power swim
+                ["yoshi0031.obj", "yoshi0032.obj"],                  // Kick swim
+                ["yoshi0033.obj"],                                   // Wall stand
+                ["yoshi0034.obj", "yoshi0035.obj"],                  // Wall walk right
+                ["yoshi0036.obj", "yoshi0037.obj"],                  // Wall walk left
+                ["yoshi0038.obj"],                                   // Butt slide
+                ["yoshi0039.obj"],                                   // Side jump
+                ["yoshi0044.obj", "yoshi0045.obj", "yoshi0046.obj"], // Crawl
+                ["yoshi0040.obj"],                                   // Kick
+                ["yoshi0049.obj", "yoshi0041.obj"],                  // Punch
+                ["yoshi0085.obj"],                                   // Bonk
+                ["yoshi0043.obj"],                                   // Sat down (tired)
+                ["yoshi0053.obj"],                                   // Slide kick
+                [
+                    "yoshi0054.obj",
+                    "yoshi0055.obj",
+                    "yoshi0056.obj",
+                    "yoshi0057.obj",
+                    "yoshi0058.obj",
+                    "yoshi0059.obj",
+                    "yoshi0060.obj",
+                    "yoshi0061.obj",
+                ], // Monkey bars
+                ["yoshi0062.obj"],                                   // Skid
+                ["yoshi0042.obj"],                                   // Ledge grab
+            ],
+        );
+        process_figure!(
+            "larry.data",
+            "data/larry",
+            "larry0001.obj",
+            "larry0001.mtl",
+            Larry,
+            (0.1, 0.5),
+            [
+                [
+                    "larry0002.obj",
+                    "larry0025.obj",
+                    "larry0026.obj",
+                    "larry0027.obj",
+                    "larry0047.obj",
+                    "larry0048.obj"
+                ], // Stand
+                ["larry0003.obj", "larry0004.obj", "larry0005.obj"], // Run
+                ["larry0006.obj"],                                   // Jump
+                ["larry0008.obj"],                                   // Crouch
+                ["larry0024.obj", "larry0052.obj", "larry0009.obj"], // Long jump
+                ["larry0007.obj"],                                   // Dive
+                ["larry0010.obj"],                                   // Flip
+                ["larry0011.obj"],                                   // Double jump
+                ["larry0012.obj"],                                   // Triple jump fall
+                ["larry0013.obj"],                                   // Wall slide
+                ["larry0014.obj"],                                   // Fall
+                ["larry0015.obj"],                                   // Ground pound
+                ["larry0016.obj"],                                   // Turn
+                ["larry0017.obj", "larry0018.obj"],                  // Open door
+                ["larry0019.obj"],                                   // Dead
+                [
+                    "larry0022.obj",
+                    "larry0021.obj",
+                    "larry0023.obj",
+                    "larry0020.obj"
+                ], // Got star
+                ["larry0028.obj"],                                   // Idle swim
+                ["larry0029.obj", "larry0030.obj"],                  // Power swim
+                ["larry0031.obj", "larry0032.obj"],                  // Kick swim
+                ["larry0033.obj"],                                   // Wall stand
+                ["larry0034.obj", "larry0035.obj"],                  // Wall walk right
+                ["larry0036.obj", "larry0037.obj"],                  // Wall walk left
+                ["larry0038.obj"],                                   // Butt slide
+                ["larry0039.obj"],                                   // Side jump
+                ["larry0044.obj", "larry0045.obj", "larry0046.obj"], // Crawl
+                ["larry0040.obj"],                                   // Kick
+                ["larry0049.obj", "larry0041.obj"],                  // Punch
+                ["larry0085.obj"],                                   // Bonk
+                ["larry0043.obj"],                                   // Sat down (tired)
+                ["larry0053.obj"],                                   // Slide kick
+                // TODO: None of the below are correct
+                [
+                    "larry0054.obj",
+                    "larry0055.obj",
+                    "larry0056.obj",
+                    "larry0057.obj",
+                    "larry0058.obj",
+                    "larry0059.obj",
+                    "larry0060.obj",
+                    "larry0061.obj",
+                ], // Monkey bars
+                ["larry0062.obj"], // Skid
+                ["larry0042.obj"], // Ledge grab
+            ],
+        );
+        process_figure!(
+            "wario.data",
+            "data/wario",
+            "wario0001.obj",
+            "wario0001.mtl",
+            Wario,
+            (0.1, 0.5),
+            [
+                [
+                    "wario0002.obj",
+                    "wario0025.obj",
+                    "wario0026.obj",
+                    "wario0027.obj",
+                    "wario0047.obj",
+                    "wario0048.obj",
+                    "wario0049.obj",
+                    "wario0050.obj",
+                    "wario0051.obj"
+                ], // Stand
+                ["wario0003.obj", "wario0004.obj", "wario0005.obj"], // Run
+                ["wario0006.obj"],                                   // Jump
+                ["wario0008.obj"],                                   // Crouch
+                ["wario0009.obj"],                                   // Long jump
+                ["wario0007.obj"],                                   // Dive
+                ["wario0010.obj"],                                   // Flip
+                ["wario0011.obj"],                                   // Double jump
+                ["wario0012.obj"],                                   // Triple jump fall
+                ["wario0013.obj"],                                   // Wall slide
+                ["wario0014.obj"],                                   // Fall
+                ["wario0015.obj"],                                   // Ground pound
+                ["wario0016.obj"],                                   // Turn
+                ["wario0017.obj", "wario0018.obj"],                  // Open door
+                ["wario0019.obj"],                                   // Dead
+                [
+                    "wario0022.obj",
+                    "wario0021.obj",
+                    "wario0023.obj",
+                    "wario0020.obj"
+                ], // Got star
+                ["wario0028.obj"],                                   // Idle swim
+                ["wario0029.obj", "wario0030.obj"],                  // Power swim
+                ["wario0031.obj", "wario0032.obj"],                  // Kick swim
+                ["wario0033.obj"],                                   // Wall stand
+                ["wario0034.obj", "wario0035.obj"],                  // Wall walk right
+                ["wario0036.obj", "wario0037.obj"],                  // Wall walk left
+                ["wario0038.obj"],                                   // Butt slide
+                ["wario0039.obj"],                                   // Side jump
+                ["wario0040.obj"],                                   // Kick
+                ["wario0053.obj", "wario0041.obj"],                  // Punch
+            ],
+        );
+        process_figure!(
+            "luigi.data",
+            "data/luigi",
+            "luigi0001.obj",
+            "luigi0001.mtl",
+            Luigi,
+            (0.1, 0.5),
+            [
+                [
+                    "luigi0002.obj",
+                    "luigi0047.obj",
+                    "luigi0025.obj",
+                    "luigi0026.obj",
+                    "luigi0048.obj",
+                    "luigi0027.obj"
+                ], // Stand
+                ["luigi0003.obj", "luigi0004.obj", "luigi0005.obj"], // Run
+                ["luigi0006.obj"],                                   // Jump
+                ["luigi0008.obj"],                                   // Crouch
+                ["luigi0024.obj", "luigi0052.obj", "luigi0009.obj"], // Long jump
+                ["luigi0007.obj"],                                   // Dive
+                ["luigi0010.obj"],                                   // Flip
+                ["luigi0011.obj"],                                   // Double jump
+                ["luigi0012.obj"],                                   // Triple jump fall
+                ["luigi0013.obj"],                                   // Wall slide
+                ["luigi0014.obj"],                                   // Fall
+                ["luigi0015.obj"],                                   // Ground pound
+                ["luigi0016.obj"],                                   // Turn
+                ["luigi0017.obj", "luigi0018.obj"],                  // Open door
+                ["luigi0019.obj"],                                   // Dead
+                [
+                    "luigi0022.obj",
+                    "luigi0021.obj",
+                    "luigi0023.obj",
+                    "luigi0020.obj"
+                ], // Got star
+                ["luigi0028.obj"],                                   // Idle swim
+                ["luigi0029.obj", "luigi0030.obj"],                  // Power swim
+                ["luigi0031.obj", "luigi0032.obj"],                  // Kick swim
+                ["luigi0033.obj"],                                   // Wall stand
+                ["luigi0034.obj", "luigi0035.obj"],                  // Wall walk right
+                ["luigi0036.obj", "luigi0037.obj"],                  // Wall walk left
+                ["luigi0038.obj"],                                   // Butt slide
+                ["luigi0039.obj"],                                   // Side jump
+                ["luigi0044.obj", "luigi0045.obj", "luigi0046.obj"], // Crawl
+                ["luigi0040.obj"],                                   // Kick
+                ["luigi0049.obj", "luigi0041.obj"],                  // Punch
+                ["luigi0085.obj"],                                   // Bonk
+                ["luigi0043.obj"],                                   // Sat down (tired)
+                ["luigi0053.obj"],                                   // Slide kick
+                [
+                    "luigi0054.obj",
+                    "luigi0055.obj",
+                    "luigi0056.obj",
+                    "luigi0057.obj",
+                    "luigi0058.obj",
+                    "luigi0059.obj",
+                    "luigi0060.obj",
+                    "luigi0061.obj",
+                ], // Monkey bars
+                ["luigi0062.obj"],                                   // Skid
+                ["luigi0042.obj"],                                   // Ledge grab
+            ],
+        );
+
+        process_figure!(
+            "goomba.data",
+            "data/goomba",
+            "goomba.obj",
+            "goomba.mtl",
+            Goomba,
+            (0.0, 0.1),
+            [],
+        );
+        process_figure!(
+            "toad.data",
+            "data/toad",
+            "toad.obj",
+            "toad.mtl",
+            Toad,
+            (0.1, 0.5),
+            [],
+        );
+        process_figure!(
+            "koopa.data",
+            "data/koopa",
+            "koopa.obj",
+            "koopa.mtl",
+            Koopa,
+            (0.1, 0.5),
+            [],
+        );
+        process_figure!(
+            "door.data",
+            "data/door",
+            "door.obj",
+            "door.mtl",
+            Door,
+            (0.0, 0.3),
+            [],
+        );
+        process_figure!(
+            "star.data",
+            "data/star",
+            "star.obj",
+            "star.mtl",
+            Star,
+            (0.0, 0.0),
+            [],
+        );
+        process_figure!(
+            "coin.data",
+            "data/coin",
+            "coin.obj",
+            "coin.mtl",
+            Coin,
+            (0.0, 0.0),
+            [],
+        );
+        process_figure!(
+            "bob_bridge.data",
+            "data/bob_bridge",
+            "bob_bridge.obj",
+            "bob_bridge.mtl",
+            BobBridge,
+            (0.0, 0.0),
+            [],
+        );
+        process_figure!(
+            "sign.data",
+            "data/sign",
+            "sign.obj",
+            "sign.mtl",
+            Sign,
+            (0.0, 0.0),
+            [],
+        );
+        process_figure!(
+            "tree.data",
+            "data/tree",
+            "tree.obj",
+            "tree.mtl",
+            Tree,
+            (0.0, 0.0),
+            [],
+        );
+    }
 
     if failed {
         panic!("Build failed due to previous errors");

@@ -4,7 +4,6 @@ version = "0.1.0"
 edition = "2021"
 
 [features]
-on_gba = ["agb_tracker"]
 counters = []
 timers = []
 capture_frame = []
@@ -21,12 +20,13 @@ arrayvec = { version = "0.7.4", default-features = false }
 bincode.workspace = true
 serde.workspace = true
 strum.workspace = true
+# NOTE: By default `gba` is compiled with only portable features, so it's fine for all platforms to depend on it
 gba.workspace = true
-agb_tracker = { version = "0.21.1", optional = true }
 
-# TODO: Make this depend on `on_gba` *without* breaking the build script
+# GBA-specific dependencies
 [target.'cfg(platform = "gba")'.dependencies]
 gba = { workspace = true, features = ["on_gba"] }
+agb_tracker = "0.21.1"
 
 [profile.dev]
 opt-level = 2
@@ -80,3 +80,6 @@ vek = { version = "0.17.0", default-features = false, features = ["libm", "bytem
 bincode = { version = "2.0.0-rc.3", default-features = false, features = ["alloc", "derive", "serde"] }
 serde = { version = "1", default-features = false, features = ["derive"] }
 strum = { version = "0.26.3", features = ["derive"], default-features = false }
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(platform, values("gba"))'] }

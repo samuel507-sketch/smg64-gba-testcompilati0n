@@ -12,7 +12,7 @@
     const_fn_floating_point_arithmetic,
     core_intrinsics,
     const_trait_impl,
-    cfg_target_has_atomic,
+    cfg_target_has_atomic
 )]
 #![allow(incomplete_features, internal_features)]
 #![cfg_attr(target_os = "none", no_std)]
@@ -44,27 +44,29 @@ use crate::{
     draw::{color_constants, Fb, FillData},
     ecs::{Id, Joinable as _},
     enemy::Enemy,
-    keys::KeyMgr,
+    keys::{Key, KeyMgr},
     menu::Menu,
     player::Player,
-    scene::{Figure, ParticleKind, Pos, Scene, Vel},
+    scene::{Entity, Figure, ParticleKind, Pos, Scene, Vel},
     texture::TextureId,
     ui::{Text, Ui, UiElement},
     util::{
-        in_default, in_iwram, in_rom, index, index_mut, rand, spherical_lerp_toward,
-        spherical_step_toward, step_toward, Asset, GlobalState, LoadMultiple, Metrics,
+        in_default, in_iwram, in_rom, index, index_mut, normalize_fast, normalize_fast2, rand,
+        spherical_lerp_toward, spherical_step_toward, step_toward, Asset, GlobalState,
+        LoadMultiple, Metrics,
     },
 };
 use common::{
     AxisElem, Background, Billboard, Event, FigureModel, FigureModelId, ModelPoint, ModelVert,
     NodeKind, OrderedAxes, Sound, Stage, StageId, StageTri, Surface, SurfaceKind, Texture,
+    TransitionKind,
 };
 use math::{
     transform::{recip, view_clip, Edge, Plane, Transform, Vertex},
     F, F16, F32,
 };
 
-use alloc::boxed::Box;
+use alloc::{boxed::Box, vec, vec::Vec};
 use arrayvec::ArrayVec;
 use core::{
     cell::UnsafeCell,
@@ -148,66 +150,25 @@ impl<E: Env> Game<E> {
         }
     }
 
-    #[inline]
+    #[inline(always)]
     // #[inline(never)]
-    // #[cfg_attr(feature = "on_gba", link_section = ".fast_text")]
-    // #[cfg_attr(feature = "on_gba", instruction_set(arm::a32))]
+    // #[cfg_attr(platform = "gba", link_section = ".fast_text")]
+    // #[cfg_attr(platform = "gba", instruction_set(arm::a32))]
     pub fn next_frame(&mut self, fb: Fb<E>, keys: KeyMgr, dt: F32, frame_end: Option<u16>) {
         self.metrics.new_frame();
 
         let input_start = self.metrics.input_timer.start();
         {
             if let Some(m) = &mut self.menu {
-                // if DEBUG_TOOLS && keys.pressed().select() {
-                //     scene.change_segment_set(
-                //         (scene.segment_set + 1) % scene.stage.segment_sets.len() as u16,
-                //     );
-                // }
-                // Change stages (debug
-                if DEBUG_TOOLS {
-                    let stages = [
-                        StageId::Castle,
-                        StageId::CastleInterior,
-                        StageId::CastleBasement,
-                        StageId::CastleCourtyard,
-                        StageId::BobombBattlefield,
-                        StageId::WhompsFortress,
-                        StageId::CoolCoolMountain,
-                        StageId::JollyRogerBay,
-                        StageId::BowserInTheDarkWorld,
-                        StageId::PeachsSlide,
-                        StageId::TallTallMountain,
-                        StageId::TickTockClock,
-                    ];
-                    if keys.pressed().r() {
-                        self.scene.change(
-                            *stages
-                                .iter()
-                                .cycle()
-                                .skip_while(|s| **s != self.scene.stage_id)
-                                .nth(1)
-                                .unwrap(),
-                        );
-                    } else if keys.pressed().l() {
-                        self.scene.change(
-                            *stages
-                                .iter()
-                                .rev()
-                                .cycle()
-                                .skip_while(|s| **s != self.scene.stage_id)
-                                .nth(1)
-                                .unwrap(),
-                        );
-                    }
-                }
-
                 if !m.update::<E>(&keys, self.scene, &mut self.config, self.ui) {
+                    unsafe { Audio::global().play_sfx(SoundId::MenuPause) };
                     self.menu = None;
                 }
             } else if keys.pressed().start() {
+                unsafe { Audio::global().play_sfx(SoundId::MenuPause) };
                 self.menu = Some(Menu::new())
             } else {
-                self.scene.handle_input(dt, &keys);
+                self.scene.handle_input(dt, keys);
             }
         }
         self.metrics.input_timer.stop(input_start);
@@ -238,7 +199,7 @@ impl<E: Env> Game<E> {
         }
         self.metrics.render_timer.stop(render_start);
 
-        keys::end_tick();
+        keys::end_tick(dt);
 
         // UI
 

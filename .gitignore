@@ -1,4 +1,6 @@
+.gitignore
 /target
 /processed
 *.blend1
 /.cargo
+todo.txt

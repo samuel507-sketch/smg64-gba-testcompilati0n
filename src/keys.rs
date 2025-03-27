@@ -66,6 +66,7 @@ pub struct KeyMgr {
     pub held: KeyState,
     pub pending: KeyState,
     pub pressed: KeyState,
+    pub time: KeyState<Option<F32>>,
 }
 
 impl KeyMgr {
@@ -75,6 +76,16 @@ impl KeyMgr {
     pub fn pressed(&self) -> &KeyState {
         &self.pressed
     }
+
+    pub fn take(&mut self, key: Key) -> bool {
+        if self.held.state[key as usize] {
+            self.held.state[key as usize] = false;
+            self.pressed.state[key as usize] = false;
+            true
+        } else {
+            false
+        }
+    }
 }
 
 static mut KEY_MGR: KeyMgr = KeyMgr {
@@ -82,6 +93,7 @@ static mut KEY_MGR: KeyMgr = KeyMgr {
 
     held: KeyState::new(false),
     pressed: KeyState::new(false),
+    time: KeyState::new(None),
 };
 
 #[inline]
@@ -90,13 +102,13 @@ pub fn get() -> KeyMgr {
     unsafe { KEY_MGR }
 }
 
-#[cfg(not(feature = "on_gba"))]
+#[cfg(not(platform = "gba"))]
 pub fn read_state() {
     // TODO
 }
 
 #[inline]
-#[cfg(feature = "on_gba")]
+#[cfg(platform = "gba")]
 pub fn read_state() {
     let keys = KEYINPUT.read();
     let held = [
@@ -125,11 +137,16 @@ pub fn irq() {
 }
 
 #[inline]
-pub fn end_tick() {
+pub fn end_tick(dt: F32) {
     read_state();
     // SAFETY: What safety?
     unsafe {
         for i in 0..KEY_COUNT {
+            KEY_MGR.time.state[i] = if KEY_MGR.held.state[i] {
+                Some(KEY_MGR.time.state[i].unwrap_or_default() + dt)
+            } else {
+                None
+            };
             KEY_MGR.pressed.state[i] = !KEY_MGR.held.state[i] && KEY_MGR.pending.state[i];
         }
         KEY_MGR.held = KEY_MGR.pending;

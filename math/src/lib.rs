@@ -14,7 +14,9 @@ pub mod transform;
 use core::{f32::consts::TAU, intrinsics::likely};
 use num_traits::cast;
 use serde::{Deserialize, Serialize};
-use vek::*;
+use vek::{approx::AbsDiffEq, *};
+
+pub use vek;
 
 #[const_trait]
 pub trait FixedRepr:
@@ -160,6 +162,28 @@ macro_rules! impl_fixed_repr {
             #[inline]
             pub const fn to_bits(self) -> $bits {
                 <$bits>::from_le_bytes(self.0.to_le_bytes())
+            }
+
+            #[inline]
+            pub const fn from_raw<const M: i64>(x: $ty) -> Self {
+                if const { N > M } {
+                    Self(x >> (M - N))
+                } else if const { N < M } {
+                    Self(x << (N - M))
+                } else {
+                    Self(x)
+                }
+            }
+
+            #[inline]
+            pub const fn to_raw<const M: i64>(self) -> $ty {
+                if const { N > M } {
+                    self.0 >> (N - M)
+                } else if const { N < M } {
+                    self.0 << (M - N)
+                } else {
+                    self.0
+                }
             }
 
             #[inline]
@@ -413,8 +437,8 @@ macro_rules! impl_fixed_repr {
                     self.0
                 };
                 while x >= lut.len() as $ty {
-                    x >>= 2;
-                    scale += 1;
+                    x >>= 4;
+                    scale += 2;
                 }
 
                 Self(lut[x as usize] as $ty << scale << const { N / 2 } >> 8)
@@ -514,6 +538,28 @@ macro_rules! impl_fixed_repr {
             #[inline]
             fn from(x: F<$ty, N>) -> Self {
                 F::<$ty, N>::to_f32(x)
+            }
+        }
+
+        impl<const N: i64> approx::AbsDiffEq for F<$ty, N> {
+            type Epsilon = Self;
+            fn default_epsilon() -> Self::Epsilon { Self(3) }
+            fn abs_diff_eq(&self, other: &Self, epsilon: Self::Epsilon) -> bool {
+                (*self - *other).abs() <= epsilon
+            }
+        }
+
+        impl<const N: i64> approx::RelativeEq for F<$ty, N> {
+            fn default_max_relative() -> Self::Epsilon {
+                Self::default_epsilon()
+            }
+            fn relative_eq(
+                &self,
+                other: &Self,
+                epsilon: Self::Epsilon,
+                max_relative: Self::Epsilon,
+            ) -> bool {
+                self.abs_diff_eq(other, max_relative)
             }
         }
 
@@ -811,6 +857,11 @@ impl_fixed_repr!(i64, u64, 64, i128);
     Serialize,
     Deserialize,
 )]
+#[serde(
+    bound = "T: Clone, F<T, N>: From<f32>, f32: From<F<T, N>>",
+    from = "f32",
+    into = "f32"
+)]
 #[repr(transparent)]
 pub struct F<T = i32, const N: i64 = 8>(T);
 
@@ -819,15 +870,6 @@ pub type F16 = F<i16>;
 
 impl<T: FixedRepr, const N: i64> F<T, N> {
     pub const FRAC: i64 = N;
-
-    #[inline]
-    pub const fn from_raw(x: T) -> Self {
-        Self(x)
-    }
-    #[inline]
-    pub const fn to_raw(self) -> T {
-        self.0
-    }
 
     /// Cast this fixed-point number to another representation using the same number of fractional bits.
     #[inline]
@@ -974,6 +1016,15 @@ impl<T: FixedRepr + Ord, const N: i64> Clamp for F<T, N> {
     #[inline]
     fn clamped(self, lower: Self, upper: Self) -> Self {
         self.max(lower).min(upper)
+    }
+}
+
+impl<T: core::ops::BitOr<Output = T>, const N: i64> core::ops::BitOr for F<T, N> {
+    type Output = Self;
+    #[track_caller]
+    #[inline]
+    fn bitor(self, other: Self) -> Self::Output {
+        F(self.0 | other.0)
     }
 }
 

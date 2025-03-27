@@ -43,18 +43,15 @@ pub fn tick(scene: &mut Scene, dt: F32) {
         for tri in scene.stage.tris_at(pos.xy()) {
             let norm = tri.norm_fixed();
             let get_point = |p: ModelVert| scene.stage.points[p.point as usize].pos_fixed();
-            let tri_data = (
-                [get_point(tri.a), get_point(tri.b), get_point(tri.c)],
-                norm,
-                tri.surface,
-            );
+            let tri_pos = [get_point(tri.a), get_point(tri.b), get_point(tri.c)];
 
             const ENEMY_MID: F32 = F32::from_f32(0.15);
             if let Some((snap_old, snap_new)) = phys::tri_collision_on(
                 enemy.old_pos + Vec3::unit_z() * ENEMY_MID,
                 **pos + Vec3::unit_z() * ENEMY_MID,
-                tri_data,
-                tri_data.1,
+                tri_pos,
+                norm,
+                norm,
                 |so, sn| sn + ENEMY_MID >= F32::zero() && so <= F32::zero(),
             ) {
                 let snap_new = snap_new + ENEMY_MID;
@@ -68,7 +65,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
             }
 
             // Update shadow
-            let hit_z = phys::tri_z_at(pos.xy(), tri_data);
+            let hit_z = phys::tri_z_at(pos.xy(), tri_pos, norm);
             if hit_z
                 .filter(|z| *z <= pos.z + ENEMY_MID)
                 .map_or(false, |hz| figure.shadow.map_or(true, |s| hz > s.z))
@@ -86,7 +83,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                 let dir = if dir.magnitude_squared() == F32::zero() {
                     Vec2::zero()
                 } else {
-                    dir.normalized()
+                    normalize_fast2(dir)
                 };
                 **vel += (dir * F32::from_f32(0.25)).with_z(F32::zero());
                 ori.x = dir.x.atan2(dir.y);
@@ -105,6 +102,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
         // Death sequence
         if let Some(death_timer) = &mut enemy.death_timer {
             if *death_timer <= F32::zero() {
+                unsafe { Audio::global().play_sfx(SoundId::GoombaDeath) };
                 to_delete.push(entity_id);
             } else {
                 *death_timer -= dt;
@@ -130,13 +128,14 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                 let dir = if dir.magnitude_squared() == F32::zero() {
                     Vec2::zero()
                 } else {
-                    dir.normalized()
+                    normalize_fast2(dir)
                 };
 
                 if player_vel.z < F32::zero() {
                     // Flatten the enemy
                     figure.get_mut(&mut scene.figure_store).extra_scale.z *= F32::from_f32(0.2);
-                    enemy.death_timer = Some(F32::from_f32(1.25));
+                    enemy.death_timer = Some(F32::from_f32(0.9));
+                    unsafe { Audio::global().play_sfx(SoundId::GoombaFlatten) };
 
                     if !matches!(player.action, Some(player::Action::GroundPound(..))) {
                         player::do_regular_jump(
@@ -149,6 +148,15 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                     // Hurt the player
                     player.health = player.health.saturating_sub(1);
                     **player_vel = dir.with_z(F32::from_f32(0.5)) * F32::from_f32(3.0);
+
+                    if let Some(sound) = audio::map_action_sfx(
+                        player_figure.get(&scene.figure_store).model_id,
+                        ActionSfx::Hurt,
+                    ) {
+                        unsafe {
+                            Audio::global().play_sfx(sound);
+                        }
+                    }
 
                     // Stop the enemy
                     **vel.get_mut(&mut scene.vel_store) *= Vec2::zero().with_z(F32::one());

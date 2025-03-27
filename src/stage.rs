@@ -35,8 +35,8 @@ pub const MAX_TRIS: usize = 3072;
 const BIN_END: u16 = 0xFFFF;
 
 #[inline(never)]
-#[cfg_attr(feature = "on_gba", link_section = ".fast_text")]
-#[cfg_attr(feature = "on_gba", instruction_set(arm::a32))]
+#[cfg_attr(platform = "gba", link_section = ".fast_text")]
+#[cfg_attr(platform = "gba", instruction_set(arm::a32))]
 pub fn render<E: Env>(scene: &mut Scene, fb: Fb<E>, config: &Config, metrics: &Metrics) {
     let cam_output = scene.camera.to_output::<E>();
 
@@ -253,7 +253,7 @@ pub fn render<E: Env>(scene: &mut Scene, fb: Fb<E>, config: &Config, metrics: &M
 
         let lut = const { gen_lut() };
 
-        *index(&lut, z.to_raw().max(0) as usize >> (8 - PREC)) as usize
+        *index(&lut, z.to_raw::<8>().max(0) as usize >> (8 - PREC)) as usize
     };
 
     // Sort stage triangles into depth bins
@@ -337,10 +337,8 @@ pub fn render<E: Env>(scene: &mut Scene, fb: Fb<E>, config: &Config, metrics: &M
                 *index_mut(&mut frame.points, max_point) = (ab_pos, view_clip(ab_pos));
                 max_point += 1;
             }
-        }
-
-        // Fast path: if none of the edges needed subdivision or clipping, we can skip straight to the end.
-        if !any_subdivide {
+        } else {
+            // Fast path: if none of the edges needed subdivision or clipping, we can skip straight to the end.
             cycle = 3;
         }
 
@@ -475,7 +473,7 @@ pub fn render<E: Env>(scene: &mut Scene, fb: Fb<E>, config: &Config, metrics: &M
             next = figure.next;
 
             if let Some(shadow_pos) = figure.shadow {
-                let sz = 40;
+                let sz = F16::from_f32(0.2);
                 let billboard = Billboard {
                     origin: ModelPoint::from_fixed(shadow_pos),
                     bounds_min: Vec2::new(-sz, -sz),

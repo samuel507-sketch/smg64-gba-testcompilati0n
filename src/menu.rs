@@ -83,9 +83,11 @@ impl Menu {
 
         if keys.pressed().up() {
             self.current_idx += items.len() - 1;
+            unsafe { Audio::global().play_sfx(SoundId::MenuChange) };
         }
         if keys.pressed().down() {
             self.current_idx += 1;
+            unsafe { Audio::global().play_sfx(SoundId::MenuChange) };
         }
         self.current_idx = self.current_idx % items.len();
 
@@ -96,6 +98,7 @@ impl Menu {
                 MENU_OPTIONS => {
                     self.current_idx = 0;
                     self.menu = MENU_MAIN;
+                    unsafe { Audio::global().play_sfx(SoundId::MenuChange) };
                 }
                 _ => unreachable!(),
             }
@@ -148,21 +151,62 @@ impl Menu {
                 }
                 _ => unreachable!(),
             }
+            unsafe { Audio::global().play_sfx(SoundId::MenuChange) };
         }
 
-        if DEBUG_TOOLS && keys.pressed().select() {
-            if let Some(figure) = scene
-                .entities
-                .join(&mut scene.figure_store)
-                .get(scene.player_id)
-            {
-                figure.model_id = match figure.model_id {
-                    FigureModelId::Mario => FigureModelId::Larry,
-                    FigureModelId::Larry => FigureModelId::Yoshi,
-                    FigureModelId::Yoshi => FigureModelId::Wario,
-                    FigureModelId::Wario => FigureModelId::Luigi,
-                    _ => FigureModelId::Mario,
-                };
+        if DEBUG_TOOLS {
+            if keys.pressed().select() {
+                if let Some(figure) = scene
+                    .entities
+                    .join(&mut scene.figure_store)
+                    .get(scene.player_id)
+                {
+                    figure.model_id = match figure.model_id {
+                        FigureModelId::Mario => FigureModelId::Larry,
+                        FigureModelId::Larry => FigureModelId::Yoshi,
+                        FigureModelId::Yoshi => FigureModelId::Wario,
+                        FigureModelId::Wario => FigureModelId::Luigi,
+                        _ => FigureModelId::Mario,
+                    };
+                    unsafe { Audio::global().play_sfx(SoundId::MenuChange) };
+                }
+            }
+
+            let stages = [
+                StageId::Castle,
+                StageId::CastleInterior,
+                StageId::CastleBasement,
+                StageId::CastleCourtyard,
+                StageId::BobombBattlefield,
+                StageId::WhompsFortress,
+                StageId::CoolCoolMountain,
+                StageId::JollyRogerBay,
+                StageId::BowserInTheDarkWorld,
+                StageId::PeachsSlide,
+                StageId::TallTallMountain,
+                StageId::TickTockClock,
+            ];
+            if keys.pressed().r() {
+                scene.change(
+                    *stages
+                        .iter()
+                        .cycle()
+                        .skip_while(|s| **s != scene.stage_id)
+                        .nth(1)
+                        .unwrap(),
+                );
+                unsafe { Audio::global().play_sfx(SoundId::MenuChange) };
+            } else if keys.pressed().l() {
+                scene.change(
+                    *stages
+                        .iter()
+                        .rev()
+                        .cycle()
+                        .skip_while(|s| **s != scene.stage_id)
+                        .nth(1)
+                        .unwrap(),
+                );
+                unsafe { Audio::global().play_sfx(SoundId::MenuChange) };
             }
         }
 

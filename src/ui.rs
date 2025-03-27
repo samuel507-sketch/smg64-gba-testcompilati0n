@@ -55,7 +55,7 @@ unsafe impl Sync for Ui {}
 impl Ui {
     /// SAFETY: Must only be called once.
     #[inline(never)]
-    #[cfg(not(feature = "on_gba"))]
+    #[cfg(not(platform = "gba"))]
     pub unsafe fn global() -> &'static mut Self {
         UI.get_mut_unchecked().insert(Self {
             elements: [UiElement::default(); MAX_ELEMENTS],
@@ -66,8 +66,8 @@ impl Ui {
 
     /// SAFETY: Must only be called once.
     #[inline(never)]
-    #[cfg_attr(feature = "on_gba", instruction_set(arm::t32))]
-    #[cfg(feature = "on_gba")]
+    #[cfg_attr(platform = "gba", instruction_set(arm::t32))]
+    #[cfg(platform = "gba")]
     pub unsafe fn global() -> &'static mut Self {
         // Set up palette
         unsafe {
@@ -112,12 +112,12 @@ impl Ui {
         }
     }
 
-    #[cfg(not(feature = "on_gba"))]
+    #[cfg(not(platform = "gba"))]
     pub fn update(&mut self) {
         // TODO
     }
 
-    #[cfg(feature = "on_gba")]
+    #[cfg(platform = "gba")]
     pub fn update(&mut self) {
         let mut obj_idx = 0;
 

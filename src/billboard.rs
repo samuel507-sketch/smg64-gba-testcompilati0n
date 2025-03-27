@@ -1,8 +1,8 @@
 use super::*;
 
 // #[inline(never)]
-// #[cfg_attr(feature = "on_gba", link_section = ".fast_text")]
-// #[cfg_attr(feature = "on_gba", instruction_set(arm::a32))]
+// #[cfg_attr(platform = "gba", link_section = ".fast_text")]
+// #[cfg_attr(platform = "gba", instruction_set(arm::a32))]
 #[inline(always)]
 pub fn draw<E: Env>(
     billboard: &Billboard,
@@ -30,10 +30,11 @@ pub fn draw<E: Env>(
     };
 
     // TODO: This can be optimised to avoid the extra transform
+    // TODO: Use `F16` rather than `i16` in `Billboard`
     let min = cam_output.view_to_screen
-        * (billboard.bounds_min.map(|e| F32::from_raw(e as i32)) * scale).with_z(F32::zero());
+        * (billboard.bounds_min.map(F16::cast) * scale).with_z(F32::zero());
     let max = cam_output.view_to_screen
-        * (billboard.bounds_max.map(|e| F32::from_raw(e as i32)) * scale).with_z(F32::zero());
+        * (billboard.bounds_max.map(F16::cast) * scale).with_z(F32::zero());
 
     // Sub-pixel correction
     let v00 = fb.project_point(pos + max, config);
@@ -46,11 +47,11 @@ pub fn draw<E: Env>(
 
     let delta = Vec2::broadcast(tsz).map2(v11 - v00, |e, diff| {
         let d: F<i32, 12>;
-        #[cfg(feature = "on_gba")]
+        #[cfg(platform = "gba")]
         {
             d = (e * diff.shr(6).recip_prec::<12, 10>()).conv().shr(6);
         }
-        #[cfg(not(feature = "on_gba"))]
+        #[cfg(not(platform = "gba"))]
         {
             d = F::<i32, 12>::from_f32(e.to_f32() / diff.to_f32());
         }
