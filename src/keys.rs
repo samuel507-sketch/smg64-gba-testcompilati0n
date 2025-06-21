@@ -23,7 +23,7 @@ pub struct KeyState<T = bool> {
 }
 
 impl<T: Copy> KeyState<T> {
-    const fn new(state: T) -> Self {
+    pub const fn new(state: T) -> Self {
         Self {
             state: [state; KEY_COUNT],
         }
@@ -86,70 +86,25 @@ impl KeyMgr {
             false
         }
     }
-}
 
-static mut KEY_MGR: KeyMgr = KeyMgr {
-    pending: KeyState::new(false),
-
-    held: KeyState::new(false),
-    pressed: KeyState::new(false),
-    time: KeyState::new(None),
-};
-
-#[inline]
-pub fn get() -> KeyMgr {
-    // Is this safe? Is this even sound? Is this *ever* sound? Hell no!
-    unsafe { KEY_MGR }
-}
-
-#[cfg(not(platform = "gba"))]
-pub fn read_state() {
-    // TODO
-}
-
-#[inline]
-#[cfg(platform = "gba")]
-pub fn read_state() {
-    let keys = KEYINPUT.read();
-    let held = [
-        keys.a(),
-        keys.b(),
-        keys.left(),
-        keys.right(),
-        keys.up(),
-        keys.down(),
-        keys.l(),
-        keys.r(),
-        keys.select(),
-        keys.start(),
-    ];
-    // SAFETY: This isn't safe
-    unsafe {
+    pub fn latch_held(&mut self, held: KeyState) {
         for i in 0..KEY_COUNT {
-            KEY_MGR.pending.state[i] |= held[i];
+            self.pending.state[i] |= held.state[i];
         }
     }
-}
 
-#[inline]
-pub fn irq() {
-    read_state();
-}
+    pub fn end_tick(&mut self, dt: F32, held: KeyState) {
+        self.latch_held(held);
 
-#[inline]
-pub fn end_tick(dt: F32) {
-    read_state();
-    // SAFETY: What safety?
-    unsafe {
-        for i in 0..KEY_COUNT {
-            KEY_MGR.time.state[i] = if KEY_MGR.held.state[i] {
-                Some(KEY_MGR.time.state[i].unwrap_or_default() + dt)
+        for i in 0..self.held.state.len() {
+            self.time.state[i] = if self.held.state[i] {
+                Some(self.time.state[i].unwrap_or_default() + dt)
             } else {
                 None
             };
-            KEY_MGR.pressed.state[i] = !KEY_MGR.held.state[i] && KEY_MGR.pending.state[i];
+            self.pressed.state[i] = !self.held.state[i] && self.pending.state[i];
         }
-        KEY_MGR.held = KEY_MGR.pending;
-        KEY_MGR.pending = KeyState::new(false);
+        self.held = self.pending;
+        self.pending = KeyState::new(false);
     }
 }

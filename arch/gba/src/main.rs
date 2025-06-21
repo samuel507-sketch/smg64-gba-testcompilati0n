@@ -21,7 +21,7 @@ use sm64_gba::{
     draw::{color_constants, Fb, FillData},
     ecs::{Id, Joinable as _},
     enemy::Enemy,
-    keys::KeyMgr,
+    keys::{KeyMgr, KeyState},
     logln,
     menu::Menu,
     player::Player,
@@ -180,7 +180,14 @@ extern "C" fn main() -> ! {
             &game.config,
         );
 
-        game.next_frame(fb, sm64_gba::keys::get(), dt, frame_end);
+        game.next_frame(fb, unsafe { KEY_MGR }, dt, frame_end);
+
+        // SAFETY: What safety?
+        unsafe {
+            #[allow(static_mut_refs)]
+            let key_mgr = &mut KEY_MGR;
+            key_mgr.end_tick(dt, read_key_state());
+        }
 
         // Select graphics mode, then flip the display buffer
         DISPCNT.write(
@@ -211,6 +218,32 @@ extern "C" fn main() -> ! {
     }
 }
 
+fn read_key_state() -> KeyState {
+    let keys = KEYINPUT.read();
+    KeyState {
+        state: [
+            keys.a(),
+            keys.b(),
+            keys.left(),
+            keys.right(),
+            keys.up(),
+            keys.down(),
+            keys.l(),
+            keys.r(),
+            keys.select(),
+            keys.start(),
+        ],
+    }
+}
+
+static mut KEY_MGR: KeyMgr = KeyMgr {
+    pending: KeyState::new(false),
+
+    held: KeyState::new(false),
+    pressed: KeyState::new(false),
+    time: KeyState::new(None),
+};
+
 #[link_section = ".fast_text"]
 #[instruction_set(arm::a32)]
 unsafe extern "C" fn irq_handler(irq: IrqBits) {
@@ -224,7 +257,9 @@ unsafe extern "C" fn irq_handler(irq: IrqBits) {
         FRAME.write(FRAME.read() + 1);
     }
     if irq.keypad() {
-        sm64_gba::keys::irq();
+        unsafe {
+            KEY_MGR.latch_held(read_key_state());
+        }
     }
 }
 

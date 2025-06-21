@@ -1,6 +1,10 @@
 #![feature(generic_const_exprs)]
 
-use sm64_gba::{draw::Fb, Env as _};
+use sm64_gba::{
+    draw::Fb,
+    keys::{KeyMgr, KeyState},
+    Env as _,
+};
 
 use math::F32;
 use minifb::{Key, KeyRepeat, Window, WindowOptions};
@@ -29,6 +33,8 @@ fn main() {
 
     let fps = 30;
 
+    let mut keys = KeyMgr::default();
+
     let mut win = Window::new(
         "Super Mario 64 GBA",
         Env::W,
@@ -39,26 +45,31 @@ fn main() {
     while win.is_open() {
         let mut before = Instant::now();
 
-        let mut keys = sm64_gba::keys::KeyMgr::default();
-        for (ctrl, key) in [
-            (sm64_gba::keys::Key::Up, Key::Up),
-            (sm64_gba::keys::Key::Down, Key::Down),
-            (sm64_gba::keys::Key::Left, Key::Left),
-            (sm64_gba::keys::Key::Right, Key::Right),
-            (sm64_gba::keys::Key::A, Key::X),
-            (sm64_gba::keys::Key::B, Key::Z),
-            (sm64_gba::keys::Key::L, Key::A),
-            (sm64_gba::keys::Key::R, Key::S),
-            (sm64_gba::keys::Key::Select, Key::Backspace),
-            (sm64_gba::keys::Key::Start, Key::Enter),
-        ] {
-            keys.held.state[ctrl as usize] = win.is_key_down(key);
-            keys.pressed.state[ctrl as usize] = win.is_key_pressed(key, KeyRepeat::No);
-        }
+        let read_key_state = || KeyState {
+            state: [
+                win.is_key_down(Key::X),         // A
+                win.is_key_down(Key::Z),         // B
+                win.is_key_down(Key::Left),      // Left
+                win.is_key_down(Key::Right),     // Right
+                win.is_key_down(Key::Up),        // Up
+                win.is_key_down(Key::Down),      // Down
+                win.is_key_down(Key::A),         // L
+                win.is_key_down(Key::S),         // R
+                win.is_key_down(Key::Backspace), // Select
+                win.is_key_down(Key::Enter),     // Start
+            ],
+        };
 
+        keys.latch_held(read_key_state());
+
+        // Execute the next game frame
         let fb = Fb::new(vram.as_mut_ptr(), &game.config);
-        game.next_frame(fb, keys, F32::from_f32(1.0 / fps as f32), None);
+        let dt = F32::from_f32(1.0 / fps as f32);
+        game.next_frame(fb, keys, dt, None);
 
+        keys.end_tick(dt, read_key_state());
+
+        // Write framebuffer to window
         let palette = sm64_gba::draw::color_constants().palette.map(|col| {
             let col = col as u32;
             (((col >> 0) & 0b11111) << 19)

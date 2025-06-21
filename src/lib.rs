@@ -131,7 +131,7 @@ impl<E: Env> Game<E> {
         Self {
             config: Config {
                 textures: true,
-                show_fps: false,
+                show_fps: true,
                 show_pos: false,
                 double_hres: false,
                 screen_height: E::screen_heights()[0],
@@ -198,8 +198,6 @@ impl<E: Env> Game<E> {
             self.scene.render(fb, &self.config, &self.metrics);
         }
         self.metrics.render_timer.stop(render_start);
-
-        keys::end_tick(dt);
 
         // UI
 
