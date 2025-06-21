@@ -184,44 +184,7 @@ impl Scene {
 
         let bg_music = match stage_id {
             StageId::Castle => {
-                let goto = Goto {
-                    stage: StageId::CastleInterior,
-                    pos: Some(Vec3::new(3.77, 11.33, -6.07).map(F32::from_f32)),
-                    cam_rpos: Some(Vec3::one()),
-                };
-                let pos = Vec3::new(0.58, -4.1, 3.06).map(F32::from_f32);
-                self.entities
-                    .create()
-                    .with(
-                        &mut self.door_store,
-                        Door {
-                            regen_transform: true,
-                            goto: Some(goto),
-                            ..Default::default()
-                        },
-                    )
-                    .with(&mut *self.pos_store, Pos(pos))
-                    .with(&mut self.ori_store, Ori(Vec3::zero()))
-                    .with(&mut self.figure_store, Figure::new(FigureModelId::Door))
-                    .finish();
                 self.water_level = Some(F32::from_f32(-0.1));
-                let pos = Vec3::new(-0.57, -4.1, 3.06).map(F32::from_f32);
-                self.entities
-                    .create()
-                    .with(
-                        &mut self.door_store,
-                        Door {
-                            flip: true,
-                            regen_transform: true,
-                            goto: Some(goto),
-                            ..Default::default()
-                        },
-                    )
-                    .with(&mut *self.pos_store, Pos(pos))
-                    .with(&mut self.ori_store, Ori(Vec3::zero()))
-                    .with(&mut self.figure_store, Figure::new(FigureModelId::Door))
-                    .finish();
-
                 None
             }
             StageId::CastleInterior => Some(SoundId::CastleBg),
@@ -403,7 +366,7 @@ impl Scene {
                             },
                         )
                 }
-                NodeKind::Door { on_enter } => {
+                NodeKind::Door { on_enter, flip } => {
                     entity = entity
                         .with(
                             &mut *self.pos_store,
@@ -413,7 +376,7 @@ impl Scene {
                                     .sin_cos()
                                     .rotated_z(F32::from_f32(TAU * -0.25))
                                     .with_z(F32::zero())
-                                    * F32::from_f32(0.35)),
+                                    * (F32::from_f32(0.35) * if *flip { -1 } else { 1 })),
                         )
                         .with(
                             &mut self.door_store,
@@ -421,6 +384,7 @@ impl Scene {
                                 regen_transform: true,
                                 goto: None,
                                 event: on_enter.clone(),
+                                flip: *flip,
                                 ..Default::default()
                             },
                         )
@@ -623,10 +587,14 @@ impl Scene {
                 self.ori_store.has(),
                 &self.figure_store,
             )) {
+                // If we're close enough to the door
                 if door_pos
                     .get(&self.pos_store)
                     .distance_squared(**player_pos.get(&self.pos_store))
-                    < F32::from_f32(0.5.powi(2))
+                    < F32::from_f32(1.0.powi(2))
+                    // And the player is moving into the door
+                    && (player_pos.get(&self.pos_store).xy() - door_pos.get(&self.pos_store).xy())
+                        .dot(door_ori.get(&self.ori_store).x.sin_cos()) < F32::from_f32(0.3)
                     && player.on_ground.is_some()
                     && player.action.is_none()
                 {
@@ -648,7 +616,7 @@ impl Scene {
                     );
                     let enter_pos = door_figure.transform.transform(Vec3::new(
                         F32::from_f32(-5.0),
-                        F32::from_f32(10.0),
+                        F32::from_f32(7.5),
                         F32::zero(),
                     ));
                     **player_pos.get_mut(&mut self.pos_store) = enter_pos;
@@ -746,6 +714,7 @@ impl Scene {
                         F32::one(),
                         F32::one(),
                     ) * F32::from_f32(0.065);
+                    door_figure.flip_tris = door.flip;
                     door_figure.extra_ori.x = open_angle;
                     door.regen_transform = false;
                 }
@@ -1186,6 +1155,7 @@ pub struct Figure {
     // Applied on top of existing ori
     pub extra_scale: Vec3<F32>,
     pub extra_ori: Vec3<F32>,
+    pub flip_tris: bool,
 
     pub use_stage_rendering: bool,
 
@@ -1201,6 +1171,7 @@ impl Figure {
             next: None,
             extra_scale: Vec3::one(),
             extra_ori: Vec3::zero(),
+            flip_tris: false,
             use_stage_rendering: false,
             transform: Transform::identity(),
             model_id,

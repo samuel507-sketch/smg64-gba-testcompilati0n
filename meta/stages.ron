@@ -19,6 +19,12 @@
           "moat_door": (
             kind: Door( on_enter: Some(ChangeStage(CastleBasement)) ),
           ),
+          "interior_door_l": (
+            kind: Door( on_enter: Some(ChangeStage(CastleInterior)) ),
+          ),
+          "interior_door_r": (
+            kind: Door( on_enter: Some(ChangeStage(CastleInterior)), flip: true ),
+          ),
         },
       ),
     },
@@ -36,6 +42,11 @@
           pos: (x: 0.00, y: 0.00, z: 0.00),
           ori: 0.0,
         ),
+        nodes: {
+          "castle_interior": (
+            kind: Door( on_enter: Some(ChangeStage(CastleInterior)) ),
+          ),
+        },
       ),
     },
   ),
@@ -120,8 +131,12 @@
             kind: Door( on_enter: Some(ChangeStage(CastleCourtyard)) ),
             parent_segment: Some("r4-node"),
           ),
-          "atrium_entrance": (
+          "atrium_entrance_l": (
             kind: Door( on_enter: Some(ChangeStage(Castle)) ),
+            parent_segment: Some("r0-node"),
+          ),
+          "atrium_entrance_r": (
+            kind: Door( on_enter: Some(ChangeStage(Castle)), flip: true ),
             parent_segment: Some("r0-node"),
           ),
           "second_floor_entrance": (

@@ -480,9 +480,15 @@ pub struct Node<M: NodeMode = BakedNodeMode> {
 
 #[derive(Serialize, Deserialize)]
 pub enum NodeKind<M: NodeMode = BakedNodeMode> {
-    Collectable { model_id: FigureModelId },
+    Collectable {
+        model_id: FigureModelId,
+    },
     Goomba,
-    Door { on_enter: Option<Event<M>> },
+    Door {
+        on_enter: Option<Event<M>>,
+        #[serde(default)]
+        flip: bool,
+    },
     Tree,
 }
 
@@ -746,8 +752,8 @@ pub mod figures {
     );
     figure!(
         Door,
-        points = 13,
-        tris = 18,
+        points = 11,
+        tris = 12,
         billboards = 0,
         texs = 6,
         anims = 0,

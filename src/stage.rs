@@ -505,6 +505,7 @@ pub fn render<E: Env>(scene: &mut Scene, fb: Fb<E>, config: &Config, metrics: &M
                     .as_deref()
                     .unwrap_or_else(|| &model.points[..model.points_per_keyframe()]),
                 &figure.transform,
+                figure.flip_tris,
                 &cam_output,
                 fb,
                 config,

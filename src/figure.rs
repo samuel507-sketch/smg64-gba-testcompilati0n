@@ -44,6 +44,7 @@ pub fn render<E: Env>(
     model: &FigureModel<'static>,
     figure_points: &[ModelPoint],
     figure_transform: &Transform,
+    flip_tris: bool,
     cam_output: &CameraOutput,
     fb: Fb<E>,
     config: &Config,
@@ -104,15 +105,25 @@ pub fn render<E: Env>(
         let tri = unsafe { &model.tris.get_unchecked(e.tri_idx as usize) };
 
         let (a, a_clip) = *index(&points.entries, tri.a.point as usize);
-        let (b, b_clip) = *index(&points.entries, tri.c.point as usize);
-        let (c, c_clip) = *index(&points.entries, tri.b.point as usize);
+        let (b, b_clip) = *index(
+            &points.entries,
+            if flip_tris { tri.b.point } else { tri.c.point } as usize,
+        );
+        let (c, c_clip) = *index(
+            &points.entries,
+            if flip_tris { tri.c.point } else { tri.b.point } as usize,
+        );
 
         // If at least one of the clipping planes obscures all of the points, skip the triangle
         if a_clip & b_clip & c_clip != 0 {
             continue;
         }
 
-        let (uv_a, uv_b, uv_c) = (tri.a.uv_fixed(), tri.c.uv_fixed(), tri.b.uv_fixed());
+        let (uv_a, uv_b, uv_c) = if flip_tris {
+            (tri.a.uv_fixed(), tri.b.uv_fixed(), tri.c.uv_fixed())
+        } else {
+            (tri.a.uv_fixed(), tri.c.uv_fixed(), tri.b.uv_fixed())
+        };
 
         let fill = FillData {
             color: tri.color,

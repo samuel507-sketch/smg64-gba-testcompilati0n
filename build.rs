@@ -1457,16 +1457,20 @@ fn main() {
 
                     let mut nodes = Vec::new();
                     for (node, pos, ori) in model.nodes {
-                        let entry = &area.nodes[&node];
+                        let entry = &area
+                            .nodes
+                            .get(&node)
+                            .unwrap_or_else(|| panic!("no node '{node}' exists!"));
                         let kind = match &entry.kind {
                             NodeKind::Collectable { model_id } => NodeKind::Collectable {
                                 model_id: *model_id,
                             },
                             NodeKind::Goomba => NodeKind::Goomba,
-                            NodeKind::Door { on_enter } => NodeKind::Door {
+                            NodeKind::Door { on_enter, flip } => NodeKind::Door {
                                 on_enter: on_enter
                                     .as_ref()
                                     .map(|e| build_event(e, get_segment_set_id)),
+                                flip: *flip,
                             },
                             NodeKind::Tree => NodeKind::Tree,
                         };
