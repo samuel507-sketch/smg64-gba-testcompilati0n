@@ -54,7 +54,7 @@ pub struct Scene {
     pub star_store: ecs::Store<Star>,
     pub figure_store: ecs::Store<Figure>,
     pub collectable_store: ecs::Store<Collectable>,
-    pub platform_store: ecs::Store<Platform>,
+    pub collider_store: ecs::Store<Collider>,
     pub enemy_store: ecs::Store<Enemy>,
     pub parent_segment_store: ecs::Store<ParentSegment>,
     pub pole_store: ecs::Store<Pole>,
@@ -108,7 +108,7 @@ impl Scene {
             star_store: Default::default(),
             figure_store: Default::default(),
             collectable_store: Default::default(),
-            platform_store: Default::default(),
+            collider_store: Default::default(),
             enemy_store: Default::default(),
             parent_segment_store: Default::default(),
             pole_store: Default::default(),
@@ -143,7 +143,7 @@ impl Scene {
             &mut self.star_store,
             &mut self.figure_store,
             &mut self.collectable_store,
-            &mut self.platform_store,
+            &mut self.collider_store,
             &mut self.enemy_store,
             &mut self.parent_segment_store,
             &mut self.pole_store,
@@ -228,7 +228,7 @@ impl Scene {
                             ..Figure::new(FigureModelId::BobBridge)
                         },
                     )
-                    .with(&mut self.platform_store, Platform::default())
+                    .with(&mut self.collider_store, Collider::bridge())
                     .finish();
 
                 Some(SoundId::BobBg)
@@ -376,12 +376,11 @@ impl Scene {
                                     .sin_cos()
                                     .rotated_z(F32::from_f32(TAU * -0.25))
                                     .with_z(F32::zero())
-                                    * (F32::from_f32(0.35) * if *flip { -1 } else { 1 })),
+                                    * (F32::from_f32(0.275) * if *flip { -1 } else { 1 })),
                         )
                         .with(
                             &mut self.door_store,
                             Door {
-                                regen_transform: true,
                                 goto: None,
                                 event: on_enter.clone(),
                                 flip: *flip,
@@ -392,7 +391,11 @@ impl Scene {
                             &mut self.ori_store,
                             Ori(Vec3::new(node.ori, F32::zero(), F32::zero())),
                         )
-                        .with(&mut self.figure_store, Figure::new(FigureModelId::Door))
+                        // .with(&mut self.collider_store, Collider::solid())
+                        .with(
+                            &mut self.figure_store,
+                            Figure::new(FigureModelId::Door),
+                        )
                 }
                 NodeKind::Tree => {
                     entity = entity
@@ -581,26 +584,46 @@ impl Scene {
             ))
             .get(self.player_id)
         {
-            for (door, door_pos, door_ori, door_figure) in self.entities.join((
-                &mut self.door_store,
-                self.pos_store.has(),
-                self.ori_store.has(),
-                &self.figure_store,
-            )) {
-                // If we're close enough to the door
-                if door_pos
-                    .get(&self.pos_store)
-                    .distance_squared(**player_pos.get(&self.pos_store))
-                    < F32::from_f32(1.0.powi(2))
-                    // And the player is moving into the door
-                    && (player_pos.get(&self.pos_store).xy() - door_pos.get(&self.pos_store).xy())
-                        .dot(door_ori.get(&self.ori_store).x.sin_cos()) < F32::from_f32(0.3)
+            if let Some((_, (door, door_pos, door_ori, door_figure))) = self
+                .entities
+                .join((
+                    &mut self.door_store,
+                    self.pos_store.has(),
+                    self.ori_store.has(),
+                    &self.figure_store,
+                ))
+                .into_iter()
+                .map(|door| {
+                    (
+                        door.1
+                            .get(&self.pos_store)
+                            .distance_squared(**player_pos.get(&self.pos_store)),
+                        door,
+                    )
+                })
+                // Only look for doors that we're close to
+                .filter(|(door_dist, _)| *door_dist < F32::from_f32(0.8.powi(2)))
+                // Find the closest door
+                .min_by_key(|(door_dist, (_, door_pos, _, _))| *door_dist)
+            {
+                if
+                // the player is moving into the door
+                (player_pos.get(&self.pos_store).xy() - door_pos.get(&self.pos_store).xy())
+                    .dot(door_ori.get(&self.ori_store).x.sin_cos())
+                    < F32::from_f32(0.3)
                     && player.on_ground.is_some()
                     && player.action.is_none()
+                    && player.forced.is_none()
                 {
                     door.open_timer = Some(F32::zero());
                     unsafe { Audio::global().play_sfx(SoundId::DoorOpen) };
-                    player.action = Some(player::Action::Goto(F32::zero(), player::GotoKind::Door));
+                    let flip = if door.flip { -F32::one() } else { F32::one() };
+                    player.forced = Some((
+                        F32::zero(),
+                        player::GotoKind::Door(
+                            (door_ori.get(&self.ori_store).x + F32::from_f32(TAU * 0.5)) * flip,
+                        ),
+                    ));
                     self.transition = Some(Transition {
                         kind: TransitionKind::Door,
                         length: F32::from_f32(2.0),
@@ -608,15 +631,9 @@ impl Scene {
                         event: door.event.clone(),
                         ..Default::default()
                     });
-                    let flip = if door.flip { -F32::one() } else { F32::one() };
-                    **player_ori.get_mut(&mut self.ori_store) = Vec3::new(
-                        (door_ori.get(&self.ori_store).x + F32::from_f32(TAU * 0.5)) * flip,
-                        F32::zero(),
-                        F32::zero(),
-                    );
                     let enter_pos = door_figure.transform.transform(Vec3::new(
-                        F32::from_f32(-5.0),
-                        F32::from_f32(7.5),
+                        F32::from_f32(-6.0),
+                        F32::from_f32(10.0),
                         F32::zero(),
                     ));
                     **player_pos.get_mut(&mut self.pos_store) = enter_pos;
@@ -630,14 +647,14 @@ impl Scene {
                 if star_pos.distance_squared(
                     **player_pos.get(&self.pos_store) + Vec3::unit_z() * F32::from_f32(0.2),
                 ) < F32::from_f32(0.35.powi(2))
-                    && !matches!(player.action, Some(player::Action::Goto(_, _)))
+                    && player.forced.is_none()
                 {
                     unsafe {
                         let mut audio = Audio::global();
                         audio.set_bg(None);
                         audio.play_sfx(SoundId::CollectStar);
                     };
-                    player.action = Some(player::Action::Goto(F32::zero(), player::GotoKind::Star));
+                    player.forced = Some((F32::zero(), player::GotoKind::Star));
                     self.transition = Some(Transition {
                         kind: TransitionKind::Star,
                         length: F32::from_f32(3.3),
@@ -669,7 +686,7 @@ impl Scene {
                     && player_pos.z + player::PLAYER_MID > pole_pos.z
                     && player_pos.z < pole_pos.z + pole.height
                     && player_vel.xy().dot(pole_pos.xy() - player_pos.xy()) > F32::zero()
-                    && !matches!(player.action, Some(player::Action::Goto(_, _)))
+                    && player.forced.is_none()
                 {
                     player.action = Some(player::Action::PoleGrab(pole_entity, false));
                     break;
@@ -697,33 +714,30 @@ impl Scene {
             {
                 if let Some(open_timer) = &mut door.open_timer {
                     *open_timer = *open_timer + dt;
-                    door.regen_transform = true;
+                    door_figure.needs_transform = true;
                 }
 
-                if door.regen_transform {
-                    let flip = if door.flip { F32::one() } else { -F32::one() };
+                if door_figure.needs_transform {
+                    let flip = if door.flip { -F32::one() } else { F32::one() };
                     let open_angle = if let Some(open_timer) = door.open_timer {
-                        flip * (open_timer * F32::from_f32(3.5))
+                        (F32::from_f32(0.75) - (open_timer - F32::from_f32(0.75)).abs())
+                            .mul(F32::from_f32(2.5))
+                            .clamp(F32::zero(), F32::one())
                             .sqrt()
-                            .min(F32::from_f32(TAU) / 4)
+                            .mul(F32::from_f32(TAU) / 4)
                     } else {
                         F32::zero()
                     };
-                    door_figure.extra_scale = Vec3::new(
-                        if door.flip { -F32::one() } else { F32::one() },
-                        F32::one(),
-                        F32::one(),
-                    ) * F32::from_f32(0.065);
+                    door_figure.extra_scale =
+                        Vec3::new(flip, F32::one(), F32::one()) * F32::from_f32(0.065);
                     door_figure.flip_tris = door.flip;
                     door_figure.extra_ori.x = open_angle;
-                    door.regen_transform = false;
                 }
             }
 
             if player.health == 0 || player_pos.get(&self.pos_store).z < F32::from_f32(-20.0) {
                 if player.health == 0 {
-                    player.action =
-                        Some(player::Action::Goto(F32::zero(), player::GotoKind::Death));
+                    player.forced = Some((F32::zero(), player::GotoKind::Death));
                 }
                 self.transition.get_or_insert_with(|| Transition {
                     kind: TransitionKind::Death,
@@ -737,23 +751,27 @@ impl Scene {
                 });
             }
 
-            // Move platforms
-            for (platform, platform_pos, ori) in self.entities.join((
-                &self.platform_store,
+            // Tilt bridges
+            for (collider, collider_pos, ori, collider_figure) in self.entities.join((
+                &self.collider_store,
                 self.pos_store.has(),
                 &mut self.ori_store,
+                (&mut self.figure_store).maybe(),
             )) {
-                ori.z = if platform.supports_player {
-                    let player_pos = player_pos.get(&self.pos_store);
-                    let platform_pos = platform_pos.get(&self.pos_store);
-                    (ori.z
-                        + ((player_pos.xy() - platform_pos.xy()) * F32::from_f32(0.15))
-                            .dot(ori.x.sin_cos() * Vec2::new(F32::one(), -F32::one()))
-                            * dt)
-                        .clamp(F32::from_f32(-0.8), F32::from_f32(0.8))
-                } else {
-                    (ori.z * 256 - ori.z * 256 * dt * F32::from_f32(0.1)) / 256
-                };
+                if collider.tilts {
+                    ori.z = if collider.supports_player {
+                        collider_figure.map(|f| f.needs_transform = true);
+                        let player_pos = player_pos.get(&self.pos_store);
+                        let collider_pos = collider_pos.get(&self.pos_store);
+                        (ori.z
+                            + ((player_pos.xy() - collider_pos.xy()) * F32::from_f32(0.15))
+                                .dot(ori.x.sin_cos() * Vec2::new(F32::one(), -F32::one()))
+                                * dt)
+                            .clamp(F32::from_f32(-0.8), F32::from_f32(0.8))
+                    } else {
+                        (ori.z * 256 - ori.z * 256 * dt * F32::from_f32(0.1)) / 256
+                    };
+                }
             }
         }
 
@@ -780,13 +798,16 @@ impl Scene {
             self.ori_store.maybe(),
             &mut self.figure_store,
         )) {
-            figure.transform = Transform::identity()
-                .with_offset(**pos)
-                .with_rotation(
-                    (ori.map_or(Vec3::zero(), |ori| ori.0) + figure.extra_ori)
-                        * Vec3::new(-F32::one(), F32::one(), F32::one()),
-                )
-                .with_scale(figure.extra_scale);
+            if figure.needs_transform {
+                figure.transform = Transform::identity()
+                    .with_offset(**pos)
+                    .with_rotation(
+                        (ori.map_or(Vec3::zero(), |ori| ori.0) + figure.extra_ori)
+                            * Vec3::new(-F32::one(), F32::one(), F32::one()),
+                    )
+                    .with_scale(figure.extra_scale);
+                figure.needs_transform = false;
+            }
         }
 
         self.tick_camera(dt);
@@ -817,16 +838,14 @@ impl Scene {
                 }
             }
 
-            // Cancel Goto animation
+            // Cancel forced movement
             if let Some((player, player_vel)) = self
                 .entities
                 .join((&mut *self.player_store, &mut self.vel_store))
                 .get(self.player_id)
             {
-                if matches!(player.action, Some(player::Action::Goto(_, _))) {
-                    player.action = None;
-                    **player_vel = Vec3::zero();
-                }
+                player.forced = None;
+                **player_vel = Vec3::zero();
             }
 
             if let Some(e) = transition.event {
@@ -903,7 +922,7 @@ impl Scene {
             &mut self.star_store,
             &mut self.figure_store,
             &mut self.collectable_store,
-            &mut self.platform_store,
+            &mut self.collider_store,
             &mut self.enemy_store,
             &mut self.parent_segment_store,
             &mut self.pole_store,
@@ -1157,6 +1176,8 @@ pub struct Figure {
     pub extra_ori: Vec3<F32>,
     pub flip_tris: bool,
 
+    pub needs_transform: bool,
+
     pub use_stage_rendering: bool,
 
     pub transform: Transform,
@@ -1172,6 +1193,7 @@ impl Figure {
             extra_scale: Vec3::one(),
             extra_ori: Vec3::zero(),
             flip_tris: false,
+            needs_transform: true,
             use_stage_rendering: false,
             transform: Transform::identity(),
             model_id,
@@ -1183,7 +1205,6 @@ impl Figure {
 
 #[derive(Default)]
 pub struct Door {
-    pub regen_transform: bool,
     pub flip: bool,
     pub goto: Option<Goto>,
     pub event: Option<Event>,
@@ -1211,7 +1232,7 @@ crate::make_ecs! {
         star: Star[8],
         figure: Figure[32],
         collectable: Collectable[24],
-        platform: Platform[8],
+        collider: Collider[16],
         enemy: Enemy[16],
         parent_segment: ParentSegment[32],
         pole_store: Pole[16],
@@ -1262,8 +1283,22 @@ impl core::ops::DerefMut for Vel {
 }
 
 #[derive(Default)]
-pub struct Platform {
+pub struct Collider {
     pub supports_player: bool,
+    pub tilts: bool,
+}
+
+impl Collider {
+    pub fn bridge() -> Self {
+        Self {
+            tilts: true,
+            ..Self::default()
+        }
+    }
+
+    pub fn solid() -> Self {
+        Self::default()
+    }
 }
 
 pub struct Pole {

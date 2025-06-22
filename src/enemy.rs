@@ -33,6 +33,8 @@ pub fn tick(scene: &mut Scene, dt: F32) {
             continue;
         }
 
+        figure.needs_transform = true;
+
         enemy.old_pos = **pos;
         **pos += **vel * dt;
 

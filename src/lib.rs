@@ -253,5 +253,7 @@ pub trait Env {
     const H: usize;
     const STRIDE: usize;
     const ROWS: usize;
+    const MAX_WARP: f32 = 1.0;
+
     fn screen_heights() -> &'static [usize];
 }

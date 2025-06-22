@@ -19,6 +19,7 @@ impl sm64_gba::Env for Env {
     const H: usize = 640;
     const STRIDE: usize = Self::W;
     const ROWS: usize = Self::H;
+    const MAX_WARP: f32 = 0.3;
     fn screen_heights() -> &'static [usize] {
         &[Self::H]
     }

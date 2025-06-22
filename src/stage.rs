@@ -206,14 +206,22 @@ pub fn render<E: Env>(scene: &mut Scene, fb: Fb<E>, config: &Config, metrics: &M
             };
             unsafe {
                 let out_tri = &mut index_mut(&mut frame.tris, max_tri).0;
+                max_tri += 1;
 
                 out_tri.verts[0] = offset_vert(tri.a);
-                out_tri.verts[1] = offset_vert(tri.b);
-                out_tri.verts[2] = offset_vert(tri.c);
+                out_tri.verts[1] = if figure.flip_tris {
+                    offset_vert(tri.c)
+                } else {
+                    offset_vert(tri.b)
+                };
+                out_tri.verts[2] = if figure.flip_tris {
+                    offset_vert(tri.b)
+                } else {
+                    offset_vert(tri.c)
+                };
                 out_tri.tex = model.textures.get_unchecked(tri.tex_id as usize);
                 out_tri.color = tri.color;
             }
-            max_tri += 1;
         }
 
         max_point += model.points.len();
@@ -278,10 +286,10 @@ pub fn render<E: Env>(scene: &mut Scene, fb: Fb<E>, config: &Config, metrics: &M
         }
 
         #[inline]
-        fn should_subdivide_range(min_z: F32, max_z: F32, config: &Config) -> bool {
+        fn should_subdivide_range<E: Env>(min_z: F32, max_z: F32, config: &Config) -> bool {
             true
                 // Relative test
-                && max_z - min_z > min_z.max(F32::zero()) + F32::from_f32(3.0)
+                && max_z - min_z > (min_z.max(F32::zero()) + F32::from_f32(3.0)) * F32::from_f32(E::MAX_WARP)
                 // Don't need to subdivide, textureless polygons don't experience texture warping
                 && config.textures
         }
@@ -291,7 +299,7 @@ pub fn render<E: Env>(scene: &mut Scene, fb: Fb<E>, config: &Config, metrics: &M
         // A shortcut! Taking the maximum z difference allows us to early-out on the subdivision work, since
         // subdivision for the whole polygon will always pass if any of the edges pass.
         // TODO: It would probably be faster to just check each edge in turn within one iteration?!
-        let any_subdivide = should_subdivide_range(min_z, max_z, config);
+        let any_subdivide = should_subdivide_range::<E>(min_z, max_z, config);
         if any_subdivide {
             // Cycle edges. We do this so that each iteration we're checking another edge
             let (old_a, old_b, old_c) = (tri.verts[0], tri.verts[1], tri.verts[2]);
@@ -299,7 +307,7 @@ pub fn render<E: Env>(scene: &mut Scene, fb: Fb<E>, config: &Config, metrics: &M
             tri.verts[1] = old_a;
             tri.verts[2] = old_b;
 
-            let should_subdivide = should_subdivide_range(a.z.min(b.z), a.z.max(b.z), config);
+            let should_subdivide = should_subdivide_range::<E>(a.z.min(b.z), a.z.max(b.z), config);
             if should_subdivide {
                 metrics.polygons_subdivided.count(1);
 

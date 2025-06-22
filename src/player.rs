@@ -4,7 +4,8 @@ use core::cmp::Ordering;
 #[derive(Copy, Clone, PartialEq)]
 pub enum GotoKind {
     Death,
-    Door,
+    // (ori)
+    Door(F32),
     Star,
 }
 
@@ -25,8 +26,6 @@ pub enum Action {
     // (on_ground, timeout)
     GroundPound(bool, F32),
     Punch(F32),
-    // Replace with `Forced`
-    Goto(F32, GotoKind),
     PowerSwim(F32),
     Crawling,
     Hurt,
@@ -75,6 +74,9 @@ pub struct Player {
     pub wanted_ori: Option<F32>,
     pub tilt_ori: F32,
     pub breath_timer: Option<F32>,
+
+    // Forced movement (no input permitted)
+    pub forced: Option<(F32, GotoKind)>,
 }
 
 impl Player {
@@ -100,6 +102,7 @@ impl Player {
             wanted_ori: None,
             tilt_ori: F32::zero(),
             breath_timer: None,
+            forced: None,
         }
     }
 
@@ -517,11 +520,11 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                 }
             }
 
-            for (platform, figure) in scene
+            for (collider, figure) in scene
                 .entities
-                .join((&mut scene.platform_store, &scene.figure_store))
+                .join((&mut scene.collider_store, &scene.figure_store))
             {
-                platform.supports_player = false;
+                collider.supports_player = false;
 
                 // TODO: Distance check
                 // TODO: Transform player to figure space to avoid unnecessary transformation work
@@ -558,7 +561,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                         &mut scene.particles,
                         &mut floor_snap,
                         &mut closest_ledge,
-                        &mut platform.supports_player,
+                        &mut collider.supports_player,
                     );
                 }
             }
@@ -656,10 +659,10 @@ pub fn tick(scene: &mut Scene, dt: F32) {
             };
         }
 
-        player.action = match player.action {
-            // Goto actions override everything
-            Some(Action::Goto(tick, kind)) => Some(Action::Goto(tick + dt, kind)),
+        // Update forced movement
+        player.forced = player.forced.map(|(tick, kind)| (tick + dt, kind));
 
+        player.action = match player.action {
             // Special-case swimming actions
             Some(Action::PowerSwim(tick))
                 if player.swimming.is_some() && tick < F32::from_f32(0.7) =>
@@ -760,9 +763,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
         // Lerp orientation
         player.turn_rate = step_toward(
             player.turn_rate,
-            if matches!(player.action, Some(Action::Goto(_, _))) {
-                F32::zero()
-            } else {
+            {
                 if player.action.is_none()
                     && player.on_ground.is_some()
                     && let Some(md) = player.move_dir
@@ -916,6 +917,9 @@ pub fn animate(scene: &mut Scene, dt: F32) {
     ));
 
     for (player, pos, ori, vel, figure) in join {
+        // The player always gets transformed
+        figure.needs_transform = true;
+
         if matches!(player.action, Some(Action::Inactive)) {
             figure.extra_scale = Vec3::zero();
             continue;
@@ -961,7 +965,7 @@ pub fn animate(scene: &mut Scene, dt: F32) {
                 .clamp(F32::from_f32(-0.3), F32::from_f32(0.3))
         };
 
-        figure.extra_ori.x = if let Some(Action::Goto(tick, GotoKind::Star)) = player.action {
+        figure.extra_ori.x = if let Some((tick, GotoKind::Star)) = player.forced {
             let tau = F32::from_f32(TAU);
             (tick * F32::from_f32(12.0)).clamp(F32::zero(), tau)
         } else {
@@ -1075,26 +1079,6 @@ pub fn animate(scene: &mut Scene, dt: F32) {
                 // If moving, animate normally. If not moving, snap to nearest hanging position
                 (if is_moving { idx } else { (idx + 2) / 4 * 4 }) % 8
             }),
-            Some(Action::Goto(tick, GotoKind::Door)) if tick < F32::from_f32(0.3) => {
-                (model.anims[13], 0)
-            }
-            Some(Action::Goto(tick, GotoKind::Door)) if tick < F32::from_f32(0.8) => {
-                (model.anims[13], 1)
-            }
-            Some(Action::Goto(tick, GotoKind::Door)) if tick < F32::from_f32(1.2) => {
-                (model.anims[1], 0)
-            }
-            Some(Action::Goto(tick, GotoKind::Door)) if tick < F32::from_f32(1.35) => {
-                (model.anims[1], 1)
-            }
-            Some(Action::Goto(tick, GotoKind::Door)) if tick < F32::from_f32(1.5) => {
-                (model.anims[1], 2)
-            }
-            Some(Action::Goto(_, GotoKind::Door)) => (model.anims[1], 1),
-            Some(Action::Goto(_, GotoKind::Death)) => (model.anims[14], 0),
-            Some(Action::Goto(tick, GotoKind::Star)) => {
-                (model.anims[15], (tick * F32::from_f32(3.5)).int().min(3))
-            }
             Some(Action::Hurt) if player.on_ground.is_some() => (model.anims[28], 0),
             Some(Action::Hurt) => (model.anims[27], 0),
             None if player.on_ground.is_some() => {
@@ -1171,6 +1155,18 @@ pub fn animate(scene: &mut Scene, dt: F32) {
             }
             None => (model.anims[10], 0),
         };
+
+        // Forced actions sometimes override animations
+        let (anim, frame) = match player.forced {
+            Some((tick, GotoKind::Door(_))) if tick < F32::from_f32(0.4) => (model.anims[13], 0),
+            Some((tick, GotoKind::Door(_))) if tick < F32::from_f32(0.6) => (model.anims[13], 1),
+            Some((_, GotoKind::Death)) => (model.anims[14], 0),
+            Some((tick, GotoKind::Star)) => {
+                (model.anims[15], (tick * F32::from_f32(3.5)).int().min(3))
+            }
+            _ => (anim, frame),
+        };
+
         let blend = match player.action {
             None if is_standing => F32::from_f32(0.010f32.powf(dt.to_f32())),
             None if player.swimming.is_some() => F32::from_f32(0.05f32.powf(dt.to_f32())),
@@ -1218,10 +1214,15 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: &KeyMgr) {
             continue;
         }
 
-        // If going through a door, forced movement
-        if let Some(Action::Goto(tick, GotoKind::Door)) = player.action {
-            if tick > F32::from_f32(0.8) {
-                **vel = player.ori_dir.with_z(F32::zero());
+        // Forced actions prevent normal input
+        if let Some((tick, kind)) = player.forced {
+            // Some provide input of their own
+            if let GotoKind::Door(enter_ori) = kind {
+                player.wanted_ori = Some(enter_ori);
+                if tick > F32::from_f32(0.6) {
+                    player.move_dir = Some(enter_ori.sin_cos());
+                    **vel += enter_ori.sin_cos().with_z(F32::zero()) * F32::from_f32(6.0) * dt;
+                }
             }
             return;
         }
@@ -1543,7 +1544,6 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: &KeyMgr) {
                 Some(Action::WallSlide) => F32::from_f32(10.0),
                 Some(Action::GroundPound(_, _)) => F32::zero(),
                 Some(Action::Punch(_)) => F32::zero(),
-                Some(Action::Goto(_, _)) => F32::zero(),
                 Some(Action::Crawling) => F32::from_f32(1.0) * slip,
                 Some(Action::Monkeybars | Action::LedgeGrab(_)) => F32::from_f32(3.0),
                 Some(Action::Hurt) => F32::zero(),
