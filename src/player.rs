@@ -18,7 +18,8 @@ pub enum Action {
     Dive,
     Slide,
     SlideKick,
-    FlipJump,
+    // (ori)
+    FlipJump(F32),
     SideJump,
     BackFlip,
     WallSlide,
@@ -571,7 +572,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
             }
         });
 
-        let on_ledge = if (matches!(player.action, Some(Action::Jump(_) | Action::SideJump | Action::FlipJump | Action::BackFlip) | None if player.on_wall.is_some() && vel.z < F32::zero())
+        let on_ledge = if (matches!(player.action, Some(Action::Jump(_) | Action::SideJump | Action::FlipJump(_) | Action::BackFlip) | None if player.on_wall.is_some() && vel.z < F32::zero())
             || matches!(player.action, Some(Action::LedgeGrab(_))))
             && player.on_ground.is_none()
             && let Some((ledge_pos, ledge_axis)) = closest_ledge
@@ -662,6 +663,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
         // Update forced movement
         player.forced = player.forced.map(|(tick, kind)| (tick + dt, kind));
 
+        // Map actions based on continuation conditions. Also perform action side-effects.
         player.action = match player.action {
             // Special-case swimming actions
             Some(Action::PowerSwim(tick))
@@ -672,10 +674,13 @@ pub fn tick(scene: &mut Scene, dt: F32) {
             Some(Action::PowerSwim(_)) => None,
             // Exit any non-swimming actions when in the water
             Some(_) if player.swimming.is_some() => None,
-
+            Some(Action::FlipJump(flip_ori)) if flip_ori < F32::from_f32(TAU) => {
+                ori.y = flip_ori;
+                Some(Action::FlipJump(flip_ori + dt * F32::from_f32(14.0)))
+            }
+            Some(Action::FlipJump(_)) => None,
             Some(
                 Action::Jump(_)
-                | Action::FlipJump
                 | Action::SideJump
                 | Action::BackFlip
                 | Action::LongJump
@@ -943,9 +948,10 @@ pub fn animate(scene: &mut Scene, dt: F32) {
             }
         } else if player.is_sliding() {
             vel.z * F32::from_f32(0.1)
-        } else if player.action == Some(Action::FlipJump) {
-            let half_tau = F32::from_f32(TAU * 0.5);
-            vel.z.clamp(-half_tau, half_tau) + half_tau
+        } else if let Some(Action::FlipJump(flip_ori)) = player.action {
+            // let half_tau = F32::from_f32(TAU * 0.5);
+            // vel.z.clamp(-half_tau, half_tau) + half_tau
+            -flip_ori
         } else if player.action == Some(Action::BackFlip) {
             let tau = F32::from_f32(TAU);
             (F32::from_f32(2.5) - vel.z).clamp(-tau, tau) + tau
@@ -980,7 +986,7 @@ pub fn animate(scene: &mut Scene, dt: F32) {
 
         let anim_dt = match player.action {
             Some(Action::Jump(2) | Action::BackFlip) => F32::zero(),
-            Some(Action::Jump(_) | Action::FlipJump | Action::SideJump) => dt,
+            Some(Action::Jump(_) | Action::FlipJump(_) | Action::SideJump) => dt,
             Some(Action::Monkeybars) => dt * speed * F32::from_f32(2.5),
             _ => dt * Ord::max(speed * F32::from_f32(0.5), F32::from_f32(1.0)),
         };
@@ -1037,7 +1043,7 @@ pub fn animate(scene: &mut Scene, dt: F32) {
             Some(Action::Dive) => (model.anims[5], 0),
             Some(Action::Slide) => (model.anims[22], 0),
             Some(Action::SlideKick) => (model.anims[29], 0),
-            Some(Action::FlipJump) => (model.anims[6], 0),
+            Some(Action::FlipJump(_)) => (model.anims[6], 0),
             Some(Action::SideJump) if vel.z > F32::from_f32(2.0) => (model.anims[23], 0),
             Some(Action::SideJump) if vel.z > F32::from_f32(-2.0) => (model.anims[6], 0),
             Some(Action::SideJump) => (model.anims[8], 0),
@@ -1331,9 +1337,9 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: &KeyMgr) {
             && matches!(player.action, Some(Action::Dive | Action::SlideKick))
         {
             // Cancel dive
-            player.action = Some(Action::FlipJump);
+            player.action = Some(Action::FlipJump(F32::zero()));
             player.anim_time = F32::zero();
-            vel.z = F32::from_f32(1.8);
+            vel.z = F32::from_f32(1.2);
         } else if keys.pressed().l()
             && matches!(
                 player.action,
@@ -1512,7 +1518,7 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: &KeyMgr) {
 
                 Some(
                     Action::Jump(_)
-                    | Action::FlipJump
+                    | Action::FlipJump(_)
                     | Action::SideJump
                     | Action::KickJump
                     | Action::BackFlip,
