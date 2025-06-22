@@ -392,10 +392,7 @@ impl Scene {
                             Ori(Vec3::new(node.ori, F32::zero(), F32::zero())),
                         )
                         // .with(&mut self.collider_store, Collider::solid())
-                        .with(
-                            &mut self.figure_store,
-                            Figure::new(FigureModelId::Door),
-                        )
+                        .with(&mut self.figure_store, Figure::new(FigureModelId::Door))
                 }
                 NodeKind::Tree => {
                     entity = entity
@@ -823,29 +820,41 @@ impl Scene {
         }) {
             if let Some(goto) = transition.goto {
                 self.change(goto.stage);
-                if let Some((player, pos)) = self
+                if let Some((player, player_pos)) = self
                     .entities
                     .join((&mut *self.player_store, &mut *self.pos_store))
                     .get(self.player_id)
                 {
                     if let Some(goto_pos) = goto.pos {
-                        **pos = goto_pos;
-                        player.old_pos = **pos;
+                        **player_pos = goto_pos;
+                        player.old_pos = **player_pos;
                     }
                     if let Some(goto_cam_rpos) = goto.cam_rpos {
-                        self.camera.pos = **pos + goto_cam_rpos;
+                        self.camera.pos = **player_pos + goto_cam_rpos;
                     }
                 }
             }
 
             // Cancel forced movement
-            if let Some((player, player_vel)) = self
+            if let Some((player, player_pos, player_vel)) = self
                 .entities
-                .join((&mut *self.player_store, &mut self.vel_store))
+                .join((
+                    &mut *self.player_store,
+                    &mut *self.pos_store,
+                    &mut self.vel_store,
+                ))
                 .get(self.player_id)
             {
                 player.forced = None;
                 **player_vel = Vec3::zero();
+
+                if transition.goto.is_none() && transition.enter {
+                    self.camera.pos = **player_pos
+                        + (player_pos.xy() - self.camera.pos.xy())
+                            .try_normalized()
+                            .unwrap_or_default()
+                            .with_z(F32::zero());
+                }
             }
 
             if let Some(e) = transition.event {
@@ -1009,7 +1018,9 @@ impl Scene {
                 + eye_height * focus_scaled
                 + (dist_sq - F32::from_f32(1.5)) * F32::from_f32(0.08);
 
-            if let CameraMode::FirstPerson(angle, offset, zoom) = &self.camera.mode {
+            if player.forced.is_some() {
+                // Don't move the camera during forced movement
+            } else if let CameraMode::FirstPerson(angle, offset, zoom) = &self.camera.mode {
                 let right = (ori.x + angle.x + F32::from_f32(TAU * 0.25)).sin_cos();
                 let tgt_pos = **pos
                     + ((ori.x + angle.x).sin_cos() * -(eye_height + F32::from_f32(0.25))

@@ -482,16 +482,15 @@ macro_rules! make_ecs {
             pub fn maintain(&mut self, $($comp: &mut $crate::ecs::Store<$comp_ty>),*) {
                 let mut idx = 0;
                 while self.to_delete != 0 {
-                    let mask = 1 << idx;
-                    if self.to_delete & mask != 0 {
+                    if self.to_delete & 1 != 0 {
                         let entity = self.entities.remove(idx).unwrap();
                         $(
                             if let Some(comp_id) = <$comp_ty as $crate::ecs::Component<$entity_name>>::get_id(&entity) {
                                 $comp.remove(comp_id.idx());
                             }
                         )*
-                        self.to_delete ^= mask;
                     }
+                    self.to_delete >>= 1;
                     idx += 1;
                 }
             }
