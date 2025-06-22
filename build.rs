@@ -455,6 +455,12 @@ impl<Tri: ModelTri> ModelData<Tri> {
                             get_pos(0).z.max(get_pos(1).z).max(get_pos(2).z),
                         );
                         let norm = norm.map(|e| F16::from_f32(e));
+                        assert!(
+                            norm != Vec3::broadcast(F16::zero()),
+                            "material `{}` in `{}`",
+                            poly.material().unwrap().name(),
+                            obj_fname
+                        );
                         let tex_id = tex.map_or(0, |e| e.0) as u16;
                         let tex_water = tex.map_or(0, |e| e.1) as u16;
                         let flat_color = tex.map_or(0, |t| t.4);
