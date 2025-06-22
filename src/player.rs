@@ -927,6 +927,8 @@ pub fn animate(scene: &mut Scene, dt: F32) {
 
         figure.shadow = player.floor_z.map(|z| pos.xy().with_z(z));
 
+        let speed = vel.xy().magnitude();
+
         ori.y = if player.swimming.is_some() {
             ori.y
         } else if let Some(Action::PoleGrab(_, at_top)) = player.action {
@@ -960,9 +962,7 @@ pub fn animate(scene: &mut Scene, dt: F32) {
             let half_tau = F32::from_f32(TAU * 0.5);
             -((vel.z * F32::from_f32(0.65)).clamp(-half_tau, half_tau) + half_tau)
         } else {
-            player
-                .turn_rate
-                .clamp(F32::from_f32(-0.3), F32::from_f32(0.3))
+            (player.turn_rate * speed).clamp(F32::from_f32(-0.3), F32::from_f32(0.3))
         };
 
         figure.extra_ori.x = if let Some((tick, GotoKind::Star)) = player.forced {
@@ -972,24 +972,22 @@ pub fn animate(scene: &mut Scene, dt: F32) {
             F32::zero()
         };
 
+        // Make y orientation happen from the middle of the body
+        figure.ori_offset_z = Some(PLAYER_MID);
+
         // Magic!
         figure.extra_scale = Vec3::broadcast(F32::from_f32(0.065));
 
         let anim_dt = match player.action {
             Some(Action::Jump(2) | Action::BackFlip) => F32::zero(),
             Some(Action::Jump(_) | Action::FlipJump | Action::SideJump) => dt,
-            Some(Action::Monkeybars) => dt * vel.xy().magnitude() * F32::from_f32(2.5),
-            _ => {
-                dt * Ord::max(
-                    vel.xy().magnitude() * F32::from_f32(0.5),
-                    F32::from_f32(1.0),
-                )
-            }
+            Some(Action::Monkeybars) => dt * speed * F32::from_f32(2.5),
+            _ => dt * Ord::max(speed * F32::from_f32(0.5), F32::from_f32(1.0)),
         };
         player.anim_time += anim_dt;
         player.time_since_footstep += anim_dt;
 
-        let is_moving = vel.magnitude_squared() > F32::from_f32(0.25);
+        let is_moving = speed > F32::from_f32(0.25);
         let is_standing = player.on_ground.is_some() && !player.crouching && !is_moving;
         let is_turning = player.on_ground.is_some() && player.is_turning(vel);
         let is_skidding = player.on_ground.is_some()
@@ -1244,7 +1242,7 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: &KeyMgr) {
                     player.anim_time = F32::zero();
                     player.action = Some(Action::LongJump);
                 } else {
-                    **vel = (player.ori_dir * F32::from_f32(-1.5)).with_z(F32::from_f32(6.0));
+                    **vel = (player.ori_dir * F32::from_f32(-1.5)).with_z(F32::from_f32(5.5));
                     player.anim_time = F32::zero();
                     if let Some(sound) = audio::map_action_sfx(figure.model_id, ActionSfx::BackFlip)
                     {
@@ -1256,7 +1254,7 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: &KeyMgr) {
                 }
             } else if player.is_turning(vel) {
                 ori.x = player.move_dir.map_or(F32::zero(), |md| md.x.atan2(md.y));
-                **vel = (ori.x.sin_cos() * F32::from_f32(1.5)).with_z(F32::from_f32(6.0));
+                **vel = (ori.x.sin_cos() * F32::from_f32(1.5)).with_z(F32::from_f32(5.5));
                 ori.x -= F32::from_f32(TAU * 0.25);
                 player.anim_time = F32::zero();
 
@@ -1335,7 +1333,7 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: &KeyMgr) {
             // Cancel dive
             player.action = Some(Action::FlipJump);
             player.anim_time = F32::zero();
-            vel.z = F32::from_f32(2.5);
+            vel.z = F32::from_f32(1.8);
         } else if keys.pressed().l()
             && matches!(
                 player.action,
@@ -1587,7 +1585,7 @@ pub fn do_regular_jump(player: &mut Player, vel: &mut Vel, figure: &Figure) {
     let z_vel = match jump_id {
         0 => F32::from_f32(3.5),
         1 => F32::from_f32(4.0),
-        _ => F32::from_f32(5.5),
+        _ => F32::from_f32(5.0),
     };
     vel.z = z_vel;
     player.anim_time = F32::zero();
