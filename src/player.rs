@@ -281,7 +281,7 @@ fn resolve_tri_collision(
             // Swimming is special-cased: all barriers behave like ceilings
             _ if player.swimming.is_some() => {
                 // Arrest velocity relative to barrier
-                vel.0 -= norm * norm.dot(vel.0);
+                vel.0 -= norm * norm.dot(vel.0).max(F32::zero());
             }
             // Floors arrest vertical velocity but maintain horizontal velocity
             Barrier::Floor => {
@@ -961,7 +961,7 @@ pub fn animate(scene: &mut Scene, dt: F32) {
             vel.z * F32::from_f32(0.1)
         } else if player.action == Some(Action::BackFlip) {
             let tau = F32::from_f32(TAU);
-            (vel.z * F32::from_f32(1.35)).clamp(-tau, tau) + tau
+            (vel.z * F32::from_f32(-1.35)).clamp(-tau, tau) + tau
         } else if player.action == Some(Action::Jump(2)) {
             let half_tau = F32::from_f32(TAU * 0.5);
             vel.z.clamp(-half_tau, half_tau) + half_tau
