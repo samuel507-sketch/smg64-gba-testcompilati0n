@@ -33,6 +33,7 @@ fn parse_mat_attr<'a>(
     Option<&'a str>,   // node
     Option<&'a str>,   // face
     Option<usize>,     // transparent
+    bool,              // also_geometry
 ) {
     let mut uv_anim = None;
     let mut double_sided = false;
@@ -41,6 +42,7 @@ fn parse_mat_attr<'a>(
     let mut node = None;
     let mut face = None;
     let mut transparent = None;
+    let mut also_geometry = false;
     let surface = Surface(if let Some((_, attr)) = mat.rsplit_once(':') {
         attr.split(',').fold(0, |a, attr| {
             let mut parts = attr.split('=').map(str::trim);
@@ -78,19 +80,24 @@ fn parse_mat_attr<'a>(
                     is_invisible = true;
                     0
                 }
-                (Some("transparent"), Some("darken")) => {
-                    transparent = Some(0);
+                (Some("transparent"), Some(tint)) => {
+                    transparent = Some(match tint {
+                        "darken" => 0,
+                        "lighten" => 1,
+                        "water" => 2,
+                        _ => panic!("no such transparent kind '{tint}'"),
+                    });
                     0
                 }
-                (Some("transparent"), Some("lighten")) => {
-                    transparent = Some(1);
+                (Some("also_geometry"), None) => {
+                    also_geometry = true;
                     0
                 }
-                (Some("transparent"), Some("water")) => {
-                    transparent = Some(2);
-                    0
+                (Some("doorway"), None) => {
+                    also_geometry = true;
+                    is_invisible = true;
+                    SurfaceKind::Doorway as u16
                 }
-                (Some("transparent"), Some(color)) => panic!("no such transparent kind '{color}'"),
                 attr => {
                     eprintln!(
                         "---- WARNING ---- Unrecognised surface attribute {attr:?} in {obj_fname}"
@@ -112,6 +119,7 @@ fn parse_mat_attr<'a>(
         node,
         face,
         transparent,
+        also_geometry,
     )
 }
 
@@ -124,7 +132,8 @@ struct ModelData<Tri> {
     // (axis_offset, tri_index)
     tri_axes: Vec<OrderedTri>,
     segments: Vec<(String, OrderedAxes<Range<u16>>)>,
-    nodes: Vec<(String, Vec3<f32>, f32)>,
+    // (name, position, ori, parent_segment)
+    nodes: Vec<(String, Vec3<f32>, f32, u16)>,
 }
 
 impl<Tri: ModelTri> ModelData<Tri> {
@@ -363,6 +372,7 @@ impl<Tri: ModelTri> ModelData<Tri> {
                     node,
                     face,
                     transparent,
+                    also_geometry,
                 ) = parse_mat_attr(mat, &obj_fname);
                 let uv_anim = uv_anim.unwrap_or_else(Vec2::zero);
 
@@ -400,13 +410,24 @@ impl<Tri: ModelTri> ModelData<Tri> {
                         color,
                         _pad: 0,
                     });
-                } else if let Some(node) = node {
-                    let norm = (get_pos(0) - get_pos(1))
-                        .map(|e| e.to_f32())
-                        .cross((get_pos(2) - get_pos(0)).map(|e| e.to_f32()));
-                    let ori = norm[0].atan2(norm[1]);
-                    nodes.push((node.to_string(), origin.xy().with_z(min.z), ori));
                 } else {
+                    if let Some(node) = node {
+                        let norm = (get_pos(0) - get_pos(1))
+                            .map(|e| e.to_f32())
+                            .cross((get_pos(2) - get_pos(0)).map(|e| e.to_f32()));
+                        let ori = norm[0].atan2(norm[1]);
+                        nodes.push((
+                            node.to_string(),
+                            origin.xy().with_z(min.z),
+                            ori,
+                            segments.len() as u16,
+                        ));
+
+                        if !also_geometry {
+                            continue;
+                        }
+                    }
+
                     for tri in poly.triangles() {
                         let tri_idx = tris.len() as u16;
 
@@ -419,7 +440,7 @@ impl<Tri: ModelTri> ModelData<Tri> {
                             Lerp::lerp(1.0, 0.5 + norm.dot(-sun_dir) * 0.5 + shading_base, shading);
 
                         // Fetch texture
-                        let tex = if IS_KEYFRAME {
+                        let tex = if IS_KEYFRAME || invisible {
                             None
                         } else {
                             gen_texture(&mut textures, mat, intensity)
@@ -1462,7 +1483,7 @@ fn main() {
                     }
 
                     let mut nodes = Vec::new();
-                    for (node, pos, ori) in model.nodes {
+                    for (node, pos, ori, parent_segment) in model.nodes {
                         let entry = &area
                             .nodes
                             .get(&node)
@@ -1485,15 +1506,8 @@ fn main() {
                             kind,
                             pos: pos.map(F32::from_f32),
                             ori: F32::from_f32(ori),
-                            parent_segment: entry.parent_segment.as_deref().map(|s| {
-                                model
-                                    .segments
-                                    .iter()
-                                    .enumerate()
-                                    .find(|(_, (n, _))| n == s)
-                                    .expect("no such segment!")
-                                    .0 as u16
-                            }),
+                            // always_loaded: entry.always_loaded,
+                            parent_segment: Some(parent_segment),
                         });
                     }
                     let nodes = write_buf(

@@ -96,6 +96,7 @@ pub enum SurfaceKind {
     Floor = 1 << 3,
     AnimateUV = 1 << 4,
     Monkeybars = 1 << 5,
+    Doorway = 1 << 6,
 }
 
 #[derive(Copy, Clone, Debug, bytemuck::Zeroable, bytemuck::Pod)]
@@ -475,6 +476,10 @@ pub struct Node<M: NodeMode = BakedNodeMode> {
     pub pos: Vec3<F32>,
     #[serde(default)]
     pub ori: F32,
+    // /// Whether the node's load state is *not* bound to the segment it appears in.
+    // #[serde(default)]
+    // pub always_loaded: bool,
+    #[serde(default)]
     pub parent_segment: Option<M::Segment>,
 }
 

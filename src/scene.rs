@@ -322,22 +322,19 @@ impl Scene {
         }
 
         for node in &self.stage.nodes {
-            let parent_segment = if let Some(parent_segment) = node.parent_segment {
+            let mut entity = if let Some(parent_segment) = node.parent_segment {
                 if is_active_in(parent_segment, self.segment_set) {
-                    Some(ParentSegment(parent_segment))
+                    self.entities.create().with(
+                        &mut self.parent_segment_store,
+                        ParentSegment(parent_segment),
+                    )
                 } else {
                     // The node isn't for us!
                     continue;
                 }
             } else {
-                None
+                self.entities.create()
             };
-
-            let mut entity = self.entities.create();
-
-            if let Some(parent_segment) = parent_segment {
-                entity = entity.with(&mut self.parent_segment_store, parent_segment);
-            }
 
             match &node.kind {
                 NodeKind::Collectable { model_id } => {

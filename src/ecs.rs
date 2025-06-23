@@ -79,19 +79,23 @@ where
     #[allow(dead_code)]
     const WITNESS_MASK_LIMIT: () = assert!(C::MAX <= size_of::<Mask>() * 8);
 
+    pub fn len(&self) -> usize {
+        self.bitmap.count_ones() as usize
+    }
+
     #[inline]
     fn insert(&mut self, comp: C) -> usize {
         let _ = Self::WITNESS_MASK_LIMIT;
 
-        let free_idx = self.bitmap.trailing_ones() as usize;
-        if free_idx < C::MAX {
+        let free_idx = (0..C::MAX).find(|i| self.bitmap & (1 << i) == 0);
+        if let Some(free_idx) = free_idx {
             self.comps[free_idx].write(comp);
             self.bitmap |= 1 << free_idx;
             free_idx
         } else {
             panic!(
                 "No space to insert a new `{}` component",
-                core::any::type_name::<C>()
+                core::any::type_name::<C>(),
             );
         }
     }
@@ -144,6 +148,7 @@ where
         self.iter_indices().for_each(|idx| {
             self.remove(idx);
         });
+        assert_eq!(self.bitmap, 0);
     }
 
     #[inline]
@@ -198,6 +203,10 @@ where
         assert!(self.gens[idx] != 0, "entity generations exhausted!");
         let id = Id::new(idx, self.gens[idx]);
         EntityBuilder { entities: self, id }
+    }
+
+    pub fn len(&self) -> usize {
+        self.entities.len()
     }
 }
 

@@ -268,9 +268,12 @@ Attributes include:
 - `double_sided`: causes surfaces to have a front and back side, useful for transparent objects like fences
 - `billboard`: causes surfaces to turn into a billboard. Ensure that you *do
 not* triangular the surface or you will end up with multiple billboards
-- `node=<name>`: label the surface as the origin of a particular world node. Can
-be used to create entities, specify the spawn point, and much more
+- `node=<name>`: label the surface as the origin of a particular world node. Can be used to create entities, specify the
+   spawn point, and much more. Does not respect other attributes unless `also_geometry` is specified too.
+- `also_geometry`: Used only to specify that a `node` material also generates geometry (used for doors, for example)
 - `face=<name>`: label the surface as having particular non-trivial properties
 (TODO: rename to `surface` and squash all other attributes into this)
 - `transparent=<kind>`: make a surface semi-transparent (accepts `darken`, `lighten`, `water`)
 - `invisible`: make a surface entirely invisible (i.e: does not partake in rendering at all)
+- `doorway`: The geometry is solid *except* if the player is performing some forced action (like walking through a
+  door). Implies `also_geometry` and `invisible`.

@@ -111,7 +111,7 @@ impl Player {
     pub fn is_sliding(&self) -> bool {
         matches!(
             self.action,
-            Some(Action::Dive | Action::Slide | Action::SlideKick)
+            Some(Action::Dive | Action::Slide | Action::SlideKick | Action::FlipJump(_))
         )
     }
 
@@ -146,8 +146,14 @@ fn resolve_tri_collision(
     // (ledge_pos, ledge_axis)
     closest_ledge: &mut Option<(Vec3<F32>, Vec3<F32>)>,
     platform_supports_player: &mut bool,
+    is_forced: bool,
 ) -> bool {
     let (tri_pos, ledges, norm, surface) = tri;
+
+    // Doorways are passed through if movement is forced (i.e: a cutscene)
+    if is_forced && surface.is(SurfaceKind::Doorway) {
+        return false;
+    }
 
     const FLOOR_THRESHOLD: f32 = 0.8;
     const WALL_THRESHOLD: f32 = 0.2;
@@ -510,6 +516,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                     &mut floor_snap,
                     &mut closest_ledge,
                     &mut false,
+                    player.forced.is_some(),
                 );
 
                 // on_touch
@@ -563,6 +570,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                         &mut floor_snap,
                         &mut closest_ledge,
                         &mut collider.supports_player,
+                        player.forced.is_some(),
                     );
                 }
             }
@@ -954,7 +962,7 @@ pub fn animate(scene: &mut Scene, dt: F32) {
             -flip_ori
         } else if player.action == Some(Action::BackFlip) {
             let tau = F32::from_f32(TAU);
-            (F32::from_f32(2.5) - vel.z).clamp(-tau, tau) + tau
+            (vel.z * F32::from_f32(1.35)).clamp(-tau, tau) + tau
         } else if player.action == Some(Action::Jump(2)) {
             let half_tau = F32::from_f32(TAU * 0.5);
             vel.z.clamp(-half_tau, half_tau) + half_tau
@@ -1047,7 +1055,7 @@ pub fn animate(scene: &mut Scene, dt: F32) {
             Some(Action::SideJump) if vel.z > F32::from_f32(2.0) => (model.anims[23], 0),
             Some(Action::SideJump) if vel.z > F32::from_f32(-2.0) => (model.anims[6], 0),
             Some(Action::SideJump) => (model.anims[8], 0),
-            Some(Action::BackFlip) if vel.z > F32::from_f32(2.0) => (model.anims[6], 0),
+            Some(Action::BackFlip) if vel.z > F32::from_f32(0.5) => (model.anims[6], 0),
             Some(Action::BackFlip) => (model.anims[8], 0),
             Some(Action::WallSlide) => {
                 if false {
