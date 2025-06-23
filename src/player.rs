@@ -111,7 +111,7 @@ impl Player {
     pub fn is_sliding(&self) -> bool {
         matches!(
             self.action,
-            Some(Action::Dive | Action::Slide | Action::SlideKick | Action::FlipJump(_))
+            Some(Action::Dive | Action::Slide | Action::SlideKick)
         )
     }
 
@@ -633,6 +633,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
             _ if player.on_wall.is_some() && player.on_ground.is_some() && !player.crouching => {
                 F32_12::from_f32(6.0) * surf_fric
             }
+            Some(Action::FlipJump(_)) => F32_12::from_f32(0.5) * surf_fric,
             _ if player.is_sliding() => F32_12::from_f32(0.5) * surf_fric,
             _ if player.crouching => F32_12::from_f32(0.5) * surf_fric,
             _ => surf_fric,
@@ -954,12 +955,10 @@ pub fn animate(scene: &mut Scene, dt: F32) {
             } else {
                 step_toward(ori.y, F32::from_f32(TAU), dt * 8)
             }
+        } else if let Some(Action::FlipJump(flip_ori)) = player.action {
+            -flip_ori
         } else if player.is_sliding() {
             vel.z * F32::from_f32(0.1)
-        } else if let Some(Action::FlipJump(flip_ori)) = player.action {
-            // let half_tau = F32::from_f32(TAU * 0.5);
-            // vel.z.clamp(-half_tau, half_tau) + half_tau
-            -flip_ori
         } else if player.action == Some(Action::BackFlip) {
             let tau = F32::from_f32(TAU);
             (vel.z * F32::from_f32(1.35)).clamp(-tau, tau) + tau
