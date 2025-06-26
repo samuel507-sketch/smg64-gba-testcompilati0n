@@ -532,12 +532,20 @@ pub fn spherical_lerp_toward(a: F32, b: F32, by: F32) -> F32 {
     modulate_spherical(a)
 }
 
-#[inline]
-pub fn normalize_fast(x: Vec3<F32>) -> Vec3<F32> {
-    x * x.magnitude_squared().sqrt().recip()
+pub trait NormalizeFast {
+    fn normalized_fast(self) -> Self;
 }
 
-#[inline]
-pub fn normalize_fast2(x: Vec2<F32>) -> Vec2<F32> {
-    x * x.magnitude_squared().sqrt().recip()
+impl<const N: i64> NormalizeFast for Vec2<F<i32, N>> {
+    #[inline]
+    fn normalized_fast(self) -> Self {
+        self * self.magnitude_squared().sqrt().recip()
+    }
+}
+
+impl<const N: i64> NormalizeFast for Vec3<F<i32, N>> {
+    #[inline]
+    fn normalized_fast(self) -> Self {
+        self * self.magnitude_squared().sqrt().recip()
+    }
 }

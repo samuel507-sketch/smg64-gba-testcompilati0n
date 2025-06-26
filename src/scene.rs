@@ -661,7 +661,7 @@ impl Scene {
                         F32::zero(),
                         F32::zero(),
                     );
-                    **player_vel *= Vec2::zero().with_z(F32::one());
+                    **player_vel *= Vec2::zero().with_z(F32_12::one());
                     break;
                 }
             }
@@ -679,7 +679,11 @@ impl Scene {
                     .reduce_and()
                     && player_pos.z + player::PLAYER_MID > pole_pos.z
                     && player_pos.z < pole_pos.z + pole.height
-                    && player_vel.xy().dot(pole_pos.xy() - player_pos.xy()) > F32::zero()
+                    && player_vel
+                        .xy()
+                        .map(F32_12::conv)
+                        .dot(pole_pos.xy() - player_pos.xy())
+                        > F32::zero()
                     && player.forced.is_none()
                 {
                     player.action = Some(player::Action::PoleGrab(pole_entity, false));
@@ -1068,12 +1072,12 @@ impl Scene {
                 if player.forced.is_none() {
                     if dist_sq > dist_range.end.powi(2) {
                         self.camera.pos = (focus
-                            + normalize_fast2(self.camera.pos.xy() - focus) * dist_range.end)
+                            + (self.camera.pos.xy() - focus).normalized_fast() * dist_range.end)
                             .with_z(self.camera.pos.z);
                     }
                     if dist_sq < dist_range.start.powi(2) {
                         self.camera.pos = (focus
-                            + normalize_fast2(self.camera.pos.xy() - focus) * dist_range.start)
+                            + (self.camera.pos.xy() - focus).normalized_fast() * dist_range.start)
                             .with_z(self.camera.pos.z);
                     }
                     let tgt_z = focus_z + ((dist_sq - F32::from_f32(2.0)).abs() + offset) * rel_z; // + self.time.sin() * F32::from_f32(2.0);
@@ -1289,9 +1293,9 @@ impl core::ops::DerefMut for Ori {
 }
 
 #[derive(Copy, Clone)]
-pub struct Vel(pub Vec3<F32>);
+pub struct Vel(pub Vec3<F32_12>);
 impl core::ops::Deref for Vel {
-    type Target = Vec3<F32>;
+    type Target = Vec3<F32_12>;
     fn deref(&self) -> &Self::Target {
         &self.0
     }

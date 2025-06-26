@@ -36,9 +36,9 @@ pub fn tick(scene: &mut Scene, dt: F32) {
         figure.needs_transform = true;
 
         enemy.old_pos = **pos;
-        **pos += **vel * dt;
+        **pos += vel.map(F32_12::conv) * dt;
 
-        vel.z -= F32::from_f32(10.0) * dt;
+        vel.z -= F32_12::from_f32(10.0) * dt;
 
         enemy.on_ground = false;
         figure.shadow = None;
@@ -61,7 +61,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                 **pos += norm * snap_new;
 
                 if norm.z > F32::from_f32(0.8) {
-                    vel.z = F32::zero();
+                    vel.z = F32_12::zero();
                     enemy.on_ground = true;
                 }
             }
@@ -77,7 +77,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
         }
 
         if enemy.on_ground {
-            **vel *= Vec2::broadcast(F32::from_f32(0.8)).with_z(F32::one());
+            **vel *= Vec2::broadcast(F32_12::from_f32(0.8)).with_z(F32_12::one());
 
             // Update AI
             if let Some(player_pos) = player_pos {
@@ -85,9 +85,9 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                 let dir = if dir.magnitude_squared() == F32::zero() {
                     Vec2::zero()
                 } else {
-                    normalize_fast2(dir)
+                    dir.normalized_fast()
                 };
-                **vel += (dir * F32::from_f32(0.25)).with_z(F32::zero());
+                **vel += (dir.map(F32::conv) * F32_12::from_f32(0.25)).with_z(F32_12::zero());
                 ori.x = dir.x.atan2(dir.y);
             }
         }
@@ -130,10 +130,10 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                 let dir = if dir.magnitude_squared() == F32::zero() {
                     Vec2::zero()
                 } else {
-                    normalize_fast2(dir)
+                    dir.normalized_fast()
                 };
 
-                if player_vel.z < F32::zero() {
+                if player_vel.z < F32_12::zero() {
                     // Flatten the enemy
                     figure.get_mut(&mut scene.figure_store).extra_scale.z *= F32::from_f32(0.2);
                     enemy.death_timer = Some(F32::from_f32(0.9));
@@ -149,7 +149,8 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                 } else {
                     // Hurt the player
                     player.health = player.health.saturating_sub(1);
-                    **player_vel = dir.with_z(F32::from_f32(0.5)) * F32::from_f32(3.0);
+                    **player_vel =
+                        dir.map(F32::conv).with_z(F32_12::from_f32(0.5)) * F32_12::from_f32(3.0);
 
                     if let Some(sound) = audio::map_action_sfx(
                         player_figure.get(&scene.figure_store).model_id,
@@ -161,7 +162,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                     }
 
                     // Stop the enemy
-                    **vel.get_mut(&mut scene.vel_store) *= Vec2::zero().with_z(F32::one());
+                    **vel.get_mut(&mut scene.vel_store) *= Vec3::unit_z();
                 }
             }
         }

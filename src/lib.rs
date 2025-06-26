@@ -51,9 +51,9 @@ use crate::{
     texture::TextureId,
     ui::{Text, Ui, UiElement},
     util::{
-        in_default, in_iwram, in_rom, index, index_mut, normalize_fast, normalize_fast2, rand,
-        spherical_lerp_toward, spherical_step_toward, step_toward, Asset, GlobalState,
-        LoadMultiple, Metrics,
+        in_default, in_iwram, in_rom, index, index_mut, rand, spherical_lerp_toward,
+        spherical_step_toward, step_toward, Asset, GlobalState, LoadMultiple, Metrics,
+        NormalizeFast,
     },
 };
 use common::{
@@ -65,6 +65,7 @@ use math::{
     transform::{recip, view_clip, Edge, Plane, Transform, Vertex},
     F, F16, F32,
 };
+type F32_12 = F<i32, 12>;
 
 use alloc::{boxed::Box, vec, vec::Vec};
 use arrayvec::ArrayVec;
