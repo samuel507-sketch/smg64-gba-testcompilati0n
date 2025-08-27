@@ -599,7 +599,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
             && player.on_ground.is_none()
             && let Some((ledge_pos, ledge_axis)) = closest_ledge
         {
-            let fwd = ledge_axis.cross(Vec3::unit_z()).normalized_fast();
+            let fwd = ledge_axis.cross(Vec3::unit_z()).normalized();
             player.action = Some(Action::LedgeGrab((ledge_pos, fwd.xy())));
             // Offset the player from the ledge
             let top_pos = **pos + Vec3::unit_z() * PLAYER_TOP;
@@ -1336,7 +1336,7 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: &KeyMgr) {
             && keys.pressed().a()
             && player.action == Some(Action::WallSlide)
         {
-            let wall_dir = wall_norm.xy().normalized_fast();
+            let wall_dir = wall_norm.xy().normalized();
             **vel += player
                 .move_dir
                 .map_or(wall_dir, |md| {
@@ -1384,11 +1384,11 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: &KeyMgr) {
             {
                 if player.crouching {
                     player.action = Some(Action::SlideKick);
-                    **vel = (vel.xy().normalized_fast() * F32_12::from_f32(6.5))
+                    **vel = (vel.xy().normalized() * F32_12::from_f32(6.5))
                         .with_z(vel.z.max(F32_12::from_f32(1.5)));
                 } else {
                     player.action = Some(Action::Dive);
-                    **vel = (vel.xy().normalized_fast() * F32_12::from_f32(6.5))
+                    **vel = (vel.xy().normalized() * F32_12::from_f32(6.5))
                         .with_z(vel.z.max(F32_12::from_f32(2.0)));
                 }
 
