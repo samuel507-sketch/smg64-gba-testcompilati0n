@@ -1261,7 +1261,7 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: &KeyMgr) {
         if keys.pressed().a() && player.on_ground.is_some() && player.action.is_none() {
             if player.crouching {
                 if vel.xy().magnitude_squared() > F32_12::from_f32(0.1) {
-                    **vel = (vel.xy().normalized_fast() * F32_12::from_f32(8.0))
+                    **vel = (vel.xy().normalized() * F32_12::from_f32(8.0))
                         .with_z(F32_12::from_f32(3.25));
                     if let Some(sound) = audio::map_action_sfx(figure.model_id, ActionSfx::LongJump)
                     {
