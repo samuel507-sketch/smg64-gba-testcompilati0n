@@ -1103,7 +1103,6 @@ impl Scene {
         stage::render(self, fb, config, metrics);
 
         // Draw transition
-        #[cfg(platform = "gba")]
         if let Some(trans) = &self.transition {
             match trans.kind {
                 TransitionKind::Intro => {
@@ -1153,9 +1152,18 @@ impl Scene {
                                 return;
                             }
 
-                            static DMA_SRC: GbaCell<u32> = GbaCell::new(0);
-                            DMA_SRC.write(u32::from_le_bytes([color_constants().black; 4]));
+                            #[cfg(not(platform = "gba"))]
                             unsafe {
+                                for x in x0..x1 {
+                                    fb.ptr_at(x as usize, row)
+                                        .write(u16::from_be_bytes([color_constants().black; 2]));
+                                }
+                            }
+
+                            #[cfg(platform = "gba")]
+                            unsafe {
+                                static DMA_SRC: GbaCell<u32> = GbaCell::new(0);
+                                DMA_SRC.write(u32::from_le_bytes([color_constants().black; 4]));
                                 DMA3_SRC.write(&DMA_SRC as *const _ as _);
                                 DMA3_COUNT.write((x1 - x0) as u16);
                                 DMA3_DEST.write(fb.ptr_at(x0 as usize, row) as *mut _);

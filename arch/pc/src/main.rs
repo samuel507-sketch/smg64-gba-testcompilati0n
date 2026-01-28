@@ -71,7 +71,7 @@ fn main() {
         keys.end_tick(dt, read_key_state());
 
         // Write framebuffer to window
-        let palette = sm64_gba::draw::color_constants().palette.map(|col| {
+        let palette = sm64_gba::draw::CURRENT_PALETTE.lock().unwrap().map(|col| {
             let col = col as u32;
             (((col >> 0) & 0b11111) << 19)
                 | (((col >> 5) & 0b11111) << 11)

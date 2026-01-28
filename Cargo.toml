@@ -64,7 +64,7 @@ serde = { version = "1", features = ["derive"] }
 bincode.workspace = true
 
 [workspace]
-members = [ "arch/gba", "arch/pc","common", "math"]
+members = [ "arch/gba", "arch/pc", "arch/cli", "common", "math"]
 
 [workspace.dependencies]
 common = { package = "sm64-gba-common", path = "common" }

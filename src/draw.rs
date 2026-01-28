@@ -2,11 +2,18 @@ use super::*;
 
 use common::ColorConstants;
 
+#[cfg(not(platform = "gba"))]
+pub static CURRENT_PALETTE: std::sync::Mutex<[u16; 256]> = std::sync::Mutex::new([0; 256]);
+
 pub fn set_palette(palette: &[u16; 256]) {
     // Set up mode 4 palette
     #[cfg(platform = "gba")]
     unsafe {
         (*BG_PALETTE.as_slice_mut_ptr().cast::<[u16; 256]>()).copy_from_slice(&palette[..]);
+    }
+    #[cfg(not(platform = "gba"))]
+    {
+        *CURRENT_PALETTE.lock().unwrap() = *palette;
     }
 }
 
