@@ -117,7 +117,7 @@ fn main() {
                     for x in 0..Env::W {
                         let col0 = palette[vram[y * Env::W + x] as u8 as usize];
                         let col1 = palette[vram[(y + 1) * Env::W + x] as u8 as usize];
-                        if fg != col0 {
+                        if col0 != col1 && fg != col0 {
                             fg = col0;
                             stdout.queue(style::SetForegroundColor(col0)).unwrap();
                         }
@@ -126,7 +126,7 @@ fn main() {
                             stdout.queue(style::SetBackgroundColor(col1)).unwrap();
                         }
                         stdout
-                            .queue(style::Print('🬂'))
+                            .queue(style::Print(if col0 == col1 { ' ' } else { '🬂' }))
                             .unwrap();
                     }
                 }
