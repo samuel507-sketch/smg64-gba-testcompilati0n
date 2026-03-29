@@ -1,5 +1,11 @@
+//! Collision code
+
 use super::*;
 
+/// If the point `p` is vertically aligned with the triangle a/b/c/norm, returns the z position at which `p` intersects the
+/// triangle.
+///
+/// This is used to determine things like the height of the floor, or where an entity's shadow should be.
 #[inline]
 pub fn tri_z_at(p: Vec2<F32>, [a, b, c]: [Vec3<F32>; 3], norm: Vec3<F32>) -> Option<F32> {
     if inside_tri(p.with_z(F32::zero()), [a, b, c], Vec3::unit_z()) {
@@ -29,6 +35,12 @@ pub fn tri_z_at(p: Vec2<F32>, [a, b, c]: [Vec3<F32>; 3], norm: Vec3<F32>) -> Opt
     // Some(norm.z.recip() * (a - p.with_z(F32::zero())).dot(norm))
 }
 
+/// For the line segment p0/p1, and the triangle a/b/c/norm, return the distance that `p0` and `p1` need to travel along the
+/// triangle normal in order to snap to its surface, but only if the line segment p0/p1 passes through the triangle.
+///
+/// The `frustum_norm` field is used to determine the orientation of the 'collision zone' in front of the triangle.
+///
+/// This is used to resolve collisions between the player or enemies and stage triangles.
 #[inline]
 pub fn tri_collision_on(
     p0: Vec3<F32>,
@@ -57,6 +69,9 @@ pub fn tri_collision_on(
     }
 }
 
+/// Returns `true` if the point p lies within the frustum defined by the edges of the triangle a/b/c and the direction norm.
+///
+/// This is used to determine whether a triangle might be a candidate for collision resolution for a point.
 #[inline]
 pub fn inside_tri(p: Vec3<F32>, [a, b, c]: [Vec3<F32>; 3], norm: Vec3<F32>) -> bool {
     norm.cross(a - c).dot(a - p) >= F32::zero()

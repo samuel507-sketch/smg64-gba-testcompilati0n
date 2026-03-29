@@ -1,16 +1,25 @@
+//! Code that manages the state of the player.
+
 use super::*;
 use core::cmp::Ordering;
 
+/// Represents a game transition between two places or stages.
 #[derive(Copy, Clone, PartialEq)]
 pub enum GotoKind {
+    /// A transition caused by the player dying (jumping back to the castle).
     Death,
-    // (ori)
+    /// A transition caused by moving through a door with a particular orientation.
     Door(F32),
+    /// A transition caused by collecting a star.
     Star,
 }
 
+/// Represents an action that may be performed by the player.
+///
+/// Most of these are obvious. Non-obvious entries are labelled.
 #[derive(Copy, Clone, PartialEq)]
 pub enum Action {
+    /// A regular jump. The number denotes the triple jump sequence (i.e: 0 -> 1 -> 2 -> 0 -> ...)
     Jump(u8),
     LongJump,
     WallJump,
@@ -18,7 +27,7 @@ pub enum Action {
     Dive,
     Slide,
     SlideKick,
-    // (ori)
+    // (orientation)
     FlipJump(F32),
     SideJump,
     BackFlip,
@@ -30,6 +39,9 @@ pub enum Action {
     PowerSwim(F32),
     Crawling,
     Hurt,
+    /// Inactive states occur when the player is in some sort of transition mode.
+    ///
+    /// For example, after jumping through a painting the player will be `Inactive` until the scene transition occurs.
     Inactive,
     // ((ledge_pos, ledge_dir))
     LedgeGrab((Vec3<F32>, Vec2<F32>)),
@@ -37,9 +49,11 @@ pub enum Action {
     PoleGrab(Id<Entity>, bool),
 }
 
+// Keyframe times for the ground pound
 pub const GROUND_POUND_FREEZE: F32 = F32::from_f32(0.45);
 pub const GROUND_POUND_FINISH: F32 = F32::from_f32(0.45);
 
+/// Represents a kind of barrier that the player might be colliding with.
 #[derive(Copy, Clone)]
 pub enum Barrier {
     Floor,
@@ -48,35 +62,49 @@ pub enum Barrier {
     Ceiling,
 }
 
+/// The state of the player
 #[derive(Clone)]
 pub struct Player {
-    // State
+    // Stateful things
     pub action: Option<Action>,
     pub anim_time: F32,
     pub time_since_footstep: F32,
     pub last_jump_timer: Option<(u8, F32)>,
     pub health: u8,
 
-    // Output
+    // Outputs
+    /// The z position of the closest floor below the player.
     pub floor_z: Option<F32>,
-    // Some(surface)
+    /// If the player is on the ground, is `Some((surface, normal))`.
     pub on_ground: Option<(Surface, Vec3<F32>)>,
+    /// If the player is on a slope, is `Some((surface, normal))`.
     pub on_slope: Option<(Surface, Vec3<F32>)>,
+    /// If the player is touching a wall, is `Some(normal)`.
     pub on_wall: Option<Vec3<F32>>,
+    /// If the player is touching a ceiling, is `Some(surface)`.
     pub on_ceiling: Option<Surface>,
+    /// The player's position from the previous frame.
     pub old_pos: Vec3<F32>,
+    /// The current movement direction of the player, if any.
     pub move_dir: Option<Vec2<F32>>,
+    /// The player's current facing direction.
     pub ori_dir: Vec2<F32>,
+    /// Whether the player is currently in a crouch-like action.
     pub crouching: bool,
+    /// Whether the player is currently doing monkey-bars on a ceiling.
     pub grabbing_ceiling: bool,
-    // Some(on_surface)
+    /// If the player is current swimming, will be `Some(on_surface)`.
     pub swimming: Option<bool>,
+    /// The rate at which the player is currently turning a corner. Used to 'tilt' the player when turning.
     pub turn_rate: F32,
+    /// The orientation that the player wants to eventually turn toward.
     pub wanted_ori: Option<F32>,
+    /// The amount of tilt the player is currentl performing.
     pub tilt_ori: F32,
+    /// How long the player has been underwater.
     pub breath_timer: Option<F32>,
-
-    // Forced movement (no input permitted)
+    /// Whether the player's movement is currently being forced by some action where input is not permitted (like walking
+    /// through a door). `Some((timer, goto))`.
     pub forced: Option<(F32, GotoKind)>,
 }
 
@@ -125,9 +153,12 @@ impl Player {
     }
 }
 
+/// The vertical midpoint of the player.
 pub const PLAYER_MID: F32 = F32::from_f32(0.3);
+/// The height of the player.
 pub const PLAYER_TOP: F32 = F32::from_f32(0.5);
 
+/// Perform collision resolution against the given surface.
 // #[inline(never)]
 // #[cfg_attr(platform = "gba", link_section = ".fast_text")]
 // #[cfg_attr(platform = "gba", instruction_set(arm::a32))]
@@ -401,6 +432,7 @@ fn resolve_tri_collision(
     }
 }
 
+/// Update the player for this frame.
 #[inline]
 pub fn tick(scene: &mut Scene, dt: F32) {
     let join = scene.entities.join((
@@ -907,6 +939,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
     }
 }
 
+/// Determine the idle keyframe sequence for the given player model.
 #[inline]
 fn figure_idle_seq(model_id: FigureModelId) -> (F32, &'static [u8]) {
     match model_id {
@@ -933,6 +966,7 @@ fn figure_idle_seq(model_id: FigureModelId) -> (F32, &'static [u8]) {
     }
 }
 
+/// Perform animation for the player.
 #[inline]
 pub fn animate(scene: &mut Scene, dt: F32) {
     let join = scene.entities.join((
@@ -1225,6 +1259,7 @@ pub fn animate(scene: &mut Scene, dt: F32) {
     }
 }
 
+/// Handle keypad input for the current frame.
 #[inline]
 pub fn handle_input(scene: &mut Scene, dt: F32, keys: &KeyMgr) {
     let join = scene.entities.join((
@@ -1608,6 +1643,9 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: &KeyMgr) {
     }
 }
 
+/// Have the player perform a regular jump.
+///
+/// This is factored out because jumps can be triggered by external events (like landing on an enemy).
 #[inline]
 pub fn do_regular_jump(player: &mut Player, vel: &mut Vel, figure: &Figure) {
     // Double and triple jumps

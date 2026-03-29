@@ -1,7 +1,8 @@
+//! Code for tracking user input via the game keys (d-pad and buttons).
+
 use super::*;
 
-const KEY_COUNT: usize = 10;
-
+/// Identifies an input key.
 #[derive(Copy, Clone)]
 #[repr(u8)]
 pub enum Key {
@@ -17,6 +18,10 @@ pub enum Key {
     Start = 9,
 }
 
+/// Just the length of [`Key`].
+const KEY_COUNT: usize = 10;
+
+/// Used to track the state of keys. Usually, this is whether they are pressed or not.
 #[derive(Copy, Clone, Default)]
 pub struct KeyState<T = bool> {
     pub state: [T; KEY_COUNT],
@@ -61,6 +66,7 @@ impl<T: Copy> KeyState<T> {
     }
 }
 
+/// Represents the global key tracking state.
 #[derive(Copy, Clone, Default)]
 pub struct KeyMgr {
     pub held: KeyState,
@@ -70,13 +76,19 @@ pub struct KeyMgr {
 }
 
 impl KeyMgr {
+    /// Key the held state of the keys (whether they are currently being held down)
     pub fn held(&self) -> &KeyState {
         &self.held
     }
+
+    /// Get the press state of the keys (whether they have been pressed since the last frame)
     pub fn pressed(&self) -> &KeyState {
         &self.pressed
     }
 
+    /// 'Accept' a key press. If the key is currently held, it will no longer be treated as held until it is pressed again.
+    ///
+    /// In effect, this is a form of button de-bouncing: https://docs.arduino.cc/built-in-examples/digital/Debounce/
     pub fn take(&mut self, key: Key) -> bool {
         if self.held.state[key as usize] {
             self.held.state[key as usize] = false;
@@ -87,12 +99,14 @@ impl KeyMgr {
         }
     }
 
+    /// Apply the given key held states to the key state.
     pub fn latch_held(&mut self, held: KeyState) {
         for i in 0..KEY_COUNT {
             self.pending.state[i] |= held.state[i];
         }
     }
 
+    /// Finish off a tick, resetting any key press states and preparing for the next frame.
     pub fn end_tick(&mut self, dt: F32, held: KeyState) {
         self.latch_held(held);
 

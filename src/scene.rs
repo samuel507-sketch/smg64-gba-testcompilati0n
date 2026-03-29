@@ -1,3 +1,5 @@
+//! Code for managing the game scene, physics, gameplay, etc.
+
 use super::*;
 
 #[derive(Copy, Clone, PartialEq)]

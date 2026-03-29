@@ -1,10 +1,12 @@
 use super::*;
 
+/// Represents the pause menu state.
 pub struct Menu {
     current_idx: usize,
     menu: usize,
 }
 
+// The IDs of the different pause menus
 const MENU_MAIN: usize = 0;
 const MENU_OPTIONS: usize = 1;
 
@@ -16,6 +18,7 @@ impl Menu {
         }
     }
 
+    /// Update menu state according to the current frame's input
     pub fn update<E: Env>(
         &mut self,
         keys: &KeyMgr,
@@ -23,10 +26,13 @@ impl Menu {
         config: &mut Config,
         ui: &mut Ui,
     ) -> bool {
+        // Items on the main menu
         let main_items = [
             Text::from_args(format_args!("\x14   Resume")),
             Text::from_args(format_args!("\x13   Options")),
         ];
+
+        // Items on the options menu
         let option_items = [
             Text::from_args(format_args!("\x14   Back")),
             if config.textures {
@@ -61,12 +67,14 @@ impl Menu {
             },
         ];
 
+        // Choose which menu to render based on the current menu ID
         let items: &[Text<32>] = match self.menu {
             MENU_MAIN => &main_items[..],
             MENU_OPTIONS => &option_items[..],
             _ => todo!(),
         };
 
+        // Add UI elements for each menu item
         for (i, item) in items.iter().enumerate() {
             let pos = Vec2::new(16, 32 + i as i16 * 9);
             if i == self.current_idx {
@@ -81,6 +89,7 @@ impl Menu {
             }
         }
 
+        // Menu navigation
         if keys.pressed().up() {
             self.current_idx += items.len() - 1;
             unsafe { Audio::global().play_sfx(SoundId::MenuChange) };
@@ -104,7 +113,7 @@ impl Menu {
             }
         }
 
-        // Select entry
+        // Select menu item
         if keys.pressed().a() {
             match (self.menu, self.current_idx) {
                 (MENU_MAIN, 0) => return false,
@@ -123,6 +132,7 @@ impl Menu {
                 (MENU_OPTIONS, 5) => {
                     let heights = E::screen_heights();
 
+                    // Find the next vertical screen resolution
                     let next_idx = heights
                         .iter()
                         .enumerate()
@@ -155,6 +165,7 @@ impl Menu {
         }
 
         if DEBUG_TOOLS {
+            // If select is pressed on the pause menu, swap the character model
             if keys.pressed().select() {
                 if let Some(figure) = scene
                     .entities
@@ -172,6 +183,7 @@ impl Menu {
                 }
             }
 
+            // If L or R are pressed on the pause menu, skip to a different stage
             let stages = [
                 StageId::Castle,
                 StageId::CastleInterior,
@@ -210,6 +222,7 @@ impl Menu {
             }
         }
 
+        // If start is pressed, close the menu
         !keys.pressed().start()
     }
 }

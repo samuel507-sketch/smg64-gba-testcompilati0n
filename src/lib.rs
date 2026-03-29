@@ -65,6 +65,7 @@ use math::{
     transform::{recip, view_clip, Edge, Plane, Transform, Vertex},
     F, F16, F32,
 };
+
 type F32_12 = F<i32, 12>;
 
 use alloc::{boxed::Box, vec, vec::Vec};
@@ -82,12 +83,21 @@ use gba::prelude::*;
 use micromath::F32Ext;
 use vek::*;
 
+// A series of compile-time flags that allow enabling various debugging tools.
+
+/// Whether key-activated debugging is built into the game ROM.
 pub const DEBUG_TOOLS: bool = true;
+/// Whether subdivision debugging is enabled.
 pub const DEBUG_SUBDIVISION: bool = false;
+/// Whether collision check debugging is enabled.
 pub const DEBUG_COLLISION: bool = false;
-// The size below which small triangles should be flat-shaded
+
+/// The size below which small triangles should be flat-shaded.
+///
+/// In some circumstances this might represent a small performance improvement, but in practice it doesn't help much.
 pub const SMALL_FLAT_SIZE: Option<i32> = None; //Some(24);
 
+/// A macro used to log to the MGBA console.
 #[macro_export]
 macro_rules! logln {
     ($($x:tt)*) => {
@@ -103,33 +113,53 @@ macro_rules! logln {
     };
 }
 
-fn halt(enable: bool) {
-    const HALTCNT: *mut u8 = 0x0400_0301 as *mut u8;
-    unsafe {
-        HALTCNT.write((enable as u8) << 7);
-    }
+/// The platform environment.
+///
+/// SM64 GBA is semi-portable and can run on the GBA, or the PC. This trait allows aspects of the game to be configured based
+/// on the environment provided by the platform. For example, screen sizes are different on each platform.
+pub trait Env {
+    /// The width of the drawable framebuffer, in pixels.
+    const W: usize;
+    /// The height of the drawable framebuffer, in pixels.
+    const H: usize;
+    /// The distance, in pixels, between sequential rows of the framebuffer in memory.
+    const STRIDE: usize;
+    const ROWS: usize;
+    /// Determines the maximum acceptable affine texture warp. If a triangle's texture is warped more than this threshold, the
+    /// game will attempt to subdivide it.
+    const MAX_WARP: f32 = 1.0;
+
+    /// A list of vertical screen resolutions that the game might be configured to use.
+    fn screen_heights() -> &'static [usize];
 }
 
+/// The top-level game state. Everything lives in here!
 pub struct Game<E: Env> {
     pub config: Config,
     metrics: Metrics,
     scene: &'static mut Scene,
     ui: &'static mut Ui,
+    /// The pause menu state.
     menu: Option<Menu>,
+    /// Controls which framebuffer is currently being shown to the screen.
     flip: bool,
+    /// The game tick number. Every frame, this increments.
     tick: u32,
     phantom: PhantomData<E>,
 }
 
 impl<E: Env> Game<E> {
+    /// Create and initialise the game state. Happens once during startup.
     #[inline(always)]
     pub fn init() -> Self {
-        figure::init();
+        // Prepare the audio subsystem
         audio::init();
 
+        // Set the drawing palette to the default palette
         draw::set_palette(&color_constants().palette);
 
         Self {
+            // Default configuration
             config: Config {
                 textures: true,
                 show_fps: true,
@@ -151,6 +181,7 @@ impl<E: Env> Game<E> {
         }
     }
 
+    /// Perform the next frame. This includes a game tick, and rendering.
     #[inline(always)]
     // #[inline(never)]
     // #[cfg_attr(platform = "gba", link_section = ".fast_text")]
@@ -158,23 +189,27 @@ impl<E: Env> Game<E> {
     pub fn next_frame(&mut self, fb: Fb<E>, keys: KeyMgr, dt: F32, frame_end: Option<u16>) {
         self.metrics.new_frame();
 
+        // Handle key input
         let input_start = self.metrics.input_timer.start();
         {
+            // If the game is paused, forward inputs to the menu instead
             if let Some(m) = &mut self.menu {
                 if !m.update::<E>(&keys, self.scene, &mut self.config, self.ui) {
                     unsafe { Audio::global().play_sfx(SoundId::MenuPause) };
                     self.menu = None;
                 }
             } else if keys.pressed().start() {
+                // Open the menu when start is pressed
                 unsafe { Audio::global().play_sfx(SoundId::MenuPause) };
                 self.menu = Some(Menu::new())
             } else {
+                // Have the game scene handle inputs otherwise
                 self.scene.handle_input(dt, keys);
             }
         }
         self.metrics.input_timer.stop(input_start);
 
-        // Physics
+        // Tick scene physics, but only if we're not paused
         if self.menu.is_none() {
             let phys_start = self.metrics.phys_timer.start();
             self.scene.tick(dt);
@@ -184,25 +219,32 @@ impl<E: Env> Game<E> {
         // Rendering
         let render_start = self.metrics.render_timer.start();
         {
+            // Just writing a constant colour as the game background can be slightly faster
             // fb.clear(color_constants().sky, &config);
+
+            // Render the current stage's background to the framebuffer
+            // TODO: Skip doing this for stages for which the sky is not visible
             fb.apply_background(
                 &self.scene.stage.background,
                 self.scene.camera.ori.xy(),
                 &self.config,
             );
 
+            // Just used to artificially delay the frame if we're doing a slow frame capture
             #[cfg(feature = "capture_frame")]
             for _ in 0..20000 {
                 black_box(());
             }
 
+            // Render the rest of the scene
             self.scene.render(fb, &self.config, &self.metrics);
         }
         self.metrics.render_timer.stop(render_start);
 
         // UI
-
         let mut row = 0;
+
+        // Draw the FPS
         if let Some(frame_end) = frame_end
             && self.config.show_fps
         {
@@ -214,6 +256,8 @@ impl<E: Env> Game<E> {
                 .for_each(|e| self.ui.add_element(e));
             row += 1;
         }
+
+        // Draw the player position
         if self.config.show_pos {
             // Get the position of the player or, if there is none, the camera
             let pos = self
@@ -231,30 +275,24 @@ impl<E: Env> Game<E> {
             // row += 1;
         }
 
+        // Draw the player's health bar
         if let Some(player) = self.scene.player() {
             for e in UiElement::healthbar(player.health, Vec2::new(200, 8)) {
                 self.ui.add_element(e);
             }
         }
 
+        // Update the UI state for this frame
         self.ui.update();
 
+        // If metrics have been enabled, log metrics to the MGBA console periodically
         if self.tick % 16 == 0 {
             self.metrics.display();
         }
 
+        // Set the game's audio speed. This should probably be done only when a change occurs
         unsafe { Audio::global().set_playback_speed(F32::from_f32(self.config.game_speed)) };
 
         self.tick += 1;
     }
-}
-
-pub trait Env {
-    const W: usize;
-    const H: usize;
-    const STRIDE: usize;
-    const ROWS: usize;
-    const MAX_WARP: f32 = 1.0;
-
-    fn screen_heights() -> &'static [usize];
 }

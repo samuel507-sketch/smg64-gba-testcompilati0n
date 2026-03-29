@@ -41,19 +41,6 @@ use core::{
 use gba::prelude::*;
 use vek::*;
 
-pub const DEBUG_TOOLS: bool = true;
-pub const DEBUG_SUBDIVISION: bool = false;
-pub const DEBUG_COLLISION: bool = false;
-// The size below which small triangles should be flat-shaded
-pub const SMALL_FLAT_SIZE: Option<i32> = None; //Some(24);
-
-fn halt(enable: bool) {
-    const HALTCNT: *mut u8 = 0x0400_0301 as *mut u8;
-    unsafe {
-        HALTCNT.write((enable as u8) << 7);
-    }
-}
-
 static FRAME: GbaCell<u32> = GbaCell::new(0);
 
 #[inline(never)]

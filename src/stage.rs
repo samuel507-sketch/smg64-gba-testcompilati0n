@@ -506,7 +506,6 @@ pub fn render<E: Env>(scene: &mut Scene, fb: Fb<E>, config: &Config, metrics: &M
 
             let model = figure::load(figure.model_id);
             figure::render(
-                figure.model_id,
                 &model,
                 figure
                     .points

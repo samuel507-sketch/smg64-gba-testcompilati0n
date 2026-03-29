@@ -1,3 +1,5 @@
+//! Code for managing enemy movement (right now, just goombas).
+
 use super::*;
 
 #[derive(Default)]
@@ -40,6 +42,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
 
         vel.z -= F32_12::from_f32(10.0) * dt;
 
+        // Perform collision resolution with stage triangles
         enemy.on_ground = false;
         figure.shadow = None;
         for tri in scene.stage.tris_at(pos.xy()) {
@@ -47,7 +50,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
             let get_point = |p: ModelVert| scene.stage.points[p.point as usize].pos_fixed();
             let tri_pos = [get_point(tri.a), get_point(tri.b), get_point(tri.c)];
 
-            const ENEMY_MID: F32 = F32::from_f32(0.15);
+            const ENEMY_MID: F32 = F32::from_f32(0.15); // Vertical midpoint of an enemy
             if let Some((snap_old, snap_new)) = phys::tri_collision_on(
                 enemy.old_pos + Vec3::unit_z() * ENEMY_MID,
                 **pos + Vec3::unit_z() * ENEMY_MID,
@@ -58,15 +61,17 @@ pub fn tick(scene: &mut Scene, dt: F32) {
             ) {
                 let snap_new = snap_new + ENEMY_MID;
 
+                // If colliding with a triangle, snap to the triangle surface
                 **pos += norm * snap_new;
 
+                // If the triangle is a floor, stop the enemy from falling
                 if norm.z > F32::from_f32(0.8) {
                     vel.z = F32_12::zero();
                     enemy.on_ground = true;
                 }
             }
 
-            // Update shadow
+            // Update shadow z position based on the triangle that appears closest vertically below
             let hit_z = phys::tri_z_at(pos.xy(), tri_pos, norm);
             if hit_z
                 .filter(|z| *z <= pos.z + ENEMY_MID)
@@ -77,6 +82,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
         }
 
         if enemy.on_ground {
+            // Apply friction
             **vel *= Vec2::broadcast(F32_12::from_f32(0.8)).with_z(F32_12::one());
 
             // Update AI
@@ -87,12 +93,15 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                 } else {
                     dir.normalized_fast()
                 };
+                // Move toward the player
                 **vel += (dir.map(F32::conv) * F32_12::from_f32(0.25)).with_z(F32_12::zero());
+                // Look toward the player
                 ori.x = dir.x.atan2(dir.y);
             }
         }
     }
 
+    // Determine when enemies should be deleted
     let mut to_delete = ArrayVec::<_, 8>::new();
     for (entity_id, enemy, pos, vel, figure) in scene.entities.join((
         &*scene.entities,
@@ -114,6 +123,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
         }
 
         if let Some(player_pos) = player_pos {
+            // Whether the enemy is colliding with the player
             let hit = player_pos.distance_squared(**pos) < F32::from_f32(0.3.powi(2));
 
             if hit
@@ -126,6 +136,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                     ))
                     .get(scene.player_id)
             {
+                // Find the direction to the player
                 let dir = (*player_pos - **pos).xy();
                 let dir = if dir.magnitude_squared() == F32::zero() {
                     Vec2::zero()
@@ -133,12 +144,16 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                     dir.normalized_fast()
                 };
 
+                // If the player was moving downward...
                 if player_vel.z < F32_12::zero() {
-                    // Flatten the enemy
+                    // ...flatten the enemy
                     figure.get_mut(&mut scene.figure_store).extra_scale.z *= F32::from_f32(0.2);
+
+                    // Start the death timer
                     enemy.death_timer = Some(F32::from_f32(0.9));
                     unsafe { Audio::global().play_sfx(SoundId::GoombaFlatten) };
 
+                    // Bounce the player upward if they jumped on the enemy
                     if !matches!(player.action, Some(player::Action::GroundPound(..))) {
                         player::do_regular_jump(
                             player,
@@ -152,6 +167,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                     **player_vel =
                         dir.map(F32::conv).with_z(F32_12::from_f32(0.5)) * F32_12::from_f32(3.0);
 
+                    // Play a hurt sound
                     if let Some(sound) = audio::map_action_sfx(
                         player_figure.get(&scene.figure_store).model_id,
                         ActionSfx::Hurt,
@@ -161,12 +177,14 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                         }
                     }
 
-                    // Stop the enemy
+                    // Temporarily stop the enemy's horizontal movement
                     **vel.get_mut(&mut scene.vel_store) *= Vec3::unit_z();
                 }
             }
         }
     }
+
+    // Delete any enemies that need deleting
     for entity_id in to_delete {
         scene.entities.delete(entity_id);
     }
