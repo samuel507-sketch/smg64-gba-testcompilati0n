@@ -1,5 +1,6 @@
 use super::*;
 
+/// Represents the game's configuration state.
 pub struct Config {
     pub textures: bool,
     pub show_fps: bool,

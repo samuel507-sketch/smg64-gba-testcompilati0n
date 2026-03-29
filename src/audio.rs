@@ -1,5 +1,8 @@
+//! Code for playing sound effects and music.
+
 use super::*;
 
+/// IDs for all possible in-game sounds effects.
 #[derive(Copy, Clone, PartialEq)]
 pub enum SoundId {
     BobBg,
@@ -50,6 +53,7 @@ pub enum SoundId {
     BigSplash,
 }
 
+/// IDs for generic sound effects that relate to actions performed by the player.
 #[derive(Debug)]
 pub enum ActionSfx {
     Footstep,
@@ -62,6 +66,9 @@ pub enum ActionSfx {
     Hurt,
 }
 
+/// Transform a generic `ActionSfx` into a specific sound effect ID for the given `FigureModelId`.
+///
+/// This is used to give different characters different voices.
 pub fn map_action_sfx(model_id: FigureModelId, sfx: ActionSfx) -> Option<SoundId> {
     match (model_id, sfx) {
         // Mario
@@ -120,6 +127,7 @@ pub fn map_action_sfx(model_id: FigureModelId, sfx: ActionSfx) -> Option<SoundId
     }
 }
 
+/// Load the sound effect data with the given ID from the game ROM.
 pub fn load(id: SoundId) -> Sound<'static> {
     use common::sounds as s;
     match id {
@@ -178,29 +186,60 @@ pub fn load(id: SoundId) -> Sound<'static> {
     }
 }
 
-// static SOUND_EFFECT: Track = include_midi!("../data/music/midi/bob.sf2", "../data/music/midi/bob.mid");
-
+/// How many CPU cycles are in a single screen vblank?
 const VBLANK_CYCLES: u32 = 280896;
-const SAMPLE_RATE_HZ: u32 = 10512; // Chosen to line up with vblank with an integer buffer size of a multiple of 16
-const BUFFER_SIZE: usize = (SAMPLE_RATE_HZ * VBLANK_CYCLES / (1 << 24) + 1) as usize;
-const _: () = assert!(BUFFER_SIZE == 176);
-const CLOCK_HZ: u32 = 1 << 24;
-const CYCLES_PER_SAMPLE: u32 = CLOCK_HZ / SAMPLE_RATE_HZ;
-const SAMPLES_PER_VBLANK: u32 = VBLANK_CYCLES / CYCLES_PER_SAMPLE;
-const _: () = assert!(SAMPLES_PER_VBLANK == 176);
 
+/// At what rate (in samples per second) should the DSP be playing sound samples?
+const SAMPLE_RATE_HZ: u32 = 10512; // Chosen to line up with vblank with an integer buffer size of a multiple of 16
+
+/// How large do the sound sample buffers need to be in order to only need more data to be loaded in once per vblank?
+const BUFFER_SIZE: usize = (SAMPLE_RATE_HZ * VBLANK_CYCLES / (1 << 24) + 1) as usize;
+const _: () = assert!(BUFFER_SIZE == 176); // Check our maths
+
+/// How many CPU cycles occur in a second?
+const CLOCK_HZ: u32 = 1 << 24;
+
+/// How many cycles elapse for each sound sample?
+const CYCLES_PER_SAMPLE: u32 = CLOCK_HZ / SAMPLE_RATE_HZ;
+
+/// How many samples need to be loaded into the sound sample buffers per vblank to keep them full?
+const SAMPLES_PER_VBLANK: u32 = VBLANK_CYCLES / CYCLES_PER_SAMPLE;
+const _: () = assert!(SAMPLES_PER_VBLANK == 176); // Check our maths
+
+/// How many independent sound channels are there?
+///
+/// This represents the number of sounds that can be played at the same time. Note that larger numbers means marginally
+/// more work for the CPU (and hence, a lower framerate), although some effort is made to avoid doing work for channels that
+/// are currently empty.
 const CHANNELS: usize = 4;
+
+/// The sound channel that is reserved for background music.
+///
+/// Reserving a channel ensures that background music never gets interrupted by another sound effect.
 const BG_CHANNEL: usize = 0;
 
+/// Represents the global audio state.
 #[repr(C, align(4))]
 pub struct Audio {
+    /// The post-summation sound data that will be fed to the DSP.
+    ///
+    /// To combine multiple sounds together, their audio samples need to be summed. These buffers contain the audio data after
+    /// summation (also known as 'mixing') has occurred.
+    ///
+    /// Because the DSP has an insatiable appetite and constantly needs to be fed data without delay, we use two buffers and
+    /// switch between them every VBLANK. While one buffer is being read from by the DSP, the other buffer has data for the next
+    /// VBLANK period being loaded into it after mixing.
     bufs: [[i8; BUFFER_SIZE]; 2],
+    /// Controls which of the two buffers is currently being fed to the DSP.
     buf_toggle: bool,
+    /// The sound channel data.
     channels: [Option<PlayingSound>; CHANNELS],
+    /// How fast should audio be played? Lower numbers slow down the music, which can be desirable if we're running in an
+    /// emulator at higher than normal speed, preventing music sounding sped up.
     playback_speed: F32,
 }
 
-// Clip samples to a multiple of vblanks, to avoid clipping when looping
+/// Clip samples to a multiple of vblanks, to avoid clipping when looping
 fn clip_to_vblank(skip_rate: F32, samples: &[i8]) -> &[i8] {
     // let skipped_samples_per_vblank = (skip_rate * SAMPLES_PER_VBLANK as i32 + F32::one()).int() as usize;
     // &samples[..samples.len() as usize / skipped_samples_per_vblank * skipped_samples_per_vblank]
@@ -208,6 +247,9 @@ fn clip_to_vblank(skip_rate: F32, samples: &[i8]) -> &[i8] {
 }
 
 impl Audio {
+    /// Access the global audio state.
+    ///
+    /// Note that this gets called during an interrupt *and* on the main thread. This makes it unsound - but we don't care!
     pub unsafe fn global() -> &'static mut Self {
         #[link_section = ".iwram"]
         static AUDIO: GlobalState<Option<Audio>> = GlobalState::new(None);
@@ -225,6 +267,7 @@ impl Audio {
         self.playback_speed = playback_speed;
     }
 
+    /// Sets the current background track sound.
     #[inline]
     pub fn set_bg(&mut self, id: Option<SoundId>) {
         self.channels[BG_CHANNEL] = id.map(|id| {
@@ -242,6 +285,7 @@ impl Audio {
         });
     }
 
+    /// Cancel the sound effect, if it's running, before its natural end.
     #[inline]
     pub fn cancel_sfx(&mut self, id: SoundId) {
         self.channels[BG_CHANNEL + 1..].iter_mut().for_each(|c| {
@@ -249,6 +293,9 @@ impl Audio {
         });
     }
 
+    /// Play a sound effect, with optional looping.
+    ///
+    /// If `overwrite` is false, the sound will not be played if there is already a sound with the given ID playing.
     #[inline]
     pub fn play_sfx_ext(&mut self, id: SoundId, is_looping: bool, overwrite: bool) {
         if !overwrite {
@@ -285,15 +332,22 @@ impl Audio {
     }
 }
 
+/// Represents a sound that is current being played.
 #[derive(Copy, Clone)]
 struct PlayingSound {
     sound_id: SoundId,
 
+    /// The audio samples that make up the sound.
     samples: &'static [i8],
     is_looping: bool,
 
+    /// Records where we currently are in the sound's playback.
+    ///
+    /// This value is fractional because different sounds may have different playback speeds or sample rates.
     pos: F<i32, 4>,
+    /// The length of the audio, in samples.
     len: F32,
+    /// The playback rate of the audio relative to the sample rate. Effectively, this is how many samples get mixed per vblank.
     skip_rate: F32,
 }
 
@@ -302,6 +356,7 @@ pub fn init() {
     // TODO
 }
 
+/// Set up the global audio state.
 #[cfg(platform = "gba")]
 pub fn init() {
     // Init audio data state
@@ -331,13 +386,17 @@ pub fn vblank_tick() {
     // TODO
 }
 
+/// Tick the audio state every vblank.
 #[inline]
 #[cfg(platform = "gba")]
 pub fn vblank_tick() {
     let audio = unsafe { Audio::global() };
 
-    // Switch buffers
+    // Set up the DMA hardware to copy to the DSP
     unsafe {
+        // We use the GBA's built-in DMA hardware to automatically copy sound data to the DSP sample registers at the correct
+        // time. This is the only viable and performant way of doing this. In theory we could write the data manually, but we'd
+        // need to do this about 10,000 times per second, which simply is not viable from a performance standpoint.
         DMA1_CONTROL.write(DmaControl::new());
         DMA1_SRC.write(audio.bufs[audio.buf_toggle as usize].as_ptr() as _);
         DMA1_DEST.write(FIFO_A.as_mut_ptr() as _);
@@ -353,6 +412,7 @@ pub fn vblank_tick() {
                 .with_enabled(true),
         );
     }
+    // Switch buffers
     audio.buf_toggle ^= true;
 
     // Mix sounds into temporary sample buffer
@@ -363,6 +423,7 @@ pub fn vblank_tick() {
 
     for c in audio.channels.iter_mut() {
         if let Some(chan) = c {
+            // Calculate the skip rate for the next vblank period for this sound
             let skip_rate = chan.skip_rate * audio.playback_speed;
 
             // Work out how many samples we need to mix from the source buffer
@@ -389,6 +450,7 @@ pub fn vblank_tick() {
                     SAMPLES_PER_VBLANK as usize
                 }
             } else {
+                // If we've run out of samples, it's time for the sound to finish playing.
                 if chan.pos.conv() >= chan.len {
                     *c = None;
                     continue;
@@ -407,6 +469,7 @@ pub fn vblank_tick() {
                 }
             };
 
+            // Actually mix the current sound into the temporary mixing buffer. This is the bit that needs to be *really fast*!
             for i in 0..n {
                 unsafe {
                     *index_mut(new_samples, i) +=
@@ -417,7 +480,7 @@ pub fn vblank_tick() {
         }
     }
 
-    // Write temporary sample buffer to FIFO buffers, clamping the samples
+    // Write temporary sample buffer to DSP buffers, clamping the samples
     audio.bufs[audio.buf_toggle as usize]
         .iter_mut()
         .zip(new_samples.iter_mut())

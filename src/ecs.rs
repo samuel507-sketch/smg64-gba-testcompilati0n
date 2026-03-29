@@ -1,3 +1,14 @@
+//! Contains the implementation of the ECS (Entity Component System).
+//!
+//! Entities in SM64 GBA are not single objects. Instead, they are an `Id<Entity>` which is tied to many components of different
+//! types, stored in `Store`s. For example: `Pos` (position), `Vel` (velocity), `Player` (controlled by the player), and `Figure`
+//! (is rendered by the graphics code) are all examples of components.
+//!
+//! See `scene.rs` for examples of its use. In particular, the use of the `make_ecs!` macro.
+//!
+//! Code in this file is intended to be generic and doesn't refer to specific features of SM64 GBA. Hence, it could easily be
+//! reused in other games.
+
 use core::{
     fmt,
     marker::PhantomData,

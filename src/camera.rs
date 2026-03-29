@@ -1,15 +1,22 @@
+//! Code defining the camera and calculating camera transforms.
+
 use super::*;
 
 #[derive(Copy, Clone)]
 pub enum CameraMode {
     // (angle, offset, zoom)
     FirstPerson(Vec2<F32>, F32, bool),
+    /// Third-person camera that is close to the player
     Close,
+    /// Third-person camera that is is an ideal distance from the player for normal gameplay.
     Action,
+    /// Third-person camera that is far from the player
     Far,
+    /// Free-moving camera, independent of the player
     Independent,
 }
 
+/// Represents the state of the game camera.
 pub struct Camera {
     pub pos: Vec3<F32>,
     pub ori: Vec3<F32>, // Yaw, pitch, roll
@@ -27,6 +34,7 @@ impl Camera {
         }
     }
 
+    /// Compute the camera transforms and properties for the current camera state.
     pub fn to_output<E: Env>(&self) -> CameraOutput<'_> {
         // Scaling factor that places everything nicely within clip space
         let scale = F32::from_f32(4.0);
