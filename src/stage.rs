@@ -1,7 +1,10 @@
+//! Code for rendering stage models.
+
 use super::*;
 
 use common::AreaHeader;
 
+/// Load the data associated with a given stage from ROM.
 #[inline]
 pub fn load(id: StageId) -> Stage<'static> {
     match id {
@@ -20,6 +23,7 @@ pub fn load(id: StageId) -> Stage<'static> {
     }
 }
 
+/// Represents a billboard that is in the process of being rendered.
 pub struct BillboardEntry<'a> {
     pub billboard: &'a Billboard,
     pub texture: &'a Texture,
@@ -28,18 +32,25 @@ pub struct BillboardEntry<'a> {
     pub next: u16,
 }
 
+/// The maximum number of vertices in a stage model.
 pub const MAX_POINTS: usize = 3072;
+/// The number of depth bins that stage elements may be sorted into before rendering.
 pub const BIN_COUNT: usize = 128;
+/// The maximum number of triangles in a stage model.
 pub const MAX_TRIS: usize = 3072;
 
+/// Used to represent that we've reached the end of a depth bin's linked list
 const BIN_END: u16 = 0xFFFF;
 
+/// Render a stage, along with any renderable scene elements.
 #[inline(never)]
 #[cfg_attr(platform = "gba", link_section = ".fast_text")]
 #[cfg_attr(platform = "gba", instruction_set(arm::a32))]
 pub fn render<E: Env>(scene: &mut Scene, fb: Fb<E>, config: &Config, metrics: &Metrics) {
+    // Compute camera state (such as transformation matrices) for this tick
     let cam_output = scene.camera.to_output::<E>();
 
+    /// Represents a triangle that is in the process of being rendered.
     #[derive(Copy, Clone)]
     pub struct GeneratedTri {
         pub verts: [ModelVert; 3],
@@ -60,7 +71,17 @@ pub fn render<E: Env>(scene: &mut Scene, fb: Fb<E>, config: &Config, metrics: &M
         }
     }
 
-    struct FrameBuf {
+    /// Represents the rendering state of the frame.
+    ///
+    /// We can't simply iterate through everything that needs drawing in whatever order we want,
+    /// because we don't have a depth buffer. Instead, we have to decide where everything sits
+    /// relative to the camera, then iterate through it all in depth order to avoid objects in the
+    /// scene overlapping incorrectly.
+    ///
+    /// To do this, we sort everything that needs to be rendered - stage triangles, figures, and
+    /// billboards - into depth bins base on their distance from the camera ('depth'). These depth
+    /// bins are actually index-based linked lists.
+    struct FrameState {
         points: [(Vec3<F32>, u8); MAX_POINTS],
         // (triangle index, next_bin_idx)
         tris: [(GeneratedTri, u16); MAX_TRIS],
@@ -68,8 +89,9 @@ pub fn render<E: Env>(scene: &mut Scene, fb: Fb<E>, config: &Config, metrics: &M
         sorted_bins: [(u16, Option<Id<Figure>>, u16); BIN_COUNT],
     }
 
+    // The state of the current frame
     #[link_section = ".ewram"]
-    static FRAME: GlobalState<FrameBuf> = GlobalState::new(FrameBuf {
+    static FRAME: GlobalState<FrameState> = GlobalState::new(FrameState {
         points: [(Vec3::new(F32::zero(), F32::zero(), F32::zero()), 0); MAX_POINTS],
         tris: [(GeneratedTri::zero(), 0); MAX_TRIS],
         sorted_bins: [(BIN_END, None, BIN_END); BIN_COUNT],
@@ -79,8 +101,12 @@ pub fn render<E: Env>(scene: &mut Scene, fb: Fb<E>, config: &Config, metrics: &M
     // Mark vertices according to visibility
     let cull_start = metrics.cull_timer.start();
 
+    // The maximum triangle index that has been allocated this frame. If more triangles need adding,
+    // they get added at this index - and then we increment the index.
     let mut max_tri = 0;
 
+    // Because stages are split into segments, we iterate through the segments and prepare only the
+    // triangles in segments that are currently active for rendering.
     for set_idx in scene.stage.segment_sets[scene.segment_set as usize].to_range() {
         let axes = index(
             &scene.stage.segment_tris,
@@ -88,9 +114,34 @@ pub fn render<E: Env>(scene: &mut Scene, fb: Fb<E>, config: &Config, metrics: &M
         );
         let (axis, _, axis_test) = util::closest_axis(axes, &cam_output);
         for ordered_tri in axis.to_range().map(|idx| index(&scene.stage.tri_axes, idx)) {
+            // There's a neat trick going on here. Because the camera field of view is less than 90
+            // degrees, a maximum of 4 of the 8 3D 'quadrants' surrounding the camera will ever be
+            // visible at any one time.
+            //
+            // In effect, that means there there will always be one cardinal axis (x/y/z) in which
+            // we can discard everything in the opposite direction to the camera: we don't event
+            // need to *consider it*.
+            //
+            // To facilitate this, we pre-sort the stage triangles into 6 different lists (positive
+            // and negative for each axis) based on the most pessimistic of their vertices. The
+            // `closest_axis` code above then selects the appropriate list for the current frame
+            // by choosing the one that is most closely aligned with the orientation of the camera.
+            //
+            // From here, all we need to do is iterate through this list until we hit the index at
+            // which we overlap the camera's position. At this point, we know none of the remaining
+            // triangles could possibly be visible, so we bail entirely: no vertex transformation,
+            // no subdivision - we don't even need to pull the triangle data from the ROM!
+            //
+            // The result of this optimisation is *substantial* and is why SM64 GBA runs so damn
+            // fast when the camera is pointing at the edge of a stage: the game isn't even
+            // bothering to *consider* rendering pretty much all of the stage.
             if ordered_tri.axis_offset.cast() > -axis_test {
                 break;
             }
+
+            // Lots of gnarly logic for loading triangle data from ROM. A lot of this *looks* like
+            // it could be moved around to simplify it, but the compiler is fickle. This is the best
+            // I could come up with.
 
             let tri = index(&scene.stage.tris, ordered_tri.tri_idx as usize);
             let out_tri = &mut index_mut(&mut frame.tris, max_tri).0;
@@ -99,7 +150,8 @@ pub fn render<E: Env>(scene: &mut Scene, fb: Fb<E>, config: &Config, metrics: &M
 
             let a = get_point(tri.a.point);
 
-            // Cull the triangle if we're behind it
+            // Cull the triangle if we're behind it. This happens in world space because it's much
+            // faster than waiting until we've done vertex transformation.
             if (a - cam_output.camera.pos).dot(tri.norm_fixed()) >= F32::zero() {
                 metrics.backface_culls.count(1);
                 continue;
@@ -113,6 +165,7 @@ pub fn render<E: Env>(scene: &mut Scene, fb: Fb<E>, config: &Config, metrics: &M
             out_tri.verts[1] = tri.b;
             out_tri.verts[2] = tri.c;
 
+            // Some triangles have animated textures. Animating occurs here, based on scene time.
             if tri.surface.is(SurfaceKind::AnimateUV) {
                 let uv_offset = ((tri.uv_anim_fixed() * scene.time) % F32::from_int(32))
                     .map(|e| e.conv().cast());
@@ -121,6 +174,8 @@ pub fn render<E: Env>(scene: &mut Scene, fb: Fb<E>, config: &Config, metrics: &M
                 out_tri.verts[2].uv += uv_offset;
             }
 
+            // If the triangle is underwater (technically, on the other side of the water plane)
+            // then we swap out its texture for one that's tinted blue.
             let is_underwater = scene.water_level.map_or(false, |wl| {
                 let b = get_point(tri.b.point);
                 let c = get_point(tri.c.point);
@@ -132,7 +187,6 @@ pub fn render<E: Env>(scene: &mut Scene, fb: Fb<E>, config: &Config, metrics: &M
                     max_z < wl
                 }
             });
-
             out_tri.tex = if is_underwater {
                 index(scene.stage.textures, tri.tex_water as usize)
             } else {
@@ -167,7 +221,7 @@ pub fn render<E: Env>(scene: &mut Scene, fb: Fb<E>, config: &Config, metrics: &M
 
     metrics.input_points.count(scene.stage.points.len());
 
-    // Transform vertices to screen space
+    // Transform vertices to view space
     let transform_start = metrics.transform_timer.start();
     for point_idx in 0..scene.stage.points.len() {
         // Transform vertices to screen space, compute clip code
@@ -192,6 +246,7 @@ pub fn render<E: Env>(scene: &mut Scene, fb: Fb<E>, config: &Config, metrics: &M
 
         let model = figure::load(figure.model_id);
 
+        // Transform to view space
         for (idx, point) in model.points.iter().enumerate() {
             to_screen.transform_with_clip_fast(
                 &point.pos_fixed(),
@@ -229,8 +284,12 @@ pub fn render<E: Env>(scene: &mut Scene, fb: Fb<E>, config: &Config, metrics: &M
     metrics.transform_timer.stop(transform_start);
 
     let sort_start = metrics.sort_timer.start();
+
+    // Clear any depth bin data from the last frame.
     frame.sorted_bins.fill((BIN_END, None, BIN_END));
 
+    // From a depth (i.e: distance to the camera), calculate the depth bin index that an object with
+    // that depth should be placed into.
     let mut z_to_index = |z: F32| {
         const PREC: u32 = 2;
         const MAX_REAL_DIST: f32 = 256.0;
@@ -355,6 +414,7 @@ pub fn render<E: Env>(scene: &mut Scene, fb: Fb<E>, config: &Config, metrics: &M
             // Assign a single depth to the triangle
             let z = z_to_index(max_z);
             match index_mut(&mut frame.sorted_bins, z) {
+                // Preserve the end of the list
                 (s, _, _) if *s == BIN_END => {
                     *s = p as u16;
                     index_mut(&mut frame.tris, p).1 = BIN_END;
@@ -380,21 +440,25 @@ pub fn render<E: Env>(scene: &mut Scene, fb: Fb<E>, config: &Config, metrics: &M
         ecs::Ids::<Figure>::new(),
     )) {
         if figure.use_stage_rendering {
+            // We already handle figures that use stage rendering above ^
             continue;
         }
 
+        // Don't draw figures that are more than this distance from the camera. They're probably
+        // barely visible on the screen anyway!
         const FIGURE_VD: F32 = F32::from_f32(50.0);
 
+        // This is a massive hack and is not actually correct! Not all figures are the same size!
         let figure_mid = Vec3::unit_z() * F32::from_f32(0.4);
         let (view_pos, clip) = cam_output.to_screen.transform_with_clip(**pos + figure_mid);
-        // Skip figures outside of the view frustum
+        // Skip figures outside of the view frustum (except the player, to avoid obvious issues)
         // TODO: Take figure size into account!
         if (clip != 0 || view_pos.z > FIGURE_VD) && scene.player_id != Some(entity_id) {
             continue;
         }
-        let z = z_to_index(view_pos.z);
 
-        match index_mut(&mut frame.sorted_bins, z) {
+        // Sort the figure into the depth bins
+        match index_mut(&mut frame.sorted_bins, z_to_index(view_pos.z)) {
             (_, next, _) if *next == None => {
                 *next = Some(figure_id);
                 figure.next = None;
@@ -406,7 +470,7 @@ pub fn render<E: Env>(scene: &mut Scene, fb: Fb<E>, config: &Config, metrics: &M
         }
     }
 
-    // Generate billboard data
+    // Prepare stage billboards data
     let mut billboards = ArrayVec::<_, 32>::new();
     for billboard in scene.stage.billboards {
         #[cfg(not(feature = "gotta_go_fast"))]
@@ -421,6 +485,8 @@ pub fn render<E: Env>(scene: &mut Scene, fb: Fb<E>, config: &Config, metrics: &M
             });
         }
     }
+
+    // Particles are actually billboards! Add them to the billboard data too
     for particle in &scene.particles.particles {
         let (tex_id, remap_lut) = match particle.kind {
             ParticleKind::Dust => (TextureId::Dust, Some(&color_constants().remaps[3])),
@@ -471,7 +537,7 @@ pub fn render<E: Env>(scene: &mut Scene, fb: Fb<E>, config: &Config, metrics: &M
         0
     };
 
-    // Iterate through bins
+    // Iterate through bins, rendering their contents
     for (stage_bin, figure_bin, billboard_bin) in frame.sorted_bins[max_bin..].iter() {
         // Draw figures from bin
         let mut next = *figure_bin;
@@ -480,6 +546,9 @@ pub fn render<E: Env>(scene: &mut Scene, fb: Fb<E>, config: &Config, metrics: &M
             let figure = unsafe { scene.figure_store.get(figure_id) };
             next = figure.next;
 
+            // First, render the figure's shadow.
+            // TODO: Currently, we assume the shadow is at the same depth. This is probably not a
+            // correct assumption in a lot of cases.
             if let Some(shadow_pos) = figure.shadow {
                 let sz = F16::from_f32(0.2);
                 let billboard = Billboard {
@@ -504,6 +573,7 @@ pub fn render<E: Env>(scene: &mut Scene, fb: Fb<E>, config: &Config, metrics: &M
                 );
             }
 
+            // Draw the figure model
             let model = figure::load(figure.model_id);
             figure::render(
                 &model,
@@ -573,6 +643,7 @@ pub fn render<E: Env>(scene: &mut Scene, fb: Fb<E>, config: &Config, metrics: &M
         metrics.tri_fetch_timer.stop(tri_fetch_start);
     }
 
+    // Clear data ready for the next frame
     frame.points[0..max_point]
         .iter_mut()
         .for_each(|(_, mask)| *mask = 0xFF);

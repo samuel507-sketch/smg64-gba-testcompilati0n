@@ -235,6 +235,13 @@ number of vertices in the player model is a hard-coded constant that needs to be
 of these constants are specified in `common/src/lib.rs`, and the build script will at least make an attempt to indicate
 which value requires changing.
 
+## Portability
+
+SM64 GBA has been ported to PC. This has been done by abstracting the environment
+provided by the platform out (see the `Env` trait), allowing the core game code to run
+on both PC and the GBA. The entry point (`main`) for each can be found in their
+respective architecture crates (`arch/<platform>`).
+
 ## A note on `unsafe`
 
 Rust is what is often referred to as a 'memory-safe' language. In reality, this means that it has a memory-safe subset

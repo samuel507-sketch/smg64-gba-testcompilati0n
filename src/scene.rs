@@ -2,13 +2,9 @@
 
 use super::*;
 
-#[derive(Copy, Clone, PartialEq)]
-pub struct Goto {
-    pub stage: StageId,
-    pub pos: Option<Vec3<F32>>,
-    pub cam_rpos: Option<Vec3<F32>>,
-}
-
+/// Represents the state of a transition between two locations or scenes.
+///
+/// For example: going through a door, jumping into a painting, collecting a star, etc.
 pub struct Transition {
     kind: TransitionKind,
     length: F32,
@@ -31,22 +27,50 @@ impl Default for Transition {
     }
 }
 
+/// The target of a scene-changing transition.
+#[derive(Copy, Clone, PartialEq)]
+pub struct Goto {
+    pub stage: StageId,
+    pub pos: Option<Vec3<F32>>,
+    pub cam_rpos: Option<Vec3<F32>>,
+}
+
+/// Represents the state of the current game scene.
+///
+/// Pretty much all gameplay state sits somewhere within this struct.
 pub struct Scene {
+    /// The static data of the current stage.
     pub stage: Stage<'static>,
     pub stage_id: StageId,
+    /// The currently active 'segment set'.
+    ///
+    /// Each stage is split up into segments that may have their rendering and entities enabled or
+    /// disabled. For example, the castle interior is made up of many rooms. These segments are
+    /// grouped into sets that may be switched between when, for example, the player travels through
+    /// a door. A segment can be a member of as many segment sets as needed. For example, when
+    /// moving through a door, it might be desirable to have the rooms on either side be active at
+    /// the same time to avoid gaps in the visual geometry.
     pub segment_set: u16,
 
     // Singletons
+    /// The current gameplay time
     pub time: F32,
+    /// Whether the game is currently frozen (used for debugging only).
     pub freeze: bool,
+    /// The camera state.
     pub camera: &'static mut Camera,
+    /// The entity that the player is controlling.
     pub player_id: Option<Id<Entity>>,
+    /// The state of whatever transition is in progress, if any.
     pub transition: Option<Transition>,
+    /// The z level of the water plane, if any.
     pub water_level: Option<F32>,
+    /// Whether the camera is currently under the water plane.
     pub camera_underwater: bool,
+    /// The state of particles in the scene.
     pub particles: ParticleMgr,
 
-    // ECS
+    // ECS storages. Storages are linear buffers and store entity components.
     pub entities: &'static mut ecs::Entities<Entity>,
     pub pos_store: &'static mut ecs::Store<Pos>,
     pub ori_store: ecs::Store<Ori>,
@@ -66,6 +90,8 @@ unsafe impl Send for Scene {}
 unsafe impl Sync for Scene {}
 
 impl Scene {
+    /// Instantiate the global scene singleton with the given stage.
+    ///
     /// SAFETY: Must only be called once.
     #[inline(never)]
     pub unsafe fn global(stage_id: StageId) -> &'static mut Self {
@@ -120,10 +146,12 @@ impl Scene {
         this
     }
 
+    /// Get the current player state.
     pub fn player(&self) -> Option<&Player> {
         self.entities.join(&*self.player_store).get(self.player_id)
     }
 
+    /// Change the scene to another stage immediately.
     #[inline(never)]
     pub fn change(&mut self, stage_id: StageId) {
         self.stage_id = stage_id;
@@ -135,7 +163,7 @@ impl Scene {
             .get(self.player_id)
             .map(|f| f.model_id);
 
-        // Reset ECS
+        // Clear ECS state, deleting all entities and their components
         self.entities.clear(
             &mut self.pos_store,
             &mut self.ori_store,
@@ -151,6 +179,7 @@ impl Scene {
             &mut self.pole_store,
         );
 
+        // Reset singletons
         self.stage = stage::load(stage_id);
         self.transition = None;
         self.time = F32::zero();
@@ -182,8 +211,13 @@ impl Scene {
                 .finish(),
         );
 
+        // Switch to the stage's initial segment set. See an explanation above about how segment
+        // sets work.
         self.change_segment_set(self.stage.start_segment_set as u16);
 
+        // Set up various stage-specific things. Ideally this wouldn't exist and stage behaviours
+        // would be specified in the stage manifest (see `meta/stages.ron`) and stage models, but
+        // sadly not everything has been moved over yet.
         let bg_music = match stage_id {
             StageId::Castle => {
                 self.water_level = Some(F32::from_f32(-0.1));
@@ -293,13 +327,18 @@ impl Scene {
             }
         };
 
+        // Start playing the background music for the stage, replacing any existing background music
         unsafe { Audio::global().set_bg(bg_music) }
     }
 
+    /// Switch the stage segment set.
+    ///
+    /// This will cause only the segments in the segment set to be rendered and active.
     #[inline(never)]
     pub fn change_segment_set(&mut self, segment_set: u16) {
         self.segment_set = segment_set;
 
+        // Determine whether the given segment is considered active in the given segment set
         let is_active_in = |segment, segment_set| {
             self.stage.segment_sets[segment_set as usize]
                 .to_range()
@@ -323,6 +362,9 @@ impl Scene {
             self.maintain_entities();
         }
 
+        // Create any entities that are present in the new segment set. These are controlled by
+        // 'nodes' placed in the stage model, which has been baked into the ROM and that we now read
+        // out of the stage data.
         for node in &self.stage.nodes {
             let mut entity = if let Some(parent_segment) = node.parent_segment {
                 if is_active_in(parent_segment, self.segment_set) {
@@ -331,7 +373,7 @@ impl Scene {
                         ParentSegment(parent_segment),
                     )
                 } else {
-                    // The node isn't for us!
+                    // The node isn't for the current segment set, skip!
                     continue;
                 }
             } else {
@@ -370,6 +412,7 @@ impl Scene {
                         .with(
                             &mut *self.pos_store,
                             Pos(node.pos
+                                // Centre the door properly
                                 + node
                                     .ori
                                     .sin_cos()
@@ -414,6 +457,7 @@ impl Scene {
             .entities
             .join((&*self.pos_store, &mut self.figure_store))
         {
+            // Find the closest stage triangle that is directly below the entity
             if let Some(shadow_z) = self
                 .stage
                 .tris_at(pos.xy())
@@ -430,25 +474,32 @@ impl Scene {
         }
     }
 
+    /// Handle keypad input for the current tick.
     #[inline]
     pub fn handle_input(&mut self, dt: F32, mut keys: KeyMgr) {
+        // Holding SELECT and A at the same time causes time to freeze
         if keys.pressed().select() && keys.pressed.a() && DEBUG_TOOLS {
             self.freeze ^= true;
             return;
         }
 
+        // Whether to zoom into first-person
         let fp_zoom = !keys.held().select()
             && keys
                 .time
                 .select()
                 .map_or(false, |t| t < F32::from_f32(0.25));
+
+        // Whether to toggle camera mode
         let cam_mode = !keys.held().select()
             && keys
                 .time
                 .select()
                 .map_or(false, |t| t > F32::from_f32(0.75));
 
+        // Some logic to toggle the camera mode based on the existing camera mode and other things
         self.camera.mode = match self.camera.mode {
+            // Pressing SELECT and B at the same time enables freecam mode
             _ if keys.pressed().select() && keys.pressed.b() && DEBUG_TOOLS => {
                 CameraMode::Independent
             }
@@ -470,8 +521,8 @@ impl Scene {
             mode => mode,
         };
 
+        // Freecam mode
         if let CameraMode::Independent = &self.camera.mode {
-            // logln!("(x: {:3}, y: {:3}, z: {:3})", self.camera.pos.x.to_f32(), self.camera.pos.y.to_f32(), self.camera.pos.z.to_f32());
             if keys.held().l() && keys.held().r() {
                 self.camera.ori.x +=
                     F32::from_int(keys.held().left() as i32 - keys.held().right() as i32)
@@ -537,15 +588,20 @@ impl Scene {
             }
         }
 
-        if self.freeze {
-            return;
+        // Only pass inputs to the player controller if the game isn't frozen
+        if !self.freeze {
+            player::handle_input(self, dt, &keys);
         }
-
-        player::handle_input(self, dt, &keys);
     }
 
+    /// Tick the scene, progressing time.
+    ///
+    /// The `dt` parameter is 'delta time', or the time (in seconds) that has passed since the last
+    /// tick occurred. Having this value be variable means that gameplay continues to occur at the
+    /// same rate even if the game is lagging.
     #[inline(never)]
     pub fn tick(&mut self, dt: F32) {
+        // If the game is frozen, don't tick anything
         if self.freeze {
             return;
         }
@@ -554,9 +610,12 @@ impl Scene {
 
         self.particles.tick(dt);
 
+        // Switch the camera's underwater mode if required
         let camera_underwater = self.water_level.map_or(false, |wl| self.camera.pos.z < wl);
         if self.camera_underwater != camera_underwater {
             self.camera_underwater = camera_underwater;
+            // The palette used to render the game also changes when underwater to give everything a
+            // blue tint.
             draw::set_palette(if camera_underwater {
                 &color_constants().water_palette
             } else {
@@ -570,6 +629,7 @@ impl Scene {
 
         let mut to_delete = ArrayVec::<_, 8>::new();
 
+        // Handle interaction between the player and various game entities
         if let Some((player, player_pos, player_ori, player_vel)) = self
             .entities
             .join((
@@ -580,6 +640,7 @@ impl Scene {
             ))
             .get(self.player_id)
         {
+            // Handle interaction with doors
             if let Some((_, (door, door_pos, door_ori, door_figure))) = self
                 .entities
                 .join((
@@ -603,7 +664,7 @@ impl Scene {
                 .min_by_key(|(door_dist, (_, door_pos, _, _))| *door_dist)
             {
                 if
-                // the player is moving into the door
+                // the player is moving into the door, start a transition
                 (player_pos.get(&self.pos_store).xy() - door_pos.get(&self.pos_store).xy())
                     .dot(door_ori.get(&self.ori_store).x.sin_cos())
                     < F32::from_f32(0.3)
@@ -639,6 +700,7 @@ impl Scene {
                 }
             }
 
+            // Handle interaction with stars
             for (star, star_pos) in self.entities.join((&self.star_store, &*self.pos_store)) {
                 if star_pos.distance_squared(
                     **player_pos.get(&self.pos_store) + Vec3::unit_z() * F32::from_f32(0.2),
@@ -668,6 +730,7 @@ impl Scene {
                 }
             }
 
+            // Handle interaction with poles (which includes trees)
             for (pole_entity, pole, pole_pos) in
                 self.entities
                     .join((&*self.entities, &self.pole_store, &*self.pos_store))
@@ -708,50 +771,7 @@ impl Scene {
                 }
             }
 
-            for (door, door_figure) in self
-                .entities
-                .join((&mut self.door_store, &mut self.figure_store))
-            {
-                if let Some(open_timer) = &mut door.open_timer {
-                    *open_timer = *open_timer + dt;
-                    door_figure.needs_transform = true;
-                }
-
-                if door_figure.needs_transform {
-                    let flip = if door.flip { -F32::one() } else { F32::one() };
-                    let open_angle = if let Some(open_timer) = door.open_timer {
-                        (F32::from_f32(0.75) - (open_timer - F32::from_f32(0.75)).abs())
-                            .mul(F32::from_f32(2.5))
-                            .clamp(F32::zero(), F32::one())
-                            .sqrt()
-                            .mul(F32::from_f32(TAU) / 4)
-                    } else {
-                        F32::zero()
-                    };
-                    door_figure.extra_scale =
-                        Vec3::new(flip, F32::one(), F32::one()) * F32::from_f32(0.065);
-                    door_figure.flip_tris = door.flip;
-                    door_figure.extra_ori.x = open_angle;
-                }
-            }
-
-            if player.health == 0 || player_pos.get(&self.pos_store).z < F32::from_f32(-20.0) {
-                if player.health == 0 {
-                    player.forced = Some((F32::zero(), player::GotoKind::Death));
-                }
-                self.transition.get_or_insert_with(|| Transition {
-                    kind: TransitionKind::Death,
-                    length: F32::from_f32(1.5),
-                    goto: Some(Goto {
-                        stage: StageId::CastleInterior,
-                        pos: Some(Vec3::new(3.77, 7.35, 0.0).map(F32::from_f32)),
-                        cam_rpos: Some(Vec3::one()),
-                    }),
-                    ..Default::default()
-                });
-            }
-
-            // Tilt bridges
+            // Tilt bridges when the player stands on them
             for (collider, collider_pos, ori, collider_figure) in self.entities.join((
                 &self.collider_store,
                 self.pos_store.has(),
@@ -773,16 +793,54 @@ impl Scene {
                     };
                 }
             }
-        }
 
-        if !to_delete.is_empty() {
-            for entity_id in to_delete {
-                self.entities.delete(entity_id);
+            // Handle player death animation/transition
+            if player.health == 0 || player_pos.get(&self.pos_store).z < F32::from_f32(-20.0) {
+                if player.health == 0 {
+                    player.forced = Some((F32::zero(), player::GotoKind::Death));
+                }
+                self.transition.get_or_insert_with(|| Transition {
+                    kind: TransitionKind::Death,
+                    length: F32::from_f32(1.5),
+                    goto: Some(Goto {
+                        stage: StageId::CastleInterior,
+                        pos: Some(Vec3::new(3.77, 7.35, 0.0).map(F32::from_f32)),
+                        cam_rpos: Some(Vec3::one()),
+                    }),
+                    ..Default::default()
+                });
             }
-            self.maintain_entities();
         }
 
-        // Spin stars
+        // Manage door animations
+        for (door, door_figure) in self
+            .entities
+            .join((&mut self.door_store, &mut self.figure_store))
+        {
+            if let Some(open_timer) = &mut door.open_timer {
+                *open_timer = *open_timer + dt;
+                door_figure.needs_transform = true;
+            }
+
+            if door_figure.needs_transform {
+                let flip = if door.flip { -F32::one() } else { F32::one() };
+                let open_angle = if let Some(open_timer) = door.open_timer {
+                    (F32::from_f32(0.75) - (open_timer - F32::from_f32(0.75)).abs())
+                        .mul(F32::from_f32(2.5))
+                        .clamp(F32::zero(), F32::one())
+                        .sqrt()
+                        .mul(F32::from_f32(TAU) / 4)
+                } else {
+                    F32::zero()
+                };
+                door_figure.extra_scale =
+                    Vec3::new(flip, F32::one(), F32::one()) * F32::from_f32(0.065);
+                door_figure.flip_tris = door.flip;
+                door_figure.extra_ori.x = open_angle;
+            }
+        }
+
+        // Handle star spinning
         for (_, star_ori, star_figure) in self.entities.join((
             self.star_store.has(),
             &mut self.ori_store,
@@ -792,7 +850,7 @@ impl Scene {
             star_figure.extra_scale = Vec3::broadcast(F32::from_f32(0.065));
         }
 
-        // Update figure transforms
+        // Update figure transforms if their position/orientation/scale/etc. change
         for (pos, ori, figure) in self.entities.join((
             &*self.pos_store,
             self.ori_store.maybe(),
@@ -847,7 +905,7 @@ impl Scene {
                 }
             }
 
-            // Cancel forced movement
+            // Cancel forced movement of the player
             if let Some((player, player_pos, player_vel)) = self
                 .entities
                 .join((
@@ -869,6 +927,7 @@ impl Scene {
                 }
             }
 
+            // Transitions can also be tried to various events instead of just strange transitions
             if let Some(e) = transition.event {
                 self.perform_event(&e);
             }
@@ -888,6 +947,11 @@ impl Scene {
                     unsafe { Audio::global().play_sfx(SoundId::KickedOut) };
                 }
             }
+        }
+
+        // Delete any entities that need deleting (usually, collectables)
+        for entity_id in to_delete {
+            self.entities.delete(entity_id);
         }
 
         self.maintain_entities();
@@ -932,6 +996,7 @@ impl Scene {
         }
     }
 
+    /// Manage the scene's entity data (clearing deleted components, etc.).
     #[inline(never)]
     fn maintain_entities(&mut self) {
         self.entities.maintain(
@@ -952,6 +1017,7 @@ impl Scene {
 
     #[inline]
     fn tick_camera(&mut self, dt: F32) {
+        /// A factor used to balance interpolation in a manner that's *mostly* framerate-independent
         let dt_pow = F32::from_f32(1.0.powf(dt.to_f32()));
 
         if let Some((player, pos, ori, figure)) = self
@@ -964,6 +1030,7 @@ impl Scene {
             ))
             .get(self.player_id)
         {
+            // Find the eye height of each character to focus the camera on
             let eye_height = match &figure.model_id {
                 FigureModelId::Mario => F32::from_f32(0.65),
                 FigureModelId::Luigi => F32::from_f32(0.7),
@@ -973,6 +1040,8 @@ impl Scene {
                 _ => unimplemented!(),
             };
 
+            // Certain player actions (like monkey bars) require the camera to be in a different
+            // position relative to the player
             let (rel_z, offset, dist_range, focus_scaled) = match &player.action {
                 Some(player::Action::Monkeybars) => (
                     F32::from_f32(-0.08),
@@ -1071,6 +1140,8 @@ impl Scene {
                     tgt_pitch + F32::from_f32(0.25),
                 );
 
+                // If the player isn't undergoing forced movement (like walking through a door),
+                // move with the player
                 if player.forced.is_none() {
                     if dist_sq > dist_range.end.powi(2) {
                         self.camera.pos = (focus
@@ -1100,11 +1171,12 @@ impl Scene {
         }
     }
 
+    /// Render the scene to the framebuffer.
     #[inline(never)]
     pub fn render<E: Env>(&mut self, fb: Fb<E>, config: &Config, metrics: &Metrics) {
         stage::render(self, fb, config, metrics);
 
-        // Draw transition
+        // Draw transition effects (screen wipe, etc.)
         if let Some(trans) = &self.transition {
             match trans.kind {
                 TransitionKind::Intro => {
@@ -1145,6 +1217,9 @@ impl Scene {
                     let hole_pos =
                         Vec2::new(Fb::<E>::W as i32 / 2, config.screen_height as i32 / 2);
 
+                    // This logic is a bit horrible. In effect, this just works out which parts of
+                    // the screen need to be painted with black pixels to make the 'porthole' effect
+                    // work.
                     for row in 0..config.screen_height {
                         let w = Fb::<E>::W as i32;
                         let blackout = |x0: i32, x1: i32| {
@@ -1162,6 +1237,8 @@ impl Scene {
                                 }
                             }
 
+                            // On the GBA, we use the GBA's DMA hardware to write the black pixels
+                            // because it's slightly faster
                             #[cfg(platform = "gba")]
                             unsafe {
                                 static DMA_SRC: GbaCell<u32> = GbaCell::new(0);
@@ -1199,23 +1276,39 @@ impl Scene {
     }
 }
 
+/// A component attached to entities that can be rendered.
 pub struct Figure {
-    // Used for bin sorting
+    /// Used for bin sorting, allows figures to be sorted in a list
     pub next: Option<Id<Figure>>,
 
-    // Applied on top of existing ori
+    // Applied on top of existing entity transformation
     pub ori_offset_z: Option<F32>,
     pub extra_scale: Vec3<F32>,
     pub extra_ori: Vec3<F32>,
+    /// Whether the trangles need flipping (for example, because the entity has been mirrored in an
+    /// axis)
     pub flip_tris: bool,
 
+    /// A flag that signifies that the figure's `transform` needs updating due to a change in any of
+    /// the entity's transform inputs (position, orientation, scale, etc.)
     pub needs_transform: bool,
 
+    /// Controls whether the game uses the stage rendering or figure rendering pipeline for this
+    /// figure. Stage rendering is generally slower but results in more accurate triangle sorting,
+    /// triangle subdivision to minimise warping, etc. For some entities, like moving platforms, it
+    /// is desirable to use stage rendering instead to minimise visual problems.
     pub use_stage_rendering: bool,
 
+    /// The transform associated with this entity. Used to translate figure vertices into world
+    /// space coordinates during rendering.
     pub transform: Transform,
+    /// The figure model that the figure is currently rendering with.
     pub model_id: FigureModelId,
+    /// The location of the figure's shadow, if any.
     pub shadow: Option<Vec3<F32>>,
+    /// The vertex points associated with the figure. For most entities, these are baked into the
+    /// ROM, but for the player and other entities we do vertex animation instead. This is where the
+    /// per-vertex animation state is stored.
     pub points: Option<Box<[ModelPoint]>>,
 }
 
@@ -1237,24 +1330,37 @@ impl Figure {
     }
 }
 
+/// A component attached to entities that are doors.
 #[derive(Default)]
 pub struct Door {
+    /// Whether the door is flipped horizontally (useful for double doors).
     pub flip: bool,
+    /// The transition that will occur when the player interacts with the door.
     pub goto: Option<Goto>,
+    /// The event, if any, that will occur when the player interacts with the door.
     pub event: Option<Event>,
+    /// How long since the door started being opened?
     pub open_timer: Option<F32>,
 }
 
+/// A component attached to entities that are stars.
 #[derive(Default)]
 pub struct Star {
+    /// The transition that will occur when the player interacts with the star.
     pub goto: Option<Goto>,
 }
 
+/// A component attached to entities that can be collected by the player.
 #[derive(Default)]
 pub struct Collectable {}
 
+/// A component attached to entities that are 'owned' by a specific stage segment.
+///
+/// Entities that are owned by a stage segment will be deleted when the parent segment is no longer
+/// active (TODO: they should probably just be deactivated instead!)
 pub struct ParentSegment(u16);
 
+/// Define the ECS, and the storage limits for all of the components that appear within it.
 crate::make_ecs! {
     #[derive(Default)]
     pub struct Entity[32] {
@@ -1273,6 +1379,7 @@ crate::make_ecs! {
     }
 }
 
+/// A component attached to entities that have a position in the scene.
 #[derive(Copy, Clone)]
 pub struct Pos(Vec3<F32>);
 
@@ -1288,6 +1395,7 @@ impl core::ops::DerefMut for Pos {
     }
 }
 
+/// A component attached to entities that have an orientation.
 #[derive(Copy, Clone)]
 pub struct Ori(Vec3<F32>);
 impl core::ops::Deref for Ori {
@@ -1302,6 +1410,7 @@ impl core::ops::DerefMut for Ori {
     }
 }
 
+/// A component attached to entities that have a velocity.
 #[derive(Copy, Clone)]
 pub struct Vel(pub Vec3<F32_12>);
 impl core::ops::Deref for Vel {
@@ -1316,9 +1425,14 @@ impl core::ops::DerefMut for Vel {
     }
 }
 
+/// A component attached to entities that the player can collide with, such as moving platforms.
 #[derive(Default)]
 pub struct Collider {
+    /// A flag indicating that the collider is currently supporting the player's weight.
+    ///
+    /// This is used to tell bridges when to start tilting.
     pub supports_player: bool,
+    /// Whether the collider tilts when the player is on it.
     pub tilts: bool,
 }
 
@@ -1335,10 +1449,13 @@ impl Collider {
     }
 }
 
+/// A component attached to entities that can be climbed by the player.
 pub struct Pole {
+    /// The height of the pole from its base.
     pub height: F32,
 }
 
+/// Manages the state of visual particles, like dust and sparkles.
 #[derive(Default)]
 pub struct ParticleMgr {
     pub particles: ArrayVec<Particle, 8>,
@@ -1384,8 +1501,10 @@ impl ParticleMgr {
     #[inline]
     pub fn tick(&mut self, dt: F32) {
         in_iwram(|| {
+            // Update particle state for this tick
             self.particles.retain(|p| {
                 p.lifetime -= dt;
+                // Make particles shrink over time
                 let sz = p.initial_size.min(p.lifetime).cast();
                 p.billboard.bounds_min = Vec2::new(-sz, -sz);
                 p.billboard.bounds_max = Vec2::new(sz, sz);
@@ -1396,6 +1515,7 @@ impl ParticleMgr {
     }
 }
 
+/// Represents the state of a particle.
 pub struct Particle {
     pub lifetime: F32,
     pub billboard: Billboard,

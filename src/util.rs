@@ -1,8 +1,11 @@
+//! Various bits of utility code used throughout the codebase.
+
 use super::*;
 
 #[cfg(any(feature = "counters", feature = "timers"))]
 use core::cell::Cell;
 
+/// Uses to count the occurrences of various events for the purpose of profiling and metrics.
 #[cfg(feature = "counters")]
 #[derive(Default)]
 pub struct Counter(Cell<usize>);
@@ -33,6 +36,10 @@ impl Counter {
     pub fn count(&self, _: usize) {}
 }
 
+/// Used to profile the performance of various sections of code.
+///
+/// Timers use the GBA's second hardware timer to count time. They can be stopped and started very
+/// cheaply to make sure they're only covering the thing we want to measure.
 #[cfg(feature = "timers")]
 #[derive(Default)]
 pub struct Timer(Cell<u32>);
@@ -63,6 +70,10 @@ impl Timer {
     #[cfg(feature = "timers")]
     #[inline(always)]
     pub fn start(&self) -> TimerMark {
+        // The empty assembly snippets prevent the compiler reordering operations arround the
+        // hardware timer register. This is important, because expensive logic being reordered into
+        // or out of a timer segment might mean we don't measure the thing we thought we were
+        // measuring!
         unsafe {
             core::arch::asm!("");
         }
@@ -99,6 +110,7 @@ impl Timer {
     pub fn stop(&self, _start: TimerMark) {}
 }
 
+/// A set of metrices that may be tracked when profiling the game.
 #[derive(Default)]
 pub struct Metrics {
     pub pixels_tested: Counter,
@@ -149,6 +161,7 @@ impl Metrics {
         self.raster_timer.reset();
     }
 
+    /// Write metrics to the MGBA console log (only works in the MGBA emulator).
     pub fn display(&self) {
         #[cfg(feature = "counters")]
         {
@@ -205,8 +218,16 @@ impl Metrics {
     }
 }
 
-/// An easy to use container for static assets
+/// An easy to use container for static assets.
+///
+/// It is a requirement that the asset type's representation in ROM is the same as that which the
+/// compiler expects. Generally, this means using things like `repr(C)` to pin field order and
+/// avoiding platform-specific types like `usize` whose sizes may differ between the host
+/// architecture and the GBA.
 pub struct Asset<T, B: ?Sized>(pub [T; 0], pub B);
+
+/// Macro to load an asset from ROM. This should compile down to nothing, but it gives us a very
+/// convenient layer of type-checking to avoid mistakes.
 #[macro_export]
 macro_rules! asset {
     ($path:expr => $ty:ty) => {
@@ -224,6 +245,9 @@ macro_rules! stage {
 }
 
 /// A generic way to encapsulate a mutable buffer as global state.
+///
+/// Please, don't copy this code for use in other projects. It's not a good abstraction, but we use
+/// it here because it's fast as hell and we don't care about thread safety.
 ///
 /// # Example
 ///
@@ -262,6 +286,9 @@ impl<T> GlobalState<T> {
     }
 }
 
+/// Load a byte from the given pointer + an offset.
+///
+/// Occasionally, LLVM does stupid codegen things. This function is a workaround.
 #[inline(always)]
 pub unsafe fn load_offset(base: *const u8, offset: u32) -> u8 {
     #[cfg(target(arch = "arm"))]
@@ -282,6 +309,10 @@ pub unsafe fn load_offset(base: *const u8, offset: u32) -> u8 {
     }
 }
 
+/// Index into the given slice.
+///
+/// This function exists because we want to toggle bounds checking on and off based on whether we're
+/// debugging the game.
 // Really, this function should be `unsafe` but it's too annoying
 #[inline(always)]
 #[track_caller]
@@ -306,6 +337,9 @@ pub fn index_mut<T>(slice: &mut [T], index: usize) -> &mut T {
     &mut slice[index]
 }
 
+/// Determine the axis list that most closely aligns with the camera's orientation.
+///
+/// See the comment in `stage.rs` for more information.
 #[inline]
 pub fn closest_axis<'a, T>(
     axes: &'a OrderedAxes<T>,
@@ -326,6 +360,7 @@ pub fn closest_axis<'a, T>(
     (axis, *dir, *offset)
 }
 
+/// Same as `closest_axis`, but slightly faster for figures.
 #[inline]
 pub fn closest_axis_figure<'a>(
     axes: &'a OrderedAxes<&'static [AxisElem]>,
@@ -347,6 +382,8 @@ pub fn closest_axis_figure<'a>(
         .unwrap()
 }
 
+/// Forces the given function's machine code to be placed within IWRAM, the GBA's fast on-chip
+/// memory.
 #[inline(never)]
 #[cfg_attr(platform = "gba", link_section = ".fast_text")]
 #[cfg_attr(platform = "gba", instruction_set(arm::a32))]
@@ -354,6 +391,9 @@ pub fn in_iwram<R>(f: impl FnOnce() -> R) -> R {
     f()
 }
 
+/// Forces the given function's machine code to be placed in ROM, which is slower than IWRAM. This
+/// is desirable for things that sit within code that's otherwise in IWRAM but are only rarely
+/// executed.
 #[inline(never)]
 #[cfg_attr(platform = "gba", link_section = ".text")]
 #[cfg_attr(platform = "gba", instruction_set(arm::a32))]
@@ -361,14 +401,17 @@ pub fn in_rom<R>(f: impl FnOnce() -> R) -> R {
     f()
 }
 
+/// Execute code in whatever memory is the default for the context in which it's called.
 #[inline(always)]
 pub fn in_default<R>(f: impl FnOnce() -> R) -> R {
     f()
 }
 
+/// Generate a random fixed-point number.
 #[inline]
 pub fn rand() -> F32 {
     fn next(x: u32) -> u32 {
+        // Linear Congruent Generator (https://en.wikipedia.org/wiki/Linear_congruential_generator)
         ((x * 1103515245 + 12345) >> 16) % (1 << 16)
     }
 
@@ -399,6 +442,11 @@ pub fn rand() -> F32 {
 
     F32::from_int(new as i32 % 256) / 256
 }
+
+// Various attempts at fast loading/storing of data using the ARM32's load-multiple / store-multiple
+// instructions. For various reasons, ldm/stm are quite difficult to convince compilers to use. This
+// is not the compiler's fault, the instructions simply weren't very well thought through and mostly
+// only get used for manual implementation of things like memset/memcpy. aarch64 fixes this.
 
 #[inline(always)]
 unsafe fn load32_slot0(p: *const i32) -> (i32, i32, i32) {
@@ -482,6 +530,7 @@ impl<const N: i64> LoadMultiple for Vec3<F<i32, N>> {
     }
 }
 
+/// Step `a` toward `b` by amount `by`.
 #[inline]
 pub fn step_toward(a: F32, b: F32, by: F32) -> F32 {
     let sign = if b > a { F32::one() } else { -F32::one() };
@@ -493,6 +542,7 @@ pub fn step_toward(a: F32, b: F32, by: F32) -> F32 {
     }
 }
 
+/// Modulate an angle around a circle.
 #[inline]
 fn modulate_spherical(a: F32) -> F32 {
     if a > F32::from_f32(TAU) {
@@ -504,6 +554,7 @@ fn modulate_spherical(a: F32) -> F32 {
     }
 }
 
+/// Like [`step_toward`], except specifically designed for stepping angles without angle overflow.
 #[inline]
 pub fn spherical_step_toward(a: F32, b: F32, by: F32) -> F32 {
     let b = modulate_spherical(b);
@@ -518,6 +569,8 @@ pub fn spherical_step_toward(a: F32, b: F32, by: F32) -> F32 {
     modulate_spherical(a)
 }
 
+/// Like [`spherical_step_toward`], except performs proportional lerping instead of fixed-size
+/// stepping.
 #[inline]
 pub fn spherical_lerp_toward(a: F32, b: F32, by: F32) -> F32 {
     let b = modulate_spherical(b);
@@ -532,6 +585,7 @@ pub fn spherical_lerp_toward(a: F32, b: F32, by: F32) -> F32 {
     modulate_spherical(a)
 }
 
+/// Provides fast paths for vector normalisation in cases where precision doesn't matter as much.
 pub trait NormalizeFast {
     fn normalized_fast(self) -> Self;
 }

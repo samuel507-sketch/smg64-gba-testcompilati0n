@@ -1,3 +1,7 @@
+//! Code for rendering UI elements.
+//!
+//! UI elements are rendered using the GBA's PPU-accelerated sprites.
+
 use super::*;
 
 fn palette() -> &'static [Color; 256] {
