@@ -38,9 +38,9 @@ pub fn tick(scene: &mut Scene, dt: F32) {
         figure.needs_transform = true;
 
         enemy.old_pos = **pos;
-        **pos += vel.map(F32_12::conv) * dt;
+        **pos += vel.map(F32_10::conv) * dt;
 
-        vel.z -= F32_12::from_f32(10.0) * dt;
+        vel.z -= F32_10::from_f32(10.0) * dt;
 
         // Perform collision resolution with stage triangles
         enemy.on_ground = false;
@@ -66,7 +66,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
 
                 // If the triangle is a floor, stop the enemy from falling
                 if norm.z > F32::from_f32(0.8) {
-                    vel.z = F32_12::zero();
+                    vel.z = F32_10::zero();
                     enemy.on_ground = true;
                 }
             }
@@ -83,7 +83,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
 
         if enemy.on_ground {
             // Apply friction
-            **vel *= Vec2::broadcast(F32_12::from_f32(0.8)).with_z(F32_12::one());
+            **vel *= Vec2::broadcast(F32_10::from_f32(0.8)).with_z(F32_10::one());
 
             // Update AI
             if let Some(player_pos) = player_pos {
@@ -94,7 +94,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                     dir.normalized_fast()
                 };
                 // Move toward the player
-                **vel += (dir.map(F32::conv) * F32_12::from_f32(0.25)).with_z(F32_12::zero());
+                **vel += (dir.map(F32::conv) * F32_10::from_f32(0.25)).with_z(F32_10::zero());
                 // Look toward the player
                 ori.x = dir.x.atan2(dir.y);
             }
@@ -145,7 +145,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                 };
 
                 // If the player was moving downward...
-                if player_vel.z < F32_12::zero() {
+                if player_vel.z < F32_10::zero() {
                     // ...flatten the enemy
                     figure.get_mut(&mut scene.figure_store).extra_scale.z *= F32::from_f32(0.2);
 
@@ -165,7 +165,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                     // Hurt the player
                     player.health = player.health.saturating_sub(1);
                     **player_vel =
-                        dir.map(F32::conv).with_z(F32_12::from_f32(0.5)) * F32_12::from_f32(3.0);
+                        dir.map(F32::conv).with_z(F32_10::from_f32(0.5)) * F32_10::from_f32(3.0);
 
                     // Play a hurt sound
                     if let Some(sound) = audio::map_action_sfx(

@@ -66,7 +66,7 @@ use math::{
     F, F16, F32,
 };
 
-type F32_12 = F<i32, 12>;
+type F32_10 = F<i32, 10>;
 
 use alloc::{boxed::Box, vec, vec::Vec};
 use arrayvec::ArrayVec;

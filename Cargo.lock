@@ -2075,9 +2075,7 @@ dependencies = [
 
 [[package]]
 name = "vek"
-version = "0.17.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cb40015035f83ba23d647e647f8be060d0f6f99b7c7687989fbca3e3d65e7234"
+version = "0.17.2"
 dependencies = [
  "approx",
  "bytemuck",

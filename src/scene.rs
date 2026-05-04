@@ -719,7 +719,7 @@ impl Scene {
                         F32::zero(),
                         F32::zero(),
                     );
-                    **player_vel *= Vec2::zero().with_z(F32_12::one());
+                    **player_vel *= Vec2::zero().with_z(F32_10::one());
                     break;
                 }
             }
@@ -740,7 +740,7 @@ impl Scene {
                     && player_pos.z < pole_pos.z + pole.height
                     && player_vel
                         .xy()
-                        .map(F32_12::conv)
+                        .map(F32_10::conv)
                         .dot(pole_pos.xy() - player_pos.xy())
                         > F32::zero()
                     && player.forced.is_none()
@@ -1406,9 +1406,9 @@ impl core::ops::DerefMut for Ori {
 
 /// A component attached to entities that have a velocity.
 #[derive(Copy, Clone)]
-pub struct Vel(pub Vec3<F32_12>);
+pub struct Vel(pub Vec3<F32_10>);
 impl core::ops::Deref for Vel {
-    type Target = Vec3<F32_12>;
+    type Target = Vec3<F32_10>;
     fn deref(&self) -> &Self::Target {
         &self.0
     }

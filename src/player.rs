@@ -148,7 +148,7 @@ impl Player {
         self.on_ground.is_some()
             && self
                 .move_dir
-                .map_or(false, |md| vel.xy().dot(md.map(F32::conv)) < F32_12::zero())
+                .map_or(false, |md| vel.xy().dot(md.map(F32::conv)) < F32_10::zero())
             && self.on_wall.is_none()
     }
 }
@@ -166,7 +166,7 @@ fn resolve_tri_collision(
     tri: ([Vec3<F32>; 3], [bool; 3], Vec3<F32>, Surface),
     p0: Vec3<F32>,
     p1: Vec3<F32>,
-    terminal_vel: Option<F32_12>,
+    terminal_vel: Option<F32_10>,
     was_on_surface: bool,
     model_id: FigureModelId,
     pos: &mut Pos,
@@ -208,7 +208,7 @@ fn resolve_tri_collision(
         // Unlike other barriers, the player can 'snap' to a floor that a little way below them, to prevent
         // repeated falling when walking down slopes.
         // TODO: Find a dt-independent solution to this instead
-        let (min_snap, max_snap) = if was_on_surface && vel.z <= F32_12::zero() {
+        let (min_snap, max_snap) = if was_on_surface && vel.z <= F32_10::zero() {
             (F32::from_f32(-0.25), F32::from_f32(0.1))
         } else {
             (F32::zero(), F32::zero())
@@ -314,7 +314,7 @@ fn resolve_tri_collision(
                 // Arrest velocity relative to barrier
                 vel.0 -= {
                     let norm = norm.map(F32::conv);
-                    norm * norm.dot(vel.0).max(F32_12::zero())
+                    norm * norm.dot(vel.0).max(F32_10::zero())
                 };
             }
             // Floors arrest vertical velocity but maintain horizontal velocity
@@ -331,18 +331,18 @@ fn resolve_tri_collision(
                     }
                 }
 
-                if !was_on_surface && vel.z < F32_12::zero() {
+                if !was_on_surface && vel.z < F32_10::zero() {
                     let _ = particles.create_dust(**pos, F32::from_f32(0.5), F32::from_f32(0.2));
                 }
-                if vel.z <= F32_12::zero() {
+                if vel.z <= F32_10::zero() {
                     if player.is_sliding() {
                         // Arrest velocity relative to barrier (ignoring z component to prevent breaking floor snapping)
                         vel.0 -= {
                             let norm = norm.map(F32::conv);
-                            (norm * norm.dot(vel.0)).xy().with_z(F32_12::zero())
+                            (norm * norm.dot(vel.0)).xy().with_z(F32_10::zero())
                         };
                     }
-                    vel.z = F32_12::zero();
+                    vel.z = F32_10::zero();
 
                     player.on_ground = Some((surface, norm));
                     *platform_supports_player = true;
@@ -380,13 +380,13 @@ fn resolve_tri_collision(
                 // Arrest velocity relative to barrier
                 let arrest = {
                     let norm = norm.map(F32::conv);
-                    norm * norm.dot(vel.0).min(F32_12::zero())
+                    norm * norm.dot(vel.0).min(F32_10::zero())
                 };
                 // Bonk!
                 if matches!(
                     player.action,
                     Some(Action::Dive | Action::LongJump | Action::SlideKick)
-                ) && vel.xy().dot(-norm.xy().map(F32::conv)) > F32_12::from_f32(4.0)
+                ) && vel.xy().dot(-norm.xy().map(F32::conv)) > F32_10::from_f32(4.0)
                 {
                     if let Some(sound) = audio::map_action_sfx(model_id, ActionSfx::Bonk) {
                         unsafe {
@@ -395,8 +395,8 @@ fn resolve_tri_collision(
                     }
 
                     player.action = Some(Action::Hurt);
-                    vel.0 = norm.map(F32::conv) * F32_12::from_f32(1.5)
-                        + Vec3::unit_z() * F32_12::from_f32(1.0);
+                    vel.0 = norm.map(F32::conv) * F32_10::from_f32(1.5)
+                        + Vec3::unit_z() * F32_10::from_f32(1.0);
                     for i in 0..6 {
                         let x = Vec3::unit_z().cross(norm);
                         let y = x.cross(norm);
@@ -419,10 +419,10 @@ fn resolve_tri_collision(
             Barrier::Ceiling => {
                 player.on_ceiling = Some(surface);
                 if matches!(player.action, Some(Action::Monkeybars)) {
-                    vel.z = F32_12::zero();
+                    vel.z = F32_10::zero();
                 } else {
                     // Bonk!
-                    vel.z = vel.z.min(F32_12::zero());
+                    vel.z = vel.z.min(F32_10::zero());
                 }
             }
         }
@@ -457,7 +457,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
         // Move position according to velocity
         if !matches!(player.action, Some(Action::GroundPound(false, tick)) if tick < GROUND_POUND_FREEZE)
         {
-            let mut vel_offset = (**vel * dt.conv()).map(F32_12::conv);
+            let mut vel_offset = (**vel * dt.conv()).map(F32_10::conv);
 
             // When swimming, clamp position due to velocity change to below the water
             // TODO: This feels like a huge hack
@@ -484,7 +484,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
             }
         });
 
-        if !was_swimming && player.swimming.is_some() && vel.z < F32_12::from_f32(-2.0) {
+        if !was_swimming && player.swimming.is_some() && vel.z < F32_10::from_f32(-2.0) {
             unsafe { Audio::global().play_sfx(SoundId::BigSplash) };
         }
 
@@ -511,11 +511,11 @@ pub fn tick(scene: &mut Scene, dt: F32) {
         }
 
         let (grav, terminal_vel) = if player.swimming.is_some() {
-            (F32_12::zero(), None)
+            (F32_10::zero(), None)
         } else if matches!(player.action, Some(Action::PoleGrab(_, _))) {
-            (F32_12::zero(), None)
+            (F32_10::zero(), None)
         } else {
-            (F32_12::from_f32(10.0), Some(F32_12::from_f32(-10.0)))
+            (F32_10::from_f32(10.0), Some(F32_10::from_f32(-10.0)))
         };
 
         // Apply gravity
@@ -626,7 +626,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
             }
         });
 
-        let on_ledge = if (matches!(player.action, Some(Action::Jump(_) | Action::SideJump | Action::FlipJump(_) | Action::BackFlip) | None if player.on_wall.is_some() && vel.z < F32_12::zero())
+        let on_ledge = if (matches!(player.action, Some(Action::Jump(_) | Action::SideJump | Action::FlipJump(_) | Action::BackFlip) | None if player.on_wall.is_some() && vel.z < F32_10::zero())
             || matches!(player.action, Some(Action::LedgeGrab(_))))
             && player.on_ground.is_none()
             && let Some((ledge_pos, ledge_axis)) = closest_ledge
@@ -637,7 +637,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
             let top_pos = **pos + Vec3::unit_z() * PLAYER_TOP;
             **pos += /*fwd * (ledge_pos - top_pos).dot(fwd) * F32::from_f32(1.0) + */(ledge_pos - top_pos) * F32::from_f32(0.5);
             // pos.z += (ledge_pos.z - PLAYER_TOP - pos.z) * F32::from_f32(0.5);
-            vel.z = F32_12::zero();
+            vel.z = F32_10::zero();
             true
         } else {
             false
@@ -648,59 +648,59 @@ pub fn tick(scene: &mut Scene, dt: F32) {
         // Apply friction
 
         // Find friction due to surface/medium
-        let (surf_fric, air_fric): (F32_12, F32_12) = if player.swimming.is_some() {
-            (F32_12::zero(), F32_12::from_f32(3.0))
+        let (surf_fric, air_fric): (F32_10, F32_10) = if player.swimming.is_some() {
+            (F32_10::zero(), F32_10::from_f32(3.0))
         } else if let Some((surf, _)) = player.on_ground {
             if surf.is(SurfaceKind::Slippery) {
-                (F32_12::from_f32(1.0), F32_12::zero())
+                (F32_10::from_f32(1.0), F32_10::zero())
             } else {
-                (F32_12::from_f32(4.0), F32_12::zero())
+                (F32_10::from_f32(4.0), F32_10::zero())
             }
         } else if let Some((surf, _)) = player.on_slope {
             if surf.is(SurfaceKind::Slippery) {
-                (F32_12::from_f32(0.75), F32_12::zero())
+                (F32_10::from_f32(0.75), F32_10::zero())
             } else {
-                (F32_12::from_f32(1.0), F32_12::zero())
+                (F32_10::from_f32(1.0), F32_10::zero())
             }
         } else if matches!(player.action, Some(Action::WallSlide | Action::Monkeybars)) {
-            (F32_12::zero(), F32_12::from_f32(6.0))
+            (F32_10::zero(), F32_10::from_f32(6.0))
         } else if matches!(player.action, Some(Action::LedgeGrab(_))) {
-            (F32_12::from_f32(7.0), F32_12::zero())
+            (F32_10::from_f32(7.0), F32_10::zero())
         } else if matches!(player.action, Some(Action::PoleGrab(_, _))) {
-            (F32_12::zero(), F32_12::from_f32(8.0))
+            (F32_10::zero(), F32_10::from_f32(8.0))
         } else {
-            (F32_12::from_f32(1.65), F32_12::zero())
+            (F32_10::from_f32(1.65), F32_10::zero())
         };
         // Combine with friction due to player action
         let surf_fric = match player.action {
             Some(Action::LedgeGrab(_) | Action::Monkeybars) => surf_fric,
             // Wall shimmy
             _ if player.on_wall.is_some() && player.on_ground.is_some() && !player.crouching => {
-                F32_12::from_f32(6.0) * surf_fric
+                F32_10::from_f32(6.0) * surf_fric
             }
-            Some(Action::FlipJump(_)) => F32_12::from_f32(0.5) * surf_fric,
-            _ if player.is_sliding() => F32_12::from_f32(0.5) * surf_fric,
-            _ if player.crouching => F32_12::from_f32(0.5) * surf_fric,
+            Some(Action::FlipJump(_)) => F32_10::from_f32(0.5) * surf_fric,
+            _ if player.is_sliding() => F32_10::from_f32(0.5) * surf_fric,
+            _ if player.crouching => F32_10::from_f32(0.5) * surf_fric,
             _ => surf_fric,
         };
-        if surf_fric > F32_12::zero() {
+        if surf_fric > F32_10::zero() {
             // To avoid precision issues, snap small velocities to zero
             if (player.on_ground.is_some()
                 || matches!(
                     player.action,
                     Some(Action::Monkeybars | Action::LedgeGrab(_))
                 ))
-                && vel.xy().magnitude_squared() < F32_12::from_f32(0.025)
+                && vel.xy().magnitude_squared() < F32_10::from_f32(0.025)
                 && player.move_dir.is_none()
             {
                 **vel = Vec2::zero().with_z(vel.z);
             } else {
-                let scale = (F32_12::one() + dt.conv() * surf_fric).recip();
-                **vel *= Vec2::broadcast(scale).with_z(F32_12::one());
+                let scale = (F32_10::one() + dt.conv() * surf_fric).recip();
+                **vel *= Vec2::broadcast(scale).with_z(F32_10::one());
             }
         }
-        if air_fric > F32_12::zero() {
-            let scale = (F32_12::one() + dt.conv() * air_fric).recip();
+        if air_fric > F32_10::zero() {
+            let scale = (F32_10::one() + dt.conv() * air_fric).recip();
             **vel *= scale;
         }
 
@@ -743,14 +743,14 @@ pub fn tick(scene: &mut Scene, dt: F32) {
             ) if player.on_ground.is_some() => None,
             Some(Action::Dive | Action::Slide | Action::SlideKick)
                 if player.on_ground.is_some()
-                    && vel.magnitude_squared() < F32_12::from_f32(0.3.powi(2)) =>
+                    && vel.magnitude_squared() < F32_10::from_f32(0.3.powi(2)) =>
             {
                 None
             }
             Some(Action::WallSlide)
                 if player.on_ground.is_some()
                     || player.on_wall.is_none()
-                    || vel.z >= F32_12::zero() =>
+                    || vel.z >= F32_10::zero() =>
             {
                 None
             }
@@ -786,13 +786,13 @@ pub fn tick(scene: &mut Scene, dt: F32) {
             // Start crouch
             None if player.crouching
                 && player.move_dir.is_some()
-                && vel.xy().magnitude_squared() < F32_12::from_f32(0.1) =>
+                && vel.xy().magnitude_squared() < F32_10::from_f32(0.1) =>
             {
                 Some(Action::Crawling)
             }
             Some(Action::Hurt)
                 if player.on_ground.is_some()
-                    && vel.magnitude_squared() <= F32_12::from_f32(0.1.powi(2)) =>
+                    && vel.magnitude_squared() <= F32_10::from_f32(0.1.powi(2)) =>
             {
                 None
             }
@@ -803,7 +803,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
         // Apply wall sliding
         if player.on_ground.is_none()
             && player.on_wall.is_some()
-            && vel.z < F32_12::from_f32(-0.5)
+            && vel.z < F32_10::from_f32(-0.5)
             && matches!(
                 player.action,
                 None | Some(
@@ -842,7 +842,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                 {
                     player.wanted_ori = None;
                     wall_norm.x.atan2(wall_norm.y)
-                } else if vel.xy().magnitude_squared() > F32_12::from_f32(0.01) {
+                } else if vel.xy().magnitude_squared() > F32_10::from_f32(0.01) {
                     if player.action.is_none() && !player.crouching && player.on_ground.is_some() {
                         player.wanted_ori.unwrap_or(ori.x)
                     } else {
@@ -866,7 +866,7 @@ pub fn tick(scene: &mut Scene, dt: F32) {
                     } else if player.is_turning(vel) {
                         F32::zero()
                     } else if matches!(player.action, Some(Action::SideJump)) {
-                        if vel.z > F32_12::zero() {
+                        if vel.z > F32_10::zero() {
                             F32::zero()
                         } else {
                             F32::from_f32(3.0)
@@ -1082,10 +1082,10 @@ pub fn animate(scene: &mut Scene, dt: F32) {
         let (anim, frame) = match player.action {
             Some(Action::Inactive) => (model.anims[0], 0),
             Some(Action::Jump(0)) => (model.anims[2], 0),
-            Some(Action::Jump(1)) if vel.z < F32_12::zero() => (model.anims[10], 0),
+            Some(Action::Jump(1)) if vel.z < F32_10::zero() => (model.anims[10], 0),
             Some(Action::Jump(1)) => (model.anims[7], 0),
-            Some(Action::Jump(_)) if vel.z > F32_12::from_f32(2.5) => (model.anims[7], 0),
-            Some(Action::Jump(_)) if vel.z > F32_12::from_f32(-2.5) => (model.anims[6], 0),
+            Some(Action::Jump(_)) if vel.z > F32_10::from_f32(2.5) => (model.anims[7], 0),
+            Some(Action::Jump(_)) if vel.z > F32_10::from_f32(-2.5) => (model.anims[6], 0),
             Some(Action::Jump(_)) => (model.anims[8], 0),
             Some(Action::LongJump) => (
                 model.anims[4],
@@ -1098,10 +1098,10 @@ pub fn animate(scene: &mut Scene, dt: F32) {
             Some(Action::Slide) => (model.anims[22], 0),
             Some(Action::SlideKick) => (model.anims[29], 0),
             Some(Action::FlipJump(_)) => (model.anims[6], 0),
-            Some(Action::SideJump) if vel.z > F32_12::from_f32(2.0) => (model.anims[23], 0),
-            Some(Action::SideJump) if vel.z > F32_12::from_f32(-2.0) => (model.anims[6], 0),
+            Some(Action::SideJump) if vel.z > F32_10::from_f32(2.0) => (model.anims[23], 0),
+            Some(Action::SideJump) if vel.z > F32_10::from_f32(-2.0) => (model.anims[6], 0),
             Some(Action::SideJump) => (model.anims[8], 0),
-            Some(Action::BackFlip) if vel.z > F32_12::from_f32(0.5) => (model.anims[6], 0),
+            Some(Action::BackFlip) if vel.z > F32_10::from_f32(0.5) => (model.anims[6], 0),
             Some(Action::BackFlip) => (model.anims[8], 0),
             Some(Action::WallSlide) => {
                 if false {
@@ -1116,7 +1116,7 @@ pub fn animate(scene: &mut Scene, dt: F32) {
             }
             Some(Action::LedgeGrab(_)) => (model.anims[32], 0),
             Some(Action::PoleGrab(_, true)) => (model.anims[34], 0),
-            Some(Action::PoleGrab(_, false)) if vel.z < F32_12::from_f32(0.1) => {
+            Some(Action::PoleGrab(_, false)) if vel.z < F32_10::from_f32(0.1) => {
                 (model.anims[33], 0)
             }
             Some(Action::PoleGrab(_, false)) => (
@@ -1156,7 +1156,7 @@ pub fn animate(scene: &mut Scene, dt: F32) {
                 // Wall shimmy
                 } else if let Some(wall_dir) = player.on_wall {
                     (
-                        if wall_dir.cross(Vec3::unit_z()).dot(vel.map(F32_12::conv)) > F32::zero() {
+                        if wall_dir.cross(Vec3::unit_z()).dot(vel.map(F32_10::conv)) > F32::zero() {
                             model.anims[20]
                         } else {
                             model.anims[21]
@@ -1204,7 +1204,7 @@ pub fn animate(scene: &mut Scene, dt: F32) {
                 (model.anims[17], (tick * F32::from_f32(3.0)).int().min(1))
             }
             None if player.swimming.is_some() => {
-                if vel.magnitude_squared() < F32_12::from_f32(0.1.powi(2)) {
+                if vel.magnitude_squared() < F32_10::from_f32(0.1.powi(2)) {
                     (model.anims[16], 0)
                 } else {
                     (
@@ -1283,7 +1283,7 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: &KeyMgr) {
                 if tick > F32::from_f32(0.6) {
                     player.move_dir = Some(enter_ori.sin_cos());
                     **vel += enter_ori.sin_cos().with_z(F32::zero()).map(F32::conv)
-                        * F32_12::from_f32(6.0)
+                        * F32_10::from_f32(6.0)
                         * dt.conv();
                 }
             }
@@ -1295,9 +1295,9 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: &KeyMgr) {
         // Jumping
         if keys.pressed().a() && player.on_ground.is_some() && player.action.is_none() {
             if player.crouching {
-                if vel.xy().magnitude_squared() > F32_12::from_f32(0.1) {
-                    **vel = (vel.xy().normalized() * F32_12::from_f32(8.0))
-                        .with_z(F32_12::from_f32(3.25));
+                if vel.xy().magnitude_squared() > F32_10::from_f32(0.1) {
+                    **vel = (vel.xy().normalized() * F32_10::from_f32(8.0))
+                        .with_z(F32_10::from_f32(3.25));
                     if let Some(sound) = audio::map_action_sfx(figure.model_id, ActionSfx::LongJump)
                     {
                         unsafe {
@@ -1307,8 +1307,8 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: &KeyMgr) {
                     player.anim_time = F32::zero();
                     player.action = Some(Action::LongJump);
                 } else {
-                    **vel = (player.ori_dir.map(F32::conv) * F32_12::from_f32(-1.5))
-                        .with_z(F32_12::from_f32(5.5));
+                    **vel = (player.ori_dir.map(F32::conv) * F32_10::from_f32(-1.5))
+                        .with_z(F32_10::from_f32(5.5));
                     player.anim_time = F32::zero();
                     if let Some(sound) = audio::map_action_sfx(figure.model_id, ActionSfx::BackFlip)
                     {
@@ -1320,8 +1320,8 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: &KeyMgr) {
                 }
             } else if player.is_turning(vel) {
                 ori.x = player.move_dir.map_or(F32::zero(), |md| md.x.atan2(md.y));
-                **vel = (ori.x.sin_cos().map(F32::conv) * F32_12::from_f32(1.5))
-                    .with_z(F32_12::from_f32(5.5));
+                **vel = (ori.x.sin_cos().map(F32::conv) * F32_10::from_f32(1.5))
+                    .with_z(F32_10::from_f32(5.5));
                 ori.x -= F32::from_f32(TAU * 0.25);
                 player.anim_time = F32::zero();
 
@@ -1344,8 +1344,8 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: &KeyMgr) {
                 player.action = Some(Action::Monkeybars);
                 player.grabbing_ceiling = true;
             }
-            if matches!(player.action, Some(Action::Jump(_))) && vel.z > F32_12::zero() {
-                vel.z += F32_12::from_f32(3.25) * dt;
+            if matches!(player.action, Some(Action::Jump(_))) && vel.z > F32_10::zero() {
+                vel.z += F32_10::from_f32(3.25) * dt;
             }
         }
 
@@ -1354,8 +1354,8 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: &KeyMgr) {
             && let Some((_, surf_norm)) = player.on_ground.or(player.on_slope)
             && matches!(player.action, Some(Action::Slide))
         {
-            vel.0 = (vel.0.xy() + surf_norm.xy().map(F32::conv) * F32_12::from_f32(2.0))
-                .with_z(F32_12::from_f32(3.0));
+            vel.0 = (vel.0.xy() + surf_norm.xy().map(F32::conv) * F32_10::from_f32(2.0))
+                .with_z(F32_10::from_f32(3.0));
             player.anim_time = F32::zero();
 
             if let Some(sound) = audio::map_action_sfx(figure.model_id, ActionSfx::Jump(0)) {
@@ -1378,8 +1378,8 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: &KeyMgr) {
                     (md.reflected(wall_dir) + wall_dir).map(|e| e >> 1)
                 })
                 .map(F32::conv)
-                * F32_12::from_f32(5.0);
-            vel.z = F32_12::from_f32(4.0);
+                * F32_10::from_f32(5.0);
+            vel.z = F32_10::from_f32(4.0);
             if let Some(sound) = audio::map_action_sfx(figure.model_id, ActionSfx::WallJump) {
                 unsafe {
                     Audio::global().play_sfx(sound);
@@ -1405,7 +1405,7 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: &KeyMgr) {
             // Cancel dive
             player.action = Some(Action::FlipJump(F32::zero()));
             player.anim_time = F32::zero();
-            vel.z = F32_12::from_f32(1.2);
+            vel.z = F32_10::from_f32(1.2);
         } else if keys.pressed().l()
             && matches!(
                 player.action,
@@ -1413,18 +1413,18 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: &KeyMgr) {
             )
             && player.swimming.is_none()
         {
-            if vel.xy().magnitude_squared() != F32_12::zero()
-                && (vel.xy().magnitude_squared() > F32_12::from_f32(1.5)
+            if vel.xy().magnitude_squared() != F32_10::zero()
+                && (vel.xy().magnitude_squared() > F32_10::from_f32(1.5)
                     || player.move_dir.is_some())
             {
                 if player.crouching {
                     player.action = Some(Action::SlideKick);
-                    **vel = (vel.xy().normalized() * F32_12::from_f32(6.5))
-                        .with_z(vel.z.max(F32_12::from_f32(1.5)));
+                    **vel = (vel.xy().normalized() * F32_10::from_f32(6.5))
+                        .with_z(vel.z.max(F32_10::from_f32(1.5)));
                 } else {
                     player.action = Some(Action::Dive);
-                    **vel = (vel.xy().normalized() * F32_12::from_f32(6.5))
-                        .with_z(vel.z.max(F32_12::from_f32(2.0)));
+                    **vel = (vel.xy().normalized() * F32_10::from_f32(6.5))
+                        .with_z(vel.z.max(F32_10::from_f32(2.0)));
                 }
 
                 if let Some(sound) = audio::map_action_sfx(figure.model_id, ActionSfx::Dive) {
@@ -1442,7 +1442,7 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: &KeyMgr) {
 
                 player.action = Some(Action::KickJump);
                 player.anim_time = F32::zero();
-                vel.z = F32_12::from_f32(2.5);
+                vel.z = F32_10::from_f32(2.5);
             } else if player.on_ground.is_some() {
                 if let Some(sound) = audio::map_action_sfx(figure.model_id, ActionSfx::Jump(0)) {
                     unsafe {
@@ -1452,7 +1452,7 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: &KeyMgr) {
 
                 player.action = Some(Action::Punch(F32::zero()));
                 **vel =
-                    (player.ori_dir.map(F32::conv) * F32_12::from_f32(0.5)).with_z(F32_12::zero());
+                    (player.ori_dir.map(F32::conv) * F32_10::from_f32(0.5)).with_z(F32_10::zero());
                 player.anim_time = F32::zero();
             }
         }
@@ -1500,7 +1500,7 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: &KeyMgr) {
 
             // Jump out of water
             if keys.pressed().a() && on_surface && keys.held().down() {
-                vel.z = F32_12::from_f32(3.0);
+                vel.z = F32_10::from_f32(3.0);
                 player.anim_time = F32::zero();
                 if let Some(sound) = audio::map_action_sfx(figure.model_id, ActionSfx::Jump(0)) {
                     unsafe {
@@ -1517,18 +1517,18 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: &KeyMgr) {
             }
 
             if matches!(player.action, Some(Action::PowerSwim(_))) {
-                **vel += dir.map(F32::conv) * F32_12::from_f32(4.5) * dt.conv();
+                **vel += dir.map(F32::conv) * F32_10::from_f32(4.5) * dt.conv();
             } else if keys.held().a() {
-                **vel += dir.map(F32::conv) * F32_12::from_f32(3.0) * dt.conv();
+                **vel += dir.map(F32::conv) * F32_10::from_f32(3.0) * dt.conv();
             }
         } else if let Some(Action::PoleGrab(_, at_top)) = player.action {
             ori.x +=
                 F32::from_f32(2.5) * (keys.held().right() as i32 - keys.held().left() as i32) * dt;
             if keys.held().up() {
-                vel.z += F32_12::from_f32(6.0) * dt;
+                vel.z += F32_10::from_f32(6.0) * dt;
             } else if keys.held().down() {
                 ori.x += vel.z.conv() * F32::from_f32(8.0) * dt;
-                vel.z -= F32_12::from_f32(8.0) * dt;
+                vel.z -= F32_10::from_f32(8.0) * dt;
             }
 
             if keys.held().down() && player.on_ground.is_some() {
@@ -1536,8 +1536,8 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: &KeyMgr) {
             } else if keys.pressed().a() {
                 let dir_hor = ori.x.sin_cos().map(F32::conv);
                 if at_top {
-                    **vel += dir_hor * F32_12::from_f32(6.0);
-                    vel.z = F32_12::from_f32(6.0);
+                    **vel += dir_hor * F32_10::from_f32(6.0);
+                    vel.z = F32_10::from_f32(6.0);
                     if let Some(sound) = audio::map_action_sfx(figure.model_id, ActionSfx::Jump(2))
                     {
                         unsafe {
@@ -1546,8 +1546,8 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: &KeyMgr) {
                     }
                     player.action = Some(Action::SideJump);
                 } else {
-                    **vel -= dir_hor * F32_12::from_f32(3.5);
-                    vel.z = F32_12::from_f32(3.5);
+                    **vel -= dir_hor * F32_10::from_f32(3.5);
+                    vel.z = F32_10::from_f32(3.5);
                     if let Some(sound) = audio::map_action_sfx(figure.model_id, ActionSfx::WallJump)
                     {
                         unsafe {
@@ -1574,15 +1574,15 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: &KeyMgr) {
 
             let slip = if matches!(player.on_ground, Some((surf, _)) if surf.is(SurfaceKind::Slippery))
             {
-                F32_12::from_f32(0.3)
+                F32_10::from_f32(0.3)
             } else {
-                F32_12::from_f32(1.0)
+                F32_10::from_f32(1.0)
             };
 
             let force = match player.action {
-                Some(Action::Inactive | Action::PoleGrab(_, _)) => F32_12::zero(),
+                Some(Action::Inactive | Action::PoleGrab(_, _)) => F32_10::zero(),
                 // Swimming handled elsewhere
-                Some(Action::PowerSwim(_)) => F32_12::zero(),
+                Some(Action::PowerSwim(_)) => F32_10::zero(),
 
                 Some(
                     Action::Jump(_)
@@ -1590,55 +1590,55 @@ pub fn handle_input(scene: &mut Scene, dt: F32, keys: &KeyMgr) {
                     | Action::SideJump
                     | Action::KickJump
                     | Action::BackFlip,
-                ) => F32_12::from_f32(3.5),
-                Some(Action::LongJump) => F32_12::from_f32(7.5),
-                Some(Action::WallJump) => F32_12::from_f32(2.0),
+                ) => F32_10::from_f32(3.5),
+                Some(Action::LongJump) => F32_10::from_f32(7.5),
+                Some(Action::WallJump) => F32_10::from_f32(2.0),
                 Some(Action::Dive | Action::Slide | Action::SlideKick)
                     if player.on_slope.is_some() || player.on_ground.is_some() =>
                 {
                     // Only allow movement side to side
                     let side =
-                        move_dir.yx().map(F32::conv) * Vec2::new(-F32_12::one(), F32_12::one());
-                    F32_12::from_f32(0.5)
-                        + side.dot(vel.xy()).abs().min(F32_12::from_f32(2.6))
-                            * F32_12::from_f32(1.5)
+                        move_dir.yx().map(F32::conv) * Vec2::new(-F32_10::one(), F32_10::one());
+                    F32_10::from_f32(0.5)
+                        + side.dot(vel.xy()).abs().min(F32_10::from_f32(2.6))
+                            * F32_10::from_f32(1.5)
                 }
                 Some(Action::Dive | Action::Slide | Action::SlideKick)
                     if player.on_slope.is_some() =>
                 {
-                    F32_12::from_f32(2.0) * vel.xy().magnitude()
+                    F32_10::from_f32(2.0) * vel.xy().magnitude()
                 }
                 Some(Action::Dive | Action::Slide | Action::SlideKick)
                     if player.on_ground.is_some() =>
                 {
-                    F32_12::from_f32(1.0)
-                        * (vel.xy().magnitude() - F32_12::from_f32(0.35)).max(F32_12::zero())
+                    F32_10::from_f32(1.0)
+                        * (vel.xy().magnitude() - F32_10::from_f32(0.35)).max(F32_10::zero())
                 }
-                Some(Action::Dive | Action::Slide | Action::SlideKick) => F32_12::from_f32(4.0),
-                Some(Action::WallSlide) => F32_12::from_f32(10.0),
-                Some(Action::GroundPound(_, _)) => F32_12::zero(),
-                Some(Action::Punch(_)) => F32_12::zero(),
-                Some(Action::Crawling) => F32_12::from_f32(1.0) * slip,
-                Some(Action::Monkeybars | Action::LedgeGrab(_)) => F32_12::from_f32(3.0),
-                Some(Action::Hurt) => F32_12::zero(),
-                None if player.crouching => F32_12::zero(),
+                Some(Action::Dive | Action::Slide | Action::SlideKick) => F32_10::from_f32(4.0),
+                Some(Action::WallSlide) => F32_10::from_f32(10.0),
+                Some(Action::GroundPound(_, _)) => F32_10::zero(),
+                Some(Action::Punch(_)) => F32_10::zero(),
+                Some(Action::Crawling) => F32_10::from_f32(1.0) * slip,
+                Some(Action::Monkeybars | Action::LedgeGrab(_)) => F32_10::from_f32(3.0),
+                Some(Action::Hurt) => F32_10::zero(),
+                None if player.crouching => F32_10::zero(),
                 None => {
-                    let factor = if vel.xy().magnitude_squared() > F32_12::from_f32(0.1.powi(2))
+                    let factor = if vel.xy().magnitude_squared() > F32_10::from_f32(0.1.powi(2))
                         && player.is_turning(vel)
                     {
                         vel.xy()
                             .normalized_fast()
                             .dot(move_dir.map(F32::conv))
-                            .clamp(F32_12::from_f32(0.3), F32_12::one())
+                            .clamp(F32_10::from_f32(0.3), F32_10::one())
                     } else {
-                        F32_12::one()
+                        F32_10::one()
                     };
 
-                    factor * F32_12::from_f32(10.0) * slip
+                    factor * F32_10::from_f32(10.0) * slip
                 }
             };
 
-            **vel += (move_dir.map(F32::conv) * force * dt.conv()).with_z(F32_12::zero());
+            **vel += (move_dir.map(F32::conv) * force * dt.conv()).with_z(F32_10::zero());
         }
     }
 }
@@ -1653,7 +1653,7 @@ pub fn do_regular_jump(player: &mut Player, vel: &mut Vel, figure: &Figure) {
         && timer < F32::from_f32(0.4)
     {
         // Are we moving fast enough to triple jump?
-        if vel.xy().magnitude_squared() > F32_12::from_f32(2.5) {
+        if vel.xy().magnitude_squared() > F32_10::from_f32(2.5) {
             (id + 1) % 3
         } else {
             (id + 1) % 2
@@ -1663,9 +1663,9 @@ pub fn do_regular_jump(player: &mut Player, vel: &mut Vel, figure: &Figure) {
         0
     };
     let z_vel = match jump_id {
-        0 => F32_12::from_f32(3.5),
-        1 => F32_12::from_f32(4.0),
-        _ => F32_12::from_f32(5.0),
+        0 => F32_10::from_f32(3.5),
+        1 => F32_10::from_f32(4.0),
+        _ => F32_10::from_f32(5.0),
     };
     vel.z = z_vel;
     player.anim_time = F32::zero();
