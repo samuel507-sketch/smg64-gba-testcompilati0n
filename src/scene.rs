@@ -65,8 +65,6 @@ pub struct Scene {
     pub transition: Option<Transition>,
     /// The z level of the water plane, if any.
     pub water_level: Option<F32>,
-    /// Whether the camera is currently under the water plane.
-    pub camera_underwater: bool,
     /// The state of particles in the scene.
     pub particles: ParticleMgr,
 
@@ -111,7 +109,6 @@ impl Scene {
             player_id: None,
             transition: None,
             water_level: None,
-            camera_underwater: false,
             particles: Default::default(),
             entities: {
                 #[link_section = ".iwram"]
@@ -612,16 +609,13 @@ impl Scene {
 
         // Switch the camera's underwater mode if required
         let camera_underwater = self.water_level.map_or(false, |wl| self.camera.pos.z < wl);
-        if self.camera_underwater != camera_underwater {
-            self.camera_underwater = camera_underwater;
-            // The palette used to render the game also changes when underwater to give everything a
-            // blue tint.
-            draw::set_palette(if camera_underwater {
-                &color_constants().water_palette
-            } else {
-                &color_constants().palette
-            });
-        }
+        // The palette used to render the game also changes when underwater to give everything a
+        // blue tint.
+        draw::set_palette(if camera_underwater {
+            &color_constants().water_palette
+        } else {
+            &color_constants().palette
+        });
 
         player::tick(self, dt);
         enemy::tick(self, dt);

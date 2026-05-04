@@ -194,6 +194,7 @@ impl<E: Env> Game<E> {
         {
             // If the game is paused, forward inputs to the menu instead
             if let Some(m) = &mut self.menu {
+                draw::set_palette(&color_constants().paused_palette);
                 if !m.update::<E>(&keys, self.scene, &mut self.config, self.ui) {
                     unsafe { Audio::global().play_sfx(SoundId::MenuPause) };
                     self.menu = None;

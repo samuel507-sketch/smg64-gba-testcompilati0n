@@ -320,6 +320,7 @@ pub struct ColorConstants {
     pub palette: [u16; 256],
     pub gba_palette: [u16; 256],
     pub water_palette: [u16; 256],
+    pub paused_palette: [u16; 256],
     pub lighten_palettes: [[u16; 256]; 16],
     pub remaps: [[u8; 256]; 4],
 }

@@ -1215,6 +1215,14 @@ fn main() {
                     .with_blue((col.blue() as f32 * 1.0) as u16)
                     .0
             }),
+            paused_palette: palette_data.map(|col| {
+                let col = Color(col);
+                Color::new()
+                    .with_red((col.red() as f32 * 0.5) as u16)
+                    .with_green((col.green() as f32 * 0.5) as u16)
+                    .with_blue((col.blue() as f32 * 0.5) as u16)
+                    .0
+            }),
             lighten_palettes: {
                 let mut lighten_palettes = [[0; 256]; 16];
                 for i in 0..lighten_palettes.len() {

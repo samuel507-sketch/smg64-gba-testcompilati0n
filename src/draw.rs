@@ -5,19 +5,25 @@
 use super::*;
 
 use common::ColorConstants;
+use core::sync::atomic::{AtomicPtr, Ordering};
 
 #[cfg(not(platform = "gba"))]
 pub static CURRENT_PALETTE: std::sync::Mutex<[u16; 256]> = std::sync::Mutex::new([0; 256]);
 
 pub fn set_palette(palette: &[u16; 256]) {
-    // Set up mode 4 palette
-    #[cfg(platform = "gba")]
-    unsafe {
-        (*BG_PALETTE.as_slice_mut_ptr().cast::<[u16; 256]>()).copy_from_slice(&palette[..]);
-    }
-    #[cfg(not(platform = "gba"))]
-    {
-        *CURRENT_PALETTE.lock().unwrap() = *palette;
+    static LAST_PALETTE: AtomicPtr<()> = AtomicPtr::new(core::ptr::null_mut());
+    // Avoid unnecessary work
+    if palette.as_ptr().cast() != LAST_PALETTE.load(Ordering::Relaxed) {
+        LAST_PALETTE.store(palette.as_ptr().cast::<()>() as _, Ordering::Relaxed);
+        // Set up mode 4 palette
+        #[cfg(platform = "gba")]
+        unsafe {
+            (*BG_PALETTE.as_slice_mut_ptr().cast::<[u16; 256]>()).copy_from_slice(&palette[..]);
+        }
+        #[cfg(not(platform = "gba"))]
+        {
+            *CURRENT_PALETTE.lock().unwrap() = *palette;
+        }
     }
 }
 

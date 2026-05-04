@@ -181,7 +181,7 @@ pub fn render<E: Env>(scene: &mut Scene, fb: Fb<E>, config: &Config, metrics: &M
                 let c = get_point(tri.c.point);
 
                 let max_z = a.z.max(b.z).max(c.z);
-                if scene.camera_underwater {
+                if scene.camera.pos.z < wl {
                     max_z >= wl
                 } else {
                     max_z < wl
