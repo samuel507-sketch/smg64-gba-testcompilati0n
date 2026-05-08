@@ -44,7 +44,7 @@ const BIN_END: u16 = 0xFFFF;
 
 /// Render a stage, along with any renderable scene elements.
 #[inline(never)]
-#[cfg_attr(platform = "gba", link_section = ".fast_text")]
+#[cfg_attr(platform = "gba", unsafe(link_section = ".fast_text"))]
 #[cfg_attr(platform = "gba", instruction_set(arm::a32))]
 pub fn render<E: Env>(scene: &mut Scene, fb: Fb<E>, config: &Config, metrics: &Metrics) {
     // Compute camera state (such as transformation matrices) for this tick
@@ -90,7 +90,7 @@ pub fn render<E: Env>(scene: &mut Scene, fb: Fb<E>, config: &Config, metrics: &M
     }
 
     // The state of the current frame
-    #[link_section = ".ewram"]
+    #[unsafe(link_section = ".ewram")]
     static FRAME: GlobalState<FrameState> = GlobalState::new(FrameState {
         points: [(Vec3::new(F32::zero(), F32::zero(), F32::zero()), 0); MAX_POINTS],
         tris: [(GeneratedTri::zero(), 0); MAX_TRIS],

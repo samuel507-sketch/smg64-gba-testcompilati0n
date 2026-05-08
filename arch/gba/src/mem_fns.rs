@@ -86,7 +86,7 @@ pub unsafe extern "C" fn __aeabi_memcpy2(
 ///   * Both pointers must be valid for the span used and aligned to 4.
 ///   * The two regions must either be *entirely* disjoint or *entirely* overlapping.
 ///     Partial overlap is not allowed.
-#[naked]
+#[unsafe(naked)]
 #[no_mangle]
 #[instruction_set(arm::a32)]
 #[link_section = ".iwram.__aeabi_memcpy4"]
@@ -151,7 +151,7 @@ pub unsafe extern "C" fn __aeabi_memcpy8(dest: *mut u32, src: *const u32, byte_c
 ///   * Both pointers must be valid for the span used (no required alignment).
 ///   * The two regions must either be *entirely* disjoint or *entirely* overlapping.
 ///     Partial overlap is not allowed.
-#[naked]
+#[unsafe(naked)]
 #[no_mangle]
 #[instruction_set(arm::a32)]
 #[link_section = ".iwram.__aeabi_memcpy"]
@@ -198,7 +198,7 @@ pub unsafe extern "C" fn __aeabi_memcpy(dest: *mut u8, src: *const u8, byte_coun
 /// push/pop compared to a direct call to `__aeabi_memcpy`.
 ///
 /// * **Returns:** The `dest` pointer.
-#[naked]
+#[unsafe(naked)]
 #[no_mangle]
 #[instruction_set(arm::a32)]
 #[link_section = ".iwram.memcpy"]
@@ -264,7 +264,7 @@ unsafe extern "C" fn reverse_copy_u16(
 }
 
 // used by `__aeabi_memmove` in some cases
-#[naked]
+#[unsafe(naked)]
 #[instruction_set(arm::a32)]
 #[link_section = ".iwram.reverse_copy_u32"]
 unsafe extern "C" fn reverse_copy_u32(dest: *mut u32, src: *const u32, byte_count: usize) {
@@ -335,7 +335,7 @@ pub unsafe extern "C" fn __aeabi_memmove8(dest: *mut u32, src: *const u32, byte_
 ///
 /// * The pointers do not have a minimum alignment. The function will
 ///   automatically detect the best type of copy to perform.
-#[naked]
+#[unsafe(naked)]
 #[no_mangle]
 #[instruction_set(arm::a32)]
 #[link_section = ".iwram.__aeabi_memmove"]
@@ -384,7 +384,7 @@ pub unsafe extern "C" fn __aeabi_memmove(dest: *mut u8, src: *const u8, byte_cou
 /// push/pop compared to a direct call to `__aeabi_memmove`.
 ///
 /// * **Returns:** The `dest` pointer.
-#[naked]
+#[unsafe(naked)]
 #[no_mangle]
 #[instruction_set(arm::a32)]
 #[link_section = ".iwram.memmove"]
@@ -428,7 +428,7 @@ pub unsafe extern "C" fn __aeabi_memset8(dest: *mut u32, byte_count: usize, byte
 ///
 /// Because of historical reasons, the byte is passed in as an `i32`, but only
 /// the lowest 8 bits are used.
-#[naked]
+#[unsafe(naked)]
 #[no_mangle]
 #[instruction_set(arm::a32)]
 #[link_section = ".iwram.__aeabi_memset"]
@@ -499,7 +499,7 @@ pub unsafe extern "C" fn __aeabi_memset(dest: *mut u8, byte_count: usize, byte: 
 /// is swapped, so shuffling registers costs a few cycles.
 ///
 /// * **Returns:** The `dest` pointer.
-#[naked]
+#[unsafe(naked)]
 #[no_mangle]
 #[instruction_set(arm::a32)]
 #[link_section = ".iwram.memset"]
@@ -559,7 +559,7 @@ pub unsafe extern "C" fn __aeabi_memclr(dest: *mut u8, byte_count: usize) {
 /// See [__aeabi_uread4]
 ///
 /// [__aeabi_uread4]: https://github.com/ARM-software/abi-aa/blob/main/rtabi32/rtabi32.rst#unaligned-memory-access
-#[naked]
+#[unsafe(naked)]
 #[no_mangle]
 #[instruction_set(arm::a32)]
 #[link_section = ".iwram.aeabi.uread4"]
@@ -582,7 +582,7 @@ unsafe extern "C" fn __aeabi_uread4(address: *const c_void) -> u32 {
 /// See [__aeabi_uwrite4]
 ///
 /// [__aeabi_uwrite4]: https://github.com/ARM-software/abi-aa/blob/main/rtabi32/rtabi32.rst#unaligned-memory-access
-#[naked]
+#[unsafe(naked)]
 #[no_mangle]
 #[instruction_set(arm::a32)]
 #[link_section = ".iwram.aeabi.uwrite4"]
@@ -604,7 +604,7 @@ unsafe extern "C" fn __aeabi_uwrite4(value: u32, address: *mut c_void) {
 /// See [__aeabi_uread8]
 ///
 /// [__aeabi_uread8]: https://github.com/ARM-software/abi-aa/blob/main/rtabi32/rtabi32.rst#unaligned-memory-access
-#[naked]
+#[unsafe(naked)]
 #[no_mangle]
 #[instruction_set(arm::a32)]
 #[link_section = ".iwram.aeabi.uread8"]
@@ -627,7 +627,7 @@ unsafe extern "C" fn __aeabi_uread8(address: *const c_void) -> u64 {
 /// See [__aeabi_uwrite8]
 ///
 /// [__aeabi_uwrite8]: https://github.com/ARM-software/abi-aa/blob/main/rtabi32/rtabi32.rst#unaligned-memory-access
-#[naked]
+#[unsafe(naked)]
 #[no_mangle]
 #[instruction_set(arm::a32)]
 #[link_section = ".iwram.aeabi.uwrite8"]

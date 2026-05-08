@@ -252,7 +252,7 @@ macro_rules! stage {
 /// # Example
 ///
 /// ```
-/// #[link_section = "iwram"]
+/// #[unsafe(link_section = "iwram")]
 /// static MY_STATE: GlobalState<MyState> = GlobalState::new(MyState::new());
 ///
 /// {
@@ -385,7 +385,7 @@ pub fn closest_axis_figure<'a>(
 /// Forces the given function's machine code to be placed within IWRAM, the GBA's fast on-chip
 /// memory.
 #[inline(never)]
-#[cfg_attr(platform = "gba", link_section = ".fast_text")]
+#[cfg_attr(platform = "gba", unsafe(link_section = ".fast_text"))]
 #[cfg_attr(platform = "gba", instruction_set(arm::a32))]
 pub fn in_iwram<R>(f: impl FnOnce() -> R) -> R {
     f()
@@ -395,7 +395,7 @@ pub fn in_iwram<R>(f: impl FnOnce() -> R) -> R {
 /// is desirable for things that sit within code that's otherwise in IWRAM but are only rarely
 /// executed.
 #[inline(never)]
-#[cfg_attr(platform = "gba", link_section = ".text")]
+#[cfg_attr(platform = "gba", unsafe(link_section = ".text"))]
 #[cfg_attr(platform = "gba", instruction_set(arm::a32))]
 pub fn in_rom<R>(f: impl FnOnce() -> R) -> R {
     f()
@@ -419,7 +419,7 @@ pub fn rand() -> F32 {
 
     #[cfg(platform = "gba")]
     {
-        #[link_section = ".iwram"]
+        #[unsafe(link_section = ".iwram")]
         static RAND: GbaCell<u32> = GbaCell::new(12345);
         new = next(RAND.read());
         RAND.write(new);

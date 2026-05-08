@@ -153,7 +153,7 @@ Run the executable with mGBA (mGBA can run ELF executables directly):
 
 ```
 # Build and run the game executable
-cargo --config arch/gba.toml run -p sm64-gba-gba --release
+cargo -Zjson-target-spec --config arch/gba.toml run -p sm64-gba-gba --release
 ```
 
 ## Build & run (PC)
@@ -169,7 +169,7 @@ Run the executable:
 
 ```
 # Build and run the game executable
-cargo --config arch/pc.toml run -p sm64-gba-pc --release
+cargo -Zjson-target-spec --config arch/pc.toml run -p sm64-gba-pc --release
 ```
 
 ## Build (hardware / other emulators)
@@ -187,7 +187,7 @@ Requirements:
 
 ```
 # Build the game executable
-cargo --config arch/gba.toml build -p sm64-gba-gba --release
+cargo -Zjson-target-spec --config arch/gba.toml build -p sm64-gba-gba --release
 
 # Copy the contents of the game executable's ELF into a ROM binary
 arm-none-eabi-objcopy -O binary target/gba/release/sm64-gba-gba target/sm64-gba.gba

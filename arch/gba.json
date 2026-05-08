@@ -18,6 +18,7 @@
   "linker-flavor": "ld",
   "linker-is-gnu": true,
   "llvm-target": "armv4t-none-eabi",
+  "llvm-floatabi": "soft",
   "main-needs-argc-argv": false,
   "metadata": {
     "description": "Gameboy Advance",
@@ -27,5 +28,5 @@
   },
   "panic-strategy": "abort",
   "relocation-model": "static",
-  "target-pointer-width": "32"
+  "target-pointer-width": 32
 }

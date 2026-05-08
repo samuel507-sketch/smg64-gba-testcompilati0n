@@ -12,7 +12,7 @@
 use core::{
     fmt,
     marker::PhantomData,
-    mem::{size_of, MaybeUninit},
+    mem::{MaybeUninit, size_of},
     num::NonZeroU8,
 };
 
@@ -45,10 +45,10 @@ where
 
 impl<T: Storable> Id<T> {
     #[inline]
-    fn new(idx: usize, gen: T::Gen) -> Self {
+    fn new(idx: usize, g: T::Gen) -> Self {
         debug_assert!(idx <= 254);
         // SAFETY: Checked in debug mode
-        unsafe { Self(NonZeroU8::new_unchecked(idx as u8 + 1), gen, PhantomData) }
+        unsafe { Self(NonZeroU8::new_unchecked(idx as u8 + 1), g, PhantomData) }
     }
 
     #[inline]
@@ -57,7 +57,7 @@ impl<T: Storable> Id<T> {
     }
 
     #[inline]
-    fn gen(&self) -> T::Gen {
+    fn generation(&self) -> T::Gen {
         self.1
     }
 }
@@ -78,7 +78,7 @@ where
     fn default() -> Self {
         Self {
             bitmap: 0,
-            comps: MaybeUninit::uninit_array(),
+            comps: MaybeUninit::<[C; C::MAX]>::uninit().into(),
         }
     }
 }
@@ -142,7 +142,7 @@ where
     }
 
     #[inline]
-    pub fn iter_indices(&self) -> impl Iterator<Item = usize> {
+    pub fn iter_indices(&self) -> impl Iterator<Item = usize> + use<C> {
         let _ = Self::WITNESS_MASK_LIMIT;
         let bitmap = self.bitmap;
         (0..C::MAX).filter_map(move |i| {
@@ -233,7 +233,7 @@ where
     #[track_caller]
     #[inline]
     pub fn delete(&mut self, id: Id<E>) {
-        if self.gens[id.idx()] == id.gen() {
+        if self.gens[id.idx()] == id.generation() {
             self.to_delete |= 1 << id.idx();
         } else {
             panic!("Tried to delete already-deleted entity");
@@ -265,7 +265,7 @@ where
     pub fn get(&mut self, id: impl Into<Option<Id<E>>>) -> Option<J::Item<'e>> {
         let id = id.into()?;
         // Check that the entity still exists first!
-        if id.gen() != self.0.gens[id.idx()] {
+        if id.generation() != self.0.gens[id.idx()] {
             return None;
         }
         // SAFETY: Component must exist if we created them

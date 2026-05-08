@@ -18,8 +18,7 @@ use vek::{approx::AbsDiffEq, *};
 
 pub use vek;
 
-#[const_trait]
-pub trait FixedRepr:
+pub const trait FixedRepr:
     Sized
     + Copy
     + core::ops::Add<Self, Output = Self>
@@ -167,9 +166,9 @@ macro_rules! impl_fixed_repr {
             #[inline]
             pub const fn from_raw<const M: i64>(x: $ty) -> Self {
                 if const { N > M } {
-                    Self(x >> (M - N))
-                } else if const { N < M } {
                     Self(x << (N - M))
+                } else if const { N < M } {
+                    Self(x >> (M - N))
                 } else {
                     Self(x)
                 }

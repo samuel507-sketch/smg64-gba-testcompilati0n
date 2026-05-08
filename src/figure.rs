@@ -30,7 +30,7 @@ pub fn load(id: FigureModelId) -> FigureModel<'static> {
 /// Sometimes, figures (such as doors) are mirrored. Normally, this results in triangles being inverted. `flip_tris` can be
 /// passed to indicate that triangles should be flipped to negate this problem.
 #[inline(never)]
-#[cfg_attr(platform = "gba", link_section = ".fast_text")]
+#[cfg_attr(platform = "gba", unsafe(link_section = ".fast_text"))]
 #[cfg_attr(platform = "gba", instruction_set(arm::a32))]
 pub fn render<E: Env>(
     model: &FigureModel<'static>,
@@ -59,7 +59,7 @@ pub fn render<E: Env>(
         /// Each entry is a position and a clip mask
         entries: [(Vec3<F32>, u8); MAX_POINTS],
     }
-    #[link_section = ".ewram"]
+    #[unsafe(link_section = ".ewram")]
     static POINTS: GlobalState<PointBuf> = GlobalState::new(PointBuf {
         entries: [(Vec3::new(F32::zero(), F32::zero(), F32::zero()), 0); MAX_POINTS],
     });

@@ -251,7 +251,7 @@ impl Audio {
     ///
     /// Note that this gets called during an interrupt *and* on the main thread. This makes it unsound - but we don't care!
     pub unsafe fn global() -> &'static mut Self {
-        #[link_section = ".iwram"]
+        #[unsafe(link_section = ".iwram")]
         static AUDIO: GlobalState<Option<Audio>> = GlobalState::new(None);
 
         AUDIO.get_mut_unchecked().get_or_insert_with(|| Self {
@@ -416,7 +416,7 @@ pub fn vblank_tick() {
     audio.buf_toggle ^= true;
 
     // Mix sounds into temporary sample buffer
-    #[cfg_attr(platform = "gba", link_section = ".iwram")]
+    #[cfg_attr(platform = "gba", unsafe(link_section = ".iwram"))]
     static NEW_SAMPLES: GlobalState<[i16; BUFFER_SIZE]> = GlobalState::new([0; BUFFER_SIZE]);
     let new_samples = unsafe { NEW_SAMPLES.get_mut_unchecked() };
     new_samples.fill(0);

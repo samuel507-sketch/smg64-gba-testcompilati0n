@@ -37,7 +37,7 @@ unsafe impl GlobalAlloc for Allocator {
 pub fn init() {
     #[link_section = ".ewram"]
     static HEAP: GlobalState<[MaybeUninit<u8>; 32 * 1024]> =
-        GlobalState::new(MaybeUninit::uninit_array());
+        GlobalState::new(MaybeUninit::uninit().transpose());
     unsafe {
         ALLOCATOR
             .0

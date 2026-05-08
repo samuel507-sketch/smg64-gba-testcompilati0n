@@ -1,5 +1,5 @@
 #![feature(
-    maybe_uninit_uninit_array,
+    maybe_uninit_uninit_array_transpose,
     generic_const_exprs,
     panic_info_message,
     inline_const,

@@ -51,7 +51,7 @@ pub struct Ui {
     last_element_count: usize,
 }
 
-#[link_section = ".ewram"]
+#[unsafe(link_section = ".ewram")]
 static UI: GlobalState<Option<Ui>> = GlobalState::new(None);
 
 unsafe impl Send for Ui {}
@@ -80,7 +80,7 @@ impl Ui {
 
         // Set up tiles
         unsafe {
-            (*OBJ_TILES.as_slice_mut_ptr())[OBJ_TILE_START..]
+            (&mut (*OBJ_TILES.as_slice_mut_ptr()))[OBJ_TILE_START..]
                 .copy_from_slice(asset!("ui_tiles.data" => [[u32; 8]; 512]));
         }
 

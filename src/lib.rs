@@ -4,7 +4,6 @@
     cfg_target_compact,
     let_chains,
     optimize_attribute,
-    maybe_uninit_uninit_array,
     impl_trait_in_assoc_type,
     option_take_if,
     cell_update,
@@ -14,7 +13,7 @@
     const_trait_impl,
     cfg_target_has_atomic
 )]
-#![allow(incomplete_features, internal_features)]
+#![allow(incomplete_features, internal_features, unsafe_op_in_unsafe_fn)]
 #![cfg_attr(target_os = "none", no_std)]
 
 extern crate alloc;
@@ -41,7 +40,7 @@ use crate::{
     audio::{ActionSfx, Audio, SoundId},
     camera::{Camera, CameraMode, CameraOutput},
     config::Config,
-    draw::{color_constants, Fb, FillData},
+    draw::{Fb, FillData, color_constants},
     ecs::{Id, Joinable as _},
     enemy::Enemy,
     keys::{Key, KeyMgr},
@@ -51,9 +50,8 @@ use crate::{
     texture::TextureId,
     ui::{Text, Ui, UiElement},
     util::{
-        in_default, in_iwram, in_rom, index, index_mut, rand, spherical_lerp_toward,
-        spherical_step_toward, step_toward, Asset, GlobalState, LoadMultiple, Metrics,
-        NormalizeFast,
+        Asset, GlobalState, LoadMultiple, Metrics, NormalizeFast, in_default, in_iwram, in_rom,
+        index, index_mut, rand, spherical_lerp_toward, spherical_step_toward, step_toward,
     },
 };
 use common::{
@@ -62,8 +60,8 @@ use common::{
     TransitionKind,
 };
 use math::{
-    transform::{recip, view_clip, Edge, Plane, Transform, Vertex},
     F, F16, F32,
+    transform::{Edge, Plane, Transform, Vertex, recip, view_clip},
 };
 
 type F32_10 = F<i32, 10>;

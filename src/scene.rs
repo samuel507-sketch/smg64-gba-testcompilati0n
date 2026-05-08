@@ -93,7 +93,7 @@ impl Scene {
     /// SAFETY: Must only be called once.
     #[inline(never)]
     pub unsafe fn global(stage_id: StageId) -> &'static mut Self {
-        #[link_section = ".ewram"]
+        #[unsafe(link_section = ".ewram")]
         static SCENE: GlobalState<Option<Scene>> = GlobalState::new(None);
         let this = SCENE.get_mut_unchecked().insert(Self {
             stage: stage::load(stage_id),
@@ -102,7 +102,7 @@ impl Scene {
             time: F32::zero(),
             freeze: false,
             camera: {
-                #[link_section = ".ewram"]
+                #[unsafe(link_section = ".ewram")]
                 static CAMERA: GlobalState<Option<Camera>> = GlobalState::new(None);
                 CAMERA.get_mut_unchecked().insert(Camera::new(Vec3::zero()))
             },
@@ -111,20 +111,20 @@ impl Scene {
             water_level: None,
             particles: Default::default(),
             entities: {
-                #[link_section = ".iwram"]
+                #[unsafe(link_section = ".iwram")]
                 static ENTITIES: GlobalState<Option<ecs::Entities<Entity>>> =
                     GlobalState::new(None);
                 ENTITIES.get_mut_unchecked().insert(Default::default())
             },
             pos_store: {
-                #[link_section = ".ewram"]
+                #[unsafe(link_section = ".ewram")]
                 static POS_STORE: GlobalState<Option<ecs::Store<Pos>>> = GlobalState::new(None);
                 POS_STORE.get_mut_unchecked().insert(Default::default())
             },
             ori_store: Default::default(),
             vel_store: Default::default(),
             player_store: {
-                #[link_section = ".iwram"]
+                #[unsafe(link_section = ".iwram")]
                 static PLAYER_STORE: GlobalState<Option<ecs::Store<Player>>> =
                     GlobalState::new(None);
                 PLAYER_STORE.get_mut_unchecked().insert(Default::default())

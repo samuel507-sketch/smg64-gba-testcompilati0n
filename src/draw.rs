@@ -221,7 +221,7 @@ impl<E: Env> Fb<E> {
     /// The background data will be looped horizontally and clamped vertically. This allows for the illusion of a camera with
     /// arbitrary pitch and yaw.
     #[inline(never)]
-    #[cfg_attr(platform = "gba", link_section = ".fast_text")]
+    #[cfg_attr(platform = "gba", unsafe(link_section = ".fast_text"))]
     #[cfg_attr(platform = "gba", instruction_set(arm::a32))]
     pub fn apply_background(self, background: &Background, offset: Vec2<F32>, config: &Config) {
         unsafe {
@@ -647,8 +647,8 @@ impl<E: Env> Fb<E> {
     #[inline]
     pub fn project_point(&self, p: Vec3<F32>, config: &Config) -> Vec2<F32> {
         const LUT_SIZE: usize = 16; // log2, i.e: 2^LUT_SIZE
-                                    // Custom recip LUT for projection, designed to be very quick: no clamping, no
-                                    // support for negative numbers, just raw speed.
+        // Custom recip LUT for projection, designed to be very quick: no clamping, no
+        // support for negative numbers, just raw speed.
         #[inline(always)]
         fn recip<const M: i64>(x: F<i32, 6>) -> F<i32, M> {
             const fn generate_lut<const M: i64>() -> [F<i32, M>; 1 << LUT_SIZE] {
@@ -686,7 +686,7 @@ impl<E: Env> Fb<E> {
 
     /// Render a post-clipping triangle to the framebuffer.
     #[inline(never)]
-    #[cfg_attr(platform = "gba", link_section = ".fast_text")]
+    #[cfg_attr(platform = "gba", unsafe(link_section = ".fast_text"))]
     #[cfg_attr(platform = "gba", instruction_set(arm::a32))]
     fn render_tri_subclip(
         self,
