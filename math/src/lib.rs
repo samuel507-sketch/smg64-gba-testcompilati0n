@@ -881,11 +881,14 @@ impl<T: FixedRepr, const N: i64> F<T, N> {
     }
 
     #[inline]
-    pub fn conv<const M: i64>(self) -> F<T, M>
-    where
-        [(); { N - M } as usize]:,
-    {
-        F(self.0.shr_const::<{ N - M }>())
+    pub fn conv<const M: i64>(self) -> F<T, M> {
+        F(if N > M {
+            self.0.shr(N - M)
+        } else if M > N {
+            self.0.shl(M - N)
+        } else {
+            self.0
+        })
     }
 
     /// Multiply two fixed-point numbers together *without* shifting the result's fractional bits.
